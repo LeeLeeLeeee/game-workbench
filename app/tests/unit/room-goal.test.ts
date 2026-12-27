@@ -1,9 +1,11 @@
 // W214: a room's goal (gather and reach) and items placed as decorations.
 import { describe, expect, it } from 'vitest'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
+import { unmarkedExits } from '../../src/renderer/assets/maker/roomEdits'
+import { blockedGoal, roomReach } from '../../src/renderer/assets/maker/roomReach'
 import { pullRoom } from '../../src/renderer/assets/maker/RoomEdgePull'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
-import { isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
+import { writeMapOutput, isRoomGoal, mapCellPosition, readMapOutput, roomItemNames, type RoomGoal } from '../../src/shared/maker/map'
 import type { RoomPropLayer } from '../../src/shared/maker/propLayers'
 import { roomSceneLayout, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { areaCorners, goalArea, goalItemCount, goalProblems, goalPropIndex, withItemUse, withRoomGoal } from '../../src/shared/maker/roomGoal'
@@ -22,8 +24,28 @@ const pictures = {
   items: { gear: { image: picture(16), anchor: [8, 16], layers: [motion] } }
 } as unknown as Pick<RoomSnapshot, 'props' | 'items'>
 
+it('only offers to open a prop if it gives access to the goal', () => {
+  const footprints = { clock: [2, 1] as [number, number] }
+  const at = { ...goal, area: [15, 8, 1, 1] as RoomGoal['area'] }
+  const map = writeMapOutput(room({ goal: at, props: [{ name: 'clock', x: 14, y: 8, order: 5 }] }, 'quarter'), footprints)
+  const check = (next: RoomPlacement) => blockedGoal(next, roomReach(next, null), footprints)
+  expect(check(map)?.index).toBe(0)
+  expect(map.pass[8][15]).toBe('#')
+  expect(check({ ...map, goal })).toBeNull()
+  const closed = writeMapOutput({ ...map, passEdits: [{ x: 15, y: 8, pass: 'block' }] }, footprints)
+  expect(check(closed)?.index).toBe(-1)
+  const cutOff = writeMapOutput({ ...map, props: [], exits: [{ id: 'start', cell: [0, 8] }],
+    passEdits: Array.from({ length: 12 }, (_, y) => ({ x: 10, y, pass: 'block' as const })) }, footprints)
+  expect(check(cutOff)?.index).toBe(-1)
+})
+
 describe('what map.json may hold', () => {
   it.each<[string, unknown, boolean]>([
+    ['reach only', { ...goal, item: null, count: 0, prop: 0, state: 'flipped', hide: true, effect: 'star' }, true],
+    ['no item but a count', { ...goal, item: null }, false],
+    ['nothing to collect but a sound', { ...goal, item: null, count: 0, collectedSound: { sound: 'ok', volume: 80 } }, false],
+    ['state without a prop', { ...goal, state: 'open' }, false],
+    ['unsafe effect', { ...goal, effect: '../x' }, false],
     ['the least', goal, true], ['a prop and a sound', { ...goal, prop: 0, sound: 'sound-2' }, true],
     ['a sound for the last one', { ...goal, collectedSound: { sound: 'all-in', volume: 0 } }, true],
     ['a sound for the last one without a volume', { ...goal, collectedSound: { sound: 'all-in' } }, false],
@@ -40,6 +62,10 @@ describe('what map.json may hold', () => {
     const read = (extra: object) => readMapOutput({ ...room(), pass, ground: { file: 'map-ground.png', size: [320, 192] }, ...extra },
       { size: [20, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' })
     expect(read({})).not.toBeNull()
+    const exit = { id: 'out', cell: [11, 9], end: true, markerEffect: 'glow', arrival: { effect: 'star', hide: true } }
+    expect(read({ exits: [exit] })).toMatchObject({ exits: [exit] })
+    expect(read({ exits: [{ ...exit, markerEffect: '../x' }] })).toBeNull()
+    expect(read({ exits: [{ ...exit, arrival: { hide: 'true' } }] })).toBeNull()
     expect(read({ goal, items: [{ ...gear(40, 0), pickup: false, still: true }] })).toMatchObject({ goal, items: [{ pickup: false, still: true }] })
     expect(read({ goal: { ...goal, count: 0 } })).toBeNull()
     expect(read({ items: [{ ...gear(40, 0), pickup: true }] })).toBeNull()
@@ -49,6 +75,7 @@ describe('what map.json may hold', () => {
   it('leaves a room without a goal as it was', () => {
     expect(roomSceneLayout(room())).not.toContain('goal')
     expect(roomSceneLayout(room({ goal }))).toContain('"goal"')
+    expect([...roomItemNames({ goal: { ...goal, item: null, count: 0 } })]).toEqual([])
     expect([...roomItemNames({ goal })]).toEqual(['gear'])
   })
 })
@@ -191,5 +218,49 @@ describe('decorations', () => {
       .filter(({ kind }) => kind === 'item')
     expect([!!moving.prop.layers, !!still.prop.layers]).toEqual([true, false])
     expect([still.x, still.y, still.width, still.height]).toEqual([moving.x, moving.y, moving.width, moving.height])
+  })
+})
+
+describe('arriving at a door', () => {
+  const clock = (x: number, order?: number) => ({ name: 'clock', x, y: 9, ...(order !== undefined && { order }) })
+  const door = (more: object = {}): RoomPlacement['exits'] => [{ id: 'out', cell: [15, 9], end: true, ...more }]
+
+  it('keeps the prop of an arrival when another window took its order', () => {
+    const base = room({ props: [clock(3, 10)], exits: door(), nextOrder: 11 })
+    const current = { ...base, props: [...base.props, clock(6, 11)], nextOrder: 12 }
+    const draft = { ...base, props: [...base.props, clock(14, 11)], nextOrder: 12, exits: door({ arrival: { prop: 11, state: 'open' } }) }
+    const { next, conflicts } = mergeRoomDraft(base, current, draft, [], () => undefined)
+    expect(conflicts).toEqual([])
+    expect(next.props[goalPropIndex(next.props, next.exits[0].arrival?.prop)]).toMatchObject({ x: 14 })
+  })
+
+  it('does not double props that had no order before the arrival was chosen', () => {
+    const base = room({ props: [clock(3), clock(6)], exits: door() })
+    const current = { ...base, props: [clock(4), clock(6)] }
+    const draft = { ...base, props: [clock(3, 0), clock(6, 1)], exits: door({ arrival: { prop: 1 } }) }
+    const { next, conflicts } = mergeRoomDraft(base, current, draft, [], () => undefined)
+    expect(conflicts).toEqual([])
+    expect(next.props.map(({ x, order }) => [x, order])).toEqual([[4, 0], [6, 1]])
+  })
+
+  it('tells two arrivals apart when both windows changed them', () => {
+    const reach: RoomGoal = { item: null, count: 0, area: [14, 8, 3, 2] }
+    const base = room({ exits: door() })
+    const goals = mergeRoomDraft(base, { ...base, goal: { ...reach, hide: true } }, { ...base, goal: { ...reach, effect: 'burst' } }, [], () => undefined)
+    expect(goals.conflicts).toMatchObject([{ saved: expect.stringMatching(/^모을 것 없음.*주인공 사라짐$/), mine: expect.stringMatching(/^모을 것 없음.*이펙트 burst$/) }])
+    const doors = mergeRoomDraft(base, { ...base, exits: door({ arrival: { hide: true } }) }, { ...base, exits: door({ markerEffect: 'burst' }) }, [], () => undefined)
+    expect(doors.conflicts).toMatchObject([{ saved: expect.stringContaining('도착 연출 주인공 사라짐'), mine: expect.stringContaining('바닥 이펙트 burst') }])
+  })
+
+  it('asks for a sign only at a way out nobody can see', () => {
+    const wide = { props: { ...pictures.props, gate: { ...pictures.props.clock, footprint: [3, 1] } }, effects: {} } as unknown as RoomSnapshot
+    const check = (extra: Partial<RoomPlacement>) => unmarkedExits(room({ exits: door(), ...extra }), wide)
+    expect(check({})).toEqual([0])
+    expect(check({ exits: door({ end: undefined }) })).toEqual([])
+    expect(check({ exits: door({ end: undefined, link: { room: 'next', exit: 'in' } }) })).toEqual([0])
+    expect(check({ props: [{ name: 'gate', x: 13, y: 9 }] })).toEqual([])
+    expect(check({ props: [{ name: 'gate', x: 12, y: 9 }] })).toEqual([0])
+    const walls = room().walls.map((row, y) => row.map((_, x) => y === 9 && (x === 14 || x === 16) ? 'stone' : null))
+    expect(check({ walls })).toEqual([])
   })
 })

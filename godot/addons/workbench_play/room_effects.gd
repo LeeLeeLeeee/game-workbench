@@ -68,9 +68,9 @@ func _process(delta: float) -> void:
 		if not entry.point.visible: continue
 		_show(entry, entry.ms)
 
-static func once(host: Node2D, id: String, at: Vector2) -> void:
+static func once(host: Node2D, id: String, at: Vector2) -> Tween:
 	var layers := Baked.new().layers_of(id)
-	if layers.is_empty(): return
+	if layers.is_empty(): return null
 	var point := Node2D.new()
 	host.add_child(point)
 	point.global_position = at
@@ -79,6 +79,7 @@ static func once(host: Node2D, id: String, at: Vector2) -> void:
 	var tween := point.create_tween()
 	tween.tween_method(func(ms: float): _show(entry, ms), 0.0, float(entry.cycle), entry.cycle / 1000.0)
 	tween.tween_callback(point.queue_free)
+	return tween
 
 static func _make(picture: Node2D, layers: Array) -> Dictionary:
 	var cycle := 0

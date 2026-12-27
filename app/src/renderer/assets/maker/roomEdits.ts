@@ -1,4 +1,4 @@
-import { mapCellAt, mapCanvas, mapCellKey, type MapPass, type RoomEffect } from '../../../shared/maker/map'
+import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, type MapPass, type RoomEffect } from '../../../shared/maker/map'
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -238,6 +238,25 @@ export function itemCell(current: RoomPlacement, entry: RoomItem): Point | null 
   }
   const at = (entry.kind === 'actor' ? current.actors : entry.kind === 'effect' ? current.effects : current.items)?.[entry.index]?.at
   return at ? mapCellAt(current, at[0], at[1] - (current.view === 'side' ? 0.5 : 0)) : null
+}
+
+/** The ways out nobody can see in the game: no picture, sign or prop on the cell, and no gap in a wall. */
+export function unmarkedExits(map: RoomPlacement, { props, effects }: Pick<RoomSnapshot, 'props' | 'effects'>): number[] {
+  const marked = new Set(map.props.flatMap(({ name, x, y }) => {
+    const [columns, rows] = props[name]?.footprint ?? [1, 1]
+    return Array.from({ length: columns * rows }, (_, i) => [x + i % columns, y + Math.floor(i / columns)].join())
+  }))
+  map.effects?.forEach((effect, index) => {
+    const cell = itemCell(map, { kind: 'effect', index })
+    if (cell && effect.when === 'always' && effect.repeat) marked.add(cell.join())
+  })
+  return map.exits.flatMap((exit, i) => {
+    if (!endsGame(exit) && !exitLinks(exit).length) return [] // Nobody leaves by it yet.
+    const [x, y] = exit.cell, wall = (dx: number, dy: number) => !!map.walls[y + dy]?.[x + dx]
+    const picture = exit.openFrame || exit.frame
+    return marked.has(exit.cell.join()) || (exit.markerEffect && effects?.[exit.markerEffect]) || (picture && props[picture]) ||
+      (wall(-1, 0) && wall(1, 0)) || (wall(0, -1) && wall(0, 1)) ? [] : [i]
+  })
 }
 
 /** Pictures that ended at the edge the room was just widened past, and where they end now. */

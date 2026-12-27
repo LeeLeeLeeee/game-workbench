@@ -9,7 +9,7 @@ import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
-import { PROP_STATES, type PropChange } from './prop'
+import { PROP_STATES, type PropChange, type PropState } from './prop'
 import { isQuarterSides, type QuarterSides, type TilesetSettings } from './tileset'
 import { readHeightFaceColors, readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
@@ -113,6 +113,9 @@ interface MapLayout {
 /** exit is missing while the room is chosen but has no exit to arrive at yet; the first exit placed there takes it. */
 export interface RoomExitLink { room: string; exit?: string; roomTitle?: string }
 export interface MapExit {
+  /** A looping sign on the floor, visible before the hero arrives. */
+  markerEffect?: string
+  arrival?: RoomArrival
   id: string
   cell: Point
   frame?: string
@@ -176,16 +179,18 @@ export const canTalk = (tag: string): boolean => !['player', 'enemy', 'boss', 's
 /** The characters a room needs pictures of: those placed, those that come in later and the portraits. */
 export const roomActorNames = ({ actors = [] }: Partial<Pick<MapV2, 'actors'>>): Set<string> =>
   new Set(actors.flatMap(({ asset, spawn, talk }) => [asset, ...spawn?.list ?? [], ...talk?.face ? [talk.face] : []]))
+/** A placed prop plays its motion or shows a state picture. No interaction, loot or switch. */
+export interface RoomArrival { prop?: number; state?: PropState; sound?: string; effect?: string; hide?: true }
 /**
- * Gathered so many of one item and standing in `area`, the game is won once. `area`: [x, y, width, height] in cells.
+ * Reach `area` with `count` items, or just reach it when `item` is null and `count` is zero. `area`: [x, y, width, height] in cells.
  * `prop`: the placed prop that moves then, by its order (its index when it has none), as an exit's `switch`. `sound`: heard then.
  * `collectedSound`: heard once when the count is first reached, instead of the room's `pickupSound`.
  */
-export interface RoomGoal { item: string; count: number; area: [number, number, number, number]; prop?: number; sound?: string; collectedSound?: RoomMusic }
+export interface RoomGoal extends RoomArrival { item: string | null; count: number; area: [number, number, number, number]; collectedSound?: RoomMusic }
 export const MAX_GOAL_COUNT = 999
 /** The items a room needs pictures of: those placed, those its doors and props give and the one its goal counts. */
 export const roomItemNames = ({ items = [], exits = [], props = [], goal }: Partial<Pick<MapV2, 'items' | 'exits' | 'props' | 'goal'>>): Set<string> =>
-  new Set([...items.map(({ asset }) => asset), ...goal ? [goal.item] : [], ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
+  new Set([...items.map(({ asset }) => asset), ...goal?.item ? [goal.item] : [], ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
     ...props.flatMap(({ change }) => change?.drop ? [change.drop.asset] : [])])
 
 export type RoomEffect = { asset: string; at: Point; order: number; front: boolean; repeat: boolean } &
@@ -451,12 +456,20 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   return (pictures.length ? { ...withoutPictures, pictures } : withoutPictures) as unknown as MapOutput
 }
 
+function validArrival(v: Record<string, unknown>): boolean {
+  return (v.prop === undefined || (integer(v.prop) && v.prop >= 0)) &&
+    (v.state === undefined || (v.prop !== undefined && PROP_STATES.some(state => state === v.state))) &&
+    (v.sound === undefined || (typeof v.sound === 'string' && PLAY_ID.test(v.sound))) &&
+    (v.effect === undefined || (typeof v.effect === 'string' && PLAY_ID.test(v.effect))) &&
+    (v.hide === undefined || v.hide === true)
+}
+
 export function isRoomGoal(v: unknown, [cols, rows]: Point): v is RoomGoal {
-  if (!isRecord(v) || !name(v.item) || !integer(v.count) || v.count < 1 || v.count > MAX_GOAL_COUNT) return false
+  if (!isRecord(v) || !validArrival(v) || !integer(v.count)) return false
+  if (v.item === null ? v.count !== 0 || v.collectedSound !== undefined : !name(v.item) || v.count < 1 || v.count > MAX_GOAL_COUNT) return false
   if (!Array.isArray(v.area) || v.area.length !== 4 || !v.area.every(integer)) return false
   const [x, y, width, height] = v.area as number[]
   return x >= 0 && y >= 0 && width >= 1 && height >= 1 && x + width <= cols && y + height <= rows &&
-    (v.prop === undefined || (integer(v.prop) && v.prop >= 0)) && (v.sound === undefined || (typeof v.sound === 'string' && PLAY_ID.test(v.sound))) &&
     (v.collectedSound === undefined || isRoomMusic(v.collectedSound))
 }
 
@@ -528,6 +541,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) && (e.tall === undefined || (e.tall === true && s.view === 'side')) &&
+    (e.markerEffect === undefined || (typeof e.markerEffect === 'string' && PLAY_ID.test(e.markerEffect))) &&
+    (e.arrival === undefined || (isRecord(e.arrival) && validArrival(e.arrival))) &&
     (e.link === undefined || exitLink(e.link)) &&
     (e.moreLinks === undefined || moreLinks(e.moreLinks, e.link)) &&
     (e.reward === undefined || reward(e.reward)) && (e.end === undefined || e.end === true)) ||

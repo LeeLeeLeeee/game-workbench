@@ -96,20 +96,38 @@ def valid_sound(value):
             and type(value.get("volume")) is int and 0 <= value["volume"] <= 100)
 
 
+PROP_STATES = ("open", "broken", "flipped")  # 앱의 shared/maker/prop.ts PROP_STATES
+
+
+def play_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,47}", value) is not None
+
+
+def valid_arrival(arrival):
+    """앱의 shared/maker/map.ts validArrival과 같은 기준입니다."""
+    return (isinstance(arrival, dict)
+            and ("prop" not in arrival or type(arrival["prop"]) is int and arrival["prop"] >= 0)
+            and ("state" not in arrival or "prop" in arrival and arrival["state"] in PROP_STATES)
+            and all(key not in arrival or play_id(arrival[key]) for key in ("sound", "effect"))
+            and ("hide" not in arrival or arrival["hide"] is True))
+
+
 def valid_goal(goal, cols, rows):
-    """앱의 shared/maker/map.ts isRoomGoal과 같은 기준입니다."""
-    if not isinstance(goal, dict) or not asset_name(goal.get("item")):
+    """앱의 shared/maker/map.ts isRoomGoal과 같은 기준입니다. 모을 것 없이 도착만 하면 item은 null, count는 0입니다."""
+    if not valid_arrival(goal) or "item" not in goal:
         return False
     count, area = goal.get("count"), goal.get("area")
-    if type(count) is not int or not 1 <= count <= 999:
+    if type(count) is not int:
+        return False
+    if goal["item"] is None:
+        if count != 0 or "collectedSound" in goal:
+            return False
+    elif not asset_name(goal["item"]) or not 1 <= count <= 999:
         return False
     if not isinstance(area, list) or len(area) != 4 or any(type(n) is not int for n in area):
         return False
     x, y, width, height = area
     return (x >= 0 and y >= 0 and width >= 1 and height >= 1 and x + width <= cols and y + height <= rows
-            and ("prop" not in goal or type(goal["prop"]) is int and goal["prop"] >= 0)
-            and ("sound" not in goal or isinstance(goal["sound"], str)
-                 and re.fullmatch(r"[a-z][a-z0-9-]{0,47}", goal["sound"]) is not None)
             and ("collectedSound" not in goal or valid_sound(goal["collectedSound"])))
 
 
@@ -188,6 +206,7 @@ def valid_v2(s, layout, ids, in_map):
                    and ("framePosition" not in e or e["framePosition"] == "cell")
                    and ("frameFlip" not in e or e["frameFlip"] is True)
                    and ("opens" not in e or e["opens"] in ("enemy-clear", "switch", "key"))
+                   and ("markerEffect" not in e or play_id(e["markerEffect"])) and ("arrival" not in e or valid_arrival(e["arrival"]))
                    and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame", "lockedFrame"))):
         return False
     exits = layout["exits"]

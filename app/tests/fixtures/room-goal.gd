@@ -163,6 +163,21 @@ func _run() -> void:
 	var plain := await _open("plain")
 	result.plain = [_line(plain)]
 	_name_items(plain)
+	if plain.room.view == "quarter":
+		plain.room._block_cell(Vector2i(7, 3), true)
+		await _to(plain, "near")
+		result.closed = _line(plain)
+		var first: Sprite2D = plain.objects._pickups[0].sprite
+		var icon := first.texture
+		var empty := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+		empty.set_pixel(11, 11, Color.WHITE)
+		first.texture = ImageTexture.create_from_image(empty)
+		plain.room._block_cell(Vector2i(7, 3), false)
+		await _frames(4)
+		result.margin = _line(plain)
+		first.texture = icon
+	await _to(plain, "near")
+	result.near = _line(plain)
 	await _to(plain, "gear1")
 	paused = true
 	await create_timer(0.25).timeout
@@ -170,5 +185,23 @@ func _run() -> void:
 	paused = false
 	await _gather(plain, ["gear2", "gear3", "clock"])
 	result.plain.append_array([_line(plain), plain.ending.won])
+	var arrive := await _open("arrive")
+	var before := _clock(arrive).texture
+	await _to(arrive, "inside")
+	result.arrival = [arrive.ending.goal_lines(), paused, _clock(arrive).texture != before, arrive.ending._sound.playing, arrive.ending._effect != null]
+	await create_timer(0.48).timeout
+	result.arrival.append_array([arrive.player.visible, arrive.ending.showing, arrive.ending.shown])
+	await create_timer(0.45).timeout
+	result.arrival.append(arrive.ending.shown)
+	var depart := await _open("depart")
+	var marker: Dictionary = depart.objects.effects._entries[0]
+	await create_timer(0.88).timeout
+	result.marker = [marker.point.visible, marker.point.position == depart.room.cell_center(Vector2i(20, 3)), marker.ms < marker.cycle]
+	depart.links._leave("out")
+	result.depart = [paused, depart.ending.showing]
+	await create_timer(0.48).timeout
+	result.depart.append(current_scene == depart)
+	var next := await _next(depart)
+	result.depart.append_array([paused, next != null and next.player.visible])
 	print("ROOM_GOAL " + JSON.stringify(result))
 	quit()

@@ -125,9 +125,9 @@ export function RoomPlanPanel({ gameId, room, map, snapshot, disabled, onGoal, o
         {goal.destination && <p>도착할 곳 · {goal.destination}</p>}
         {goal.action && <p>성공하면 · {goal.action}</p>}
         {itemPick(goal.item, goal.name)}
-        {map.goal && state === 'different' && <p>방 · {roomAssetName(snapshot, { kind: 'item', name: map.goal.item })} {map.goal.count}개</p>}
+        {map.goal && state === 'different' && <p>방 · {map.goal.item ? roomAssetName(snapshot, { kind: 'item', name: map.goal.item }) + ' ' + map.goal.count + '개' : '모을 것 없음'}</p>}
         {state === 'same' ? <p className="room-plan-state">{usable ? '방 목표와 같음' : '개수는 방 목표와 같음'}</p>
-          : <Button disabled={disabled} onClick={applyGoal}>{state === 'missing' ? '방 목표로 옮기고 도착할 곳 그리기' : '방 목표를 기획 값으로 바꾸기'}</Button>}
+          : <Button disabled={disabled || (map.goal?.item === null && !usable)} onClick={applyGoal}>{state === 'missing' ? '방 목표로 옮기고 도착할 곳 그리기' : '방 목표를 기획 값으로 바꾸기'}</Button>}
       </div>}
       {result && <div className="room-plan-part">
         <h3>{sketch ? '방 그림' : '기획에서 방 그림이 빠짐'}</h3>

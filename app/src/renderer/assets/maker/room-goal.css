@@ -26,3 +26,11 @@
 .room-plan-card > summary { color: var(--white); font-weight: 600; cursor: pointer; }
 .room-plan-card .room-plan { padding: 8px 0 0; }
 .room-plan-card .room-plan > h2 { display: none; }
+
+.room-arrive-exit { padding: 6px; }
+.room-arrive-exit summary { cursor: pointer; }
+.room-arrive-exit .room-goal-part { margin-top: 8px; border: 0; padding: 0; }
+.room-arrive-hero { position: absolute; pointer-events: none; animation: room-enter 250ms linear forwards; }
+@keyframes room-enter { to { transform: scale(0); } }
+.room-arrive-effect { pointer-events: none; animation: room-burst steps(1) forwards; }
+@keyframes room-burst { to { visibility: hidden; } }

@@ -155,13 +155,18 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			room.add_actor(sprite, order)
 		if decoration:
 			continue
-		_pickups.append({"node": point, "key_id": key_id, "id": id, "asset": str(item.get("asset", "")), "key": not key_id.is_empty()})
+		_pickups.append({"node": point, "sprite": sprite, "key_id": key_id, "id": id, "asset": str(item.get("asset", "")), "key": not key_id.is_empty()})
 	_taken = _links.picked_count()
 	_total = _pickups.size() + _taken
-	if not data.get("effects", []).is_empty():
+	var room_effects: Array = data.get("effects", []).duplicate()
+	for door: Dictionary in data.get("exits", []):
+		if not door.has("markerEffect"): continue
+		var at: Vector2 = room.cell_center(Vector2i(door.cell[0], door.cell[1]))
+		room_effects.append({"asset": door.markerEffect, "at": [at.x, at.y], "when": "always", "repeat": true, "front": false, "order": -1})
+	if not room_effects.is_empty():
 		effects = RoomEffects.new()
 		add_child(effects)
-		effects.setup(room, data.effects, host.get("player"))
+		effects.setup(room, room_effects, host.get("player"))
 	_read_changing(data.get("props", []))
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
@@ -285,7 +290,7 @@ func _drop(entry: Dictionary) -> void:
 	point.position = spot
 	point.add_child(sprite)
 	_room.add_actor(point, int(entry.sprite.get_meta("map_order", 0)), sprite)
-	_pickups.append({"node": point, "drop": drop, "id": entry.id, "asset": str(drop.asset), "key": drop.get("role") == "key", "wait": DROP_SECONDS})
+	_pickups.append({"node": point, "sprite": sprite, "drop": drop, "id": entry.id, "asset": str(drop.asset), "key": drop.get("role") == "key", "wait": DROP_SECONDS})
 	_total += 1
 
 ## Called once for each enemy that falls (side_fight.gd). What it leaves falls out of it onto the floor.
@@ -325,7 +330,7 @@ func _lay(id: String, left: Dictionary) -> Sprite2D:
 	point.position = Vector2(left.at[0], left.at[1])
 	point.add_child(sprite)
 	_room.add_actor(point, 0, sprite)
-	_pickups.append({"node": point, "left": left, "id": id, "asset": left.item, "key": false, "wait": DROP_SECONDS})
+	_pickups.append({"node": point, "sprite": sprite, "left": left, "id": id, "asset": left.item, "key": false, "wait": DROP_SECONDS})
 	_total += 1
 	return sprite
 
@@ -390,7 +395,7 @@ func _show_rewards() -> void:
 			continue
 		given.name = "ArrivalReward"
 		_room.add_actor(given, 0)
-		_pickups.append({"node": given, "reward": reward, "id": "", "asset": str(reward.get("asset")), "key": reward.get("role") == "key"})
+		_pickups.append({"node": given, "sprite": given, "reward": reward, "id": "", "asset": str(reward.get("asset")), "key": reward.get("role") == "key"})
 		_total += 1
 
 func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
@@ -516,13 +521,12 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	var at := _room.to_local(player.global_position)
-	var radius := _room.tile_size * PICKUP_RADIUS_TILES
 	for pickup: Dictionary in _pickups.duplicate():
 		var node: Node2D = pickup.node
 		if pickup.get("wait", 0.0) > 0.0:
 			pickup.wait -= delta
 			continue
-		if not is_instance_valid(node) or _pickup_distance_squared(_room.to_local(node.global_position) - at) > radius * radius:
+		if not is_instance_valid(node) or _pickup_distance_squared(pickup, at) == INF:
 			continue
 		if _is_weapon(pickup):
 			if _weapons.held.item.is_empty():
@@ -610,7 +614,7 @@ func _take(pickup: Dictionary) -> void:
 ## How many of the goal's item are still to be picked up, 0 without a goal.
 func _goal_missing() -> int:
 	var goal := _goal()
-	return 0 if goal.is_empty() else int(goal.count) - _links.item_count(goal.item)
+	return 0 if goal.is_empty() or goal.item == null else int(goal.count) - _links.item_count(goal.item)
 
 ## One sound for a step, after it: with the last one the goal may have been reached, and then only its own sound is heard.
 func _hear_pickup() -> void:
@@ -654,12 +658,12 @@ func _other_weapon() -> Dictionary:
 		return {}
 	var at := _room.to_local(player.global_position)
 	var best := {}
-	var nearest := pow(_room.tile_size * PICKUP_RADIUS_TILES, 2.0)
+	var nearest := INF
 	for pickup: Dictionary in _pickups:
 		if not _is_weapon(pickup) or pickup.asset == _weapons.held.item or pickup.get("wait", 0.0) > 0.0 or not is_instance_valid(pickup.node):
 			continue
-		var distance := _pickup_distance_squared(_room.to_local(pickup.node.global_position) - at)
-		if distance <= nearest:
+		var distance := _pickup_distance_squared(pickup, at)
+		if distance != INF and distance <= nearest:
 			nearest = distance
 			best = pickup
 	return best
@@ -708,7 +712,7 @@ func _swap(found: Dictionary) -> void:
 	point.position = spot
 	point.add_child(sprite)
 	_room.add_actor(point, 0, sprite)
-	_pickups.append({"node": point, "id": "", "asset": before.item, "key": false, "shots": before})
+	_pickups.append({"node": point, "sprite": sprite, "id": "", "asset": before.item, "key": false, "shots": before})
 
 func _show_up_mark() -> void:
 	if _other_weapon().is_empty() or not is_instance_valid(hero_picture):
@@ -722,11 +726,31 @@ func _show_up_mark() -> void:
 	_up_mark.global_position = (hero_picture.global_position + Vector2(0, hero_top - 5.0)).round()
 	_up_mark.show()
 
-func _pickup_distance_squared(offset: Vector2) -> float:
+## Keep ground distance for weapon ordering. INF means the item is out of reach.
+func _pickup_distance_squared(pickup: Dictionary, at: Vector2) -> float:
+	var there := _room.to_local(pickup.node.global_position)
+	var offset := there - at
 	if _room.view == "quarter":
 		# Invert the map's diamond projection on the offset (map.gd cell_center), in tile-size pixels.
 		offset = Vector2(offset.x + 2.0 * offset.y, -offset.x + 2.0 * offset.y)
-	return offset.length_squared()
+	var distance := offset.length_squared()
+	var radius := _room.tile_size * PICKUP_RADIUS_TILES
+	if distance <= radius * radius:
+		return distance
+	if _room.view != "quarter" or not pickup.has("sprite") or not is_instance_valid(hero_picture):
+		return INF
+	# A neighbouring diamond can overlap the hero on screen. Don't reach through walls or across cliffs.
+	var cells := (_room.cell_at(at) - _room.cell_at(there)).abs()
+	if cells.x > 1 or cells.y > 1 or not _room.can_move(at, there):
+		return INF
+	var sprite: Sprite2D = pickup.sprite
+	var shared := (hero_picture.global_transform * hero_picture.get_rect()).intersection(sprite.global_transform * sprite.get_rect())
+	for y in range(floori(shared.position.y), ceili(shared.end.y)):
+		for x in range(floori(shared.position.x), ceili(shared.end.x)):
+			var pixel := Vector2(x + 0.5, y + 0.5)
+			if hero_picture.is_pixel_opaque(hero_picture.to_local(pixel)) and sprite.is_pixel_opaque(sprite.to_local(pixel)):
+				return distance
+	return INF
 
 func _goal() -> Dictionary:
 	return _host.ending.goal if _host.ending != null else {}
@@ -739,7 +763,7 @@ func _show() -> void:
 	if not goal.is_empty():
 		lines.append_array(_host.ending.goal_lines())
 	# With nothing else to pick up it would be the goal's count again.
-	if _total > 0 and (goal.is_empty() or _taken != _links.item_count(goal.item)
+	if _total > 0 and (goal.is_empty() or goal.item == null or _taken != _links.item_count(goal.item)
 			or _pickups.any(func(pickup: Dictionary) -> bool: return pickup.key or pickup.asset != goal.item)):
 		lines.append("주운 것 %d/%d" % [_taken, _total])
 	if not _notice.is_empty():

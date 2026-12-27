@@ -619,7 +619,10 @@ func _leave(id: String) -> void:
 	if ways.is_empty():
 		# A door with both a link and an end follows its link, as the app reads it.
 		if is_same(_exits[id].get("end"), true) and _host.get("ending") != null:
-			_host.ending.win()
+			if _exits[id].has("arrival"):
+				_host.ending.leave(_exits[id])
+			else:
+				_host.ending.win()
 		return
 	if ways.size() == 1:
 		_follow(id, ways[0])
@@ -674,6 +677,12 @@ func _follow(id: String, link: Dictionary) -> void:
 	var target := _destination(link)
 	if target.is_empty():
 		return
+	if _exits[id].has("arrival") and _host.get("ending") != null:
+		_host.ending.leave(_exits[id], _travel.bind(id, target))
+		return
+	_travel(id, target)
+
+func _travel(id: String, target: Dictionary) -> void:
 	var tree := get_tree()
 	var life: Variant = _host.get("life")
 	if life is Object and is_instance_valid(life):

@@ -35,6 +35,7 @@ export interface RoomPropImage { skipShadow?: boolean; image: RoomImage; footpri
   goalMotion?: RoomPropLayer
   /** The looks it can change to in play whose pictures are there. */
   states?: PropState[]
+  stateImages?: Partial<Record<PropState, RoomImage>>
   exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor'
   exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
@@ -393,7 +394,7 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
   return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
-const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers' | 'goalMotion'>, at: Point, anchor: Point, scale: number,
+const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers' | 'goalMotion' | 'stateImages'>, at: Point, anchor: Point, scale: number,
   order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall' | 'height', index: number, rise = 0) => ({
   x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - rise - anchor[1] * scale),
   sortY: heightSortY(at[1], rise), at, screenAt: [at[0], at[1] - rise] as Point, order, layer, prop, scale, kind, index,
@@ -683,6 +684,13 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     if (item) placed.push(sprite(item, at, item.anchor, 1, order, 0, 'item', index, height?.at(at)))
   })
   map.exits.forEach((exit, index) => {
+    const marker = exit.markerEffect && effects[exit.markerEffect]
+    if (marker) {
+      const center = roomCellFoot(map, exit.cell)
+      if (side) center[1] -= map.tileSize / 2
+      const rise = height?.at(center) ?? 0
+      placed.push(sprite(marker, center, marker.anchor, 1, -0.5, rise > 0 ? 0 : -2, 'exit', index, rise))
+    }
     const name = exit[roomExitPicture(exit, preview)] ?? exit.frame ?? ''
     if (!Object.hasOwn(props, name)) return
     // W93 frameFlip: mirrored about the anchor x, as a prop facing left.

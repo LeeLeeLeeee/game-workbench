@@ -22,8 +22,8 @@ export function roomDoors(view: CameraView, choices: { frames: string[]; props: 
 }
 
 /** Doors are placed like everything else, from pictures under the room. */
-export function RoomDoorDock({ map, choices, props, placing, door, picked, disabled, onDoor, onPick, children }: {
-  map: Pick<RoomPlacement, 'view' | 'exits' | 'size'>; choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
+export function RoomDoorDock({ map, choices, props, effects, placing, door, picked, disabled, onDoor, onPick, children }: {
+  map: Pick<RoomPlacement, 'view' | 'exits' | 'size'>; choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']; effects?: RoomSnapshot['effects']
   placing: boolean; door: RoomDoor; picked: number | null; disabled: boolean
   onDoor: (door: RoomDoor) => void; onPick: (index: number) => void; children?: ReactNode
 }) {
@@ -44,7 +44,8 @@ export function RoomDoorDock({ map, choices, props, placing, door, picked, disab
       })}
       {map.exits.length > 0 && <span className="room-dock-line">놓은 출입구</span>}
       {map.exits.map((entry, index) => {
-        const image = entry.frame && props[entry.frame]?.image
+        const frame = entry.frame || entry.openFrame
+        const image = (frame && props[frame]?.image) || (entry.markerEffect && effects?.[entry.markerEffect]?.image)
         const label = `${names[index]} · 칸 (${entry.cell.join(', ')})`
         return <button key={entry.id} type="button" className="room-palette-card" disabled={disabled} aria-label={label} aria-pressed={picked === index} onClick={() => onPick(index)}>
           {image ? <RoomThumb image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">그림 없음</span>}
