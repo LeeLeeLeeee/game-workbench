@@ -37,6 +37,8 @@ def valid_brightness(value):
 
 
 def valid_front_walls(s, layout):
+    if "brightOutside" in layout and (s["view"] != "quarter" or type(layout["brightOutside"]) is not bool):
+        return False
     return "lowFrontWalls" not in layout or (s["view"] == "quarter" and layout.get("version") in (2, 3)
                                               and type(layout["lowFrontWalls"]) is bool)
 

@@ -88,7 +88,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
     `TERRAINS: ${tilesets.join('; ') || 'Choose clear terrain regions matching the description; no finished tilesets are selected.'}`,
     ...(!terrains.size ? [] : [`TERRAIN COLOURS: ${[...terrains.values()].map((t) => `${t.name}: ${t.color}`).join('; ')}. Use these representative colours for their terrain regions. The attached terrain strip shows one pure tile per terrain in this order.`]),
     ...(walls.length ? [`WALLS: ${walls.join('; ')}. Show where these walls enclose the space.`] : []),
-    `PROPS: ${props.join('; ') || 'No finished props are selected.'}. Use these by description, in the same camera and scale.`,
+    `PROPS: ${props.join('; ') || 'Illustrate a few location-specific landmarks and small details near the edges as references for future props'}. Use these by description, in the same camera and scale.`,
     `PALETTE: use ONLY ${spec.criteria.palette.colors.join(', ')}. Give each terrain a distinct representative colour. This overview supplies a one-pixel-per-tile colour map and a draft layout for Godot; it is not an engine-ready map.`,
     keepLine(spec)
   ].join('\n')
@@ -107,7 +107,9 @@ function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraVie
     '05-map': ['명령: `python3 tools/map/map.py <에셋 폴더>`. 02에서 확정한 지형 칸을 바탕으로 쓰고 배치에서 고친 칸을 그 위에 적용합니다.',
       ...placement,
       ...((spec.map.wallSets?.length ?? 0) ? [`고른 벽 세트는 ${spec.map.wallSets?.join(', ')}입니다. 벽을 배치할 때 이 목록의 벽 세트를 사용합니다.`] : []),
-      '첫 실행은 컨셉을 직접 보고 `--prop NAME X Y`를 필요한 수만큼 반복하거나 `--no-props`로 프롭이 없음을 명시합니다. 기존 배치에서 인자가 없으면 칠한 칸과 옮긴 프롭을 보존합니다. `--prop`은 프롭 목록 전체를 지정한 목록으로 교체하며 칸은 보존하고, `--no-props`는 모두 지웁니다. `--terrain X Y TERRAIN`을 반복해 지형 ID 또는 정확한 이름으로 칸을 바꿉니다. 각 실행은 추가·제거·유지한 프롭과 바꾼 칸 수를 알립니다. 이유만 있는 다시 요청도 이 명령으로 프롭이나 칸을 고칩니다. Python이 그림의 의미를 자동 인식하지 않습니다.',
+      '콘셉트나 설명에 쓰임이 분명한 소품만 놓습니다. 나루의 짐을 호박단지로 대신하지 않습니다. 소품을 놓을 때는 tools/map/steps/05-map.md의 「소품을 놓고 한 화면씩 보기」를 따릅니다. --preview로 05-map/try.png를 보고 한 번 다듬은 뒤 --preview 없이 전체 명령을 실행합니다.',
+      '소품이 없으면 콘셉트에 보이는 것부터 큰 것 하나, 중간 둘, 작은 둘 정도를 제안합니다. 이미 놓았다면 --preview가 알려 준 모자란 크기나 빈 화면에 필요한 것만 제안합니다. 장식 후보 위치도 봅니다. 배치 명령에 --suggest-prop 크기(큰/중간/작은) "이름" 바닥가로 바닥세로 위쪽여유 "놓을 곳과 모양, 색"을 반복합니다. 상세 규칙은 05-map.md를 따릅니다.',
+      '첫 실행은 컨셉을 직접 보고 `--prop NAME X Y`를 필요한 수만큼 반복하거나 `--no-props`로 프롭이 없음을 명시합니다. 기존 배치에서 인자가 없으면 칠한 칸과 옮긴 프롭을 보존합니다. `--prop`과 `--scaled-prop NAME X Y 정수배율`은 함께 프롭 목록 전체를 지정한 목록으로 교체하며 칸은 보존하고, `--no-props`는 모두 지웁니다. `--terrain X Y TERRAIN`을 반복해 지형 ID 또는 정확한 이름으로 칸을 바꿉니다. 각 실행은 추가·제거·유지한 프롭과 바꾼 칸 수를 알립니다. 이유만 있는 다시 요청도 이 명령으로 프롭이나 칸을 고칩니다. Python이 그림의 의미를 자동 인식하지 않습니다.',
       '모든 위치는 0부터 시작하는 타일 좌표입니다. 프롭 (X,Y)는 발판의 첫 칸이며 w×h 발판은 (X,Y)부터 (X+w-1,Y+h-1)까지 정확히 w×h칸을 덮습니다. 프롭의 기준점을 이 발판 투영 영역의 아래 중앙에 맞춥니다. 같은 규칙을 옆·탑다운·쿼터뷰에 씁니다.',
       '47장은 각 칸의 blob mask를 씁니다. 16장은 네 데이터 칸을 모은 모서리에 반 칸 옮긴 dual-grid로 그립니다. 쿼터뷰는 같은 2:1 마름모입니다. 경계를 잇는 재질 쌍의 타일셋이 없거나 세 재질 이상이 만나는 곳은 색 블록으로 남기고 표시합니다. 가짜 연결을 만들지 않습니다.',
       '결과: `map.json` {size, tileSize, terrain: [[재질 ID]], props: [{name,x,y}]}와 `map-preview.png`. 실제 타일과 프롭으로 그린 미리보기이며, 없으면 색 블록입니다. 그림과 Godot용 배치 초안만 제공합니다. Godot에서 실제 배치·충돌·동작 설정은 사용자가 합니다. needs_review로 멈추고 앱의 확정을 기다립니다.']

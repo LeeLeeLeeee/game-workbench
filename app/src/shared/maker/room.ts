@@ -286,6 +286,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.ambience) layout.push({ ambience: map.ambience })
   if (map.pickupSound) layout.push({ pickupSound: map.pickupSound })
   if (map.footShadows !== undefined) layout.push({ footShadows: map.footShadows })
+  if (map.brightOutside) layout.push({ brightOutside: true })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
   if (details) layout.push({ terrainDetailEdits: details })
@@ -321,7 +322,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
   const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
-    ...withoutMapHeight(map), footShadows: true, ...(source.view === 'quarter' && { lowFrontWalls: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
+    ...withoutMapHeight(map), footShadows: true, ...(source.view === 'quarter' && { lowFrontWalls: true, brightOutside: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
     preview: { size: mapCanvas({ ...source, size }), origin: [0, 0] }
   }, {})

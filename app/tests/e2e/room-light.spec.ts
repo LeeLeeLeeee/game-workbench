@@ -79,30 +79,32 @@ const baseMap: RoomPlacement = {
   wallPieces: [], exits: [], feet: {}, passEdits: [], pass: Array(12).fill('.'.repeat(16)), seed: 1
 }
 
-test('the room stage and Godot draw the same darker floor outside the room', async () => {
-
-  const ground = diamondGround()
-  const actor = roomImage(12, 24)
-  for (let i = 0; i < actor.data.length; i += 4) actor.data.set([145, 180, 100, 255], i)
-  const game = makeGame(baseMap, ground, actor)
-  try {
-    const actors: RoomSnapshot['actors'] = { hero: { anchor: [6, 24], file: 'res://hero.png', image: actor, visibleBounds: { left: 0, right: 12, height: 24 } } }
-    const sprites = roomSprites(baseMap, {}, actors)
-    const stage = roomPreview(roomOutsideFloor(ground, baseMap), sprites).image
-    // Outside the diamond the stage is no longer empty.
-    expect([...stage.data.subarray(0, 4)]).not.toEqual([0, 0, 0, 0])
-    const actual = await capture(game)
-    expect([actual.width, actual.height]).toEqual([stage.width, stage.height])
-    const diffs: string[] = []
-    for (let i = 0; i < stage.data.length; i += 4) {
-      const a = [...actual.data.subarray(i, i + 4)], b = [...stage.data.subarray(i, i + 4)]
-      if (a.join() !== b.join()) diffs.push(`${(i / 4) % 224},${Math.floor(i / 4 / 224)} godot ${a} app ${b}`)
+for (const brightOutside of [false, true]) {
+  test(`the room stage and Godot repeat the ground alike (brightOutside=${brightOutside})`, async () => {
+    const map = { ...baseMap, brightOutside }
+    const ground = diamondGround()
+    const actor = roomImage(12, 24)
+    for (let i = 0; i < actor.data.length; i += 4) actor.data.set([145, 180, 100, 255], i)
+    const game = makeGame(map, ground, actor)
+    try {
+      const actors: RoomSnapshot['actors'] = { hero: { anchor: [6, 24], file: 'res://hero.png', image: actor, visibleBounds: { left: 0, right: 12, height: 24 } } }
+      const sprites = roomSprites(map, {}, actors)
+      const stage = roomPreview(roomOutsideFloor(ground, map), sprites).image
+      // Outside the diamond the stage is no longer empty.
+      expect([...stage.data.subarray(0, 4)]).not.toEqual([0, 0, 0, 0])
+      const actual = await capture(game)
+      expect([actual.width, actual.height]).toEqual([stage.width, stage.height])
+      const diffs: string[] = []
+      for (let i = 0; i < stage.data.length; i += 4) {
+        const a = [...actual.data.subarray(i, i + 4)], b = [...stage.data.subarray(i, i + 4)]
+        if (a.join() !== b.join()) diffs.push(`${(i / 4) % 224},${Math.floor(i / 4 / 224)} godot ${a} app ${b}`)
+      }
+      expect(diffs.slice(0, 12), `${diffs.length} pixels differ`).toEqual([])
+    } finally {
+      rmSync(game, { recursive: true, force: true })
     }
-    expect(diffs.slice(0, 12), `${diffs.length} pixels differ`).toEqual([])
-  } finally {
-    rmSync(game, { recursive: true, force: true })
-  }
-})
+  })
+}
 
 test('the room stage and Godot light a dim room around a light prop alike', async () => {
 
@@ -181,8 +183,8 @@ test('a lamp placed at twice its size and a lit door frame light the room the sa
   }
 })
 
-for (const [columns, rows, tile, walls] of [[16, 12, 16, false], [24, 18, 32, true]] as const) {
-  test(`the ${columns}×${rows} room extends its floor pixel for pixel with Godot`, async () => {
+for (const [columns, rows, tile, walls, brightOutside] of [[16, 12, 16, false, false], [24, 18, 32, true, false], [24, 18, 32, true, true]] as const) {
+  test(`the ${columns}×${rows} room extends its floor pixel for pixel with Godot (brightOutside=${brightOutside})`, async () => {
 
     const width = (columns + rows) * tile / 2, height = (columns + rows) * tile / 4
     const ground = roomImage(width, height)
@@ -196,7 +198,7 @@ for (const [columns, rows, tile, walls] of [[16, 12, 16, false], [24, 18, 32, tr
       Array.from({ length: columns }, (_, x) => at(x, y)))
     const rim = (x: number, y: number) => x === 0 || x === columns - 1 || y === 0 || y === rows - 1
     const map: RoomPlacement = {
-      ...baseMap, size: [columns, rows], tileSize: tile, actors: [],
+      ...baseMap, size: [columns, rows], tileSize: tile, actors: [], ...(brightOutside && { brightOutside }),
       ground: { file: 'map-ground.png', size: [width, height] }, preview: { size: [width, height], origin: [0, 0] },
       terrain: grid((x, y) => walls && rim(x, y) ? 'rim' : 'floor'),
       terrains: [{ id: 'floor', name: 'Floor', color: '#777777', pass: 'walk' },

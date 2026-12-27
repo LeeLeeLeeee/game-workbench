@@ -196,6 +196,7 @@ export interface MapV2 extends MapLayout {
   wallSets: { name: string; height: number; lowHeight: number; shape?: 'box' }[]
   /** Quarter box sets only. Omitted means all four walls stay high. */
   lowFrontWalls?: boolean
+  brightOutside?: boolean
   /** Omitted in older rooms, where only a character setting can enable a shadow. */
   footShadows?: boolean
   walls: (string | null)[][]
@@ -493,6 +494,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
   if (v.footShadows !== undefined && typeof v.footShadows !== 'boolean') return false
+  if (v.brightOutside !== undefined && (s.view !== 'quarter' || typeof v.brightOutside !== 'boolean')) return false
   if (v.lowFrontWalls !== undefined && (s.view !== 'quarter' || typeof v.lowFrontWalls !== 'boolean')) return false
   const quarterBoxes = new Set<string>()
   const wallNames = new Set<string>()

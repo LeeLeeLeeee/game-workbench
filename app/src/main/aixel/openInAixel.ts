@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import type { AixelOpenResult, AixelOpenTarget } from '../../shared/aixelOpen'
+import type { AixelOpenResult, AixelOpenTarget, RoomPropForm } from '../../shared/aixelOpen'
 import type { GameEntry } from '../../shared/types'
 import { effectAixelId } from '../assets/playAssets'
 import { registeredAsset } from '../assets/scan'
@@ -16,12 +16,20 @@ import { readAixelManagement } from './library'
  */
 
 /** The request aixel reads (aixel src/shared/openRequest.ts). */
-export interface AixelOpenRequest {
+export type AixelOpenRequest = {
   library: string
   screen: 'asset' | 'motions' | 'path'
   assetId?: string
   motion?: string
   sendTo?: string
+} | {
+  library: string
+  screen: 'new-asset'
+  kind: 'prop'
+  name: string
+  request: string
+  gameId: string
+  room: { game: string; name: string; form: RoomPropForm }
 }
 
 const HANDOFF_NOBODY = 3
@@ -69,6 +77,10 @@ export function aixelRequest(game: GameEntry, target: AixelOpenTarget): AixelOpe
   }
   const library = game.aixelLibrary
   if (!library) return { status: 'problem', message: '이 게임에 aixel 라이브러리를 잇지 않았습니다. 설정 › aixel에서 라이브러리를 고르세요.' }
+  if (target.screen === 'new-prop') {
+    return { library, screen: 'new-asset', kind: 'prop', name: target.name, request: target.request,
+      gameId: game.id, room: { game: game.name, name: target.room, form: target.form } }
+  }
   if (target.screen === 'path' || !assetId) return { library, screen: 'path' }
   if (target.screen === 'motions') return { library, screen: 'motions', assetId, ...(target.motion ? { motion: target.motion } : {}) }
   return { library, screen: 'asset', assetId, ...(target.screen === 'asset' && target.sendHere ? { sendTo: game.id } : {}) }

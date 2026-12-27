@@ -13,6 +13,8 @@ const OUTSIDE_FLOOR := 0.42
 # last value past 10. Kept in sync with app/src/shared/maker/roomLightRules.json (outsideFade) and roomOutsideFloor().
 const OUTSIDE_API := 1
 const OUTSIDE_FADE: Array[float] = [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744, 0.1477, 0.1285, 0.1147, 0.1049, 0.0978]
+const BRIGHT_OUTSIDE_API := 1
+const BRIGHT_OUTSIDE_FADE: Array[float] = [0.68, 0.6176, 0.573, 0.5409, 0.518, 0.5016, 0.4898, 0.4813, 0.4753, 0.471, 0.4678]
 const OUTSIDE_HASH := Vector2i(92821, 68917)
 # The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
 const LIGHT_API := 1
@@ -1067,11 +1069,12 @@ func _build_outside_floor(ground: Texture2D, data: Dictionary, copies := false) 
 	source.convert(Image.FORMAT_RGBA8)
 	_outside_below = tile_size * 0.75
 	var cells := outside_cells(data)
+	var bright: bool = data.get("brightOutside") == true
 	if not copies and not cells.is_empty() and tile_size % 4 == 0:
-		_build_outside_ground(source, cells)
+		_build_outside_ground(source, cells, BRIGHT_OUTSIDE_FADE if bright else OUTSIDE_FADE)
 		_build_outside_overlap(source)
 		return
-	_build_outside_copies(source)
+	_build_outside_copies(source, BRIGHT_OUTSIDE_FADE[0] if bright else OUTSIDE_FLOOR)
 
 ## Room cells whose floor can continue outside: the base terrain (the walkable terrain on most cells, the first listed on a
 ## tie, as the app's emptyRoom picks it) where all eight neighbours are the same terrain inside the room, so no join to
@@ -1106,7 +1109,8 @@ static func outside_cells(data: Dictionary) -> Array[Vector2i]:
 ## The outside floor colour at a room pixel (px, py) as RGBA bytes, the same rule as the app's roomOutsideFloor: the cell the
 ## pixel's centre falls in takes one of `cells` by a hash of its coordinates, the pixel is read at the same place in that
 ## cell of the plain ground, and darkened by the pixel's distance from the room. Exposed for the app's table test.
-static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, rows: int, tile: int, px: int, py: int) -> PackedByteArray:
+static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, rows: int, tile: int, px: int, py: int, bright := false) -> PackedByteArray:
+	var curve := BRIGHT_OUTSIDE_FADE if bright else OUTSIDE_FADE
 	var twice := 2 * tile
 	# 2T × the cell coordinates of the pixel's centre (app mapCellAt), integers.
 	var u := 2 * px + 4 * py + 3 - rows * tile
@@ -1126,9 +1130,9 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 		return out
 	var d := maxi(0, maxi(maxi(-u, u - columns * twice), maxi(-v, v - rows * twice)))
 	var at := d / twice
-	var fade: float = OUTSIDE_FADE[OUTSIDE_FADE.size() - 1]
-	if at < OUTSIDE_FADE.size() - 1:
-		fade = OUTSIDE_FADE[at] + (OUTSIDE_FADE[at + 1] - OUTSIDE_FADE[at]) * (float(d - at * twice) / twice)
+	var fade: float = curve[curve.size() - 1]
+	if at < curve.size() - 1:
+		fade = curve[at] + (curve[at + 1] - curve[at]) * (float(d - at * twice) / twice)
 	out[0] = roundi(color.r8 * fade)
 	out[1] = roundi(color.g8 * fade)
 	out[2] = roundi(color.b8 * fade)
@@ -1139,7 +1143,7 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 ## screen is larger (the camera centres there) and by one cell for camera shake; as pieces of at most 2048 px. The same bytes as outside_pixel() at every
 ## pixel: cells ten or more cells from the room all have the last fade, so they are copied from darkened cells through the
 ## shape every cell has on the grid; only the band nearer the room is worked out pixel by pixel.
-func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
+func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[float]) -> void:
 	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
 		float(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
 	# A game that lets its viewport grow with the window (stretch aspect expand) shows more; take the size it has now.
@@ -1153,8 +1157,8 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 	var half := tile_size / 2
 	var quarter := tile_size / 4
 	var twice := 2 * tile_size
-	var steps := OUTSIDE_FADE.size() - 1
-	var last: float = OUTSIDE_FADE[steps]
+	var steps := curve.size() - 1
+	var last: float = curve[steps]
 	# The pixels whose centres fall in cell (0, 0), from its top-left; every cell has this shape.
 	var shape: Array[Vector2i] = []
 	var origin := Vector2i((size.y - 1) * half, 0)
@@ -1174,7 +1178,7 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 	var fades := PackedFloat64Array()
 	for d in steps * twice:
 		var step := d / twice
-		fades.append(OUTSIDE_FADE[step] + (OUTSIDE_FADE[step + 1] - OUTSIDE_FADE[step]) * (float(d - step * twice) / twice))
+		fades.append(curve[step] + (curve[step + 1] - curve[step]) * (float(d - step * twice) / twice))
 	var data := source.get_data()
 	var sw := source.get_width()
 	var sh := source.get_height()
@@ -1340,7 +1344,7 @@ func _build_outside_overlap(source: Image) -> void:
 			_add_room_node(piece)
 
 ## Rooms without plain floor cells keep the old outside floor: darker copies of the whole room in the eight rooms around.
-func _build_outside_copies(source: Image) -> void:
+func _build_outside_copies(source: Image, factor: float) -> void:
 	# Darken on the CPU: the app stage rounds the same way, while a GPU modulate rounds differently.
 	var dark := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
 	var mapped: Dictionary[Color, Color] = {}
@@ -1350,7 +1354,7 @@ func _build_outside_copies(source: Image) -> void:
 			if pixel.a8 == 0:
 				continue
 			if not mapped.has(pixel):
-				mapped[pixel] = Color8(roundi(pixel.r8 * OUTSIDE_FLOOR), roundi(pixel.g8 * OUTSIDE_FLOOR), roundi(pixel.b8 * OUTSIDE_FLOOR), pixel.a8)
+				mapped[pixel] = Color8(roundi(pixel.r8 * factor), roundi(pixel.g8 * factor), roundi(pixel.b8 * factor), pixel.a8)
 			dark.set_pixel(x, y, mapped[pixel])
 	var texture := ImageTexture.create_from_image(dark)
 	var step_x := Vector2(size.x * tile_size / 2.0, size.x * tile_size / 4.0)

@@ -39,6 +39,7 @@ import { CheckList, StepDetails } from './progress/StepDetails'
 import { ResultViews, StagePills } from './progress/StagePills'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
+import { RoomPropIdeas } from './progress/RoomPropIdeas'
 import { StageNotes, stageHelp } from './progress/StageNotes'
 import { useAgentSettings, useAgentSettingsHub } from '../../wb/AgentSettingsContext'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
@@ -1108,6 +1109,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </div>}
         {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} makerStep={active.step} onOpenSettings={onOpenSettings} startInHead={runInHead} startBlocked={active.state === 'failed' || redoWithoutProgress} />}
       </section>}
+      {showFinal && room && mapPlacementStep?.outputs.some(o => o.file === '05-map/prop-ideas.json') &&
+        <RoomPropIdeas key={`${view.char}:${job.updatedAt}`} gameId={gameId} room={view.char} label={assetName} />}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={false} notes={stageNotes} failureHint={failureHint}
         humanCheck={humanCheck && <HumanCheck review={humanCheck} choices={checkChoices}
         onChoose={(id, choice) => setChecksByAttempt(previous => ({

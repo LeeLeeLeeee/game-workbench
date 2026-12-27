@@ -567,6 +567,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.ambience, b.ambience) && isDeepStrictEqual(a.pickupSound, b.pickupSound) &&
     isDeepStrictEqual(readMapPictures(a.pictures)?.map(visible), (b.pictures ?? []).map(visible)) &&
     a.footShadows === b.footShadows &&
+    !!a.brightOutside === !!b.brightOutside &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
     isDeepStrictEqual(readTerrainDetailEdits(a.terrainDetailEdits, b.size), readTerrainDetailEdits(b.terrainDetailEdits, b.size)) &&
     (a.brightness ?? 100) === (b.brightness ?? 100) && a.backdrop === b.backdrop
@@ -2047,7 +2048,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2327,6 +2328,7 @@ function checkPortraitLoader(scripts: string, room: RoomSnapshot): void {
   if (!existsSync(file) || !supportsPortraits(readFileSync(file, 'utf8'))) throw new Error(portraitLoaderOldMessage)
 }
 
+const roomOutsideOldMessage = '방 밖을 밝게 그리려면 게임의 Godot 애드온을 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 소품을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 
 class RoomWallAddonError extends Error {}
@@ -2353,6 +2355,7 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const lit = map.view === 'quarter' &&
     ((map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light))
   if (lit && roomLoaderApi(loader) < ROOM_LIGHT_API) throw new Error(roomLoaderOldMessage)
+  if (map.brightOutside && addonApi(loader, 'BRIGHT_OUTSIDE_API') < 1 && !readMapCompatibility(game).ownRoomLoader) throw new Error(roomOutsideOldMessage)
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {
