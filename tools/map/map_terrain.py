@@ -70,22 +70,41 @@ def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=N
         raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
     grid = classify(image, terrains)
     extra = {}
-    if spec["map"]["view"] == "side" and source is not None and len(terrains) == 2:
+    if spec["map"]["view"] == "side" and source is not None and len(terrains) >= 2:
         from map_geometry import side_ground
-        solid, air = sorted(terrains, key=lambda t: not t.get("draw", True))
-        if solid.get("draw", True) and not air.get("draw", True):
-            layout, drawing = side_hints(d, design) if design else ({}, [])
-            original = Image.fromarray(source).resize(image.size, Image.Resampling.BOX)
-            grid, ambiguous = side_ground(original, solid["id"], air["id"], layout, drawing)
+        layout, drawing = side_hints(d, design) if design else ({}, [])
+        original = Image.fromarray(source).resize(image.size, Image.Resampling.BOX)
+        # With a palette alone, reserve the most common sky colour for open space.
+        sky = Counter(grid[0]).most_common(1)[0][0]
+        air = next((t["id"] for t in terrains if not t.get("draw", True)),
+                   sets[0]["lower"] if sets and sets[0]["lower"] else sky)
+        solids = [t for t in terrains if t["id"] != air and t.get("draw", True)]
+        if solids:
+            warnings = []
+            mask, ambiguous = side_ground(original, solids[0]["id"], air, layout, drawing, warnings)
+            if ambiguous and sets and all(t.get("draw", True) for t in terrains) and not drawing:
+                # Painted two-material backgrounds have an explicit sky swatch.
+                mask = grid
+            materials = classify(image, solids)
+            grid = [[air if cell == air else materials[y][x] for x, cell in enumerate(row)]
+                    for y, row in enumerate(mask)]
+            terrains = [{**t, "pass": "walk" if t["id"] == air else "block"} for t in terrains]
+            if warnings:
+                extra["sideWarning"] = warnings[0]
             if ambiguous:
                 extra["sideAmbiguous"] = True
+                extra["sideAlternative"] = [[materials[y][x] if cell == air else air for x, cell in enumerate(row)]
+                                            for y, row in enumerate(mask)]
     if spec["map"]["view"] in ("top-down", "quarter") and source is not None and sets:
         tiles = {}
         for entry in sets:
             tiles.setdefault(entry["upper"], entry["tiles"][max(entry["tiles"])])
             if entry["lower"] is not None and not entry["lowerEmpty"]:
                 tiles.setdefault(entry["lower"], entry["lowerImage"])
-        grid, cells = classify_materials(source, spec["map"], box, tiles, grid)
+        restored = []
+        grid, cells = classify_materials(source, spec["map"], box, tiles, grid, restored)
+        if restored:
+            extra["restored"] = restored
         if cells:
             groups = {}
             for x, y in cells:
@@ -434,7 +453,20 @@ def review_settings(s, data, settings):
     return {"styles": sorted(styles, key=lambda entry: entry["id"]), "links": sorted(links, key=lambda entry: entry["name"])}
 
 
-def reclassified(d, spec, state, data, cells, name):
+def choose_side(data, choice):
+    if not data.get("sideAmbiguous"):
+        return data
+    result = {**data, "sideAmbiguous": False}
+    alternative = result.pop("sideAlternative", None)
+    if choice != "reverse":
+        return result
+    if alternative is None:  # 02 saved before multi-material choices
+        a, b = (t["id"] for t in data["terrains"][:2])
+        alternative = [[b if cell == a else a for cell in row] for row in data["terrain"]]
+    return {**result, "terrain": alternative}
+
+
+def reclassified(d, spec, state, data, cells, name, side_choice=None):
     from map import resources
     from map_geometry import valid_quarter_box
     from pixel import load_design
@@ -454,6 +486,15 @@ def reclassified(d, spec, state, data, cells, name):
         if not valid_quarter_box(box, source.shape[1], source.shape[0]):
             raise status.Stop("디자인의 마름모 영역을 다시 지정한 뒤 칸 색상표를 만드세요.")
     new = classified(d, spec, terrains, source=source, box=box, sets=sets, design=design[0]["file"])
+    new = choose_side(new, side_choice)
+    if data.get("sideAmbiguous") and side_choice in ("first", "reverse"):
+        # A different sky swatch must not move the boundary the user chose.
+        original = choose_side(data, side_choice)
+        sky = next((t["id"] for t in data["terrains"] if t.get("pass") == "walk" or not t.get("draw", True)),
+                   data["terrains"][1]["id"])
+        pair = sets[0]
+        new["terrain"] = [[pair["lower"] if cell == sky else pair["upper"] for cell in row]
+                          for row in original["terrain"]]
     saved, conflicts = colour_edits(d, spec, data["terrains"])
     edits, overwritten = merge_paint(saved, cells)
     entry = sets[0]
@@ -485,7 +526,7 @@ def classification_settings(s, data, link, previous):
     })
 
 
-def preview_classification(d, expected, cells, name, applied_token=None, settings=None):
+def preview_classification(d, expected, cells, name, applied_token=None, settings=None, side_choice=None):
     with locked(d, "map-decisions"):
         _, spec, _, state, _ = status.load(d)
         rec = review_step(spec, state)
@@ -493,7 +534,7 @@ def preview_classification(d, expected, cells, name, applied_token=None, setting
         if (expected != revision(d, rec, data) or status.changed_inputs(d, rec)
                 or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]})):
             raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
-        result, link, token, _ = reclassified(d, spec, state, data, cells, name)
+        result, link, token, _ = reclassified(d, spec, state, data, cells, name, side_choice)
         comparison = {"terrain": result["terrain"], "token": token, "kept": len(result["edits"])}
         if applied_token is None:
             return {**comparison, "terrains": used_terrains(result, (link["upper"], link["lower"]))}
@@ -573,7 +614,12 @@ def review(d):
             edits = {(c["x"], c["y"]) for c in data.get("edits", [])}
             if data.get("sideAmbiguous"):
                 result["sideAmbiguous"] = True
+                result["sideAlternative"] = painted(choose_side(data, "reverse"), data.get("edits", []))["terrain"]
                 result["edits"] = data.get("edits", [])
+            if data.get("sideWarning"):
+                result["sideWarning"] = data["sideWarning"]
+            if data.get("restored"):
+                result["restored"] = [c for c in data["restored"] if (c["x"], c["y"]) not in edits]
             if data.get("decorations"):
                 result["decorations"] = {color: [p for p in cells if tuple(p) not in edits]
                                          for color, cells in data["decorations"].items()}
@@ -676,10 +722,7 @@ def apply_confirmation(d, spec, st, dec):
             count = classification["overwritten"]
             return {**data, **classification, **choices, "decision": dec["id"]}, count
         if "sideChoice" in change:
-            data = {**data, "sideAmbiguous": False}
-            if change["sideChoice"] == "reverse":
-                a, b = (t["id"] for t in data["terrains"][:2])
-                data["terrain"] = [[b if cell == a else a for cell in row] for row in data["terrain"]]
+            data = choose_side(data, change["sideChoice"])
         edits, overwritten = merge_paint(saved, cells)
         if ("sideChoice" not in change and path.exists() and edits == data.get("edits", [])
                 and all(data.get(k) == v for k, v in choices.items())
@@ -743,7 +786,7 @@ def confirm(d, expected, cells, design_background=None, settings=None, reclassif
                 original_cells = reclassification["cells"]
                 if expected != current or not cells_valid(s, original_cells, {t["id"] for t in data["terrains"]}):
                     raise status.Stop("칸 색상표가 바뀌었습니다. 결과를 다시 비교하세요.")
-                classification, link, token, overwritten = reclassified(d, spec, st, data, original_cells, reclassification["tileset"])
+                classification, link, token, overwritten = reclassified(d, spec, st, data, original_cells, reclassification["tileset"], side_choice)
                 check_classification_token(reclassification["token"], token)
             edited = classification if classification is not None else data
             if not cells_valid(s, cells, {t["id"] for t in edited["terrains"]}):
@@ -826,7 +869,7 @@ def main():
             draft = json.load(sys.stdin)
             if args.action == "reclassify":
                 result = preview_classification(args.asset, draft["revision"], draft["cells"], draft["tileset"],
-                                                draft.get("token"), draft.get("settings"))
+                                                draft.get("token"), draft.get("settings"), draft.get("sideChoice"))
             else:
                 result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"),
                                  draft.get("settings"), draft.get("reclassification"), draft.get("sideChoice"))

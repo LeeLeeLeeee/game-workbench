@@ -289,7 +289,7 @@ def material_features(pixels):
     return np.concatenate(((pixels - light) / (light + 12), light / 510), axis=-1)
 
 
-def side_ground(image, solid, air, layout, drawing):
+def side_ground(image, solid, air, layout, drawing, warnings=None):
     width, height = image.size
     mask = np.zeros((height, width), dtype=bool)
 
@@ -300,9 +300,9 @@ def side_ground(image, solid, air, layout, drawing):
     boxes = layout.get("solid", [])
     if isinstance(boxes, list):
         for box in boxes:
-            if isinstance(box, list) and point(box[:2]) and point(box[2:]):
+            if isinstance(box, list) and len(box) == 4 and all(type(i) is int for i in box):
                 x, y, right, bottom = box
-                mask[y:bottom + 1, x:right + 1] = True
+                mask[max(y, 0):max(0, bottom + 1), max(x, 0):max(0, right + 1)] = True
     hints = {}
     standing = layout.get("standing", [])
     if isinstance(standing, list):
@@ -319,10 +319,15 @@ def side_ground(image, solid, air, layout, drawing):
         if key == "structure:entrance" and y + 1 < height:
             hints[x, y + 1] = True
 
-    ambiguous = False
-    if not mask.any():
+    ambiguous = not mask.any()
+    pixels = np.asarray(image.convert("RGB"), dtype=float)
+    if warnings is not None and not ambiguous:
+        edges = mask[1:] & ~mask[:-1]
+        contrast = np.abs(np.diff(pixels, axis=0)).max(-1)[edges]
+        if len(contrast) and (contrast < 20).mean() >= .5:
+            warnings.append("적힌 땅의 윗면과 그림의 경계가 잘 맞지 않습니다. 발판과 바닥을 확인하세요.")
+    if ambiguous:
         # Split the picture into two regions. Only geometry decides which is walkable.
-        pixels = np.asarray(image.convert("RGB"), dtype=float)
         floor = np.median(pixels[-1], axis=0)
         other = pixels.reshape(-1, 3)[np.square(pixels - floor).sum(-1).argmax()]
         for _ in range(8):
@@ -334,8 +339,6 @@ def side_ground(image, solid, air, layout, drawing):
         score = mask[-1].mean() - mask[height // 3:2 * height // 3].mean()
         if votes and sum(votes) != 0:
             score = sum(votes) / len(votes)
-        footing = any(not value and hints.get((x, y + 1)) for (x, y), value in hints.items())
-        ambiguous = abs(score) < .25 and not footing
         if score < 0:
             mask = ~mask
     for (x, y), value in hints.items():
@@ -363,7 +366,147 @@ def fill_decorations(grid, cells, base):
         pending.difference_update(fill)
 
 
-def classify_materials(source, s, box, tiles, fallback):
+def adjacent(x, y):
+    return ((x-1, y), (x+1, y), (x, y-1), (x, y+1))
+
+
+def pixel_components(labels):
+    # Join overlapping runs of equal colour, without connecting diagonals.
+    starts = np.ones_like(labels, dtype=bool)
+    starts[:, 1:] = labels[:, 1:] != labels[:, :-1]
+    runs = starts.cumsum(dtype=np.int32).reshape(labels.shape) - 1
+    parent = np.arange(runs[-1, -1] + 1, dtype=np.int32)
+    joins = (labels[1:] == labels[:-1]) & (starts[1:] | starts[:-1]) & (labels[1:] >= 0)
+    a, b = runs[1:][joins], runs[:-1][joins]
+    while len(a):
+        np.minimum.at(parent, np.maximum(a, b), np.minimum(a, b))
+        while not np.array_equal(parent, parent[parent]):
+            parent = parent[parent]
+        a, b = parent[a], parent[b]
+        diff = a != b
+        a, b = a[diff], b[diff]
+    return parent[runs]
+
+
+def bridges(counts, anchors):
+    # Prefer fewer repainted cells, then more pixels from this component.
+    import heapq
+    linked = {min(anchors)}
+    added = set()
+    while not anchors <= linked:
+        queue = [(0, 0, pos) for pos in linked]
+        heapq.heapify(queue)
+        previous = {}
+        seen = set()
+        found = None
+        while queue:
+            cost, shade, pos = heapq.heappop(queue)
+            if pos in seen:
+                continue
+            seen.add(pos)
+            if cost and pos in anchors:
+                found = pos
+                break
+            if cost == 0:
+                linked.add(pos)
+            for cell in adjacent(*pos):
+                if cell in seen or cell not in counts:
+                    continue
+                paint = cell not in anchors and cell not in linked
+                rank = (cost + paint, shade - (counts[cell] if paint else 0))
+                if cell in previous and previous[cell][0] <= rank:
+                    continue
+                previous[cell] = (rank, pos)
+                heapq.heappush(queue, (*rank, cell))
+        if found is None:
+            break
+        while found not in linked:
+            linked.add(found)
+            if found not in anchors:
+                added.add(found)
+            found = previous[found][1]
+    return added
+
+
+def reconnect(grid, labels, ids, box):
+    rows, cols = len(grid), len(grid[0])
+    height, width = labels.shape
+    y, x = np.ogrid[:height, :width]
+    if box is None:
+        u, v = (x + .5) * cols / width, (y + .5) * rows / height
+    else:
+        bx, by, bw, bh = box
+        a, b = (x + .5 - bx) * (cols + rows) / bw, (y + .5 - by) * (cols + rows) / bh
+        u, v = (a + b - rows) / 2, (b - a + rows) / 2
+    valid = (labels >= 0) & (u >= 0) & (u < cols) & (v >= 0) & (v < rows)
+    cells = v.astype(np.int32) * cols + u.astype(np.int32)
+    area = cols * rows
+    code = pixel_components(labels)[valid].astype(np.int64) * area + cells[valid]
+    keys, indices, sizes = np.unique(code, return_index=True, return_counts=True)
+    kinds = labels[valid][indices]
+    groups = {}
+    for key, size, kind in zip(keys.tolist(), sizes.tolist(), kinds.tolist()):
+        component, cell = divmod(key, area)
+        groups.setdefault((component, ids[kind]), {})[cell % cols, cell // cols] = size
+    proposed = []
+    for (_, terrain), counts in groups.items():
+        anchors = {(x, y) for x, y in counts if grid[y][x] == terrain}
+        if len(anchors) < 2 or len(anchors) == len(counts):
+            continue
+        patch = bridges(counts, anchors)
+        if patch:
+            proposed.append((terrain, patch))
+    base = Counter(cell for row in grid for cell in row).most_common(1)[0][0]
+    uses = Counter(pos for _, patch in proposed for pos in patch)
+    restored = []
+    for terrain, patch in proposed:
+        # Skip the whole crossing, including the approach on either bank.
+        def crossing(x, y):
+            other = grid[y][x]
+            around = [0 <= i < cols and 0 <= j < rows and grid[j][i] == other
+                      and (i, j) not in patch for i, j in adjacent(x, y)]
+            return uses[x, y] > 1 or (other != base and sum(around) == 2 and around[0] == around[1])
+        if any(crossing(*pos) for pos in patch):
+            continue
+        for x, y in sorted(patch):
+            restored.append({"x": x, "y": y, "terrain": grid[y][x]})
+            grid[y][x] = terrain
+    return restored
+
+
+def material_pixels(source, foreground, references):
+    # Classify distinct colours once. Unmatched pixels cannot bridge a gap.
+    packed = source[..., :3].astype(np.int32) @ [65536, 256, 1]
+    colors, inverse = np.unique(packed, return_inverse=True)
+    features = material_features((colors[:, None] >> [16, 8, 0]) & 255)
+    distances = np.stack([np.abs(features - ref).sum(1) for ref in references])
+    closest = distances.argmin(0)
+    delta = np.abs(features - references[closest])
+    closest[(delta[:, :3].max(1) > .15) | (delta[:, 3] > .12)] = -1
+    return np.where(foreground, closest[inverse].reshape(foreground.shape), -1).astype(np.int16)
+
+
+def retain_regions(grid, near):
+    keep = set()
+    while near:
+        origin, terrain = near.popitem()
+        region, queue = {origin}, [origin]
+        while queue:
+            for cell in adjacent(*queue.pop()):
+                if near.get(cell) != terrain:
+                    continue
+                del near[cell]
+                region.add(cell)
+                queue.append(cell)
+        if len(region) >= 4:
+            keep.update(region)
+            for x, y in region:
+                grid[y][x] = terrain
+    return keep
+
+
+def classify_materials(source, s, box, tiles, fallback, restored=None):
+    from colorsys import rgb_to_hsv
     from pixel import sample_foreground
 
     cols, rows = s["size"]
@@ -381,6 +524,9 @@ def classify_materials(source, s, box, tiles, fallback):
         return fallback, []
     decorations = []
     references = np.asarray(references)
+    labels = material_pixels(source, foreground, references[:, 1])
+    hues = [rgb_to_hsv(*(ref[1, :3] + 1)) for ref in references]
+    near = {}
     offsets = (np.arange(12) + .5) / 12
     x = np.arange(cols)[:, None, None] + offsets[None, None, :]
     for row in range(rows):
@@ -392,8 +538,13 @@ def classify_materials(source, s, box, tiles, fallback):
             px = bx + (x - y + rows) * bw / (cols + rows)
             py = by + (x + y) * bh / (cols + rows)
         px, py = px.astype(int).clip(0, width - 1), py.astype(int).clip(0, height - 1)
+        known = labels[py, px]
         for col, (samples, mask) in enumerate(zip(source[py, px, :3], foreground[py, px])):
             if not mask.any():
+                continue
+            votes = np.bincount(known[col][mask] + 1, minlength=len(ids) + 1)
+            if votes[0] <= .15 * mask.sum() and (votes[1:] >= .1 * mask.sum()).sum() >= 2:
+                fallback[row][col] = ids[votes[1:].argmax()]
                 continue
             distribution = np.percentile(material_features(samples[mask]), percentiles, axis=0)
             distance = np.abs(references - distribution).sum(axis=(1, 2))
@@ -404,10 +555,23 @@ def classify_materials(source, s, box, tiles, fallback):
             shade = ref[:3].argmax() == sample[:3].argmax() and abs(ref[3] - sample[3]) <= .12
             if chroma > (.32 if shade else .15) or (abs(ref[3] - sample[3]) > .12 and chroma > .08):
                 decorations.append([col, row])
+                hue, sat, _ = rgb_to_hsv(*(sample[:3] + 1))
+                # Desaturated water can be nearer grass by intensity. Restrict
+                # the match to similar hues before comparing the full palette.
+                for index in distance.argsort():
+                    target, strength, _ = hues[index]
+                    gap = abs(hue - target)
+                    if min(gap, 1 - gap) * 360 <= 32 and sat >= .32 and strength >= .2:
+                        near[col, row] = ids[index]
+                        break
                 continue
             fallback[row][col] = ids[best]
     counts = Counter(cell for row in fallback for cell in row if cell in ids)
-    fill_decorations(fallback, decorations, max(reversed(ids), key=lambda k: counts[k]))
+    kept = retain_regions(fallback, near)
+    fill_decorations(fallback, [c for c in decorations if tuple(c) not in kept],
+                     max(reversed(ids), key=lambda k: counts[k]))
+    if restored is not None:
+        restored.extend(reconnect(fallback, labels, ids, box))
     return fallback, decorations
 
 

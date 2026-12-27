@@ -14,7 +14,7 @@ def test_side_geometry_ignores_light(ground, sky, ceiling):
         mask[:2, :] = True
     image = Image.fromarray(np.where(mask, ground, sky).astype('uint8')).convert('RGB')
     grid, ambiguous = side_ground(image, 'rock', 'air', {}, [])
-    assert not ambiguous
+    assert ambiguous
     assert np.array_equal(np.array(grid) == 'rock', mask)
 
 
@@ -24,7 +24,7 @@ def test_ambiguous_side_uses_standing_places_and_design():
     assert side_ground(image, 'rock', 'air', {}, [])[1]
     drawing = [{"x": 5, "y": 6, "key": "structure:entrance"}]
     grid, ambiguous = side_ground(image, 'rock', 'air', {}, drawing)
-    assert not ambiguous and grid[6][5] == 'air' and grid[7][5] == 'rock'
+    assert ambiguous and grid[6][5] == 'air' and grid[7][5] == 'rock'
     layout = {"solid": [[0, 6, 7, 7], [2, 2, 4, 2]], "standing": [[4, 1]]}
     grid, ambiguous = side_ground(image, 'rock', 'air', layout, [])
     assert not ambiguous and grid[6] == ['rock'] * 8
@@ -40,3 +40,57 @@ def test_unmatched_wall_and_leaves_follow_surrounding_floor():
     grid, candidates = classify_materials(np.array(image), {'size': [8, 8]}, None, tiles, [['']*8 for _ in range(8)])
     assert len(candidates) == 9
     assert grid == [['grass']*5 + ['dirt']*3] * 8
+
+
+@pytest.mark.parametrize('name', ['path', 'creek', 'cliff'])
+def test_restore_only_continuous_narrow_terrain(name):
+    from map_geometry import reconnect
+    labels = np.zeros((80, 80), dtype=int)
+    labels[:30, 30:40] = labels[50:, 40:50] = 1
+    labels[30:50, 38:44] = 1
+    old = [['grass']*8 for _ in range(8)]
+    for y in (0, 1, 2, 5, 6, 7):
+        old[y][3 if y < 3 else 4] = name
+    copies = lambda: [row[:] for row in old]
+    grid = copies()
+    fixed = reconnect(grid, labels, ['grass', name], None)
+    assert {(c['x'], c['y'], c['terrain']) for c in fixed} == {
+        (3, 3, 'grass'), (4, 3, 'grass'), (4, 4, 'grass')}
+    assert grid[3][3:5] == [name]*2 and grid[4][4] == name
+    assert not reconnect(grid, labels, ['grass', name], None)
+    labels[43, :] = 0
+    assert not reconnect(copies(), labels, ['grass', name], None)
+    labels[43, :] = 2
+    assert not reconnect(copies(), labels, ['grass', name, 'water'], None)
+
+
+@pytest.mark.parametrize("width", [1, 2, 10])
+@pytest.mark.parametrize("rotation,saturation", [(25, 1), (-30, 1), (0, 1.4), (0, .6)])
+def test_shifted_water_keeps_pond_and_stream(width, rotation, saturation):
+    from colorsys import hsv_to_rgb, rgb_to_hsv
+    tiles = {k: Image.new("RGBA", (16, 16), color) for k, color in
+             [("grass", "#588b81"), ("path", "#e6b380"), ("water", "#1d4077")]}
+    h, s, v = rgb_to_hsv(32, 68, 121)
+    rgb = tuple(round(c) for c in hsv_to_rgb(h + rotation / 360, min(1, s * saturation), v))
+    image = Image.new("RGBA", (360, 240), "#588b81")
+    image.paste(rgb, (120, 72, 120 + width * 12, 168))
+    grid, candidates = classify_materials(np.array(image), {"size": [30, 20]}, None, tiles, [[""]*30 for _ in range(20)])
+    assert sum(row.count("water") for row in grid) == width * 8
+    assert len(candidates) == width * 8
+
+
+def test_mixed_edge_retains_majority_over_seventeen_cells():
+    tiles = {k: Image.new("RGBA", (16, 16), color) for k, color in [("grass", "#588b81"), ("path", "#e6b380")]}
+    image = Image.new("RGBA", (204, 36), "#588b81")
+    image.paste("#e6b380", (0, 17, 204, 36))
+    grid, candidates = classify_materials(np.array(image), {"size": [17, 3]}, None, tiles, [[""]*17 for _ in range(3)])
+    assert grid == [["grass"]*17, ["path"]*17, ["path"]*17] and not candidates
+
+
+def test_clip_old_layout_and_warn_if_no_edge():
+    image = Image.new("RGB", (40, 22), "#121212")
+    warnings = []
+    layout = {"solid": [[0, 17, 40, 21], [5, 9, 17, 9], [-5, -5, -1, -1]]}
+    grid, ambiguous = side_ground(image, "rock", "air", layout, [], warnings)
+    assert not ambiguous and sum(row.count("rock") for row in grid) == 213
+    assert warnings

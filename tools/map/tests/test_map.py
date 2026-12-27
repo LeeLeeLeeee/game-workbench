@@ -646,7 +646,7 @@ def test_registered_tileset_colour_map_can_be_confirmed_through_game_path_alias(
 
     assert pixel.run(room) == 0
     draft = map_terrain.review(room)
-    map_terrain.confirm(room, draft["revision"], [])
+    map_terrain.confirm(room, draft["revision"], [], side_choice="first")
     assert status.read_status(room)["steps"]["02-pixel"]["state"] == "done"
     assert status.prepare(room)["next"] == "05-map"
 
@@ -707,7 +707,7 @@ def test_room_starts_with_one_shared_empty_lower_or_null(map_dir, view):
     links = [{"name": name, "upper": upper, "lower": lower_id} for name, upper in zip(names, upper_ids)]
     assert draft["settings"]["links"] == links
     assert {t["id"] for t in draft["terrains"]} == set(upper_ids + ([lower_id] if lower_id else []))
-    map_terrain.confirm(map_dir, draft["revision"], [], design_background=False, settings=draft["settings"])
+    map_terrain.confirm(map_dir, draft["revision"], [], design_background=False, settings=draft["settings"], side_choice="first")
     assert map_tool.run(map_dir, no_props=True) == 0
     output = read(map_dir / "map.json")
     assert output["tilesets"] == links
@@ -772,7 +772,7 @@ def test_reassembles_old_side_room_byte_for_byte_and_retains_new_string_link(map
     })
     assert pixel.run(map_dir) == 0
     draft = map_terrain.review(map_dir)
-    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"], side_choice="first")
     assert map_tool.run(map_dir, no_props=True) == 0
     path = map_dir / "05-map/placement.json"
     previous = read(path)
@@ -881,7 +881,7 @@ def test_colour_map_waits_for_confirmation(map_dir):
     assert status.prepare(map_dir)["next"] is None
     draft = map_terrain.review(map_dir)
     assert draft["terrain"][0] == ["color:#205020"] * 8
-    map_terrain.confirm(map_dir, draft["revision"], [{"x": 0, "y": 0, "terrain": "color:#805030"}])
+    map_terrain.confirm(map_dir, draft["revision"], [{"x": 0, "y": 0, "terrain": "color:#805030"}], side_choice="first")
     assert status.prepare(map_dir)["next"] == "05-map"
     before = (map_dir / "02-pixel/pixel.png").read_bytes()
     assert map_tool.run(map_dir, no_props=True) == 0
@@ -1276,7 +1276,7 @@ def test_legacy_colour_redo_without_a_comparison_keeps_the_entire_old_grid(map_d
     assert pixel.run(map_dir) == 0
     review = map_terrain.review(map_dir)
     assert review["terrain"][0][1] == "color:#205020"
-    map_terrain.confirm(map_dir, review["revision"], [])
+    map_terrain.confirm(map_dir, review["revision"], [], side_choice="first")
     assert map_tool.run(map_dir, no_props=True) == 0
     assert read(path)["terrain"] == original
     assert len(read(map_dir / "05-map/placement.json")["terrainEdits"]) == 64
@@ -1817,7 +1817,7 @@ def test_room_tileset_starts_linked_and_side_sky_left_undrawn(map_dir):
     assert draft["settings"]["links"] == [{"name": "ground", "upper": "asset:grass", "lower": "asset:dirt"}]
     passes = {style["id"]: style["pass"] for style in draft["settings"]["styles"]}
     assert passes == {"asset:grass": "block", "asset:dirt": "walk"}
-    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"], side_choice="first")
     assert map_tool.run(map_dir, no_props=True) == 0
     result = read(map_dir / "map.json")
     assert any(p["id"] == "design-background" for p in result["pictures"])
@@ -1832,7 +1832,7 @@ def test_existing_side_room_keeps_its_passes_and_drawn_sky_without_review_settin
     prepare_pixel_design(map_dir)
     assert pixel.run(map_dir) == 0
     draft = map_terrain.review(map_dir)
-    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"], side_choice="first")
     assert map_tool.run(map_dir, no_props=True) == 0
     table_path = map_dir / map_terrain.TERRAIN
     table = read(table_path)
@@ -1846,7 +1846,7 @@ def test_existing_side_room_keeps_its_passes_and_drawn_sky_without_review_settin
     status.write_json_atomic(map_dir / "05-map/placement.json", layout)
     again = map_terrain.review(map_dir)
     assert {style["id"]: style["pass"] for style in again["settings"]["styles"]} == {"asset:grass": "walk", "asset:dirt": "walk"}
-    map_terrain.confirm(map_dir, again["revision"], [], settings=again["settings"])
+    map_terrain.confirm(map_dir, again["revision"], [], settings=again["settings"], side_choice="first")
     decide(map_dir, "redo")
     assert status.prepare(map_dir)["next"] == "05-map"
     assert map_tool.run(map_dir, no_props=True) == 0
@@ -1891,7 +1891,7 @@ def test_interrupted_confirmation_recovers_draft_when_review_changed(map_dir, mo
     with monkeypatch.context() as patch:
         patch.setattr(status, "prepare", lambda *args: {"handled": [], "stop": "interrupted"})
         with pytest.raises(status.Stop, match="interrupted"):
-            map_terrain.confirm(map_dir, draft["revision"], [cell])
+            map_terrain.confirm(map_dir, draft["revision"], [cell], side_choice="first")
     if change == "design":
         Image.new("RGBA", (128, 128), "#805030").save(design)
     elif change == "pixel":
@@ -1905,7 +1905,7 @@ def test_interrupted_confirmation_recovers_draft_when_review_changed(map_dir, mo
     assert status.read_status(map_dir)["steps"]["02-pixel"]["handled"] == ["d1"]
     if change == "pixel":
         reopened = map_terrain.review(map_dir)
-        map_terrain.confirm(map_dir, reopened["revision"], reopened["recovery"]["cells"])
+        map_terrain.confirm(map_dir, reopened["revision"], reopened["recovery"]["cells"], side_choice="first")
         assert "recovery" not in map_terrain.review(map_dir)
     else:
         decision = read(map_dir / "decisions.json")
@@ -2935,3 +2935,36 @@ def test_side_uses_the_chosen_design_geometry_and_keeps_confirmed_grid(map_dir):
     map_terrain.confirm(map_dir, draft["revision"], [])
     record.write_text("{}")
     assert map_terrain.review(map_dir)["terrain"] == draft["terrain"]
+
+
+@pytest.mark.parametrize("names", [[], ["floor_a", "floor_b"]])
+def test_side_layout_without_a_single_tileset(map_dir, names):
+    for name in names:
+        registered_empty_tileset(map_dir, name, "side", 16, name, {"source": "empty"})
+    settings(map_dir, {**SETTINGS, "tilesets": names})
+    design = prepare_pixel_design(map_dir)
+    design.with_suffix(".json").write_text(json.dumps({"sideLayout": {"solid": [[0, 6, 8, 7], [3, 4, 4, 4]]}}))
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    assert "sideAmbiguous" not in draft and draft["sideWarning"]
+    blocked = {t["id"] for t in draft["settings"]["styles"] if t["pass"] == "block"}
+    assert [sum(cell in blocked for cell in row) for row in draft["terrain"]] == [0, 0, 0, 0, 2, 0, 8, 8]
+
+
+def test_side_choice_kept_across_tileset_comparison_and_confirm(map_dir):
+    for name in ("floor_a", "floor_b"):
+        registered_empty_tileset(map_dir, name, "side", 16, name, {"source": "empty"})
+    settings(map_dir, {**SETTINGS, "tilesets": ["floor_a"]})
+    image = Image.new("RGBA", (128, 128), "black")
+    image.paste("white", (64, 0, 128, 128))
+    prepare_pixel_design(map_dir, image)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    assert "땅" in status.prepare(map_dir)["stop"]
+    preview = map_terrain.preview_classification(map_dir, draft["revision"], [], "floor_b", side_choice="reverse")
+    expected = [["empty:lower" if cell == "empty:lower" else "words:floor_b" for cell in row]
+                for row in draft["sideAlternative"]]
+    assert preview["terrain"] == expected
+    map_terrain.confirm(map_dir, draft["revision"], [], side_choice="reverse", reclassification={
+        "tileset": "floor_b", "cells": [], "token": preview["token"]})
+    assert map_terrain.review(map_dir)["terrain"] == expected

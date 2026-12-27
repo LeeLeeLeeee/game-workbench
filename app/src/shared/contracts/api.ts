@@ -292,6 +292,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomProjection(gameId: string, char: string): Promise<Point[]>
   makerRoomBoundary(gameId: string, char: string, file: string, sha256: string, box: [number, number, number, number], retry: boolean): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string, draft?: {
+    sideChoice?: 'first' | 'reverse'
     revision: string; cells: import('../maker/map').MapFix['terrain']; tileset: string; token?: string
     settings?: import('../maker/map').TerrainReviewSettings
   }): Promise<unknown>
