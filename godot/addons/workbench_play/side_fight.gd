@@ -11,6 +11,8 @@ const CharacterMotion = preload("character_motion.gd")
 const CharacterSettings = preload("character_settings.gd")
 const Status = preload("status.gd")
 const StatusLook = preload("status_look.gd")
+const NearMiss = preload("near_miss.gd")
+var _near: NearMiss
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const TOUCH_API := 1 # An enemy set to `touch` hurts the hero it touches in a side room.
@@ -134,6 +136,8 @@ func _chosen_play(fighter: Dictionary, skills: Dictionary, id: String, plays: Di
 ## Gives the hero its skills: the first attack on Z, or the keys the person set, and the one that needs no key.
 func _arm_hero(skills: Dictionary, used: Dictionary) -> void:
 	player.status = Status.new_body(true)
+	if player.settings.get("nearMiss", {}).get("enabled", false):
+		_near = NearMiss.new(player.settings.nearMiss.cells * room.tile_size)
 	if _body() != null and "stand_attack" in _body():
 		_body().stand_attack = _standing
 	for one: Variant in [_character_motion(player), _body()]:
@@ -527,6 +531,8 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 
 func _play_options(fighter: Dictionary, view: String) -> Dictionary:
 	var options := {"view": view, "sprite": fighter.sprite, "projectilePosition": _shot_position}
+	if _near != null and not is_same(fighter, player):
+		options.nearMiss = _near.attack
 	var pictures := _character_motion(fighter)
 	if pictures != null:
 		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
@@ -856,9 +862,23 @@ func _stop_at_walls() -> void:
 				break
 			at = next
 
+func _near_pass() -> void:
+	var hero := _standing_boxes(player)
+	for enemy: Dictionary in _with_parts():
+		_near.body(enemy.id, _standing_boxes(enemy), hero)
+	if not _near.finish(): return
+	var cue: Dictionary = player.settings.nearMiss
+	var at: Vector2 = player.node.global_position
+	if cue.has("sound"):
+		preload("sound_box.gd").of(get_viewport()).play_cut({"sound": cue.sound, "volume": 100}, at, false)
+	if cue.has("effect"):
+		preload("room_effects.gd").once(self, cue.effect, at)
+
 ## A skill's 「안 맞음」 and 「막기」 keep the one who casts it from every skill of the other side, each of which has its own
 ## copy of who it can hit.
 func _protect() -> void:
+	if _near != null and not _down():
+		_near_pass()
 	var against: Array[Node2D] = []
 	for enemy in _with_parts():
 		for entry: Dictionary in enemy.plays:
@@ -1321,11 +1341,12 @@ func _standing_boxes(fighter: Dictionary) -> Array:
 		var own := [Directions.idle_name(motions), "기준그림"].filter(func(name: String) -> bool:
 			return motions.get(name, {}).get("hurtboxes") is Array)
 		fighter.registered = not own.is_empty()
-		fighter.standing = [load(PLAY).DEFAULT_HURTBOX] if own.is_empty() else motions[own[0]].hurtboxes.filter(
+		var fallback: Dictionary = load(PLAY).DEFAULT_HURTBOX if room.view == "side" else {"x": -8, "y": -8, "width": 16, "height": 16}
+		fighter.standing = [fallback] if own.is_empty() else motions[own[0]].hurtboxes.filter(
 			func(hurt: Dictionary) -> bool: return hurt.from == 0).map(func(hurt: Dictionary) -> Dictionary: return hurt.box)
 	var way := -1.0 if _facing_left(fighter) else 1.0
 	return fighter.standing.map(func(box: Dictionary) -> Rect2:
-		var y: float = box.y + (_hurt_box_y(box, fighter) if fighter.registered else 0.0)
+		var y: float = box.y + (_hurt_box_y(box, fighter) if fighter.registered and room.view == "side" else 0.0)
 		return Rect2(fighter.node.global_position + Vector2(minf(box.x * way, (box.x + box.width) * way), y), Vector2(box.width, box.height)))
 
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:

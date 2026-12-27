@@ -217,3 +217,23 @@
 .cs-box-text { position: absolute; z-index: 6; padding: 0 6px; border-radius: 5px; background: #000b; color: #ff995e; font-size: 12px; line-height: 20px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
 .cs-road-hint { position: absolute; z-index: 1; color: var(--fog); white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
 .cs-pop .cs-pop-long { max-width: 420px; padding: 4px 8px; white-space: normal; word-break: keep-all; }
+
+.cs-stage .cs-near-button { left: 196px; }
+.cs-stage[data-near] > :not(.cs-run, .cs-near) { display: none; }
+.cs-stage[data-near] .cs-run { top: min(122px, 12%); }
+.cs-stage[data-near] .cs-near-button, .cs-near-panel button[aria-pressed=true] { border-color: var(--pick); background: #1d382b; color: #a9f0cb; }
+.cs-near { position: absolute; inset: 0; color: var(--white); }
+.cs-near-gap { position: absolute; border-left: 2px solid; color: #e1e8f0; }
+.cs-near-gap::before, .cs-near-gap::after { content: ''; position: absolute; width: 16px; left: -9px; border-top: 2px solid; }
+.cs-near-gap::after { bottom: 0; }
+.cs-near-gap span, .cs-stage .cs-limit button { position: absolute; white-space: nowrap; padding: 6px 10px; border-radius: 6px; transform: translateY(-50%); background: #10161f; font-variant-numeric: tabular-nums; }
+.cs-near-gap span { left: 14px; top: 50%; }
+.cs-limit { cursor: ns-resize; touch-action: none; color: #7ce7b3; }
+.cs-limit::before { width: 24px; height: 100%; left: -12px; border: none; }
+.cs-stage .cs-limit button { top: 0; color: inherit; right: -11px; padding-right: 28px; background: #19362a; border: 1px solid; cursor: ns-resize; touch-action: none; }
+.cs-near-panel { position: absolute; left: 50%; transform: translateX(-50%); bottom: 16px; width: min(680px, 96%); padding: 16px 22px; background: #101010; border: 1px solid #393939; border-radius: 14px; display: grid; grid-template-columns: 120px 1fr 1fr auto; gap: 16px; align-items: end; }
+.cs-near-panel > div { grid-column: 1 / -1; display: flex; gap: 14px; align-items: center; }
+.cs-near-panel label { color: #ccc; display: grid; gap: 6px; min-width: 0; }
+.cs-near-panel select, .cs-near-panel label span { width: 100%; min-width: 0; display: flex; align-items: center; padding: 0 10px; height: 38px; border: 1px solid #545454; border-radius: 6px; background: #1c1c1c; font: inherit; color: var(--white); }
+.cs-near-panel input { width: 75%; border: none; background: none; color: inherit; font: inherit; }
+.cs-stage .cs-near-panel > button { background: #f7f7f7; color: #111; height: 38px; }

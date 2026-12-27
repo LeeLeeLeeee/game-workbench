@@ -6,7 +6,7 @@ const boss: CharacterSettings = {
   attacks: [{ skill: 'stomp', to: 3 }, { skill: 'throw', to: 12 }],
   phases: [{ belowPercent: 50, attacks: [{ skill: 'rage', to: 6 }] }, { belowPercent: 20, attacks: [] }]
 }
-const hero: CharacterSettings = { keys: { Z: 'skill-1', Shift: 'roll' }, auto: 'orbit', fly: true }
+const hero: CharacterSettings = { keys: { Z: 'skill-1', Shift: 'roll' }, auto: 'orbit', fly: true, nearMiss: { enabled: true, cells: 0.5, effect: 'spark', sound: 'ping' } }
 const dust: CharacterSettings = { hp: 1, touch: true }
 
 describe('reading', () => {

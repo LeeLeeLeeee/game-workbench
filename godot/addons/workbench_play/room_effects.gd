@@ -29,24 +29,9 @@ func setup(room: MapLoader, placements: Array, hero: Node2D) -> void:
 				if not sibling.has_meta("map_order"): continue
 				room.move_child(point, sibling.get_index())
 				break
-		var cycle := 0
-		var cuts := []
-		for data: Dictionary in layers:
-			var cells: Dictionary = data.cells
-			var layer: Dictionary = data.layer
-			var sprite := Sprite2D.new()
-			Baked.place_display(sprite, Baked.display_of(cells), Vector2(cells.anchor.x, cells.anchor.y), 1.0, false)
-			sprite.position = Vector2(layer.get("offsetX", 0), layer.get("offsetY", 0))
-			if cells.get("blend") == "add": sprite.material = Baked.add_material()
-			picture.add_child(sprite)
-			var end := int(layer.get("delayMs", 0))
-			var edges := PackedInt32Array([end])
-			for duration in cells.durations:
-				end += int(duration)
-				edges.append(end)
-			cycle = maxi(cycle, end)
-			cuts.append({"sprite": sprite, "textures": data.textures, "edges": edges})
-		_entries.append({"effect": effect, "point": point, "cuts": cuts, "cycle": cycle, "inside": false, "ms": -1.0})
+		var entry := _make(picture, layers)
+		entry.merge({"effect": effect, "point": point, "inside": false, "ms": -1.0})
+		_entries.append(entry)
 	_process(0.0)
 
 ## Re-entering a room restores a running loop, never the one-shot that accompanied the change.
@@ -81,6 +66,41 @@ func _process(delta: float) -> void:
 		entry.inside = inside
 		entry.point.visible = entry.ms >= 0.0
 		if not entry.point.visible: continue
-		for cut: Dictionary in entry.cuts:
-			var frame: int = cut.edges.bsearch(int(entry.ms), false) - 1
-			cut.sprite.texture = cut.textures[frame] if frame >= 0 and frame < cut.textures.size() else null
+		_show(entry, entry.ms)
+
+static func once(host: Node2D, id: String, at: Vector2) -> void:
+	var layers := Baked.new().layers_of(id)
+	if layers.is_empty(): return
+	var point := Node2D.new()
+	host.add_child(point)
+	point.global_position = at
+	point.z_index = 2
+	var entry := _make(point, layers)
+	var tween := point.create_tween()
+	tween.tween_method(func(ms: float): _show(entry, ms), 0.0, float(entry.cycle), entry.cycle / 1000.0)
+	tween.tween_callback(point.queue_free)
+
+static func _make(picture: Node2D, layers: Array) -> Dictionary:
+	var cycle := 0
+	var cuts := []
+	for data: Dictionary in layers:
+		var cells: Dictionary = data.cells
+		var layer: Dictionary = data.layer
+		var sprite := Sprite2D.new()
+		Baked.place_display(sprite, Baked.display_of(cells), Vector2(cells.anchor.x, cells.anchor.y), 1.0, false)
+		sprite.position = Vector2(layer.get("offsetX", 0), layer.get("offsetY", 0))
+		if cells.get("blend") == "add": sprite.material = Baked.add_material()
+		picture.add_child(sprite)
+		var end := int(layer.get("delayMs", 0))
+		var edges := PackedInt32Array([end])
+		for duration in cells.durations:
+			end += int(duration)
+			edges.append(end)
+		cycle = maxi(cycle, end)
+		cuts.append({"sprite": sprite, "textures": data.textures, "edges": edges})
+	return {"cuts": cuts, "cycle": cycle}
+
+static func _show(entry: Dictionary, ms: float) -> void:
+	for cut: Dictionary in entry.cuts:
+		var frame: int = cut.edges.bsearch(int(ms), false) - 1
+		cut.sprite.texture = cut.textures[frame] if frame >= 0 and frame < cut.textures.size() else null

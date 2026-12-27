@@ -30,6 +30,8 @@ export interface TrailSettings {
   walkBox?: [number, number, number, number]
 }
 
+export interface NearMiss { enabled: boolean; cells: number; effect?: string; sound?: string }
+
 export interface CharacterSettings extends FighterValues {
   motions?: Partial<Record<CharacterState, string>>
   /** Missing: the first attack on Z. Present, even empty: only these keys. */
@@ -53,6 +55,7 @@ export interface CharacterSettings extends FighterValues {
   jump?: CharacterJump
   /** Keep the last attack key for 100ms. */
   earlyAttack?: true
+  nearMiss?: NearMiss
   trail?: TrailSettings
 }
 
@@ -91,6 +94,15 @@ const skillId = (value: unknown): value is string => typeof value === 'string' &
 export const TRAIL_BODIES = { min: 3, max: 15 } as const
 export const MAX_WALK_STRIDE = 256
 export const MAX_TRAIL_BOX = 512
+
+function readNearMiss(raw: unknown): NearMiss | null {
+  if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || typeof raw.cells !== 'number' || !(raw.cells >= 0.01 && raw.cells <= 2)) return null
+  if (raw.effect !== undefined && !skillId(raw.effect) || raw.sound !== undefined && !skillId(raw.sound)) return null
+  const result: NearMiss = { enabled: raw.enabled, cells: raw.cells }
+  if (raw.effect) result.effect = raw.effect
+  if (raw.sound) result.sound = raw.sound
+  return result
+}
 
 export function readTrailSettings(raw: unknown): TrailSettings | null {
   if (!isRecord(raw) || typeof raw.enabled !== 'boolean') return null
@@ -222,6 +234,9 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (parts) result.parts = parts
   const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
   if (jump) result.jump = jump
+  const near = readNearMiss(raw.nearMiss)
+  if (near) result.nearMiss = near
+  else if (raw.nearMiss !== undefined) problems.push('nearMiss: 거리(0.01~2칸), 이펙트와 소리를 확인하세요')
   if (raw.trail !== undefined) {
     const trail = readTrailSettings(raw.trail)
     if (trail) result.trail = trail
@@ -249,7 +264,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'trail'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'trail', 'nearMiss'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this

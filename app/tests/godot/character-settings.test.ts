@@ -14,6 +14,8 @@ const boss: CharacterSettings = {
   phases: [{ belowPercent: 50, attacks: [{ skill: 'rage', to: 6 }] }, { belowPercent: 20, attacks: [] }]
 }
 const wrong: [string, unknown][] = [
+  ['nearMiss', { enabled: true, cells: 0.5, effect: 'spark', sound: 'ping' }], ['nearMiss', { enabled: false, cells: 0.01 }],
+  ['nearMiss', { enabled: true, cells: 0 }], ['nearMiss', { enabled: 1, cells: 1 }], ['nearMiss', { enabled: true, cells: 1, effect: '../x' }],
   ['trail', { enabled: true }], ['trail', { enabled: false, count: 3, box: [-512, -9, 512, 12] }],
   ['trail', { enabled: true, count: 15, box: [-5, -8, 6, 8], later: 1 }],
   ['trail', { enabled: true, box: [-5, -8, 6, 8], walkBox: [-9, -10, 12, 13] }],
