@@ -220,7 +220,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	if way in ["near", "strike"]:
 		_face_toward(enemy, target - at)
 		if way == "near" and at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
+			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
 		return
 	if way == "" and not enemy.usual.is_empty():
 		var near: Dictionary = enemy.usual[0]
@@ -231,7 +231,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if cells <= enemy.stats.sight and not near.thrown:
 			_face_toward(enemy, target - at)
 			if at.distance_to(target) > near.reach:
-				_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
+				_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
@@ -241,7 +241,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 			return
 	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
 		_face_toward(enemy, target - at)
-		_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
+		_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
 		return
 	_wander(enemy, delta)
 
@@ -265,7 +265,7 @@ func _flat(offset: Vector2) -> Vector2:
 	return offset * Vector2(1, 2) if room.view == "quarter" else offset
 
 func _same_floor(enemy: Dictionary, other: Dictionary) -> bool:
-	return room._levels.is_empty() or room._level(room.cell_at(enemy.node.position)) == room._level(room.cell_at(other.node.position))
+	return room._levels.is_empty() or room.can_move(enemy.node.position, other.node.position)
 
 func _spread(_from_hero: Vector2, index: int) -> Vector2:
 	return Vector2.from_angle(index * 2.4) # The golden angle: no two of them go the same way.

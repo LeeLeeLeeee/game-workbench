@@ -1264,7 +1264,9 @@ func _apart_width(enemy: Dictionary) -> float:
 	var minimum: float = APART_TILES * room.tile_size
 	if room.view == "side":
 		return minimum
-	var width := _painted_bounds(enemy).size.x * float(enemy.mark.get("scale", 1.0))
+	# A snake or a walker hides its resting picture; its box is the head or body that is drawn.
+	var width: float = enemy.snake.box.size.x if enemy.snake != null \
+		else _painted_bounds(enemy).size.x * float(enemy.mark.get("scale", 1.0))
 	return clampf(width, minimum, MAX_APART_TILES * room.tile_size)
 
 ## Of two enemies too near each other, the one farther from the hero gives way, so the first keeps its place and the
