@@ -213,6 +213,50 @@ test('W163 I3·J3: 해를 끌면 방이 어두워지고, 말풍선에 적은 대
   await expect.poll(() => saved().actors[0].talk?.face).toBe('knight')
 })
 
+test('W277 통행에서 그린 빈 발판에만 지형을 칠하고 한 번에 되돌린다', async () => {
+  await open()
+  const row = ground - 5
+  await tool('지형')
+  await card('칠할 것', '막힘').click()
+  await paint([4, row], [5, row])
+  await expect.poll(() => saved().pass[row].slice(4, 6)).toBe('==')
+  await tool('통행')
+  await room().getByRole('region', { name: '붓' }).getByRole('button', { name: '발판', exact: true }).click()
+  await paint([4, row], [8, row])
+  await paint([12, row - 3], [16, row - 3])
+  await expect.poll(() => saved().pass[row].slice(4, 9)).toBe('=====')
+  await tool('놓기')
+  const menu = room().locator('.room-view-menu summary')
+  await menu.click()
+  const passage = room().getByRole('button', { name: '통행 보기 켬' })
+  if (await passage.isVisible()) await passage.click()
+  await menu.click()
+  await page.mouse.move(0, 0)
+  await expect.poll(() => saved().pass[row - 3].slice(12, 17)).toBe('=====')
+  const before = saved()
+  // Inside the top edge of an empty platform, away from the grid lines.
+  const outline = () => canvas().evaluate((node, y) => {
+    const board = node as HTMLCanvasElement
+    return board.getContext('2d')!.getImageData(6 * 16 + 8, y * 16 + 1, 1, 1).data[3]
+  }, row)
+  expect(await outline()).toBeGreaterThan(0)
+  const fill = room().getByRole('button', { name: /발판 8칸에/ })
+  await fill.click()
+  const expected = structuredClone(before.terrain)
+  expected[row].fill(before.terrain[ROWS - 1][0], 6, 9)
+  expected[row - 3].fill(before.terrain[ROWS - 1][0], 12, 17)
+  await expect.poll(() => saved().terrain).toEqual(expected)
+  expect(await outline()).toBe(0)
+  expect(saved().pass).toEqual(before.pass)
+  expect(saved().passEdits).toEqual(before.passEdits)
+  await expect(fill).toHaveCount(0)
+  await undo()
+  await expect.poll(() => saved().terrain).toEqual(before.terrain)
+  expect(saved().pass).toEqual(before.pass)
+  await expect(fill).toBeVisible()
+  expect(await outline()).toBeGreaterThan(0)
+})
+
 test('W163 E2·E5: 떠 있는 바닥은 발판이 되고 손으로 정한 통행은 남으며, 문은 그림째 놓고 끌어 옮긴다', async () => {
   await open()
   await tool('지형')
