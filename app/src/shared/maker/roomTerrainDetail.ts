@@ -15,10 +15,10 @@ export interface PlacedDetail extends DetailSite {
   atlas: RoomImage
   surface: boolean
   fittedStone?: true
-  /** A full-cell top drawing of continuous ground. It carries its top color up to the cell edge. */
-  cover?: true
+  /** How many cells a top drawing of continuous ground covers. It carries its top color up to the cell edge. */
+  cover?: number
 }
-interface Candidate extends PlacedDetail { key: string; priority: number; spacedTop: boolean; courseEnd: boolean }
+interface Candidate extends PlacedDetail { key: string; priority: number; spacedTop: boolean; courseEnd: boolean; cleared?: 'moved' | 'removed' }
 
 const neighbors: Point[] = [[0, -1], [0, 1], [-1, 0], [1, 0]]
 const cellKey = ([x, y]: Point) => `${x},${y}`
@@ -85,7 +85,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     outside(x, y) || same(x, y, terrain, h)
   const edge = (x: number, y: number, terrain: string, h: number) =>
     neighbors.some(([dx, dy]) => !continues(x + dx, y + dy, terrain, h))
-  const hidden = new Set(map.terrainDetailEdits?.hidden?.map(siteKey))
+  const hidden = new Map(map.terrainDetailEdits?.hidden?.map(entry => [siteKey(entry), entry.moved ? 'moved' as const : 'removed' as const]))
   const occupied = rectangleIndex<{ bounds: DetailRect; exit?: true }>(width)
   for (const exit of map.exits ?? []) {
     const [x, y] = mapCellPosition(settings, ...exit.cell)
@@ -113,7 +113,8 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     if (!material.atlas) return
     const [x, y] = at
     const site = { at, place: piece.place, terrain, tileset: material.tileset }
-    if (!pinned && (hidden.has(siteKey(site)) || !piece.chance)) return
+    const cleared = pinned ? undefined : hidden.get(siteKey(site))
+    if (!pinned && !piece.chance) return
     const h = level(x, y)
     const [w, d] = piece.cells
     const fullRow = settings.view === 'side' && w <= 3 && d === 1 &&
@@ -123,6 +124,10 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
     const fitted = assembled.has(material) && fullRow && (course || piece.place === 'top')
     const courseEnd = (course || fitted) && w === 1
     const cover = fullRow && !fitted && piece.place === 'top' && piece.chance === 100
+    // A cleared place only keeps the single cover, which closes the ground after the layout is settled.
+    if (cleared && !(cover && w === 1)) return
+    if (cover && !pinned && Array.from({ length: w - 1 }, (_, i) => hidden.get(siteKey({ ...site, at: [x + i + 1, y] })))
+      .includes('removed')) return
     // Offset the repeating two- and three-cell pattern by one cell per row.
     const rowOffset = y + seed - 1
     const fittedPhase = ((x + rowOffset) % 5 + 5) % 5
@@ -183,7 +188,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
       other.rect[2] === w * width && other.rect[3] === height) : undefined
     const alternate = twins?.length && twins[fittedSurfaceVariant(x, w, rowOffset, openSurface) % twins.length] === piece
     return { ...site, id: piece.id, bounds, source, atlas: material.atlas, pinned, key,
-      surface, ...(fitted && { fittedStone: true }), ...(cover && { cover }), spacedTop, courseEnd,
+      surface, ...(fitted && { fittedStone: true }), ...(cover && { cover: w }), ...(cleared && { cleared }), spacedTop, courseEnd,
       priority: priority(key) + (preferred || alternate ? 0x200000000 : 0) + (course ? 0x100000000 : 0) }
   }
 
@@ -210,7 +215,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
         const entry = candidate(terrain, material, piece, [x, y], false)
         if (!entry) continue
         candidates.push(entry)
-        if (!entry.courseEnd) index.put(entry)
+        if (!entry.courseEnd && !entry.cleared) index.put(entry)
         if (entry.place === 'inside' && !entry.surface) byDrawing.set(entry.key, entry)
       }
     }
@@ -218,7 +223,7 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
   const outranks = (other: Candidate, entry: Candidate) =>
     other.priority > entry.priority || (other.priority === entry.priority && other.key < entry.key)
   for (const entry of candidates) {
-    if (entry.courseEnd) continue
+    if (entry.courseEnd || entry.cleared) continue
     const [x, y] = entry.at
     let repeated = false
     if (entry.place === 'inside' && !entry.surface) {
@@ -248,11 +253,14 @@ export function roomTerrainDetail(settings: MapSettings, map: RoomDetailMap, mat
   }
   // A wide cover that lost its place can still have beaten the single one, leaving the cell bare.
   const kept = new Set(placed)
-  for (const entry of candidates.filter(entry => entry.cover && entry.source[2] === width && !kept.has(entry))
+  const bare: PlacedDetail[] = []
+  for (const entry of candidates.filter(entry => entry.cover === 1 && !kept.has(entry))
     .sort((a, b) => outranks(a, b) ? -1 : 1)) {
     if (occupied.some(entry.bounds, () => true)) continue
     occupied.put(entry)
-    placed.push(entry)
+    if (entry.cleared === 'removed') bare.push(entry)
+    else placed.push(entry)
   }
-  return { depthAt, pieces: placed as PlacedDetail[] }
+  /** `bare`: cells the user cleared. They stay without a drawing and only carry on the top line of the ground. */
+  return { depthAt, pieces: placed as PlacedDetail[], bare }
 }

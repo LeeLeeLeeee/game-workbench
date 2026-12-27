@@ -16,7 +16,9 @@ export interface DetailSide {
 export type TerrainDetail = { version: 1 } & Partial<Record<TilesetSide, DetailSide>>
 export interface DetailSite { tileset: string; terrain: string; place: DetailPlace; at: Point }
 export type PinnedDetail = Omit<DetailSite, 'place'> & { piece: string }
-export interface TerrainDetailEdits { hidden?: DetailSite[]; pinned?: PinnedDetail[] }
+/** `moved`: the drawing was dragged away, so continuous ground closes the cell. Without it the cell was cleared on purpose. */
+export type HiddenDetail = DetailSite & { moved?: true }
+export interface TerrainDetailEdits { hidden?: HiddenDetail[]; pinned?: PinnedDetail[] }
 
 const whole = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
@@ -82,5 +84,5 @@ export function readTerrainDetailEdits(value: unknown, [cols, rows]: Point): Ter
   if (pinned !== undefined && (!Array.isArray(pinned) || !pinned.every((entry: unknown) =>
     site(entry) && typeof entry.piece === 'string' && pieceId.test(entry.piece)))) return null
   if (!hidden?.length && !pinned?.length) return undefined
-  return { ...(hidden?.length && { hidden: hidden as DetailSite[] }), ...(pinned?.length && { pinned: pinned as PinnedDetail[] }) }
+  return { ...(hidden?.length && { hidden: hidden as HiddenDetail[] }), ...(pinned?.length && { pinned: pinned as PinnedDetail[] }) }
 }

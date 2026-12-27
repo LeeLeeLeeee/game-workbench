@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
 
 import { describe, expect, it } from 'vitest'
+import { editDetail } from '../../src/renderer/assets/maker/RoomTileDetail'
 import type { MapSettings } from '../../src/shared/maker/map'
 import { renderRoomGround, roomImage } from '../../src/shared/maker/roomGround'
 import { afterTerrainPaint, roomTerrainDetail, type DetailMaterial, type RoomDetailMap } from '../../src/shared/maker/roomTerrainDetail'
-import { readTerrainDetail } from '../../src/shared/maker/terrainDetail'
+import type { RoomPlacement } from '../../src/shared/maker/room'
+import { readTerrainDetail, readTerrainDetailEdits } from '../../src/shared/maker/terrainDetail'
 
 
 describe('automatic terrain detail', () => {
@@ -265,6 +267,71 @@ it('covers every top cell of continuous ground and carries its top color up to t
     expect(pixel(48, 32)).toEqual([200, 96, 96, 255])
     expect(pixel(37, 32)).toEqual([255, 255, 255, 255])
   }
+})
+
+it('keeps a lone ledge flat and closes or clears the ground where a top drawing was edited', () => {
+  const settings = { size: [12, 4], tileSize: 32, view: 'side' } as MapSettings
+  const terrain = ['............', '.#..........', '............', '############'].map(row => [...row].map(cell => cell === '#' ? 'salt' : 'air'))
+  // The 16-corner tiles of the ledge leave its corners open.
+  const round = Object.fromEntries(Array.from({ length: 16 }, (_, mask) => {
+    const image = roomImage(32, 32)
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const u = (x + .5) / 32, v = (y + .5) / 32
+      const weight = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v].reduce((sum, n, i) => sum + (mask >> i & 1 ? n : 0), 0)
+      if (weight >= .5) image.data.fill(255, (y * 32 + x) * 4, (y * 32 + x) * 4 + 4)
+    }
+    return [mask, image]
+  }))
+  const atlas = roomImage(96, 96)
+  for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) if (y % 32 >= 2) atlas.data.set([90, 96, 96, 255], (y * 96 + x) * 4)
+  const pieces = [1, 2, 3].map(width => ({
+    id: `surface-${width}`, place: 'top' as const, cells: [width, 1] as [number, number],
+    rect: [0, (width - 1) * 32, width * 32, 32] as [number, number, number, number], offset: [0, 0] as [number, number], chance: 100
+  }))
+  const draw = (map: Pick<RoomDetailMap, 'terrainDetailEdits'>) => {
+    const { image, detailPieces = [] } = renderRoomGround(settings, { ...map,
+      terrain, seed: 3, terrainOrder: ['air', 'salt'], terrains: [
+        { id: 'salt', name: 'Salt', color: '#808080' }, { id: 'air', name: 'Air', color: '#000000', draw: false }
+      ]
+    }, [{ name: 'salt', upper: 'salt', lower: 'air', lowerEmpty: true, layout: 16,
+      tiles: round, lowerImage: round[0], detailAtlas: atlas, detail: { version: 1, upper: { pieces } } }])
+    const color = (x: number, y: number) => image.data[(y * image.width + x) * 4 + 3] ? image.data[(y * image.width + x) * 4] : null
+    const covered = detailPieces.filter(({ at }) => at[1] === 3).flatMap(({ at, cover = 0 }) => Array.from({ length: cover }, (_, i) => at[0] + i))
+    return { color, covered: covered.sort((a, b) => a - b), detailPieces }
+  }
+  const all = Array.from({ length: 12 }, (_, x) => x)
+  const before = draw({})
+  expect(before.covered).toEqual(all)
+  expect(new Set(Array.from({ length: 32 }, (_, x) => before.color(32 + x, 32)))).toEqual(new Set([90]))
+
+  const wide = before.detailPieces.find(({ at, cover }) => at[1] === 3 && cover === 3 && at[0] + 3 < 12)!
+  const site = { tileset: 'salt', terrain: 'salt', place: 'top' as const }
+  const left = wide.at[0], cells = [left, left + 1, left + 2]
+  const moved = draw({ terrainDetailEdits: { hidden: [{ ...site, at: wide.at, moved: true }] } })
+  expect(moved.covered).toEqual(all)
+  const removed = draw({ terrainDetailEdits: { hidden: cells.map(x => ({ ...site, at: [x, 3] as [number, number] })) } })
+  expect(removed.covered).toEqual(all.filter(x => !cells.includes(x)))
+  for (const x of cells) {
+    expect([0, 3].map(y => removed.color(x * 32 + 9, 96 + y))).toEqual([90, 90])
+    expect(removed.color(x * 32 + 9, 96 + 4)).toBe(255)
+  }
+  // Clearing the lone ledge leaves its rounded outline.
+  expect(draw({ terrainDetailEdits: { hidden: [{ ...site, at: [1, 1] }] } }).color(32, 32)).toBeNull()
+})
+
+it('records a moved top drawing at its first cell and a cleared one at every cell', () => {
+  const site = { tileset: 'salt', terrain: 'salt', place: 'top' as const }
+  const piece = { ...site, id: 'surface-3', at: [5, 3] as [number, number], cover: 3, pinned: false, surface: true,
+    bounds: [0, 0, 96, 32] as [number, number, number, number], source: [0, 0, 96, 32] as [number, number, number, number], atlas: roomImage(1, 1) }
+  const map = {} as RoomPlacement
+  const moved = editDetail(map, piece, [8, 3]).terrainDetailEdits
+  expect(moved).toEqual({ hidden: [{ ...site, at: [5, 3], moved: true }], pinned: [{ tileset: 'salt', terrain: 'salt', piece: 'surface-3', at: [8, 3] }] })
+  // A saved room keeps the mark.
+  expect(readTerrainDetailEdits(JSON.parse(JSON.stringify(moved)), [12, 5])).toEqual(moved)
+  expect(editDetail(map, piece).terrainDetailEdits?.hidden?.map(({ at }) => at)).toEqual([[5, 3], [6, 3], [7, 3]])
+  // The single drawing that closed the cell can be cleared in turn.
+  expect(editDetail({ ...map, terrainDetailEdits: moved }, { ...piece, id: 'surface-1', cover: 1 }).terrainDetailEdits?.hidden).toEqual([{ ...site, at: [5, 3] }])
+  expect(editDetail(map, { ...piece, cover: undefined }, [8, 3]).terrainDetailEdits?.hidden).toEqual([{ ...site, at: [5, 3] }])
 })
 
 it('accepts only the deep flag on a full inside course piece', () => {
