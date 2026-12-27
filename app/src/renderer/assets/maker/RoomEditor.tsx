@@ -43,8 +43,8 @@ import { atStageEnd, edgeBox, keptCells, pulledCells, pullRoom, RoomEdgePullNote
 import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
-import { RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
-import { backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
+import { PictureBrightness, RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
+import { backgroundBrightness, backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainOrder } from './RoomTerrainOrder'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
@@ -2005,6 +2005,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const grouped = map.pictures?.find(row => row.background && row.background.assetId === selectedPicture?.background?.assetId) ??
     map.pictures?.find(row => row.background)
   const showDepth = tool === 'picture' && !!grouped
+  const groupId = grouped?.background?.assetId
+  const backs = groupId ? map.pictures?.filter(row => row.background?.assetId === groupId && row.layer === 'back') ?? [] : []
   const bodyHeight = initial.characterReferenceHeight ?? map.tileSize * 2
   const warnings = useMemo(() => showDepth
     ? backgroundWarnings(map, pictureSources, initial.viewport, bodyHeight)
@@ -3057,19 +3059,23 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               배경에 묻힌 윗면 {ledges.length}칸 · {showLedges ? '숨기기' : '보기'}
             </Button>
             {showLedges && <>
-              <span>해를 내리면 땅도 어두워집니다.{backLayer && ' 배경을 밝게 두려면 「빛 안 받기」를 켜세요.'}</span>
+              <span>{backLayer ? '배경 밝기를 낮추면 땅과 인물은 그대로입니다.' : '해를 내리면 땅도 어두워집니다.'}</span>
               {backLayer && <Button onClick={() => {
                 chooseTool('picture')
                 setCameraPreview(false)
-                setSingleLayer(!!backLayer.background)
+                setSingleLayer(false)
                 setActivePicture(backLayer.id)
-              }}>배경의 빛 받기 설정</Button>}
+              }}>배경 밝기 조절</Button>}
             </>}
           </div>}
           {showDepth && grouped?.background && <div className="room-depth-actions">
             <strong>{pictureName(grouped.id)} · 겹 {map.pictures?.filter(row => row.background?.assetId === grouped.background?.assetId).length}장</strong>
             <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>
             <Button aria-pressed={singleLayer} onClick={() => { setSingleLayer(!singleLayer); setCameraPreview(false) }}>겹 하나씩</Button>
+            {!singleLayer && groupId && backs.length > 0 && <PictureBrightness value={backs[0].brightness} disabled={locked}
+              mixed={backs.some(row => row.brightness !== backs[0].brightness)} onChange={value => updatePlacement({
+                ...map, pictures: backgroundBrightness(map.pictures ?? [], groupId, value),
+              })} />}
             {selectedPicture?.background && !singleLayer && <Button disabled={locked} onClick={removePicture}>배경 지우기</Button>}
             {singleScreen && <>
               <span role="status">방이 한 화면 크기라 배경이 움직이지 않음</span>

@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { dragPictureEdge, dropPicture, pictureLayer, pictureSpeed, replaceSingleBackground, resizePicture } from '../../src/renderer/assets/maker/pictureEdit'
+import { backgroundBrightness, dragPictureEdge, dropPicture, pictureLayer, pictureSpeed, replaceSingleBackground, resizePicture } from '../../src/renderer/assets/maker/pictureEdit'
 import type { MapPicture } from '../../src/shared/maker/map'
 
 const image = { width: 1920, height: 1080 }
 const forest: MapPicture = { id: 'forest', file: 'pictures/forest.png', at: [0, 0], layer: 'back', order: 0, lit: true, display: 'smooth', resolution: 2 }
 
 describe('a room picture changed on the stage', () => {
+  it('고른 묶음의 뒤 겹만 함께 어둡게 하고 앞으로 옮기면 원래 밝기로 돌린다', () => {
+    const tree = { ...forest, background: { assetId: 'woods', exportVersion: 1, layer: 'tree' } }
+    const sky = { ...tree, id: 'sky', background: { ...tree.background, layer: 'sky' } }
+    const leaf = pictureLayer({ ...tree, id: 'leaf' }, 'front')
+    const other = { ...sky, background: { ...sky.background, assetId: 'else' } }
+    const all = [tree, sky, leaf, other, forest]
+    const dim = backgroundBrightness(all, 'woods', 60)
+    expect(dim.map(row => row.brightness)).toEqual([60, 60, undefined, undefined, undefined])
+    expect(backgroundBrightness(dim, 'woods', 100)).toEqual(all)
+    expect(pictureLayer(dim[0], 'front').brightness).toBeUndefined()
+  })
+
   it('carries the picture on when a side is pulled past its end', () => {
     expect(dragPictureEdge(forest, image, 'right', 4)).toBe(forest)
     expect(dragPictureEdge(forest, image, 'right', 40)).toEqual({ ...forest, repeat: 'x' })

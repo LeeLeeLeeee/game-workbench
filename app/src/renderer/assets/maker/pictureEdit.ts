@@ -59,7 +59,17 @@ export function pictureSpeed(picture: MapPicture, speed: number): MapPicture {
 }
 
 export function pictureLayer(picture: MapPicture, layer: MapPicture['layer']): MapPicture {
-  return pictureSpeed({ ...picture, layer }, picture.parallax ?? 1)
+  const target = layer === 'front' ? pictureBrightness(picture, 100) : picture
+  return pictureSpeed({ ...target, layer }, picture.parallax ?? 1)
+}
+
+export function pictureBrightness(picture: MapPicture, value: number): MapPicture {
+  const { brightness: _, ...rest } = picture
+  return value === 100 ? rest : { ...rest, brightness: value }
+}
+
+export function backgroundBrightness(pictures: MapPicture[], assetId: string, value: number): MapPicture[] {
+  return pictures.map(row => row.background?.assetId === assetId && row.layer === 'back' ? pictureBrightness(row, value) : row)
 }
 
 /** Where a picture dropped with its middle at `point` goes: lined up with the room when it is about as large. */

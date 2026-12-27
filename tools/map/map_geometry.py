@@ -1877,6 +1877,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), he
                 scaled = source.crop((dx - x, dy - y, dx - x + w, dy - y + h))
             else:
                 scaled = preview_picture(source, resolution, dx - x, dy - y, w, h, repeat)
+            scaled = light_image(scaled, dx, dy, (), picture.get("brightness", 100))
             # map.ts MapPicture.lit: no value is the older look, darkened but without lamps.
             lit = picture.get("lit")
             if lit is not False:

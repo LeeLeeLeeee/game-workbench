@@ -41,7 +41,7 @@ export function filmRoom(game: { id: string; path: string; name: string; display
       const cut = cropRoomPicture(source.image, pic.crop)
       const r = pic.resolution ?? 1
       const scaled = r === 1 ? cut : previewPicture(cut, r, { x: 0, y: 0, width: Math.ceil(cut.width / r), height: Math.ceil(cut.height / r) }, !!pic.repeat)
-      add(lightRoomPicture(scaled, { lit: pic.lit }, pic.at, lights, brightness), pic.at[0], pic.at[1], plane, pic.parallax, pic.repeat)
+      add(lightRoomPicture(scaled, { lit: pic.lit, brightness: pic.brightness }, pic.at, lights, brightness), pic.at[0], pic.at[1], plane, pic.parallax, pic.repeat)
     }
   }
   const backdrop = roomBackdrop(map, -ox, -oy, width, height, lights)

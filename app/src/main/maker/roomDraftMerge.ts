@@ -455,7 +455,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   const draftPictures = pictureGroups(placement)
   const basePictures = pictureGroups(base)
   const describePicture = (picture: MapPicture | undefined) => picture
-    ? `${picture.singleBackground ? `${picture.singleBackground.name} ${picture.singleBackground.exportVersion}판 · ` : ''}${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}${picture.lit === undefined ? '' : picture.lit ? ' · 빛 받기' : ' · 빛 안 받기'}${picture.repeat ? ' · 옆으로 이어 그리기' : ''}${picture.crop ? ` · 자르기 (${picture.crop.join(', ')})` : ''}${picture.prop ? ` · 흐르는 그림 ${picture.prop}` : ''}`
+    ? `${picture.singleBackground ? `${picture.singleBackground.name} ${picture.singleBackground.exportVersion}판 · ` : ''}${picture.layer === 'back' ? '배경' : '전경'} · (${picture.at.join(', ')}) · ${picture.display === 'smooth' ? '매끄러움' : '픽셀'} · ${picture.resolution ?? 1} · 순서 ${picture.order} · 패럴랙스 ${picture.parallax ?? 1}${picture.brightness === undefined ? '' : ` · 밝기 ${picture.brightness}%`}${picture.lit === undefined ? '' : picture.lit ? ' · 빛 받기' : ' · 빛 안 받기'}${picture.repeat ? ' · 옆으로 이어 그리기' : ''}${picture.crop ? ` · 자르기 (${picture.crop.join(', ')})` : ''}${picture.prop ? ` · 흐르는 그림 ${picture.prop}` : ''}`
     : '그림 없음'
   for (const id of new Set([...basePictures.keys(), ...draftPictures.keys()])) {
     const before = basePictures.get(id)

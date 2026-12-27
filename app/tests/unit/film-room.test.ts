@@ -12,6 +12,13 @@ vi.mock('../../src/main/maker/roomEditor', () => ({ installedFilmRoom: (_: strin
   const ground = roomImage(400, 180)
   const image = roomImage(4, 2)
   image.data.set([1, 2, 3, 255, 4, 5, 6, 255], 16)
+  if (name === 'dusk') {
+    image.data.set([200, 120, 80, 255])
+    ground.data.set([140, 100, 60, 255])
+    const placement = { view: 'side', props: [], pictures: [{ id: 'sky', at: [0, 0], layer: 'back', order: 0, brightness: 50, lit: false }] }
+    return { title: '노을', edition: 1, placement, pictures: { sky: { image } }, frame: { ground, sprites: [] },
+      geometry: { size: [400, 180], origin: [0, 0] }, image: ground, ground }
+  }
   if (name === 'post') {
     const post = roomImage(8, 24)
     post.data.fill(255)
@@ -49,6 +56,12 @@ it('미리 보기와 잘못된 요청은 쓰지 않고, 보내면 물의 컷과 
   expect(a).toMatchObject({ at: [15, 8], durations: [70, 140] })
   expect(b).toMatchObject({ at: [16, 8], file: a.file })
   expect([...PNG.sync.read(readFileSync(join(dir, a.file))).data]).toEqual([1, 2, 3, 255, 4, 5, 6, 255])
+})
+
+it('방을 보낼 때 빛을 받지 않는 배경만 어둡게 하고 땅은 그대로 보낸다', () => {
+  const { layers, pictures } = filmRoom({ id: 'one', name: '나루', path: '/private/game' }, 'dusk')
+  const first = layers.map(({ file }) => [...PNG.sync.read(Buffer.from(pictures[file].split(',')[1], 'base64')).data.subarray(0, 4)])
+  expect(first).toEqual([[100, 60, 40, 255], [140, 100, 60, 255]])
 })
 
 it('소품의 발밑 그림자를 소품 바로 뒤에 같은 발 높이로 보낸다', () => {

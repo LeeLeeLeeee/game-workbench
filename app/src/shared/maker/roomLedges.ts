@@ -35,8 +35,8 @@ export function faintLedges(map: Pick<RoomPlacement, 'pass' | 'tileSize' | 'back
       const height = Math.min(y, layer.y + Math.ceil(image.height / resolution)) - start
       if (width <= 0 || height <= 0) continue
       const strip = previewPicture(image, resolution, { x: left - layer.x, y: start - layer.y, width, height }, !!repeat)
-      const lit = lightRoomPicture(strip, { lit: picture.lit }, [left, start], lights, brightness)
-      compositeRoomImage(back, mixRoomLight(strip, lit, lighting), left - x, start - top)
+      const lit = lightRoomPicture(strip, { lit: picture.lit, brightness: picture.brightness }, [left, start], lights, brightness, lighting)
+      compositeRoomImage(back, lit, left - x, start - top)
     }
     // Water or a back wall drawn in the open cell hides the pictures.
     compositeRoomImage(back, cropRoomPicture(ground, [x, top, tile, rows]), 0, 0)
