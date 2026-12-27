@@ -101,6 +101,15 @@ describe('findAixelApp', () => {
 })
 
 describe('aixelRequest', () => {
+  it('opens a room suggestion as an editable prop request for the same game', () => {
+    const game = { id: 'g', name: '나루', path: '/game', godotPath: null, aixelLibrary: '/lib' }
+    const form = { cols: 5, rows: 2, heightAllowance: 1, view: 'top-down', tileSize: 16 } as const
+    const idea = { screen: 'new-prop', room: '북문', form, name: '갈대', request: '물가에 놓을 갈대 한 포기' } as const
+    expect(aixelRequest(game, idea)).toEqual({ library: '/lib', screen: 'new-asset', kind: 'prop', gameId: 'g',
+      name: idea.name, request: idea.request, room: { game: game.name, name: '북문', form } })
+    expect(aixelRequest({ ...game, aixelLibrary: null }, idea)).toMatchObject({ status: 'problem' })
+  })
+
   it('sends a character without an aixel ID to its screen even before a library is linked (M36a review 6)', () => {
     const game = mkdtempSync(join(tmpdir(), 'wb-aixel-request-'))
     dirs.push(game)

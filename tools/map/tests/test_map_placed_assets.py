@@ -65,7 +65,7 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
     })
 
     result = subprocess.run(
-        [sys.executable, str(MAKE / "map.py"), str(room)],
+        [sys.executable, str(MAKE / "map.py"), str(room), "--suggest-prop", "큰", "소나무", "2", "1", "3", "숲길 옆 소나무"],
         capture_output=True, text=True, timeout=30,
     )
 

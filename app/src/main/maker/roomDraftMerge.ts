@@ -422,6 +422,9 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   let footShadows = current.footShadows
   mergeItem('footShadows', '발밑 그림자', base.footShadows, footShadows, placement.footShadows,
     (on) => on === undefined ? '캐릭터 설정' : on ? '켬' : '끔', (value) => { footShadows = value })
+  let brightOutside = !!current.brightOutside
+  mergeItem('brightOutside', '방 밖', !!base.brightOutside, brightOutside, !!placement.brightOutside,
+    (bright) => bright ? '밝게' : '어둡게', (value) => { brightOutside = !!value })
   let lowFrontWalls = !!current.lowFrontWalls
   mergeItem('lowFrontWalls', '앞벽', !!base.lowFrontWalls, lowFrontWalls, !!placement.lowFrontWalls,
     (low) => low ? '낮게' : '높게', (value) => { lowFrontWalls = !!value })
@@ -528,6 +531,10 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.goal
   if (footShadows === undefined) delete next.footShadows
   else next.footShadows = footShadows
+  if (brightOutside !== !!current.brightOutside) {
+    if (brightOutside) next.brightOutside = true
+    else delete next.brightOutside
+  }
   if (lowFrontWalls !== !!current.lowFrontWalls) {
     if (lowFrontWalls) next.lowFrontWalls = true
     else delete next.lowFrontWalls

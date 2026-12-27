@@ -451,14 +451,18 @@ def test_quarter_front_wall_preference_survives_redo_before_painting_walls(map_d
     path = map_dir / "05-map/placement.json"
     draft = read(path)
     assert draft.pop("lowFrontWalls") is True
+    assert draft.pop("brightOutside") is True
     if low is not None:
         draft["lowFrontWalls"] = low
+        draft["brightOutside"] = low
     status.write_json_atomic(path, draft)
     decide(map_dir, "redo")
     status.prepare(map_dir)
     assert map_tool.run(map_dir, no_props=True) == 0
     assert read(map_dir / "map.json").get("lowFrontWalls") is low
     assert read(path).get("lowFrontWalls") is low
+    assert read(path).get("brightOutside") is low
+    assert read(map_dir / "map.json").get("brightOutside") is low
 
 
 def test_quarter_map_ignores_legacy_shadow_data(map_dir):
@@ -905,6 +909,133 @@ def test_agent_must_supply_prop_positions_or_explicitly_skip_them(map_dir, capsy
     before = (map_dir / "status.json").read_bytes()
     assert map_tool.run(map_dir) == 1
     assert "--prop" in capsys.readouterr().out
+    assert (map_dir / "status.json").read_bytes() == before
+
+
+def test_no_props_with_concept_needs_ideas_for_aixel(map_dir, monkeypatch):
+    base(map_dir)
+    concept = map_dir / "01-design/choice.png"
+    concept.parent.mkdir(exist_ok=True)
+    Image.new("RGB", (8, 8)).save(concept)
+    args = ["map.py", str(map_dir), "--no-props"]
+    ideas = map_dir / "05-map/prop-ideas.json"
+    suggestion = ["--suggest-prop", "큰", "물가 갈대", "5", "2", "1", "밝은 갈대 한 무리"]
+    for extra in [[], suggestion * 2, [*suggestion[:3], "9", *suggestion[4:]]]:
+        monkeypatch.setattr(sys, "argv", args + extra)
+        assert map_tool.main() == 1
+        assert not ideas.exists()
+    monkeypatch.setattr(sys, "argv", args + ["--preview"])
+    assert map_tool.main() == 0 and not ideas.exists()
+    monkeypatch.setattr(sys, "argv", args + suggestion)
+    assert map_tool.main() == 0
+    idea, = read(ideas)
+    assert idea["form"] == {"cols": 5, "rows": 2, "heightAllowance": 1, "view": SETTINGS["view"], "tileSize": 16}
+    assert "5×2칸" in idea["request"] and "물가 갈대" not in (map_dir / "map.json").read_text()
+    assert any(o["file"] == "05-map/prop-ideas.json" for o in status.read_status(map_dir)["steps"]["05-map"]["outputs"])
+
+
+def test_placed_prop_only_requests_missing_sizes(map_dir, monkeypatch, capsys):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    concept = map_dir / "01-design/choice.png"
+    concept.parent.mkdir(exist_ok=True)
+    Image.new("RGB", (8, 8)).save(concept)
+    args = ["map.py", str(map_dir), "--prop", "tree", "2", "4"]
+    for extra in [[], ["--suggest-prop", "중간", "나무", "1", "1", "1", "같은 나무"]]:
+        monkeypatch.setattr(sys, "argv", args + extra)
+        assert map_tool.main() == 1
+        assert "모자란 소품 크기: 큰." in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", args + ["--suggest-prop", "큰", "큰 바위", "4", "1", "1", "길 끝 회색 바위"])
+    assert map_tool.main() == 0
+    assert read(map_dir / "map.json")["props"][0]["name"] == "tree"
+    assert read(map_dir / "05-map/prop-ideas.json")[0]["name"] == "큰 바위"
+
+
+def test_a_redo_keeps_the_ideas_and_does_not_ask_again(map_dir, monkeypatch):
+    base(map_dir)
+    concept = map_dir / "01-design/choice.png"
+    concept.parent.mkdir(exist_ok=True)
+    Image.new("RGB", (8, 8)).save(concept)
+    monkeypatch.setattr(sys, "argv", ["map.py", str(map_dir), "--no-props", "--suggest-prop", "큰", "바위", "4", "1", "1", "회색 바위"])
+    assert map_tool.main() == 0
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+    monkeypatch.setattr(sys, "argv", ["map.py", str(map_dir)])
+    assert map_tool.main() == 0
+    assert any(o["file"] == "05-map/prop-ideas.json" for o in status.read_status(map_dir)["steps"]["05-map"]["outputs"])
+
+
+def test_a_room_left_empty_on_purpose_needs_no_ideas(map_dir, monkeypatch):
+    base(map_dir)
+    concept = map_dir / "01-design/choice.png"
+    concept.parent.mkdir(exist_ok=True)
+    Image.new("RGB", (8, 8)).save(concept)
+    monkeypatch.setattr(sys, "argv", ["map.py", str(map_dir), "--no-props", "--keep-empty"])
+    assert map_tool.main() == 0
+    assert not (map_dir / "05-map/prop-ideas.json").exists()
+
+
+@pytest.mark.parametrize("view, cols, rows, up, size", [("side", "4", "1", "1", "큰"), ("quarter", "4", "1", "1", "중간"), ("quarter", "4", "4", "1", "큰")])
+def test_suggested_size_matches_the_picture_it_makes(view, cols, rows, up, size):
+    s = {**SETTINGS, "view": view}
+    assert map_tool.prop_suggestions(s, [(size, "바위", cols, rows, up, "회색")])[0]["size"] == size
+    with pytest.raises(ValueError, match="긴 변"):
+        map_tool.prop_suggestions(s, [("작은", "바위", cols, rows, up, "회색")])
+
+
+def test_open_sky_of_a_tall_side_room_is_not_an_empty_screen(tmp_path):
+    project = tmp_path / "project.godot"
+    project.write_text("window/size/viewport_width=320\nwindow/size/viewport_height=180\n")
+    s = {**SETTINGS, "size": [40, 30]}
+    passes = ["." * 40] * 28 + ["#" * 40] * 2
+    floor = [(x, 400, x + 64, 448) for x in range(0, 640, 128)]
+    assert map_tool.empty_viewport(s, floor, project, passes) is None
+    assert map_tool.empty_viewport(s, floor[:2], project, passes) == (192, 284, 320, 180)
+    assert map_tool.empty_viewport(s, [], project, ["." * 40] * 30) is None
+
+
+def test_only_a_whole_empty_game_screen_needs_more_props(tmp_path):
+    project = tmp_path / "project.godot"
+    project.write_text("window/size/viewport_width=320\nwindow/size/viewport_height=180\n")
+    s = {**SETTINGS, "size": [40, 12]}
+    props = {"tree": {"image": Image.new("RGBA", (16, 32)), "anchor": [8, 32]}}
+    placed = [{"name": "tree", "x": 2, "y": 8, "scale": 2}, {"name": "tree", "x": 19, "y": 8}]
+    assert map_tool.prop_needs(s, placed, props, None, project) == ([], (320, 0, 320, 180))
+    placed[-1]["x"] = 20
+    assert map_tool.prop_needs(s, placed, props, None, project) == ([], None)
+    # A screen fits in the bounding rectangle of the diamond but not on its floor.
+    quarter = {**s, "view": "quarter", "size": [24, 24]}
+    assert map_tool.empty_viewport(quarter, [], project) is None
+    assert map_tool.empty_viewport({**quarter, "size": [48, 48]}, [], project) is not None
+
+
+def test_try_scaled_props_before_submitting(map_dir, monkeypatch):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    args = ["map.py", str(map_dir), "--prop", "tree", "1", "2", "--scaled-prop", "tree", "4", "3", "2"]
+    before = status.read_status(map_dir)["steps"]["05-map"]
+    monkeypatch.setattr(sys, "argv", [*args, "--preview"])
+    assert map_tool.main() == 0
+    assert status.read_status(map_dir)["steps"]["05-map"] == before
+    assert not (map_dir / "05-map/placement.json").exists()
+    assert not (map_dir / "map.json").exists()
+    trial = (map_dir / "05-map/try.png").read_bytes()
+    monkeypatch.setattr(sys, "argv", args)
+    assert map_tool.main() == 0
+    assert read(map_dir / "map.json")["props"] == [
+        {"name": "tree", "x": 1, "y": 2}, {"name": "tree", "x": 4, "y": 3, "scale": 2}]
+    assert (map_dir / "map-preview.png").read_bytes() == trial
+    assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "needs_review"
+
+
+@pytest.mark.parametrize("ratio", ["nan", "0", "1.5", "20", "invalid"])
+def test_invalid_scale_does_not_start_layout(map_dir, ratio):
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    before = (map_dir / "status.json").read_bytes()
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 1, "y": 2, "scale": ratio}]) == 1
     assert (map_dir / "status.json").read_bytes() == before
 
 

@@ -1,6 +1,7 @@
 {
   "outsideFloor": 0.42,
   "outsideFade": [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744, 0.1477, 0.1285, 0.1147, 0.1049, 0.0978],
+  "brightOutsideFade": [0.68, 0.6176, 0.573, 0.5409, 0.518, 0.5016, 0.4898, 0.4813, 0.4753, 0.471, 0.4678],
   "outsideHash": [92821, 68917],
   "lightColors": { "warm": "#ffc773", "white": "#ffffff" },
   "lightRanges": { "small": 64, "medium": 96, "large": 128 },

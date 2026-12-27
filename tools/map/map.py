@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -26,14 +27,14 @@ from request_check import UnsupportedMapVersion, registered_root, require_suppor
 from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, height_sort_y, read_height
-from map_geometry import (STANDINS, actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, prop_position, representative,
+from map_geometry import (STANDINS, actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, facing_prop, prop_position, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_quarter_exits, reframe_top_exits,
                        registered_door_frames,
                        registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
-from prop_geometry import valid_placement as valid_prop_placement, valid_settings as valid_prop_settings
+from prop_geometry import canvas as prop_canvas, valid_placement as valid_prop_placement, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 from top_walls import top_wall_pieces
 
@@ -474,7 +475,7 @@ def point(s, x, y, label):
 
 def arguments(s, placements, no_props, cells, terrains, has_layout):
     if placements is not None and no_props:
-        raise ValueError("--prop과 --no-props 중 하나만 쓰세요.")
+        raise ValueError("--prop이나 --scaled-prop은 --no-props와 함께 쓸 수 없습니다.")
     if not has_layout and placements is None and not no_props:
         raise ValueError("첫 배치에는 --prop 이름 X Y 또는 --no-props가 필요합니다.")
     if placements is not None and len(placements) > 1024:
@@ -484,7 +485,13 @@ def arguments(s, placements, no_props, cells, terrains, has_layout):
         if p["name"] not in s["props"]:
             raise ValueError(f"프롭 '{p['name']}': 쓸 수 있는 이름은 {', '.join(s['props']) or '없음'}입니다.")
         x, y = point(s, p["x"], p["y"], p["name"])
-        parsed.append({"name": p["name"], "x": x, "y": y})
+        scale = str(p.get("scale", 1))
+        if scale not in ("1", "2", "3", "4"):
+            raise ValueError("도트 소품 배율은 1~4 사이의 정수로 적으세요.")
+        item = {"name": p["name"], "x": x, "y": y}
+        if scale != "1":
+            item["scale"] = int(scale)
+        parsed.append(item)
     resolved = []
     for x, y, name in cells or []:
         x, y = point(s, x, y, f"지형 {name}")
@@ -573,7 +580,7 @@ def rebase_structure(original, latest, strokes, doors, view):
     return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
 
 
-class HiddenProps(ValueError):
+class RetryPlacement(ValueError):
     pass
 
 
@@ -599,7 +606,7 @@ def check_wall_cover(s, added, props, walls, grid):
         if area and 2 * np.count_nonzero(solid & (np.asarray(cover) >= 128)) >= area:
             hidden.append(f"{name} ({x}, {y})")
     if hidden:
-        raise HiddenProps(f"{', '.join(sorted(hidden))}: 벽이 소품의 절반 이상을 가립니다. 벽에서 떨어진 칸에 다시 놓으세요.")
+        raise RetryPlacement(f"{', '.join(sorted(hidden))}: 벽이 소품의 절반 이상을 가립니다. 벽에서 떨어진 칸에 다시 놓으세요.")
 
 
 def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low_front):
@@ -754,7 +761,7 @@ class UnsafeMapWork(status.Stop):
 
 def check_work_paths(d):
     step = d / STEP
-    paths = [d, step, step / "placement.json", step / "pictures",
+    paths = [d, step, step / "placement.json", step / "pictures", step / "try.png", step / "prop-ideas.json",
              *(d / name for name in ("map.json", ".map-output.json", "map-ground.png", "map-ground-motion.png", "map-preview.png"))]
     if d.parent.name == "make" and d.parent.parent.name == "art":
         paths.extend((d.parent.parent, d.parent))
@@ -811,7 +818,96 @@ def motion_notice(diagnostics):
     return " · ".join(notes)
 
 
-def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
+def empty_viewport(s, boxes, project, passes=None):
+    if not project.is_file():
+        return None
+    settings = dict(re.findall(r"^window/size/viewport_(width|height)\s*=\s*(\d+)", project.read_text(), re.M))
+    w, h = (int(settings.get(key, 0)) for key in ("width", "height"))
+    width, height = canvas(s)
+    if not (0 < w <= width and 0 < h <= height):
+        return None
+    # Slide an empty screen upwards to a prop bottom or the room edge, then left.
+    tops = {0, *(b for _, _, _, b in boxes if 0 < b <= height - h)}
+    if s["view"] == "quarter":
+        # Sample the sloping sides too. All four corners must lie on the floor.
+        tops.update(range(0, height - h + 1, s["tileSize"] // 2))
+    floors = None
+    if s["view"] == "side" and passes:
+        # Open sky and solid ground stay empty: the screen must show a floor to stand on.
+        t = s["tileSize"]
+        floors = [(x * t, y * t) for y in range(1, len(passes)) for x in range(len(passes[y]))
+                  if passes[y][x] in "#=" and passes[y - 1][x] == "."]
+        tops.update(min(max(0, y + t - h), height - h) for _, y in floors)
+    ordered = sorted(boxes)
+    for y in sorted(tops):
+        x, end = 0, width
+        if s["view"] == "quarter":
+            cols, rows = s["size"]
+            x = max(rows * s["tileSize"] // 2 - 2 * y, 2 * (y + h) - rows * s["tileSize"] // 2)
+            end = min(rows * s["tileSize"] // 2 + 2 * y, (rows + 2 * cols) * s["tileSize"] // 2 - 2 * (y + h))
+        gaps = []
+        for left, top, right, bottom in ordered:
+            if top < y + h and bottom > y:
+                gaps.append((x, min(left, end)))
+                x = max(x, right)
+        for left, right in [*gaps, (x, end)]:
+            if left + w > right:
+                continue
+            if floors is None:
+                return left, y, w, h
+            for fx, fy in floors:
+                if y < fy + s["tileSize"] <= y + h and left <= fx < right:
+                    return min(max(left, fx + s["tileSize"] - w), right - w), y, w, h
+    return None
+
+
+def prop_length(size, tile):
+    length = max(size) / tile
+    return "큰" if length >= 4 else "중간" if length >= 2 else "작은"
+
+
+def prop_needs(s, placements, props, grid, project, passes=None):
+    if not placements:
+        return ["큰", "중간", "작은"], None
+    sizes, boxes = set(), []
+    for p in placements:
+        prop = facing_prop(props[p["name"]], p)
+        scale = p.get("scale", 1)
+        w, h = (round(n * scale) for n in prop["image"].size)
+        sizes.add(prop_length((w, h), s["tileSize"]))
+        px, py = prop_position(s, p, prop)
+        dx, dy = p.get("offset", (0, 0))
+        ax, ay = prop["anchor"]
+        rise = grid.level((p["x"], p["y"])) * grid.step if grid else 0
+        x = math.floor(px + dx + ax * (1 - scale) + .5)
+        y = math.floor(py + dy + ay * (1 - scale) - rise + .5)
+        boxes.append((x, y, x + w, y + h))
+    return [size for size in ("큰", "중간") if size not in sizes], empty_viewport(s, boxes, project, passes)
+
+
+def prop_suggestions(s, suggestions):
+    if len(suggestions) > 6:
+        raise ValueError("소품 제안은 여섯 가지까지 적어 주세요.")
+    view = {"side": "옆모습", "top-down": "탑다운", "quarter": "쿼터뷰"}[s["view"]]
+    ideas = []
+    for size, name, cols, rows, up, request in suggestions:
+        if cols not in tuple("12345678") or rows not in tuple("12345678") or up not in tuple("012345678"):
+            raise ValueError("소품 바닥의 가로와 세로는 1~8칸, 위쪽 여유는 0~8칸입니다.")
+        name, request = name.strip(), request.strip()
+        if size not in ("큰", "중간", "작은") or not (1 <= len(name) <= 40 and 1 <= len(request) <= 300) or not (name + request).isprintable():
+            raise ValueError("--suggest-prop 크기(큰/중간/작은) 이름(1~40자) 가로 세로 위쪽여유 요청(1~300자)을 한 줄씩 적어 주세요.")
+        drawn = prop_length(prop_canvas({"footprint": [int(cols), int(rows)], "heightAllowance": int(up), "tileSize": s["tileSize"], "view": s["view"]}), s["tileSize"])
+        if drawn != size:
+            raise ValueError(f"{name}: 바닥 {cols}×{rows}칸, 위로 {up}칸이면 그림의 긴 변이 {drawn} 크기입니다. {size} 소품에 맞게 칸을 고쳐 주세요.")
+        if any(idea["name"] == name for idea in ideas):
+            raise ValueError(f"소품 제안에 {name}이 두 번 있습니다. 서로 다른 소품을 골라 주세요.")
+        ideas.append({"name": name, "size": size, "form": {
+            "cols": int(cols), "rows": int(rows), "heightAllowance": int(up), "view": s["view"], "tileSize": s["tileSize"]},
+            "request": f"{view}, 한 칸 {s['tileSize']}px. {size} 소품. 바닥 {cols}×{rows}칸, 위로 {up}칸. {request}"})
+    return ideas
+
+
+def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, preview_only=False, suggestions=None, keep_empty=False):
     d = Path(os.path.abspath(d))
     try:
         check_work_paths(d)
@@ -831,6 +927,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     try:
         paint_terrains = table(d, spec, terrains)["terrains"] if cells and (d / TERRAIN).is_file() else terrains
         placements, changes = arguments(s, placements, no_props, cells, paint_terrains, bool(placement_sources(d) or walls or exits))
+        ideas = prop_suggestions(s, suggestions or [])
         strokes, doors, manual_doors = structure_arguments(s, walls, exits)
     except (ValueError, status.Stop) as e:
         print(e)
@@ -851,7 +948,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     prior_note = record["message"] if (record["message"] or "").startswith("먼저 저장한 지형을 덮어쓴 ") else None
     try:
         check_work_paths(d)
-        status.start(d, STEP)
+        if not preview_only:
+            status.start(d, STEP)
     except (UnsafeMapWork, status.Stop) as e:
         print(e)
         return 1
@@ -889,6 +987,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             last_output = initial_sha
 
         def stop_for_result(current_result, message):
+            if preview_only:
+                raise status.Stop(message)
             check_work_paths(d)
             if not result_record.exists():
                 status.write_json_atomic(result_record, {"version": 1, "sha256": last_output})
@@ -921,6 +1021,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             check_work_paths(d)
             work_output, output, ground, preview, design_image, motion_image = data
             check_result()
+            if preview_only:
+                write_png_atomic(d / STEP / "try.png", preview)
+                return
             if design_image is not None:
                 folder = d / STEP / "pictures"
                 folder.mkdir(exist_ok=True)
@@ -952,9 +1055,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha})
 
         original_layout = None
+        lacking = False
 
         def build(snapshot):
-            nonlocal original_layout
+            nonlocal original_layout, lacking
             base, (previous, conflicts) = snapshot
             first_layout = previous is None and prior_result is None
             effective_terrains = base["terrains"] if base.get("classifiedTileset") else terrains
@@ -993,7 +1097,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if not valid_brightness(layout.get("brightness", 100)):
                 raise ValueError("방 밝기는 10~100%의 정수여야 합니다. 방 편집에서 밝기를 다시 저장하세요.")
             if not valid_front_walls(s, layout):
-                raise ValueError("쿼터뷰 방의 앞벽 높이 설정을 확인하세요.")
+                raise ValueError("쿼터뷰 방의 앞벽 높이와 방 밖 밝기 설정을 확인하세요.")
             problem = layout_problem(s, layout, effective_terrains)
             if problem and placements is None and not no_props:
                 raise ValueError(problem)
@@ -1126,6 +1230,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors, s["view"])
             if first_layout and s["view"] == "quarter":
                 layout["lowFrontWalls"] = True
+                layout["brightOutside"] = True
             structure, wall_sets, wall_stats = room_structure(
                 d, s, layout, active_strokes, active_doors, manual_doors & active_doors.keys(), height, prior_low_front)
             quarter_box = s["view"] == "quarter" and any(wall.get("shape") == "box" for wall in wall_sets.values())
@@ -1217,6 +1322,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["pictures"] = layout["pictures"]
             if "footShadows" in layout:
                 output["footShadows"] = layout["footShadows"]
+            if "brightOutside" in layout:
+                output["brightOutside"] = layout["brightOutside"]
             if "lowFrontWalls" in layout:
                 output["lowFrontWalls"] = layout["lowFrontWalls"]
             if "brightness" in layout:
@@ -1267,6 +1374,21 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                                         layout.get("lowFrontWalls") is True))
             if sprites and s["view"] == "quarter" and placements:
                 check_wall_cover(s, new - old, placed_props, sprites, grid)
+            if suggestions is not None and any((d / "01-design").glob("*.png")):
+                missing, gap = prop_needs(s, layout["props"], placed_props, grid, d.parents[2] / "project.godot", output["pass"])
+                needs = f"모자란 소품 크기: {', '.join(missing)}. " if missing else ""
+                if gap:
+                    needs += f"소품이 없는 한 화면(왼쪽 위 x, y, 폭, 높이 px): {gap}. "
+                lacking = bool(needs)
+                if preview_only:
+                    print(needs or "소품 제안이 필요하지 않습니다.")
+                    for color, points in base.get("decorations", {}).items():
+                        if points:
+                            print(f"장식 후보 {color} {len(points)}칸, 예: {points[0]}. 02-pixel/terrain.json의 decorations 참고.")
+                elif needs and not ideas and first_layout and not keep_empty:
+                    raise RetryPlacement(needs + "콘셉트에서 찾아 --suggest-prop 크기 이름 가로 세로 위쪽여유 요청을 덧붙여 주세요. 일부러 비운 방이면 --keep-empty를 붙입니다.")
+                elif ideas and (not needs or (missing and any(i["size"] not in missing for i in ideas))):
+                    raise RetryPlacement(needs + "모자란 소품만 제안해 주세요.")
             sprites.extend(exit_sprites(s, structure["exits"], placed_props, bool(height), quarter_box))
             placed_sprites = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
@@ -1294,6 +1416,17 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         working.parent.mkdir(exist_ok=True)
         summary, layout, overwritten, picture_outputs, material_inputs, preview_detail = update_painted(
             d, working, read, build, save_work)
+        if preview_only:
+            print("05-map/try.png에서 배치를 확인한 뒤 --preview를 빼고 실행하세요. 배치는 아직 저장하지 않았습니다.")
+            return 0
+        if ideas:
+            status.write_json_atomic(d / STEP / "prop-ideas.json", ideas)
+        elif lacking and (kept := d / STEP / f"_attempt-{record['attempt'] - 1}" / "prop-ideas.json").is_file():
+            # A redo moved the last run's files aside; its ideas still hold.
+            ideas = json.loads(kept.read_text(encoding="utf-8"))
+            status.write_json_atomic(d / STEP / "prop-ideas.json", ideas)
+        if ideas:
+            picture_outputs.append({"file": f"{STEP}/prop-ideas.json", "label": "소품 제안"})
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
             ("fits", f"{s['size'][0]}×{s['size'][1]}칸 · 한 칸 {s['tileSize']}px"),
             ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
@@ -1306,9 +1439,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
         return 1
-    except HiddenProps as e:
+    except RetryPlacement as e:
         # Nothing was written. Leave the step open so the same run can move the props and try again.
         print(e)
+        if preview_only:
+            return 1
         progress = status.read_status(d)
         progress["steps"][STEP].update(state="pending", startedAt=None)
         status.save(d, progress, status.now_iso())
@@ -1320,6 +1455,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         except (UnsafeMapWork, UnsupportedMapVersion) as unsafe:
             print(unsafe)
             return 1
+        if preview_only:
+            print(message)
+            return 1
         status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)
         return 1
 
@@ -1328,7 +1466,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("asset_dir", type=Path)
     ap.add_argument("--prop", nargs=3, action="append", metavar=("NAME", "X", "Y"))
+    ap.add_argument("--scaled-prop", dest="prop", nargs=4, action="append", metavar=("NAME", "X", "Y", "SCALE"))
+    ap.add_argument("--preview", action="store_true", help="배치 저장과 검토 요청 없이 05-map/try.png만 그립니다.")
     ap.add_argument("--no-props", action="store_true")
+    ap.add_argument("--suggest-prop", nargs=6, action="append", default=[], metavar=("SIZE", "NAME", "COLS", "ROWS", "UP", "REQUEST"))
+    ap.add_argument("--keep-empty", action="store_true", help="방 설명이나 사용자가 비워 두라고 한 방에서 소품 제안 없이 저장합니다.")
     ap.add_argument("--terrain", nargs=3, action="append", metavar=("X", "Y", "TERRAIN"))
     ap.add_argument("--wall", nargs=5, action="append", metavar=("SET[:low]", "X1", "Y1", "X2", "Y2"),
                     help="등록 벽 세트로 한 줄을 칠합니다. 지우려면 세트 이름 자리에 none을 씁니다.")
@@ -1336,10 +1478,11 @@ def main():
                     help="ID X Y [닫힌 문틀] [열린 문틀]. 위에서 본 방은 생략하면 벽 방향에 맞춰 고릅니다.")
     a = ap.parse_args()
     if a.no_props and a.prop:
-        ap.error("--prop과 --no-props 중 하나만 쓰세요.")
-    placements = [{"name": name, "x": x, "y": y} for name, x, y in a.prop] if a.prop else None
+        ap.error("--prop이나 --scaled-prop은 --no-props와 함께 쓸 수 없습니다.")
+    placements = [{"name": name, "x": x, "y": y, "scale": size[0] if size else 1}
+                  for name, x, y, *size in a.prop] if a.prop else None
     cells = [(x, y, terrain) for x, y, terrain in a.terrain] if a.terrain else None
-    return run(a.asset_dir, placements, a.no_props, cells, a.wall, a.exit)
+    return run(a.asset_dir, placements, a.no_props, cells, a.wall, a.exit, preview_only=a.preview, suggestions=a.suggest_prop, keep_empty=a.keep_empty)
 
 
 if __name__ == "__main__":

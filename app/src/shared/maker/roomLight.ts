@@ -7,6 +7,7 @@ import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
 import type { RoomPictureImage } from './room'
 
 type RoomShape = {
+  brightOutside?: boolean
   view: string; size: readonly [number, number] | number[]; tileSize: number
   terrain?: readonly (readonly string[])[]; terrains?: readonly MapTerrain[]; heights?: readonly string[]
 }
@@ -37,7 +38,7 @@ function drawOutsideGround(image: RoomImage, ground: RoomImage, map: RoomShape, 
   const [columns, rows] = map.size
   const tile = map.tileSize, twice = 2 * tile
   const [hashX, hashY] = rules.outsideHash
-  const { outsideFade: fade } = rules
+  const fade = map.brightOutside ? rules.brightOutsideFade : rules.outsideFade
   const last = fade.length - 1
   for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
     const px = left + x, py = top + y
@@ -68,9 +69,10 @@ function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, 
     const u = 2 * px + 4 * py + 3 - rows * map.tileSize, v = 4 * py - 2 * px + 1 + rows * map.tileSize
     return u >= 0 && v >= 0 && u < twice * columns && v < twice * rows
   } : undefined
+  const factor = map.brightOutside && !insideOnly ? rules.brightOutsideFade[0] : OUTSIDE
   const dark = roomImage(ground.width, ground.height)
   for (let i = 0; i < ground.data.length; i += 4) {
-    for (let c = 0; c < 3; c++) dark.data[i + c] = Math.round(ground.data[i + c] * OUTSIDE)
+    for (let c = 0; c < 3; c++) dark.data[i + c] = Math.round(ground.data[i + c] * factor)
     dark.data[i + 3] = ground.data[i + 3]
   }
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {

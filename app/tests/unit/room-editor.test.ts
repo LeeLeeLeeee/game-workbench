@@ -2889,6 +2889,20 @@ it('requires a shadow-free loader to publish a side-view room even when brightne
   expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
 })
 
+it('asks for a new add-on only while bright outside ground is enabled', () => {
+  registerNewRoom()
+  const room = openRoom(game, 'new_room')
+  expect(room.placement.brightOutside).toBe(true)
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  writeFileSync(loader, readFileSync(loader, 'utf8').replace(/^const BRIGHT_OUTSIDE_API := .*$/m, ''))
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({
+    ok: false, addonOutdated: true, message: expect.stringContaining('방 밖')
+  })
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, brightOutside: false }, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+})
+
 it('requires a shadow-free loader for an unlit quarter room with drawable ground', () => {
   registerNewRoom()
   const room = openRoom(game, 'new_room')

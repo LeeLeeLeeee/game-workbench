@@ -13,6 +13,7 @@
   "wallSets": "game",
   "footShadows": "game",
   "lowFrontWalls": "game",
+  "brightOutside": "game",
   "props": "game",
   "actors": "game",
   "feet": "game",

@@ -2117,8 +2117,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   useEffect(() => { motionClock.play(animateProps || animateGround || animatePictures) }, [motionClock, animateProps, animateGround, animatePictures])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
   const outsideMap = useMemo(() => ({
-    view: map.view, size: stageMap.size, tileSize: map.tileSize, terrain: stageMap.terrain, terrains: map.terrains, heights: r ? undefined : heights
-  }), [map.view, stageMap.size, map.tileSize, stageMap.terrain, map.terrains, heights, r])
+    view: map.view, size: stageMap.size, tileSize: map.tileSize, terrain: stageMap.terrain, terrains: map.terrains, brightOutside: map.brightOutside, heights: r ? undefined : heights
+  }), [map.view, stageMap.size, map.tileSize, stageMap.terrain, map.terrains, map.brightOutside, heights, r])
   // With a faded floor, draw the outside separately so the base and its moving pixels fade together.
   const combinedOutside = map.view === 'quarter' && !hasBackPictures && !outsideFloor &&
     (!hasMotionTiles || groundOpacity === 1)
@@ -2941,6 +2941,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const current = latest.current
             const { lowFrontWalls: _, ...rest } = current
             updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
+          }, locked)}
+          {map.view === 'quarter' && toggle('방 밖 밝게', !!map.brightOutside, (next) => {
+            const { brightOutside: _, ...rest } = latest.current
+            updatePlacement(next ? { ...rest, brightOutside: true } : rest)
           }, locked)}
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
