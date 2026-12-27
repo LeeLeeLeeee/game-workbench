@@ -230,6 +230,22 @@ describe('writeProfile', () => {
     expect(profile.characters[1]).toEqual({ name: 'a', file: 'g/v1/characters/a.png', gameScale: 1.5 })
   })
 
+  it('W278: a role or game scale alone keeps the version, so sent assets stay sent', () => {
+    const dir = join(game, 'assets/characters/tol')
+    const asset = (extra: object) => json(join(dir, 'asset.json'), { version: 1, kind: 'character', motions: {}, ...extra })
+    const read = () => JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8'))
+    asset({})
+    writeFileSync(join(dir, '기준그림.png'), png())
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    asset({ role: 'player', gameScale: 1.5 })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(read().characters).toEqual([{ name: 'tol', file: 'g/v1/characters/tol.png', player: true, gameScale: 1.5 }])
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'unchanged', version: 1 })
+    asset({})
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(read().characters).toEqual([{ name: 'tol', file: 'g/v1/characters/tol.png' }])
+  })
+
   it('W63a: hands on the 사람 기준 키 the game settings show, not the registered characters\' heights', () => {
     for (const [folder, height] of [['small', 24], ['mid', 46], ['tall', 50]] as const) {
       const dir = join(game, 'assets/characters', folder)

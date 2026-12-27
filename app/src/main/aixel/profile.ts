@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { AixelGameProfile, AixelProfileWrite } from '../../shared/aixelImport'
 import type { GameSettings } from '../../shared/types'
 import { DEFAULT_TILE_SIZE, gameReferenceHeight, type CameraView } from '../../shared/maker/kinds'
@@ -94,7 +95,7 @@ export function buildProfile(gamePath: string, gameId: string, settings = readSe
 }
 
 const fingerprint = (profile: ProfileContent, hashes: Record<string, string>): string =>
-  sha256(JSON.stringify({ profile, hashes }))
+  sha256(JSON.stringify({ profile: { ...profile, characters: profile.characters.map(({ player: _, gameScale: _scale, ...entry }) => entry) }, hashes }))
 
 /** Version folders of earlier profiles are kept this many back, so a reader holding an older JSON still finds its pictures. */
 const KEEP_VERSIONS = 2
@@ -103,7 +104,8 @@ const KEEP_VERSIONS = 2
  * Writes `<library>/profiles/<gameId>.json` and its reference PNGs. The version goes up only when the content or a
  * picture changed. Each version's pictures go into their own folder `<gameId>/v<version>/` first; the JSON that points
  * at them replaces the old one in one step afterwards, so the JSON on disk always names pictures that exist.
- * `name`, `folderName` and `screenHeight` (only guides new sizes) stay out of the version: a change to one rewrites
+ * `name`, `folderName`, `screenHeight` and the characters' `player` and `gameScale` (only guide new sizes) stay out of
+ * the version, since aixel lets every sent asset be sent again when it goes up: a change to one rewrites
  * the JSON at the same version. A call without a name keeps the name already written.
  */
 export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined, name?: string, settings?: GameSettings): AixelProfileWrite {
@@ -131,9 +133,11 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
     const gameName = name?.trim() || kept
     const folderName = basename(resolve(gamePath))
     const screenHeight = roomViewport(gamePath, [0, 0])[1] || undefined
+    const charactersAt = (version: number) => profile.characters.map((entry) => ({ ...entry, file: `${gameId}/v${version}/${entry.file}` }))
     if (isRecord(previous) && previous.fingerprint === print && previousVersion > 0) {
-      if (gameName === kept && folderName === previous.folderName && screenHeight === previous.screenHeight) return { status: 'unchanged', path, version: previousVersion }
-      writeJsonAtomic(path, { ...previous, name: gameName, folderName, screenHeight })
+      const characters = charactersAt(previousVersion)
+      if (gameName === kept && folderName === previous.folderName && screenHeight === previous.screenHeight && isDeepStrictEqual(characters, previous.characters)) return { status: 'unchanged', path, version: previousVersion }
+      writeJsonAtomic(path, { ...previous, name: gameName, folderName, screenHeight, characters })
       return { status: 'written', path, version: previousVersion }
     }
 
@@ -158,7 +162,7 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
     const place = (file: string): string => `${gameId}/v${version}/${file}`
     writeJsonAtomic(path, {
       ...profile, ...(gameName ? { name: gameName } : {}), folderName, ...(screenHeight ? { screenHeight } : {}), version, fingerprint: print, writtenAt: new Date().toISOString(),
-      characters: profile.characters.map((entry) => ({ ...entry, file: place(entry.file) })),
+      characters: charactersAt(version),
       items: profile.items.map((entry) => ({ ...entry, file: place(entry.file) }))
     })
     pruneVersions(join(profiles, gameId), version)
