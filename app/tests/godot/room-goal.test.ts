@@ -58,7 +58,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
       layers: [{ id: 'all', file: 'layers/all.png', order: 0, x: 0, y: 0, cellWidth: 20, cellHeight: 30, frameCount: 1, columns: 1, durations: [100], blend: 'normal' }] }))
     prop('wall_clock', {})
     // 「tick」 was imported to repeat.
-    for (const [id, seconds] of [['tick', 0.3], ['long', 1.2]] as const) {
+    for (const [id, seconds] of [['tick', 0.3], ['long', 1.2], ['reel', 0.1]] as const) {
       write(`assets/sounds/${id}/source.wav`, wav(seconds))
       write(`assets/sounds/${id}/sound.json`, JSON.stringify({ version: 1, id, name: id, file: 'source.wav', loop: id === 'tick' }))
     }
@@ -85,6 +85,8 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
     const goal = { item: 'gear', count: 1, area }
     const arrival = { prop: 7, state: 'open', hide: true, sound: 'tick', effect: 'burst' }
     const rooms: Record<string, object> = {
+      tones: { ...base, props: [], pickupSound: { sound: 'tick', volume: 60, rising: true },
+        items: Array.from({ length: 9 }, (_, i) => ({ asset: 'gear', at: at(4 + 2 * i), order: 100 + i })) },
       thread: { ...base, pass: base.pass.map((row, y) => y === 3 ? row : '#'.repeat(columns)), exits: [{ id: "gate", cell: [12, 3], opens: "key" }], items: [...gears, gear('key', 103, { role: 'key' })], goal: { ...goal, showMs: 500 } },
       timed: { ...base, props: [{ name: 'lunch', x: 23, y: 3, order: 7 }],
         goal: { item: null, count: 0, area, prop: 7, hide: true, hideMs: 200 } },
@@ -122,6 +124,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
 it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is gathered and the hero stands there', (view) => {
   const result = play(view)
   expect(result.path).toEqual({ stamp: true, stopped: true, points: 5, rewind: true, turn: true, bend: true, again: true, outside: true, jump: true, short: true, gone: true })
+  expect(result.tones).toMatchObject({ hits: [1, 2], reel: [true, true, true, true], steps: [0, 2, 0, 2, 4, 5, 7, 9, 11, 12, 12] })
   expect(result.thread).toEqual([2, 1, 0, 1, 1, 0, 1, 0, true, false, true, 1])
   expect(result.timing).toEqual([[0, true], [1, true], [2, false], [3, false]])
   expect(result.long_hide).toEqual([true, false])

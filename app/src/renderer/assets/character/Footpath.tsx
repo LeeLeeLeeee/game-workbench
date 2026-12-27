@@ -4,6 +4,8 @@ import { effectLayers } from '../../../shared/playAssets'
 import { effectImageSources, effectSheetKey } from '../../gym/playDraw'
 import { useOwnedBitmaps } from '../../gym/stageAssets'
 import type { Footpath, PathStyle } from '../../../shared/characterSettings'
+import type { SoundEntry } from '../../../shared/sounds'
+import { useSoundAudio } from '../sound/useSoundAudio'
 import { Button } from '../../ui'
 import type { StageLayout } from './stagePicture'
 
@@ -53,7 +55,35 @@ function LineControls({ value, set, prefix = '' }: { value: PathStyle; set: (edi
   </>
 }
 
-export function FootpathPanel({ value = defaults, effects, change, close }: {
+function PathSounds({ gameId, sounds, value, set }: {
+  gameId: string; sounds: readonly SoundEntry[]; value: Footpath; set: (edit: Partial<Footpath>) => void
+}) {
+  const audio = useSoundAudio(gameId, [value.blockSound, value.rewindSound].filter((id): id is string => !!id))
+  const [looping, setLooping] = useState(false)
+  const stop = () => { audio.stop(); setLooping(false) }
+  useEffect(() => { if (looping && !audio.isPlaying()) setLooping(false) })
+  function pick(key: 'blockSound' | 'rewindSound', label: string) {
+    const id = value[key], loop = key === 'rewindSound'
+    const playing = loop && looping
+    return <div>
+      <label>{label}<select value={id ?? ''} onChange={e => { stop(); set({ [key]: e.target.value || undefined }) }}>
+        <option value="">소리 없음</option>
+        {id && !sounds.some(item => item.id === id) && <option value={id}>찾을 수 없음</option>}
+        {sounds.map(item => <option key={item.id} value={item.id}>{item.sound?.name ?? item.id}</option>)}
+      </select></label>
+      <Button aria-label={label + (playing ? ' 멈추기' : ' 듣기')} disabled={!id || !audio.items.get(id)?.buffer} onClick={() => {
+        stop()
+        if (!id || playing) return
+        audio.unlock()
+        if (audio.play(id, 60, 1, loop) && loop) setLooping(true)
+      }}>{playing ? '멈추기' : '듣기'}</Button>
+    </div>
+  }
+  return <div className="cs-path-sounds">{pick('blockSound', '막힐 때')}{pick('rewindSound', '되감는 동안')}</div>
+}
+
+export function FootpathPanel({ value = defaults, effects, gameId, sounds, change, close }: {
+  gameId: string; sounds: readonly SoundEntry[]
   effects: readonly EffectEntry[]
   value?: Footpath; change: (next: Footpath) => void; close: () => void
 }) {
@@ -87,6 +117,7 @@ export function FootpathPanel({ value = defaults, effects, change, close }: {
         </select>
       </label>}
       {value.short && <small>선을 막으려면 남는 시간을 「방을 나갈 때까지」로 바꾸세요.</small>}
+      {value.blocks && <PathSounds gameId={gameId} sounds={sounds} value={value} set={set} />}
       {value.blocks && <small>되짚으면 선이 감기고 주운 것이 돌아옵니다. 잠깐만 남기려면 선 막기를 끄세요.</small>}
     </>}
     <div>

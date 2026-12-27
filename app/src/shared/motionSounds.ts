@@ -6,7 +6,10 @@ import { PLAY_ID, isRecord } from './validators'
 /** `cut` counts from 0. */
 export interface MotionSound { cut: number; sound: string; volume: number }
 /** A room's music (map.json `music`). */
-export interface RoomMusic { sound: string; volume: number }
+export interface RoomMusic { sound: string; volume: number; rising?: boolean }
+
+/** Semitones from the first pickup, as in room_objects.gd. */
+export const pickupSteps = [0, 2, 4, 5, 7, 9, 11, 12]
 
 /** One cut of one body is not heard again sooner than this. */
 export const CUT_GAP_MS = 100
@@ -17,6 +20,7 @@ const whole = (value: unknown, max: number): value is number => typeof value ===
 
 export const isRoomMusic = (value: unknown): value is RoomMusic =>
   isRecord(value) && typeof value.sound === 'string' && PLAY_ID.test(value.sound) && whole(value.volume, 100)
+  && (value.rising === undefined || typeof value.rising === 'boolean')
 
 /** The usable ones; undefined when there is none. */
 export function readMotionSounds(value: unknown, count: number): MotionSound[] | undefined {

@@ -219,12 +219,15 @@ func _run() -> void:
 	result.depart.append_array([paused, next != null and next.player.visible])
 	result.thread = await _thread()
 	result.path = _steps()
+	result.tones = await _tones()
 	print("ROOM_GOAL " + JSON.stringify(result))
 	quit()
 
 func _thread() -> Array:
 	var file := FileAccess.open("res://workbench-characters.json", FileAccess.WRITE)
 	var path := {"enabled": true, "color": "#ffe184", "width": 3, "blocks": true, "knots": true, "effect": "burst"}
+	path.blockSound = "tick"
+	path.rewindSound = "reel"
 	path.stitch = {"enabled": true, "color": "#8192b7", "width": 2}
 	file.store_string(JSON.stringify({"version": 1, "characters": {"hero": {"footpath": path}}}))
 	file.close()
@@ -255,6 +258,66 @@ func _thread() -> Array:
 	counts.append(scene.ending.shown)
 	counts.append(guide.runs(Vector2i.RIGHT).size())
 	return counts
+
+func _tones() -> Dictionary:
+	var scene := await _open("tones")
+	var path: Node = scene.footpath
+	var steps := []
+	var hits := []
+	var loops := []
+	node_added.connect(func(node: Node):
+		if node.is_in_group(&"workbench_pickup_sound"):
+			steps.append(roundi(log(node.pitch_scale) / log(2.0) * 12.0))
+	)
+	path.child_entered_tree.connect(func(node: Node):
+		if not node is AudioStreamPlayer:
+			return
+		if node.stream.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			hits.append(node.get_instance_id())
+		else:
+			loops.append(Engine.get_process_frames())
+	)
+	# Two knots, then wind all the way to the start. The same short clip must span the whole rewind.
+	var origin: Vector2 = scene.player.position
+	var at := origin
+	for i in [0, 1]:
+		var spot: Vector2 = scene.room.cell_center(Vector2i(4 + 2 * i, 3))
+		spot.y += 8 if scene.side_body != null else 0
+		at = path.walk(at, spot)
+		scene.player.position = at
+		await _frames(3)
+	var began := Engine.get_process_frames()
+	var one: AudioStreamPlayer
+	while path.has_line():
+		at = path.walk(at, path.back(at, 1.0), true)
+		scene.player.position = at
+		await process_frame
+		if one == null:
+			one = path._reel
+	var reel := [one != null and one == path._reel and one.playing, one != null and one.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD]
+	reel.append(loops == [began])
+	await process_frame
+	reel.append(path._reel == null)
+	for i in 9:
+		var spot: Vector2 = scene.room.cell_center(Vector2i(4 + 2 * i, 3))
+		spot.y += 8 if scene.side_body != null else 0
+		scene.player.position = spot
+		await _frames(3)
+	# Press against the same segment repeatedly, move away and meet it again.
+	at = Vector2.ZERO
+	for way: Vector2 in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT]:
+		for i in 48:
+			at = path.walk(at, at + way)
+	for i in 60:
+		at = path.walk(at, at + Vector2.DOWN)
+		await process_frame
+	var counts := [hits.size()]
+	at = path.walk(at, at + Vector2.UP, true)
+	for i in 4:
+		at = path.walk(at, at + Vector2.DOWN)
+	counts.append(hits.size())
+	await _frames(24) # Let the two one-shot players finish before exiting.
+	return {"hits": counts, "reel": reel, "steps": steps}
 
 func _steps() -> Dictionary:
 	var path = current_scene.footpath.get_script().new()

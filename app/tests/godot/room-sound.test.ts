@@ -90,7 +90,7 @@ function play(): { result: Record<string, unknown>; output: string } {
 // W215: ambience, pickupSound and goal.collectedSound.
 it('repeats the ambience beside the music and plays one sound for what is picked up', () => {
   const { result, output } = play()
-  const pick = ['pick', 0.5], full = ['full', 0.8]
+  const pick = ['pick', 0.5, 1], full = ['full', 0.8, 1]
   const rain = ['rain', true, true, 0.3], other = ['other', true, true, 0.6]
   expect(result).toEqual({
     plain: [[], [[], []], false, 3],

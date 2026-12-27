@@ -24,6 +24,7 @@ const PixelScreen = preload("pixel_screen.gd")
 const DropSpots = preload("drop_spots.gd")
 const SoundBox = preload("sound_box.gd")
 const RoomEnd = preload("room_end.gd")
+const PICKUP_STEPS := [0, 2, 4, 5, 7, 9, 11, 12]
 const PICKUP_SOUND := &"workbench_pickup_sound"
 ## An item with "animation" in its item.json plays its cuts while it lies in the room.
 const ITEM_ANIMATION_API := 1
@@ -655,6 +656,7 @@ func _goal_missing() -> int:
 
 ## One sound for a step, after it: with the last one the goal may have been reached, and then only its own sound is heard.
 func _hear_pickup() -> void:
+	var step: int = PICKUP_STEPS[clampi(_taken - 1, 0, PICKUP_STEPS.size() - 1)]
 	var sounds := [_goal().get("collectedSound"), _pickup_sound] if _filled else [_pickup_sound]
 	_took = false
 	_filled = false
@@ -674,6 +676,8 @@ func _hear_pickup() -> void:
 		player.process_mode = Node.PROCESS_MODE_ALWAYS # The last one can reach the goal, which stops the game.
 		player.stream = RoomEnd.once(heard.stream)
 		player.pitch_scale = heard.pitch
+		if is_same(entry, _pickup_sound) and is_same(entry.get("rising"), true):
+			player.pitch_scale = pow(2.0, step / 12.0)
 		player.volume_linear = clampf(float(entry.get("volume", 0)) / 100.0, 0.0, 1.0)
 		player.finished.connect(player.queue_free)
 		player.add_to_group(PICKUP_SOUND)

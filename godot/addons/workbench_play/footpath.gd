@@ -2,6 +2,9 @@ extends "ground_ink.gd"
 ## Only the player's own steps consult the thread. Room passability and enemy movement stay unchanged.
 
 const BakedEffects = preload("baked_effects.gd")
+const RoomEnd = preload("room_end.gd")
+const RoomMusic = preload("room_music.gd")
+const SoundBox = preload("sound_box.gd")
 const REWIND_RATE := 2.5
 const LIFETIME := 2.0
 
@@ -23,6 +26,11 @@ var _short := false
 var _time := 0.0
 var _times: Array[float] = []
 var margin := 8.0
+var _block_sound := ""
+var _rewind_sound := ""
+var _blocked := false
+var _rewound := false
+var _reel: AudioStreamPlayer
 var _held := Vector2.ZERO
 var _light := -1.0
 var _flash := 0.0
@@ -34,6 +42,10 @@ func setup(settings: Dictionary, body_width: float, tile: int) -> void:
 	show_knots = settings.get("knots", false)
 	_short = settings.get("short", false)
 	blocks = settings.get("blocks", false)
+	if blocks:
+		_block_sound = settings.get("blockSound", "")
+		_rewind_sound = settings.get("rewindSound", "")
+		process_priority = 1 # After both the side body and the other views have walked.
 	margin = tile * 0.5
 	_spacing = tile
 	if settings.has("effect"):
@@ -86,6 +98,8 @@ func walk(at: Vector2, next: Vector2, winding_back := false) -> Vector2:
 		_append(at)
 	var step := next - at
 	if winding_back:
+		_blocked = false
+		_rewound = true
 		if next.is_equal_approx(points[-2]):
 			points.pop_back()
 			next = points.back()
@@ -97,7 +111,11 @@ func walk(at: Vector2, next: Vector2, winding_back := false) -> Vector2:
 		queue_redraw()
 		return next
 	if blocks and _crosses(next):
+		if not _blocked and not _block_sound.is_empty():
+			_play(_block_sound, false)
+		_blocked = true
 		return at
+	_blocked = false
 	distance += step.length()
 	# Keep both ends of stairs, so a straight walk can change slope on screen.
 	var edge := ground != null and ground.cell_at(at) != ground.cell_at(next)
@@ -166,7 +184,29 @@ func shine(seconds: float) -> void:
 		queue_redraw()
 	, -body, distance + body, seconds)
 
+func _play(id: String, loop: bool) -> AudioStreamPlayer:
+	var heard: Dictionary = SoundBox.of(get_viewport()).next(id)
+	if heard.is_empty() or heard.stream == null:
+		return null
+	var player := AudioStreamPlayer.new()
+	player.stream = RoomMusic.looped(heard.stream) if loop else RoomEnd.once(heard.stream)
+	player.pitch_scale = heard.pitch
+	player.volume_linear = 0.6
+	if not loop:
+		player.finished.connect(player.queue_free)
+	add_child(player)
+	player.play()
+	return player
+
 func _process(delta: float) -> void:
+	# Many one-pixel steps can share one frame. Only steps actually taken count.
+	if _rewound and _reel == null and not _rewind_sound.is_empty():
+		_reel = _play(_rewind_sound, true)
+	if not _rewound and _reel != null:
+		_reel.stop()
+		_reel.queue_free()
+		_reel = null
+	_rewound = false
 	if _flash > 0.0:
 		_flash -= delta
 		queue_redraw()

@@ -35,7 +35,7 @@ func _open(id: String) -> Node:
 
 func _added(node: Node) -> void:
 	if node.is_in_group(PICKUPS):
-		_heard.append([_name(node.stream), snappedf(node.volume_linear, 0.01)])
+		_heard.append([_name(node.stream), snappedf(node.volume_linear, 0.01), node.pitch_scale])
 
 func _to(scene: Node, spots: Array) -> void:
 	for spot: String in spots:

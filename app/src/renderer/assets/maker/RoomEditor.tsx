@@ -783,6 +783,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(roomUsesPortrait(map, initial.actors) ? ['portraits' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : []),
     ...(map.music ? ['sounds' as const] : []),
+    ...(map.pickupSound?.rising && missingLoaderFeature('threadSound') ? ['threadSound' as const] : []),
     ...(needsRoomSoundAddon ? ['roomSound' as const] : [])
   ]
   const registrationAddonFeatures = addon[0]?.installed && !addon[0].shadowFreeRoom
@@ -794,6 +795,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     needsRoomEffectsAddon && (ownRoomLoader ? '게임의 방 로더가 이펙트를 지원하는지 확인할 수 없습니다.' : '게임에서 방 이펙트가 보이지 않음'),
     needsArrivalAddon && (ownRoomLoader ? '게임의 방 로더가 도착 연출을 지원하는지 확인할 수 없습니다.' : '게임에서 도착 목표와 연출을 쓰려면 애드온을 올려 주세요'),
     needsRoomGoalAddon && (ownRoomLoader ? '게임의 방 로더가 방 목표와 장식 아이템을 지원하는지 확인할 수 없습니다.' : '게임에서는 지금 방 목표가 없고 장식 아이템도 주워짐'),
+    map.pickupSound?.rising && missingLoaderFeature('threadSound') && (ownRoomLoader ? '게임의 방 로더가 줍는 소리 음 높이기를 지원하는지 확인할 수 없습니다.' : '게임에서는 지금 줍는 소리의 음이 올라가지 않음'),
     needsRoomSoundAddon && (ownRoomLoader ? '게임의 방 로더가 환경음과 아이템 소리를 지원하는지 확인할 수 없습니다.' : '게임에서는 지금 환경음과 아이템 소리가 나지 않음'),
     needsQuarterFloorAddon && '현재 방 로더에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.'
   ].filter((warning) => typeof warning === 'string')

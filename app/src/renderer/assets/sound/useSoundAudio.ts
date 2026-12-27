@@ -70,7 +70,7 @@ export class SoundAudio {
     this.changed()
   }
   /** One of its files at a pitch, as the game picks them; `take` plays that file as it was recorded. */
-  play(id: string, volume = 100, speed = 1, loop?: boolean, take?: number): boolean {
+  play(id: string, volume = 100, speed = 1, loop?: boolean, take?: number, fixedPitch = false): boolean {
     const item = this.items.get(id)
     if (!item?.buffer || !this.context || this.closed || volume <= 0) return false
     const at = take ?? pickSound(item.takes.length, this.last.get(id) ?? -1, Math.random())
@@ -79,7 +79,7 @@ export class SoundAudio {
     try {
       const source = this.context.createBufferSource()
       const gain = this.context.createGain()
-      const buffer = item.takes[at]?.buffer ?? item.buffer, rate = take === undefined && pitch ? soundPitch(pitch, Math.random()) : 1
+      const buffer = item.takes[at]?.buffer ?? item.buffer, rate = !fixedPitch && take === undefined && pitch ? soundPitch(pitch, Math.random()) : 1
       source.buffer = buffer
       source.loop = loop ?? item.detail?.sound?.loop ?? false
       source.playbackRate.value = speed * rate

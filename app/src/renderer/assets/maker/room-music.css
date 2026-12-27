@@ -9,6 +9,8 @@
 .room-sound-add { flex: none; width: 150px; padding: 8px; border: 1px dashed var(--iron); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12px; word-break: keep-all; cursor: pointer; }
 .room-sound-hint { flex: none; width: 92px; margin: 0; color: var(--fog); font-size: 12px; word-break: keep-all; }
 .room-sounds { position: absolute; z-index: 12; left: 12px; top: 12px; display: grid; grid-template-columns: auto minmax(0, max-content) repeat(5, auto); gap: 4px 10px; max-width: calc(100% - 90px); box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--iron); border-radius: 10px; background: #0c0c0cee; font-size: 12px; }
+.room-sounds:has(> div > label:last-child) { grid-template-columns: auto minmax(0, max-content) repeat(6, auto); }
+.room-sounds > div > label:last-child { display: flex; align-items: center; gap: 5px; white-space: nowrap; accent-color: var(--room-accent); }
 .room-sounds > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .room-sound-role { color: var(--fog); white-space: nowrap; }
 .room-sounds b { overflow: hidden; max-width: 160px; text-overflow: ellipsis; white-space: nowrap; }

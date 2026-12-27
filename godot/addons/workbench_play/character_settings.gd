@@ -223,10 +223,12 @@ static func _footpath(value: Variant) -> Dictionary:
 		path.stitch = _path_style(value.stitch)
 		if path.stitch.is_empty():
 			return {}
-	if value.has("effect") and not _skill_id(value.effect):
-		return {}
-	if value.has("effect"):
-		path.effect = value.effect
+	for key: String in ["effect", "blockSound", "rewindSound"]:
+		if not value.has(key):
+			continue
+		if not _skill_id(value[key]):
+			return {}
+		path[key] = value[key]
 	for key in ["short", "blocks", "knots"]:
 		if not value.get(key, false) is bool:
 			return {}

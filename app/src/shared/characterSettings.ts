@@ -31,7 +31,7 @@ export interface TrailSettings {
 }
 
 export interface PathStyle { enabled: boolean; color: string; width: number }
-export interface Footpath extends PathStyle { stitch?: PathStyle; short?: boolean; blocks?: boolean; knots?: boolean; effect?: string }
+export interface Footpath extends PathStyle { stitch?: PathStyle; short?: boolean; blocks?: boolean; knots?: boolean; effect?: string; blockSound?: string; rewindSound?: string }
 
 export interface NearMiss { enabled: boolean; cells: number; effect?: string; sound?: string }
 
@@ -247,11 +247,11 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   const path = raw.footpath
   const style = pathStyle(path), stitch = isRecord(path) && pathStyle(path.stitch)
   if (isRecord(path) && style && (path.stitch === undefined || stitch)
-    && !(path.short && path.blocks) && (path.effect === undefined || skillId(path.effect))
+    && !(path.short && path.blocks) && ['effect', 'blockSound', 'rewindSound'].every(key => path[key] === undefined || skillId(path[key]))
     && ['short', 'blocks', 'knots'].every(key => path[key] === undefined || typeof path[key] === 'boolean')) {
     result.footpath = style
     if (stitch) result.footpath.stitch = stitch
-    if (skillId(path.effect)) result.footpath.effect = path.effect
+    for (const key of ['effect', 'blockSound', 'rewindSound'] as const) if (skillId(path[key])) result.footpath[key] = path[key]
     for (const key of ['short', 'blocks', 'knots'] as const) if (typeof path[key] === 'boolean') result.footpath[key] = path[key]
   } else if (path !== undefined) problems.push('footpath: 색과 굵기(1~12px), 선 설정을 확인하세요')
   const near = readNearMiss(raw.nearMiss)

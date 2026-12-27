@@ -1,4 +1,4 @@
-export const ROOM_LOADER_FEATURES = ['pictures', 'groundMotion', 'roomGoal', 'roomArrival', 'goalTime', 'roomEffects', 'roomSound', 'propLayers', 'quarterFloor'] as const
+export const ROOM_LOADER_FEATURES = ['pictures', 'groundMotion', 'roomGoal', 'roomArrival', 'goalTime', 'roomEffects', 'roomSound', 'threadSound', 'propLayers', 'quarterFloor'] as const
 export type RoomLoaderFeature = typeof ROOM_LOADER_FEATURES[number]
 
 export interface MapCompatibility {

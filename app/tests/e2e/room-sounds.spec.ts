@@ -189,3 +189,30 @@ test('게임의 애드온이 옛 판이면 새 소리를 넣었을 때 알려 �
   await expect(warning).toHaveCount(1)
   await expect(room().getByText(/환경음과 아이템 소리를 게임에서 쓰려면 새 실행 애드온 필요/)).toHaveCount(1)
 })
+
+test('주울수록 음 높이기를 켜면 한 옥타브를 차례로 듣고 끄면 원음으로 돌아간다', async () => {
+  await open({ pickupSound: { sound: 'sound-3', volume: 60 } })
+  await button('소리 4').click()
+  await use('줍는 소리').click()
+  const pickup = bar('줍는 소리')
+  const rising = pickup.getByLabel('주울수록 음 높이기')
+  await expect(rising).not.toBeChecked()
+  await rising.check()
+  await expect.poll(() => saved().pickupSound?.rising).toBe(true)
+  await page.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      document.body.dataset.pitch = String(this.playbackRate.value)
+      start.apply(this, args)
+    }
+  })
+  const pitch = () => page.evaluate(() => Number(document.body.dataset.pitch))
+  for (const [i, semitones] of [0, 2, 4, 5, 7, 9, 11, 12].entries()) {
+    await pickup.getByRole('button', { name: `${i + 1}번째 듣기` }).click()
+    expect(await pitch()).toBeCloseTo(2 ** (semitones / 12))
+  }
+  await rising.uncheck()
+  await expect.poll(() => saved().pickupSound?.rising).toBeFalsy()
+  await pickup.getByRole('button', { name: '듣기' }).click()
+  expect(await pitch()).toBe(1)
+})

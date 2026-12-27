@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { RoomPlacement } from '../../../shared/maker/room'
-import type { RoomMusic } from '../../../shared/motionSounds'
+import { pickupSteps, type RoomMusic } from '../../../shared/motionSounds'
 import type { SoundEntry } from '../../../shared/sounds'
 import { Button, Icon } from '../../ui'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
@@ -108,18 +108,30 @@ export function RoomSoundBars({ states, map, disabled, onChange }: {
   return <div className="room-sounds">
     {roles.map((role) => {
       const here = map[role]
-      return here && <RoomSoundBar key={role} label={roomSoundRoles[role].name} state={states[role]} here={here} disabled={disabled} onChange={(sound) => onChange(role, sound)} />
+      return here && <RoomSoundBar key={role} pickup={role === 'pickupSound'} label={roomSoundRoles[role].name} state={states[role]} here={here} disabled={disabled} onChange={(sound) => onChange(role, sound)} />
     })}
   </div>
 }
 
 /** One of them: heard with the place it has got to, how loud, and taken out. */
-export function RoomSoundBar({ label, state, here, disabled, onChange }: {
+export function RoomSoundBar({ label, state, here, disabled, onChange, pickup }: {
+  pickup?: boolean
   label: string; state: RoomSoundState; here: RoomMusic; disabled: boolean; onChange: (sound: RoomMusic | undefined) => void
 }): ReactNode {
   const { audio, sounds, playing } = state
   const on = playing === here.sound, item = audio.items.get(here.sound)
   const name = sounds.find(({ id }) => id === here.sound)?.sound?.name ?? item?.detail?.sound?.name ?? '없는 소리'
+  const [step, setStep] = useState(0)
+  const rising = pickup && here.rising
+  useEffect(() => setStep(0), [here.sound, rising])
+  function listen() {
+    if (on) return state.stop()
+    if (!rising) return state.play(here.sound, here.volume)
+    audio.stop()
+    audio.unlock()
+    if (audio.play(here.sound, here.volume, 2 ** (pickupSteps[step] / 12), false, undefined, true))
+      setStep((step + 1) % pickupSteps.length)
+  }
   const mark = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!on) return
@@ -135,11 +147,15 @@ export function RoomSoundBar({ label, state, here, disabled, onChange }: {
     <span className="room-sound-role">{label}</span>
     <b title={name}>{name}</b>
     <span className="room-sound-wave">{item?.analysis && <SoundWave waveform={item.analysis.waveform} width={111} height={26} />}{on && <i ref={mark} />}</span>
-    <Button icon={<Icon name={on ? 'pause' : 'play'} />} disabled={!item?.buffer} onClick={() => { if (on) state.stop(); else state.play(here.sound, here.volume) }}>{on ? '멈추기' : '듣기'}</Button>
+    <Button icon={<Icon name={on ? 'pause' : 'play'} />} disabled={!item?.buffer} onClick={listen}>{on ? '멈추기' : rising ? `${step + 1}번째 듣기` : '듣기'}</Button>
     <VolumeBar label={`${label} 음량`} value={here.volume} disabled={disabled} onPull={state.setVolume} onValue={(volume) => onChange({ ...here, volume })} />
     <span className="room-sound-volume">{here.volume}%</span>
     <Button disabled={disabled} onClick={() => { state.stop(); onChange(undefined) }}>빼기</Button>
+    {pickup && <label title="첫 번째는 원래 음으로, 여덟 번째부터는 한 옥타브 높게 들립니다.">
+      <input type="checkbox" checked={!!rising} disabled={disabled} onChange={e => onChange({ ...here, rising: e.target.checked })} />
+      주울수록 음 높이기
+    </label>}
   </div>
 }
 
-export const newRoomSound = (role: RoomSoundRole, sound: string, before: RoomMusic | undefined): RoomMusic => ({ sound, volume: before?.volume ?? roomSoundRoles[role].volume })
+export const newRoomSound = (role: RoomSoundRole, sound: string, before: RoomMusic | undefined): RoomMusic => ({ ...before, sound, volume: before?.volume ?? roomSoundRoles[role].volume })

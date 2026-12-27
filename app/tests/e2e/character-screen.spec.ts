@@ -8,6 +8,7 @@ import { newSkill, skillDefinition, type SkillFile } from '../../src/shared/play
 import type { CharacterSettings } from '../../src/shared/characterSettings'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { launchApp } from '../fixtures/launch'
+import { wav } from '../fixtures/wav'
 
 // 캐릭터 무대: what the game does with a character is set by dragging on its picture; the pictures themselves are in 「그림 살피기」.
 
@@ -709,4 +710,26 @@ test('W216: 적의 몸을 눌러 닿으면 다치게 하고, 옛 애드온이면
   await stage().locator('.cs-body').click()
   await expect(page.getByRole('button', { name: '발밑 그림자', exact: true })).toBeVisible()
   await expect(touch).toHaveCount(0)
+})
+
+test('지나온 길에 막힘과 되감기 소리를 붙이고 그 자리에서 듣는다', async () => {
+  const dir = join(game, 'assets/sounds/tick')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'source.wav'), wav(0.1))
+  writeFileSync(join(dir, 'sound.json'), JSON.stringify({ version: 1, id: 'tick', name: '딸깍', file: 'source.wav', loop: false }))
+  await launch([1180, 740])
+  await open('사냥꾼')
+  await button('지나온 길').click()
+  await button('꺼짐').click()
+  const panel = stage().getByRole('group', { name: '지나온 길 설정' })
+  await panel.getByLabel('지나온 선은 다시 못 지나감').check()
+  for (const name of ['막힐 때', '되감는 동안']) await panel.getByRole('combobox', { name }).selectOption('tick')
+  await expect.poll(() => saved('hunter')?.footpath).toMatchObject({ blockSound: 'tick', rewindSound: 'tick' })
+  await panel.getByRole('button', { name: '막힐 때 듣기' }).click()
+  await panel.getByRole('button', { name: '되감는 동안 듣기' }).click()
+  await panel.getByRole('button', { name: '되감는 동안 멈추기' }).click()
+  await expect(panel.getByRole('button', { name: '되감는 동안 듣기' })).toBeEnabled()
+  await panel.getByRole('combobox', { name: '막힐 때' }).selectOption('')
+  await expect.poll(() => saved('hunter')?.footpath?.blockSound).toBeUndefined()
+  expect(saved('hunter')?.footpath?.rewindSound).toBe('tick')
 })
