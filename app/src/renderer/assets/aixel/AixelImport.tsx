@@ -1431,7 +1431,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
             ? `${batch.fresh > 0 ? `새로 ${batch.fresh}개 · ` : ''}방 재료 새 묶음 ${batch.updates}개 한꺼번에 가져오기`
             : `새로 ${batch.fresh}개 한꺼번에 가져오기`}
         </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
-          ? '일괄 가져오기 완료' : '일괄 가져올 에셋 없음'}</span>}
+          ? '캐릭터는 하나씩 가져옵니다' : '일괄 가져올 에셋 없음'}</span>}
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
         <BatchWarnings problems={batchProblems.filter(issue => !issue.blockedSource || entries.some(row =>
           issue.blockedSource === sourceKey(gameId, row.source) && issue.blockedVersion === row.source.exportVersion))} />
