@@ -1068,8 +1068,8 @@ test('sent room doodle applies only the selected top-down blocks, then undoes an
   await expect(room().locator('.room-doodle-overlay path.applied')).toBeVisible()
   await expect(room().getByText('주인공 시작과 출입구 없음', { exact: false })).toBeVisible()
   await expect(room().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
-  await expect(room().getByRole('button', { name: '최신 방 다시 읽기', exact: true }))
-    .toHaveAccessibleDescription('다른 창에서 저장했거나 방 파일을 고친 뒤')
+  await expect(room().getByRole('status').filter({ hasText: '통행 초안 1칸 적용' })).toBeVisible()
+  await expect(roomButton('최신 방 다시 읽기')).toHaveCount(0)
   expect(sha256File(fixture.installedMap)).toBe(initial)
 
   await room().getByRole('button', { name: '되돌리기', exact: true }).click()
