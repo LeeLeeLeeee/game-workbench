@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
@@ -58,6 +58,22 @@ it('reads the map without writing anything', () => {
   expect(read()).toMatchObject({ rooms: [{ name: 'room', title: '새 방', size: [480, 272], inGame: false,
     layout: { doors: [{ id: 'exit_1', at: [472, 240], links: [] }], heroes: [] } }], positions: {}, start: null, canUndo: false })
   expect(files()).toEqual(before)
+})
+
+it('refreshes a replaced room picture even when its modification time is preserved', () => {
+  const file = join(game, 'art/make', blank('right'), 'map-preview.png')
+  const png = new PNG({ width: 1, height: 1, fill: true })
+  const replace = (red: number) => {
+    png.data.set([red, 0, 0, 255])
+    writeFileSync(file + '.new', PNG.sync.write(png))
+    utimesSync(file + '.new', 100, 100)
+    renameSync(file + '.new', file)
+    return read().rooms[0].picture?.stamp
+  }
+  const first = replace(50)
+  expect(first).toBeDefined()
+  expect(read().rooms[0].picture?.stamp).toBe(first)
+  expect(replace(80)).not.toBe(first)
 })
 
 it('names the characters of a room as the app shows them, and by folder only without a name', () => {

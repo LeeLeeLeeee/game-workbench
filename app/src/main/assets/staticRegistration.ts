@@ -317,6 +317,9 @@ function applyFileChoices(files: FileComparison[], decisions: Record<string, Fil
   return adoptions
 }
 
+// Only the dimensions survive decoding. Each source hash is verified against the bytes below.
+export const mapImageSizes = new Map<string, { width: number; height: number }>()
+
 function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string,
   readStatusHash: string | undefined, choice: 'keep' | 'replace', approval?: string, metadata?: Pick<AssetManifest, 'role' | 'gameScale'>): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
@@ -531,7 +534,17 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     if (spec.kind === 'map') {
       const map = readRoomMapOutput(jsonAt('map.json'), spec.map)
       if (!map) throw new Error('map.json을 맵 제작 설정에 맞춰 주세요.')
-      const previewImage = imageAt('map-preview.png')
+      const mapImageSize = (name: string) => {
+        const hash = sources.get(name)?.file.sha256
+        if (!hash) return imageAt(name)
+        const cached = mapImageSizes.get(hash)
+        if (cached) return cached
+        const { width, height } = imageAt(name)
+        if (mapImageSizes.size >= 1024) mapImageSizes.delete(mapImageSizes.keys().next().value!)
+        mapImageSizes.set(hash, { width, height })
+        return { width, height }
+      }
+      const previewImage = mapImageSize('map-preview.png')
       if (previewImage.width !== map.preview.size[0] || previewImage.height !== map.preview.size[1]) {
         throw new Error('map-preview.png의 크기가 map.json과 다릅니다.')
       }
@@ -544,7 +557,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       } else {
         roomMap = map
         for (const { file } of map.pictures ?? []) readRoomPicture(sources.get(file)?.bytes, file)
-        const ground = imageAt('map-ground.png')
+        const ground = mapImageSize('map-ground.png')
         groundSize = ground
         if (ground.width !== map.ground.size[0] || ground.height !== map.ground.size[1]) {
           throw new Error('map-ground.png의 크기가 map.json과 다릅니다.')
@@ -702,9 +715,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     }
     const targetMotions = isRecord(targetLayout) && targetLayout.version === 1 && isRecord(targetLayout.motions)
       ? targetLayout.motions : undefined
-    if (kind === 'map' && sources.has('map-ground.png') &&
+    if (kind === 'map' && groundSize &&
         (targetMotions?.['map-ground'] !== undefined || (destination !== 'existing' && makerMotions['map-ground'] !== undefined))) {
-      images.set('map-ground', imageAt('map-ground.png'))
+      images.set('map-ground', groundSize)
     }
     const existingCharacterMotions = (sheets = characterMotionSheets(game, dir)) => characterMotionNames(targetLayout, sheets)
     const protectCharacterBasis = (current: string | null, installed: string | null, next: string | null) => {

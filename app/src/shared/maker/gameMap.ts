@@ -31,6 +31,7 @@ export interface GameMapRoom {
     /** Feet of each hero placed in it. The game starts at the first. */
     heroes: { asset: string; at: Point }[]
     rest?: Point
+    hasEnemies?: true
     /** Enemies and other characters placed in it. */
     characters: { name: string; title: string }[]
     /** It still uses the stand-in item (standin.ts). */

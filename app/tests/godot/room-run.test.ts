@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 
-function project(view: 'side' | 'top-down', fire: boolean, hud = false): string {
+function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, hud = false): string {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-run-'))
   const { write, png } = projectFiles(root)
   write('project.godot', '[application]\nconfig/name="Room run test"\n[display]\nwindow/size/viewport_width=320\nwindow/size/viewport_height=180\n[workbench_pixel_screen]\nenabled=true\n')
@@ -124,6 +124,22 @@ it('shows configured bosses in engagement order and carries the minimap and coun
       overkill: 5, damage: [2, 2, 3], visited_first: ['a'], rooms: ['a', 'b', 'c', 'd'],
       coin: 1, gem: 1, visited_next: ['a', 'b'], chosen: 'b',
     })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+}, 60_000)
+
+it.each(['side', 'top-down', 'quarter'] as const)('hides automatic counters but still takes damage and counts items in %s', async view => {
+  const game = project(view, false, true)
+  try {
+    for (const placed of [false, true]) {
+      writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify({
+        version: 1, hidden: { health: true, ammo: true, collection: true, boss: true },
+        ...(placed && { health: { at: { left: 8, top: 8 }, style: 'bar' }, ammo: { at: { right: 8, top: 8 } } })
+      }))
+      const result = await play(game, 1, 'SCREEN_HUD ')
+      expect(result).toEqual({ attached: true, placed: false, damage: 3, count: 1, line: '', short: '동전 2개가 더 필요합니다' })
+    }
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

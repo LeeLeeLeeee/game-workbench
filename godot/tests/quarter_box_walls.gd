@@ -280,7 +280,7 @@ func check_review_rooms() -> void:
 	viewport.add_child(room)
 	var options := {"asset_root": "res://review-assets", "outside_floor": false}
 	var data := review_map()
-	# Same depth as the wall, with the original patch of green over the silhouette.
+	# Force an exact tie. Reopening must leave the actor in front of both fixed sprites.
 	data.props = [{"name": "fore_prop", "x": 3, "y": 1, "offset": [-16, -8]}]
 	check(room.open_data("res://", data, options), "Equal-Y review room opens")
 	var actor := Sprite2D.new()
@@ -297,19 +297,27 @@ func check_review_rooms() -> void:
 	var prop: Sprite2D = room.get_node("Prop0")
 	var wall: Sprite2D = room._wall_pieces[0].wall
 	check(prop.position.y == wall.position.y and wall.position.y == actor.position.y
-		and actor.get_index() < wall.get_index() and wall.get_index() < prop.get_index(), "Actor, wall, prop sort at the same Y")
+		and wall.get_index() < prop.get_index() and prop.get_index() < actor.get_index(), "Wall, prop, actor sort at the same Y")
 	var ghost: MapLoader.GhostMask = room._ghosts[actor]
-	check(ghost.visible and ghost._wall_tints.size() == 1 and ghost._wall_tints[0].get_parent() == wall,
-		"Reopen places the equal-Y silhouette on the wall canvas item")
+	check(not ghost.visible, "Reopening keeps the equal-Y actor in front")
+	var prop_pixel := Vector2i(prop.position + prop.offset + room.position) + Vector2i(2, 2)
 	if capture:
-		var enabled := await save(viewport, "review-equal-y")
+		var tied := await save(viewport, "review-equal-y")
+		check(tied.get_pixelv(prop_pixel) == Color8(180, 180, 180), "Equal-Y actor covers the prop and wall")
+	# One pixel beyond the rear tip, the wall covers the actor but the prop still covers the tint.
+	actor.position.y -= TILE / 4.0 + 1
+	await process_frame
+	await process_frame
+	check(ghost.visible and ghost._wall_tints.size() == 1 and ghost._wall_tints[0].get_parent() == wall,
+		"The silhouette behind the wall belongs to the wall canvas item")
+	if capture:
+		var enabled := await save(viewport, "review-behind")
 		actor.set_meta("workbench_silhouette", false)
-		var disabled := await save(viewport, "review-equal-y-off")
-		var prop_pixel := Vector2i(prop.position + prop.offset + room.position) + Vector2i(2, 2)
+		var disabled := await save(viewport, "review-behind-off")
 		check(enabled.get_pixelv(prop_pixel) == disabled.get_pixelv(prop_pixel)
-			and enabled.get_pixelv(prop_pixel) == Color8(16, 198, 62), "Same-Y foreground prop keeps its colour")
-		var wall_pixel := Vector2i(actor.position + room.position) + Vector2i(3, -10)
-		check(enabled.get_pixelv(wall_pixel) != disabled.get_pixelv(wall_pixel), "Same-Y wall draws silhouette away from the prop")
+			and enabled.get_pixelv(prop_pixel) == Color8(16, 198, 62), "Foreground prop keeps its colour over the silhouette")
+		var wall_pixel := Vector2i(actor.position + room.position) + Vector2i(-6, -10)
+		check(enabled.get_pixelv(wall_pixel) != disabled.get_pixelv(wall_pixel), "Wall draws silhouette away from the prop")
 	data.props = review_map().props
 	data["pass"][1] = "..#.."
 	check(room.open_data("res://", data, options), "Blocked prop beside a wall")
