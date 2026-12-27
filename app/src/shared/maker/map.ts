@@ -1,4 +1,4 @@
-import { STANDIN_ENEMY, STANDIN_HERO } from './standin'
+import { STANDIN_ENEMY, STANDIN_HERO, STANDIN_ITEM } from './standin'
 import { readTerrainDetailEdits, type TerrainDetailEdits } from './terrainDetail'
 import { quarterBoxGeometry } from './quarterBoxWalls'
 import { BOX_WALL_ROLES } from './boxWalls'
@@ -311,6 +311,7 @@ export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonl
 
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.test(v)
+const itemName = (v: unknown) => v === STANDIN_ITEM || name(v)
 const exitLink = (v: unknown): v is RoomExitLink => isRecord(v) && name(v.room) &&
   (v.exit === undefined || (typeof v.exit === 'string' && v.exit.length > 0)) && (v.roomTitle === undefined || typeof v.roomTitle === 'string')
 const moreLinks = (v: unknown, first: unknown): boolean => Array.isArray(v) && v.length > 0 && v.length <= MAX_MORE_LINKS &&
@@ -468,7 +469,7 @@ function validArrival(v: Record<string, unknown>): boolean {
 
 export function isRoomGoal(v: unknown, [cols, rows]: Point): v is RoomGoal {
   if (!isRecord(v) || !validArrival(v) || !integer(v.count)) return false
-  if (v.item === null ? v.count !== 0 || v.collectedSound !== undefined : !name(v.item) || v.count < 1 || v.count > MAX_GOAL_COUNT) return false
+  if (v.item === null ? v.count !== 0 || v.collectedSound !== undefined : !itemName(v.item) || v.count < 1 || v.count > MAX_GOAL_COUNT) return false
   if (!Array.isArray(v.area) || v.area.length !== 4 || !v.area.every(integer)) return false
   const [x, y, width, height] = v.area as number[]
   return x >= 0 && y >= 0 && width >= 1 && height >= 1 && x + width <= cols && y + height <= rows &&
@@ -486,7 +487,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
   const pass = (value: unknown) => value === 'walk' || value === 'block' || value === 'hazard' || (s.view === 'side' && value === 'platform')
   const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
-  const reward = (value: unknown) => isRecord(value) && name(value.asset) && (value.role === undefined || value.role === 'key')
+  const reward = (value: unknown) => isRecord(value) && itemName(value.asset) && (value.role === undefined || value.role === 'key')
   const propChange = (value: unknown) => isRecord(value) && PROP_STATES.some((state) => state === value.to) &&
     (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
@@ -566,7 +567,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
       (e.when === 'always' || (e.when === 'near' && integer(e.radius) && e.radius > 0) ||
         (e.when === 'prop' && order(e.prop)))))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
-    !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&
+    !v.items.every((item: unknown) => isRecord(item) && itemName(item.asset) && point(item.at) && order(item.order) &&
       (item.role === undefined || item.role === 'key') && (item.pickup === undefined || item.pickup === false) &&
       (item.still === undefined || item.still === true)))) return false
   if (v.goal !== undefined && !isRoomGoal(v.goal, s.size)) return false

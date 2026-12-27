@@ -2,7 +2,8 @@
 // hands this to the agent orchestrator, so todo.ts and agents/ read no asset folders themselves.
 import { resolve } from 'node:path'
 import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow, RoomOverview } from '../../shared/overview'
-import { isStandin } from '../../shared/maker/standin'
+import { STANDIN_ITEM, isStandin } from '../../shared/maker/standin'
+import { roomItemNames, type MapV2 } from '../../shared/maker/map'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/maker/roomChecks'
 import type { TodoView } from '../../shared/todo'
 import { partRigLabel } from '../../shared/assetsStatus'
@@ -59,7 +60,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
       const standin = [found.characterDir !== null && `${found.characterDir}/${name}/map.json`, tried !== undefined && `generated/rooms/${name}/${tried}/map.json`].some((file) => {
         try {
           const map = file && readJsonOptional(resolveInside(game, file))
-          return isRecord(map) && Array.isArray(map.actors) && map.actors.some((actor) => isRecord(actor) && isStandin(actor.asset))
+          return isRecord(map) && (Array.isArray(map.actors) && map.actors.some((actor) => isRecord(actor) && isStandin(actor.asset)) ||
+            roomItemNames(map as Partial<MapV2>).has(STANDIN_ITEM))
         } catch { return false } // A room that cannot be read is told about elsewhere.
       })
       const pending = madeHere.get(name)?.pending

@@ -1,10 +1,10 @@
-import { STANDIN_ENEMY, standinName } from '../../shared/maker/standin'
+import { STANDIN_ENEMY, STANDIN_ITEM, standinName } from '../../shared/maker/standin'
 // 게임 지도: reads every room for the map and writes what was dragged on it. workbench-rooms.json keeps where the
 // rooms stand and a start room that is not in the game yet; all else goes into the rooms themselves.
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { arrangeRooms, freePlace, separateRooms, type GameMap, type GameMapEdit, type GameMapEnd, type GameMapResult, type GameMapRoom } from '../../shared/maker/gameMap'
-import { actorEndsGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, type MapExit, type RoomExitLink } from '../../shared/maker/map'
+import { actorEndsGame, endsGame, exitLinks, mapCanvas, mapCellAt, MAX_MORE_LINKS, roomItemNames, type MapExit, type RoomExitLink } from '../../shared/maker/map'
 import type { DoorReturns, DoorReturnsResult } from '../../shared/contracts/maker'
 import type { Point } from '../../shared/maker/projection'
 import { roomCellFoot, roomExitNames, roomNextOrder, snapSideRoomFoot, type RoomPlacement } from '../../shared/maker/room'
@@ -70,6 +70,7 @@ export function readGameMap(game: string, screen: Point): GameMap {
         ...(layout.rest && { rest: layout.rest }),
         characters: [...new Set(layout.actors.filter(({ tag }) => tag !== 'player').map(({ asset }) => asset))].map((asset) => ({ name: asset, title: titles.get(asset) ?? asset })),
         ...(layout.actors.some(actorEndsGame) && { ends: layout.actors.filter(actorEndsGame).map(({ asset, at }) => ({ title: titles.get(asset) ?? asset, at })) }),
+        ...(roomItemNames(layout).has(STANDIN_ITEM) && { standinItem: true as const }),
         pass: layout.pass
       },
       ...(layout?.backdrop && { backdrop: layout.backdrop }), ...(picture && { picture }), ...(problem && { problem })

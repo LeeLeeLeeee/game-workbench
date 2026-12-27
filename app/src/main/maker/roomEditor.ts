@@ -439,7 +439,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(fallback.terrains, placement.terrains)
   const side = placement.view === 'side' && fallback && inGame !== undefined &&
     (fallback.version === 1 || fallback.tilesets.length === 0)
-    ? { size: fallback.size, terrain: fallback.terrain, terrains: fallback.terrains } : undefined
+    ? { size: fallback.size, terrain: fallback.terrain, terrains: fallback.terrains,
+      ...(fallback.version !== 1 && { passEdits: fallback.passEdits, walls: fallback.walls, exits: fallback.exits, pictures: fallback.pictures }) } : undefined
   const canReuseGround = placement.view === 'side' ? !!side : waitingForLinks && sameTerrainDrawing
   const ground = canReuseGround && existsSync(groundFile) ? readInstalledGround(game, groundFile) : null
   const [width, height] = mapCanvas(side ? { ...settings, size: side.size } : settings)
@@ -2411,7 +2412,9 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
 function roomItemAssets(map: Pick<RoomPlacement, 'items' | 'exits' | 'props' | 'goal'>, items: RoomSnapshot['items']) {
   return Object.fromEntries([...roomItemNames(map)].flatMap((name) => {
     const item = items?.[name]
-    return item?.file ? [[name, { file: `res://${item.file}`, size: [item.image.width, item.image.height], anchor: item.anchor }]] : []
+    if (!item?.file && !item?.standin) return []
+    return [[name, { ...item.standin ? { standin: item.standin } : { file: `res://${item.file}` },
+      size: [item.image.width, item.image.height], anchor: item.anchor }]]
   }))
 }
 

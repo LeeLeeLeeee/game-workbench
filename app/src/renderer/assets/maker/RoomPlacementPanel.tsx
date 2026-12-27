@@ -14,7 +14,8 @@ import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { actorEndsGame, canEndGame, canTalk, endsGame, exitLinks, type MapExit, type MapFacing, type MapPass, type RoomExitLink } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { withItemUse } from '../../../shared/maker/roomGoal'
+import { STANDIN_ITEM } from '../../../shared/maker/standin'
+import { replaceStandinItem, withItemUse } from '../../../shared/maker/roomGoal'
 import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
@@ -228,6 +229,8 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
   const prop = item.kind === 'prop' ? map.props[item.index] : undefined
   const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
   const pickup = item.kind === 'item' ? map.items?.[item.index] : undefined
+  const replacements = pickup?.asset === STANDIN_ITEM ? Object.entries(room.items ?? {}).filter(([, entry]) => !entry.standin)
+    .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image })) : []
   const asset = actor && Object.hasOwn(room.actors, actor.asset) && room.actors[actor.asset]
   const foot = actor && asset && roomActorFoot(map, actor.asset, asset.anchor)
   const image = asset && asset.image
@@ -351,6 +354,8 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
         const next = role === 'key' ? entry : { ...entry, role: 'key' as const }
         change({ ...map, items: map.items?.map((value, index) => index === item.index ? next : value) })
       }}>열쇠</Button>}
+      {!!replacements.length && <>이 방의 임시 아이템 모두 바꾸기<RoomPicks label="아이템으로 바꾸기" value={STANDIN_ITEM} picks={replacements}
+        disabled={disabled} onPick={asset => change(replaceStandinItem(map, asset))} /></>}
       {pickup && <RoomItemUse map={map} room={room} indexes={[item.index]} disabled={disabled} change={change} />}
       {!full && common}
       {prop && !!states?.length && <PropChangeBar now={prop.change} states={states} room={room} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}

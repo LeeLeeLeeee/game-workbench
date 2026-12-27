@@ -211,6 +211,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const screen = target && tree?.['pixel_screen.gd'] ? readFileSync(join(target, 'pixel_screen.gd'), 'utf8') : ''
   const talk = target && tree?.['room_talk.gd'] ? readFileSync(join(target, 'room_talk.gd'), 'utf8') : ''
+  const objects = target && tree?.['room_objects.gd'] ? readFileSync(join(target, 'room_objects.gd'), 'utf8') : ''
   const fight = target && tree?.['side_fight.gd'] ? readFileSync(join(target, 'side_fight.gd'), 'utf8') : ''
   const combat = target && tree?.['combat.gd'] ? readFileSync(join(target, 'combat.gd'), 'utf8') : ''
   // The first release already passed the callback along, before these scripts had an API marker.
@@ -219,7 +220,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
     (addonApi(main, 'NEAR_MISS_API') >= 1 || main.includes('rules.nearMiss = options.nearMiss.bind(')) &&
     (addonApi(combat, 'NEAR_MISS_API') >= 1 || combat.includes('rules.nearMiss.call('))
   const state: PlayAddonState = {
-    nearMiss,
+    nearMiss, standinItems: objects.includes('func standin_texture('),
     installed: !!target, skillPath, portraits: supportsPortraits(talk), outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), roomEffects: addonApi(loader, 'ROOM_EFFECTS_API') >= 1, roomGoal: addonApi(loader, 'ROOM_GOAL_API') >= 1, roomArrival: addonApi(loader, 'ROOM_GOAL_API') >= 2, roomSound: addonApi(loader, 'ROOM_SOUND_API') >= 1, trail: addonApi(loader, 'TRAIL_API') >= 1, walk: addonApi(loader, 'WALK_API') >= 1, trailViews: addonApi(loader, 'TRAIL_VIEWS_API') >= 1, quarterFloor: supportsQuarterFloor(loader), bossHands: addonApi(main, 'TARGET_BODY_API') >= 1, wallApis: wallAddonApis(loader), touch: addonApi(fight, 'TOUCH_API') >= 1,
     shadowFreeRoom: supportsShadowFreeRoom(loader), ownScreen: supportsOwnScreen(screen), status: addonApi(main, 'STATUS_API') >= 1, statusEffect: addonApi(main, 'STATUS_API') >= 2, screenFeel: addonApi(main, 'SCREEN_FEEL_API') >= 1, sounds: addonApi(main, 'SOUND_API') >= 1, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
