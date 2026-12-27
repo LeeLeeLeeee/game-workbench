@@ -128,8 +128,11 @@ func _draw() -> void:
 		for run in runs(d, tips, stepped):
 			var a := ground.cell_center(run[0])
 			var b := ground.cell_center(run[1])
+			if _raised():
+				_floor_line(a, b, thickness, true).paint(ink)
+				continue
 			var axis := a.direction_to(b)
 			for t in range(2, ceili(a.distance_to(b)), 8):
 				var start := a + axis * t
 				var end := start.move_toward(b, 4.0)
-				RenderingServer.canvas_item_add_line(_canvas((start + end) * 0.5), _project(start) + offset, _project(end) + offset, ink, thickness)
+				RenderingServer.canvas_item_add_line(get_canvas_item(), start.round() + offset, end.round() + offset, ink, thickness)

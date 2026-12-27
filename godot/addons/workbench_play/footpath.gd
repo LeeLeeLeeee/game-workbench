@@ -36,6 +36,7 @@ var _light := -1.0
 var _flash := 0.0
 var _contact := Vector2.ZERO
 var _along := Vector2.ZERO
+var _segments: Dictionary[Vector4, Stroke] = {}
 
 func setup(settings: Dictionary, body_width: float, tile: int) -> void:
 	z_index = -3
@@ -238,28 +239,43 @@ func _picture(texture: Texture2D, at: Vector2, scale: float) -> void:
 	var size := (texture.get_size() * scale).round().max(Vector2.ONE)
 	texture.draw_rect(_canvas(at), Rect2((_project(at) - size * 0.5).round(), size), false)
 
+func _exit_tree() -> void:
+	_segments.clear()
+	super()
+
 func _draw() -> void:
 	super()
-	if points.size() < 2:
-		return
+	if _raised():
+		var segments: Dictionary[Vector4, Stroke] = {}
+		for i in range(1, points.size()):
+			var a := points[i - 1]
+			var b := points[i]
+			if not a.is_finite() or not b.is_finite():
+				continue
+			var key := Vector4(a.x, a.y, b.x, b.y)
+			segments[key] = _segments[key] if _segments.has(key) else _floor_line(a, b, thickness)
+			segments[key].paint(ink)
+		_segments = segments
+	else:
+		_flat_line()
+	if points.size() >= 2:
+		_details()
+
+func _flat_line() -> void:
 	var offset := Vector2.ONE * (0.5 if thickness % 2 else 0.0)
 	var line := PackedVector2Array()
 	var canvas := get_canvas_item()
 	for i in range(1, points.size()):
 		var a := points[i - 1]
 		var b := points[i]
-		var connected := a.is_finite() and b.is_finite()
-		var target := _canvas((a + b) * 0.5) if connected else canvas
-		if not connected or target != canvas:
+		if not a.is_finite() or not b.is_finite():
 			if line.size() > 1:
 				RenderingServer.canvas_item_add_polyline(canvas, line, PackedColorArray([ink]), thickness)
 			line.clear()
-			canvas = target
-		if not connected:
 			continue
 		if line.is_empty():
-			line.append(_project(a) + offset)
-		var to := _project(b) + offset
+			line.append(a.round() + offset)
+		var to := b.round() + offset
 		if to == line[-1]:
 			continue
 		if line.size() > 1 and (line[-1] - line[-2]).dot(to - line[-1]) < 0.0:
@@ -269,6 +285,14 @@ func _draw() -> void:
 		line.append(to)
 	if line.size() > 1:
 		RenderingServer.canvas_item_add_polyline(canvas, line, PackedColorArray([ink]), thickness)
+
+func _highlight(a: Vector2, b: Vector2, color: Color) -> void:
+	if _raised():
+		_floor_line(a, b, thickness + 3).paint(color)
+		return
+	RenderingServer.canvas_item_add_line(get_canvas_item(), a.round(), b.round(), color, thickness + 3)
+
+func _details() -> void:
 	if _light >= 0.0 or _stamp != null:
 		var passed := 0.0
 		var stamp_at := _spacing - fmod(_expired, _spacing)
@@ -284,12 +308,12 @@ func _draw() -> void:
 			if _light >= 0.0 and _light + body >= passed and _light - body <= end:
 				var start := a.move_toward(b, maxf(0.0, _light - body - passed))
 				var stop := b.move_toward(a, maxf(0.0, end - _light - body))
-				RenderingServer.canvas_item_add_line(_canvas((a + b) * 0.5), _project(start), _project(stop), Color.WHITE, thickness + 3)
+				_highlight(start, stop, Color.WHITE)
 			passed = end
 	if _flash > 0.0:
 		var bright := Color(1, 1, 1, minf(1.0, _flash * 6.0))
 		var span := _along * body * 0.55
-		RenderingServer.canvas_item_add_line(_canvas(_contact), _project(_contact - span), _project(_contact + span), bright, thickness + 3)
+		_highlight(_contact - span, _contact + span, bright)
 	if not show_knots:
 		return
 	for knot in knots:

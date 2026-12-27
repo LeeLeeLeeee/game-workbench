@@ -422,6 +422,11 @@ func check_review_rooms() -> void:
 				for x in range(near.position.x, near.end.x):
 					found = found or dotted.get_pixel(x, y) == Color.CYAN
 			check(found, "Guide on raised floor and stair")
+		# Compare every cyan pixel with the editor after the rendered test (quarter_box_walls.mjs).
+		guide.thickness = 12
+		guide.queue_redraw()
+		await save(viewport, "wide-guide")
+		FileAccess.open("res://wide-guide.json", FileAccess.WRITE).store_string(JSON.stringify(data))
 		var thread := preload("res://addons/workbench_play/footpath.gd").new()
 		thread.ground = room
 		room.add_child(thread)
@@ -436,6 +441,15 @@ func check_review_rooms() -> void:
 			var pixel := midpoint + room.position - Vector2(1, room.height_at(midpoint) - 1)
 			check(marked.get_pixelv(Vector2i(pixel)) == Color.MAGENTA, "Footpath on raised floor and stair")
 
+		# One long segment must follow the same four treads, even without intermediate samples.
+		thread.points.assign([top, room.cell_center(Vector2i(1, 4))])
+		thread.thickness = 12
+		thread.queue_redraw()
+		var wide := await save(viewport, "wide-path")
+		for i in 4:
+			var tread := room._project(Vector2(1.625, 1.125 + i * 0.25), 16 - i * 4)
+			var pixel := Vector2i(tread + room.position)
+			check(wide.get_pixelv(pixel) == Color.MAGENTA, "Wide thread follows tread at %s" % pixel)
 	viewport.free()
 
 func check_camera_modes() -> void:

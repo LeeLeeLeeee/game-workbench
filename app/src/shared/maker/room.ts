@@ -730,11 +730,11 @@ function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: rea
   return { ...ground, data }
 }
 
-export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
+export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1, sideSource = ground) {
   // Raised tops and stair treads sample this floor image before placements are drawn.
   const hatched = hatchUnreachableFloor(ground, map, unreachable, hatchOpacity)
   if (map.version !== 3) return { ground: hatched, raised: null }
-  const frame = roomHeightImages(hatched, map, walls, ground)
+  const frame = roomHeightImages(hatched, map, walls, sideSource)
   const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({
     ...sprite({ image }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
   }))

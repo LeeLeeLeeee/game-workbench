@@ -1,5 +1,5 @@
 import type { PathStyle } from '../characterSettings'
-import { heightGrid, projectHeight } from './heightGeometry'
+import { heightConnections, heightGrid, projectHeight, unprojectHeight } from './heightGeometry'
 import type { EditableMap } from './map'
 import type { Point } from './projection'
 import type { RoomImage } from './roomGround'
@@ -116,11 +116,24 @@ export function stitchGround(ground: RoomImage, map: EditableMap, style?: PathSt
   const rgb = Number.parseInt(style.color.slice(1), 16)
   const color = [rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255]
   const half = style.width / 2, offset = style.width % 2 / 2
+  const heights = map.version === 3 && (map.stairs.length || map.heights.some(row => /[1-9]/.test(row))) ? heightConnections(map) : null
+  const cell = (x: number, y: number): Point => {
+    const [u, v] = unprojectHeight(map, [x, y])
+    return [Math.floor(u), Math.floor(v)]
+  }
+  // A wide stroke can reach the next cell. Keep it off a disconnected floor, as in ground_ink.gd.
+  const crossesCliff = (from: Point, to: Point) => {
+    if (!heights || (from[0] === to[0] && from[1] === to[1])) return false
+    if (heights.stair(from) || heights.stair(to)) return !heights.edge(from, to)
+    return heights.level(from) !== heights.level(to)
+  }
   const center = ([x, y]: Point): Point => map.view === 'quarter' ? projectHeight(map, [x + 0.5, y + 0.5])
     : [(x + 0.5) * map.tileSize, (y + 0.5) * map.tileSize]
   for (const [a, b] of runs) {
     const [x, y] = center(a), [u, v] = center(b)
-    const length = Math.hypot(u - x, v - y), dx = (u - x) / length, dy = (v - y) / length
+    // Match Godot rounding at the last pixel of a raised run. Leave flat rooms unchanged.
+    const length = heights ? Math.sqrt((u - x) ** 2 + (v - y) ** 2) : Math.hypot(u - x, v - y)
+    const dx = (u - x) / length, dy = (v - y) / length
     for (let t = 2; t < length; t += 8) {
       const end = Math.min(t + 4, length)
       const left = Math.max(0, Math.floor(x + Math.min(t * dx, end * dx) - half))
@@ -129,7 +142,9 @@ export function stitchGround(ground: RoomImage, map: EditableMap, style?: PathSt
       for (let j = top; j < bottom; j++) for (let i = left; i < right; i++) {
         const px = i + 0.5 - x - offset, py = j + 0.5 - y - offset
         const along = px * dx + py * dy
-        if (along >= t && along < end && Math.abs(px * dy - py * dx) < half) data.set(color, (j * ground.width + i) * 4)
+        if (along < t || along >= end || Math.abs(px * dy - py * dx) >= half) continue
+        if (heights && crossesCliff(cell(x + along * dx, y + along * dy), cell(i + 0.5, j + 0.5))) continue
+        data.set(color, (j * ground.width + i) * 4)
       }
     }
   }

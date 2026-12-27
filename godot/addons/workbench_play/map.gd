@@ -3032,6 +3032,16 @@ class HeightPiece extends Node2D:
 	var _built := false
 	var _origin := Vector2i.ZERO
 	var _size := Vector2i.ZERO
+	# Rise of each sampled floor pixel. Rims and vertical faces carry no ink.
+	var _rise := PackedByteArray()
+	var _floor_origin: Vector2i
+	# At a shared edge both treads sample the same pixel (e.g. a 14px tile).
+	var upper_tread: Dictionary[Vector2i, int] = {}
+
+	func ink_rise(pixel: Vector2i) -> int:
+		_ensure()
+		var local := pixel - _floor_origin
+		return _rise[local.y * room.tile_size + local.x]
 
 	func _draw() -> void:
 		paint(self, -position)
@@ -3159,6 +3169,9 @@ class HeightPiece extends Node2D:
 		for surface: Dictionary in surfaces:
 			if band >= 0 and band_of(surface) != band:
 				continue
+			if surface.kind == "top" and _rise.is_empty():
+				_floor_origin = Vector2i(_p(0, 1, 0).x, floori(_p(0, 0, 0).y))
+				_rise.resize(t * (t / 2 + 1))
 			var points: Array = surface.points
 			var sb := Rect2(points[0], Vector2.ZERO)
 			for point: Vector2 in points:
@@ -3175,11 +3188,17 @@ class HeightPiece extends Node2D:
 						if x < 0 or sy < 0 or x >= floor_image.get_width() or sy >= floor_image.get_height():
 							continue
 						color = floor_image.get_pixel(x, sy)
+						var rise: int = surface.height
 						for edge: int in surface.rims:
 							var a: Vector2 = points[edge]
 							var b: Vector2 = points[(edge + 1) % 4]
 							if absf((b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x)) <= a.distance_to(b):
 								color = rims[0] if edge in [1, 2] else rims[1]
+								rise = 0
+						var index := (sy - _floor_origin.y) * t + x - _floor_origin.x
+						if _rise[index] > 0:
+							upper_tread[Vector2i(x, sy)] = _rise[index]
+						_rise[index] = rise
 					else:
 						if not style.is_empty():
 							var a: Vector2 = surface.start

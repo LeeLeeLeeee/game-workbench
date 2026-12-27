@@ -165,6 +165,8 @@ try {
   json('cases.json', { rooms, positions })
   const vite = await createServer({ root: app, configFile: false, cacheDir: join(project, 'vite'),
     server: { middlewareMode: true, hmr: false, watch: null } })
+  const { roomFrame, roomPreview } = await vite.ssrLoadModule('/src/shared/maker/room.ts')
+  const { stitchGround } = await vite.ssrLoadModule('/src/shared/maker/roomStitch.ts')
   const { quietGodotEnv } = await vite.ssrLoadModule('/src/main/infra/quietGodot.ts').finally(() => vite.close())
   const quiet = { ...process.env, QUIET_WINDOW: '1' }
   for (const args of [['--headless'], ['--', 'capture', ...(captureDir ? ['walk'] : [])]]) {
@@ -176,6 +178,21 @@ try {
     assert.doesNotMatch(output, /(?:SCRIPT )?ERROR:/)
     assert.match(output, /QUARTER_BOX_WALLS_OK/)
     console.log(output.trim())
+  }
+  const map = JSON.parse(readFileSync(join(project, 'wide-guide.json'), 'utf8'))
+  const [width, height] = map.ground.size
+  map.exits = []
+  map.terrains = []
+  map.terrain = map.pass.map(row => [...row])
+  const ground = { width, height, data: new Uint8Array(width * height * 4).fill(255) }
+  const guided = stitchGround(ground, map, { enabled: true, color: '#00ffff', width: 12 })
+  const frame = roomFrame(guided, map, [], {})
+  const { image, geometry } = roomPreview(frame.ground, frame.sprites)
+  const game = PNG.sync.read(readFileSync(join(project, 'wide-guide.png')))
+  const cyan = (data, i) => data[i] === 0 && data[i + 1] === 255 && data[i + 2] === 255
+  for (let y = 0; y < game.height; y++) for (let x = 0; x < game.width; x++) {
+    const j = (y - 32 + geometry.origin[1]) * image.width + x + geometry.origin[0]
+    assert.equal(cyan(game.data, (y * game.width + x) * 4), cyan(image.data, j * 4), `Raised guide at ${x},${y}`)
   }
   if (captureDir) {
     mkdirSync(captureDir, { recursive: true })

@@ -2253,7 +2253,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const openExit = preview?.picture === 'openFrame' ? preview.id : undefined
   const guided = useMemo(() => stitchGround(floorGround, floorMap, stitch, openExit), [floorGround, floorMap, stitch, openExit])
   const floor = useMemo(() => roomFloorFrame(guided, roomRenderPlacement(floorMap, initial.heightFaceColors),
-    initial.wallSets, unreachable, hatchOpacity), [guided, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
+    initial.wallSets, unreachable, hatchOpacity, floorGround), [guided, floorGround, floorMap, initial.heightFaceColors, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
   // The room's light reaches the empty space from the first time its brightness is set.
