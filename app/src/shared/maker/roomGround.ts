@@ -44,18 +44,30 @@ export function roomImage(width: number, height: number): RoomImage {
   return { width, height, data: new Uint8Array(width * height * 4) }
 }
 
-type PassDrawing = Partial<Pick<MapV2, 'passEdits' | 'walls' | 'exits'>>
+type PassDrawing = Partial<Pick<MapV2, 'passEdits' | 'walls' | 'exits' | 'pictures' | 'terrains'>>
+const PASS_COLORS = { block: 0x334560, hazard: 0xe96950 }
 
+/** Stand-in colors for painted cells, only while the room has no art of its own: no pictures, materials or walls. */
 function paintedPass(map: PassDrawing, cols: number) {
-  const marks = new Map<number, string>()
+  const marks = new Map<number, keyof typeof PASS_COLORS>()
+  if (map.pictures?.length || map.terrains?.some(({ material }) => material) || map.walls?.some((row) => row.some(Boolean))) return marks
   for (const { x, y, pass } of map.passEdits ?? []) {
-    if ((pass === 'block' || pass === 'hazard') && !map.walls?.[y][x]) marks.set(y * cols + x, pass)
+    if (pass === 'block' || pass === 'hazard') marks.set(y * cols + x, pass)
   }
   for (const { cell: [x, y] } of map.exits ?? []) marks.delete(y * cols + x)
   return marks
 }
 
 type GroundPlacement = PassDrawing & Pick<RoomPlacement, 'terrain' | 'terrains' | 'resizeChanges' | 'tilesets' | 'pictures'>
+
+/** A registered side ground with a pixel of no terrain or stand-in color was drawn by hand. */
+function drawnByHand(source: RoomImage, side: NonNullable<RegisteredRoomGround['side']>): boolean {
+  const flat = new Set([...side.terrains.map(({ color }) => parseInt(color.slice(1), 16)), ...Object.values(PASS_COLORS)])
+  for (let i = 0; i < source.data.length; i += 4) {
+    if (source.data[i + 3] && !flat.has(source.data[i] << 16 | source.data[i + 1] << 8 | source.data[i + 2])) return true
+  }
+  return false
+}
 
 export function hasDesignBackground(pictures: MapV2['pictures']): boolean {
   return pictures?.some(({ id, layer }) => id === DESIGN_BACKGROUND_ID && layer === 'back') ?? false
@@ -70,6 +82,11 @@ function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: 
   const styles = new Map(map.terrains.map(({ id, color, draw }) => [id, draw === false ? null : color]))
   const oldMarks = paintedPass(side, side.size[0])
   const marks = paintedPass(map, settings.size[0])
+  if ((oldMarks.size || marks.size) && drawnByHand(source, side)) {
+    if (marks.size) fallback = renderRoomGround(settings, { ...map, passEdits: [] }, []).image
+    oldMarks.clear()
+    marks.clear()
+  }
   if (!steps.length && !oldMarks.size && !marks.size && map.terrain.every((row, y) => row.every((id, x) =>
     id === side.terrain[y][x] && oldStyles.get(id) === styles.get(id)))) return source
   const t = settings.tileSize
@@ -331,8 +348,8 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     return block
   }
   for (const t of designBack ? [] : map.terrains) blocks.set(t.id, solid(parseInt(t.color.slice(1), 16)))
-  const marks = paintedPass(map, settings.size[0])
-  const colors = new Map([['block', solid(0x334560)], ['hazard', solid(0xe96950)]])
+  const marks = sets.length ? new Map<number, keyof typeof PASS_COLORS>() : paintedPass(map, settings.size[0])
+  const colors = { block: solid(PASS_COLORS.block), hazard: solid(PASS_COLORS.hazard) }
   type MaterialTexture = { name: string; source: RoomImage; tiles: Map<number, RoomImage> }
   const direct = new Map<string, MaterialTexture>()
   for (const { id, material } of map.terrains) {
@@ -604,7 +621,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       if (options?.bounds && !overlaps(left, top)) continue
       footprint(left, top, (i) => { field[i] = 255 })
       const material = pure.get(id)
-      const mark = block && !material && marks.get(y * cols + x)
+      const mark = block && marks.get(y * cols + x)
       if (hidden.has(id) && !mark) continue
       if (sharedEdges) clear(left, top)
       const texture = direct.get(id)
@@ -612,7 +629,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         compositeRoomImage(image, materialTile(texture, left + originX, top + originY), left, top, undefined, pick(-2), owner(id))
         continue
       }
-      let tile = mark ? colors.get(mark) : block, bitmask = -2
+      let tile = mark ? colors[mark] : block, bitmask = -2
       if (material && !blocked.has(y * cols + x)) {
         const { set, side } = material
         const frame = frameAt(set)

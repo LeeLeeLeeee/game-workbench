@@ -33,7 +33,7 @@ export interface RoomOverview {
   pending?: number
   /** The game starts in this room (its main scene); `tried` when that is an older 「Godot에서 해 보기」 scene of it. */
   start?: { tried?: number }
-  /** The room in the game still has a stand-in character (standin.ts). */
+  /** The room in the game still has a stand-in character or item (standin.ts). */
   standin?: true
 }
 

@@ -103,7 +103,7 @@ export function GameExport({ gameId, active, onOpenRoom }: { gameId: string; act
       <Button variant="text" onClick={() => openRoom(room.name)}>저장한 {room.latest}판 열기</Button>
     </p>)}
     {rooms?.standins.map((room) => <p key={room.name} className="field-help">
-      「{room.title}」에 임시 캐릭터가 남음
+      「{room.title}」에 임시로 둔 캐릭터나 아이템이 남음
       <Button variant="text" onClick={() => openRoom(room.name)}>방 열기</Button>
     </p>)}
     {models.map(({ name, title, motions }) => <p key={name} className="field-help export-model">

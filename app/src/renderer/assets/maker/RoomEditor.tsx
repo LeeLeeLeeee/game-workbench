@@ -6,7 +6,8 @@ import { Fragment, type CSSProperties, createContext, useCallback, useContext, u
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
-import { actorEndsGame, DESIGN_BACKGROUND_ID, endsGame, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
+import { actorEndsGame, DESIGN_BACKGROUND_ID, roomItemNames, endsGame, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
+import { STANDIN_ITEM } from '../../../shared/maker/standin'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -771,6 +772,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsRoomEffectsAddon ? ['roomEffects' as const] : []),
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
+    ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
     ...(roomUsesPortrait(map, initial.actors) ? ['portraits' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : []),
     ...(map.music ? ['sounds' as const] : []),

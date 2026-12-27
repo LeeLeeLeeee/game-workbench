@@ -118,6 +118,8 @@ function roomFindings({ map, overview, rooms }: CheckFacts): CheckFinding[] {
     const temporary = layout && [...new Set([...layout.heroes.map(({ asset }) => asset), ...layout.characters.map(({ name }) => name)].filter(isStandin))]
     if (temporary?.length) found.push({ id: `standin:${name}`, mark: temporary.join(), group: 'old', title: `${title} · 임시 캐릭터`,
       says: `방에서 ${temporary.map(standinName).join(', ')}을 골라 실제 캐릭터로 바꾸세요.`, picture: { kind: 'room', room: name }, open: room(name) })
+    if (layout?.standinItem) found.push({ id: `standin-item:${name}`, mark: 'item', group: 'old', title: `${title} · 임시 아이템`,
+      says: '방에서 임시 아이템을 골라 실제 아이템으로 바꾸세요.', picture: { kind: 'room', room: name }, open: room(name) })
     if (problem) found.push({ id: `room-read:${name}`, mark: problem, group: 'broken', title, says: problem, picture: { kind: 'room', room: name }, open: room(name) })
     for (const door of layout?.doors ?? []) {
       const why = door.links.flatMap((link) => doorProblem(map!, link) ?? [])

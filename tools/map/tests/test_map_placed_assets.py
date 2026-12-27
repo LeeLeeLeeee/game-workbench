@@ -40,6 +40,8 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
     standins = [{"asset": "@hero", "at": [16, 96], "scale": 1, "tag": "player", "order": 2},
                 {"asset": "@enemy", "at": [96, 96], "scale": 1, "tag": "enemy", "order": 3}]
     item = {"asset": "potion", "at": [80, 64], "order": 1}
+    temporary = {"asset": "@item", "at": [48, 64], "order": 4}
+    goal = {"item": "@item", "count": 1, "area": [6, 6, 1, 1]}
     for name, metadata, image_name, color in (
         ("guard", {"asset.json": {"kind": "character", "motions": {"idle": {
             "frameWidth": 8, "frameHeight": 8, "anchor": [4, 8],
@@ -58,7 +60,7 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
         "version": 2, "size": [8, 8], "view": "side", "tileSize": 16,
         "terrain": [[terrain] * 8 for _ in range(8)], "terrainEdits": [],
         "terrains": [{"id": terrain, "name": "숲길", "color": "#205020", "pass": "walk"}],
-        "props": [], "tilesets": [], "actors": [actor, *standins], "items": [item], "feet": {},
+        "props": [], "tilesets": [], "actors": [actor, *standins], "items": [item, temporary], "goal": goal, "feet": {},
         "wallSets": [], "walls": [[None] * 8 for _ in range(8)], "wallPieces": [[-1] * 8 for _ in range(8)],
         "exits": [], "passEdits": [], "pass": ["........"] * 8, "seed": 1,
         "ground": {"file": "map-ground.png", "size": [128, 128]},
@@ -74,7 +76,9 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
     exported = read(room / "map.json")
     assert exported["actors"] == [actor, *standins]
     assert "캐릭터 그림을 읽을 수 없습니다" not in result.stdout
-    assert exported["items"] == [item]
+    assert exported["items"] == [item, temporary]
+    assert exported["goal"] == goal
+    assert "아이템 그림을 읽을 수 없습니다" not in result.stdout
     x, y = exported["preview"]["origin"]
     with Image.open(room / "map-preview.png") as preview:
         assert preview.getpixel((x + 32, y + 60)) == (230, 20, 120, 255)

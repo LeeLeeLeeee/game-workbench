@@ -40,6 +40,7 @@ const featureAddons = {
   roomEffects: { missing: (state: PlayAddonState) => !state.roomEffects, subject: '방 이펙트', particle: '를' },
   roomArrival: { missing: (state: PlayAddonState) => !state.roomArrival, subject: '도착 연출', particle: '을' },
   roomGoal: { missing: (state: PlayAddonState) => !state.roomGoal, subject: '방 목표와 아이템별 설정', particle: '을' },
+  standinItems: { missing: (state: PlayAddonState) => !state.standinItems, subject: '임시 아이템', particle: '을' },
   quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' },
   bossHands: { missing: (state: PlayAddonState) => !state.bossHands, subject: '손이 붙은 보스', particle: '를' },
   trailViews: { missing: (state: PlayAddonState) => !state.trailViews, subject: '쿼터뷰와 옆뷰의 보행과 뱀 이동', particle: '을' },
@@ -66,7 +67,7 @@ function featureNote(subjects: readonly AddonSubject[], update = false): string 
 }
 
 function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readonly AddonFeature[], wallReasons: readonly AddonSubject[]): string {
-  const subjects = (['effects', 'pictures', ...features] satisfies AddonFeature[])
+  const subjects = (['effects', 'pictures', 'standinItems', ...features] satisfies AddonFeature[])
     .filter((key, index, keys) => keys.indexOf(key) === index && featureAddons[key].missing(state))
     .map((key) => { const { subject, particle } = featureAddons[key]; return { subject, particle } })
   subjects.push(...wallReasons)

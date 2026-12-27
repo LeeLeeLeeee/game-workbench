@@ -33,6 +33,8 @@ export interface GameMapRoom {
     rest?: Point
     /** Enemies and other characters placed in it. */
     characters: { name: string; title: string }[]
+    /** It still uses the stand-in item (standin.ts). */
+    standinItem?: true
     /** Enemies whose fall ends the game: their feet. */
     ends?: { title: string; at: Point }[]
     /** What can be walked on, drawn while the room has no picture. */

@@ -440,7 +440,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const side = placement.view === 'side' && fallback && inGame !== undefined &&
     (fallback.version === 1 || fallback.tilesets.length === 0)
     ? { size: fallback.size, terrain: fallback.terrain, terrains: fallback.terrains,
-      ...(fallback.version !== 1 && { passEdits: fallback.passEdits, walls: fallback.walls, exits: fallback.exits }) } : undefined
+      ...(fallback.version !== 1 && { passEdits: fallback.passEdits, walls: fallback.walls, exits: fallback.exits, pictures: fallback.pictures }) } : undefined
   const canReuseGround = placement.view === 'side' ? !!side : waitingForLinks && sameTerrainDrawing
   const ground = canReuseGround && existsSync(groundFile) ? readInstalledGround(game, groundFile) : null
   const [width, height] = mapCanvas(side ? { ...settings, size: side.size } : settings)
