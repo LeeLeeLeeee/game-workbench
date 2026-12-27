@@ -791,7 +791,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       {act('그림 살피기', () => onInspect(name))}
     </>)
   }
-  const pressNew = (node: Element): void => openPop(node, '새 스킬로 쓸 동작', motions.filter(({ name }) => name !== basePicture(character.motions)?.name)
+  const skillMotions = motions.filter(({ name }) => name !== basePicture(character.motions)?.name)
+  const pressNew = (node: Element): void => openPop(node, '새 스킬로 쓸 동작', skillMotions.length === 0
+    ? <span className="cs-pop-text cs-pop-long">스킬로 쓸 동작이 없습니다. aixel에서 기준 그림 외에 동작을 추가한 뒤 다시 가져오세요.</span>
+    : skillMotions
     .map(({ name }) => choice(name, () => void (async () => {
       const motion = character.motions.find((entry) => entry.name === name)
       if (!motion) return
