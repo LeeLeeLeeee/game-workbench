@@ -2545,10 +2545,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const noPlayer = map.view !== 'side' && playerCount === 0
   // A room another room's door leads to gets its hero from there; only a try of this room alone needs a start.
   const entered = !!initial.linksHere?.length
+  const layerName = (group: NonNullable<MapPicture['background']>) => {
+    const card = pictureCards.find(entry => entry.key === group.assetId)
+    return card?.layers?.find(entry => entry.id === group.layer)?.name ?? group.layer
+  }
   // 「콘셉트 배경」 for the design background, 「그림 1」 by order for imported ones, never the file id.
   const pictureName = (id: string): string => {
     const group = map.pictures?.find(row => row.id === id)?.background
-    if (group && singleLayer) return group.layer
+    if (group && singleLayer) return layerName(group)
     if (group) return pictureCards.find(card => card.key === group.assetId)?.name.split(' · ')[0] ?? '겹 배경'
     return id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
     : `그림 ${(map.pictures ?? []).filter((entry) => entry.id !== DESIGN_BACKGROUND_ID).findIndex((entry) => entry.id === id) + 1}`
@@ -2963,7 +2967,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>
             <Button aria-pressed={singleLayer} onClick={() => { setSingleLayer(!singleLayer); setCameraPreview(false) }}>겹 하나씩</Button>
             {selectedPicture?.background && !singleLayer && <Button disabled={locked} onClick={removePicture}>배경 지우기</Button>}
-            {warnings.hidden.length > 0 && <span>{warnings.hidden.join(', ')} · 이 방에서는 안 보임</span>}
+            {warnings.hidden.length > 0 && <span>{warnings.hidden.map(layerName).join(', ')} · 이 방에서는 안 보임</span>}
             {warnings.covered.some(c => c.lower === null)
               ? <span>내리면 다른 부분이 가려집니다. 겹 하나씩에서 옮기세요.</span>
               : warnings.covered.length > 0 && <Button disabled={locked} onClick={() => updatePlacement({

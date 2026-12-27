@@ -10,7 +10,7 @@ import { RoomThumb } from './RoomThumb'
 import { RoomPopup, StageGrip, StageValue } from './RoomStageParts'
 
 export const roomPictureDrag = 'application/x-workbench-room-picture'
-export type RoomPictureCard = { key: string; name: string; from: RoomPictureFrom; sheet?: SpriteSheet | null; prop?: string }
+export type RoomPictureCard = { key: string; name: string; from: RoomPictureFrom; layers?: RoomBackground['layers']; sheet?: SpriteSheet | null; prop?: string }
 
 /** What can be put behind or in front of the room: the backgrounds aixel sent, the game's flowing props and the room's design. */
 export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'props'>, map: Pick<RoomPlacement, 'pictures'>, shown: boolean): RoomPictureCard[] {
@@ -24,10 +24,10 @@ export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'pr
     return () => { live = false }
   }, [gameId, shown])
   return [
-    ...backgrounds.map(({ assetId, name, sheet, exportVersion }) => {
+    ...backgrounds.map(({ assetId, name, sheet, exportVersion, layers }) => {
       const placed = map.pictures?.find(row => row.background?.assetId === assetId)?.background
       const newer = placed && exportVersion && placed.exportVersion < exportVersion
-      return { key: assetId, name: newer ? name + ' · 새 판으로 바꾸기' : name, from: { background: assetId }, sheet }
+      return { key: assetId, name: newer ? name + ' · 새 판으로 바꾸기' : name, from: { background: assetId }, sheet, layers }
     }),
     ...Object.entries(room.props).filter(([, prop]) => prop.folder && prop.layers).sort(([a], [b]) => a.localeCompare(b))
       .map(([name, prop]) => ({ key: `prop:${name}`, name: prop.displayName || name, from: { prop: name }, prop: name })),

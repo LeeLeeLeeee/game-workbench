@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readBackgrounds, readLibraryView, readNotices } from '../../src/main/aixel/library'
 import { planAixelImport } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
-import { importRoomBackground } from '../../src/main/maker/roomBackground'
+import { importRoomBackground, roomBackgroundLayers } from '../../src/main/maker/roomBackground'
 import { createBlankRoom, importRoomPicture, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { mapCanvas } from '../../src/shared/maker/map'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
@@ -39,6 +39,15 @@ beforeEach(() => {
   room = made.room
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+it('이미 놓은 배경도 겹 ID로 aixel 이름을 찾을 수 있다', () => {
+  const layers = [{ id: 'sky', name: '하늘' }, { id: 'mill', name: '풍차 건물' }]
+  send(MINE, 'mine', png(10, 10), { version: 1, kind: 'background', layers })
+  const [{ folder }] = readBackgrounds(entry())
+  expect(roomBackgroundLayers(folder)).toEqual(layers)
+  writeFileSync(join(folder, 'asset.json'), '{}')
+  expect(roomBackgroundLayers(folder)).toEqual([])
+})
 
 it('W159: copies a background sent for this game into the room, byte for byte', () => {
   const picture = png(640, 200, (x) => [x % 256, 3, 4, x % 9 ? 255 : 3])

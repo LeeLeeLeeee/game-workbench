@@ -104,7 +104,7 @@ export function bottomCamera(room: number, screen: number) {
 
 /** Compare painted rows with the body above each ledge while that body is in view. */
 export function backgroundWarnings(room: RoomPlacement, sources: Record<string, RoomPictureImage>, screen: Point, body: number) {
-  const hidden: string[] = []
+  const hidden: NonNullable<MapPicture['background']>[] = []
   const covered: { id: string; feet: Point[]; lower: number | null }[] = []
   const tile = room.tileSize
   const maxY = bottomCamera(room.size[1] * tile, screen[1])
@@ -131,7 +131,7 @@ export function backgroundWarnings(room: RoomPlacement, sources: Record<string, 
       return false
     }
     if (!row.repeat && !Array.from({ length: height }, (_, y) => y).some(y => hits(y, start, stop))) {
-      hidden.push(row.background.layer)
+      hidden.push(row.background)
       continue
     }
     if (row.layer !== 'front') continue

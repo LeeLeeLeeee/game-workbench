@@ -1,8 +1,23 @@
 import type { GameEntry } from '../../shared/contracts/shell'
 import type { RoomPictureFrom, RoomPictureImport } from '../../shared/maker/room'
+import { isRecord } from '../../shared/validators'
+import { registrationJson } from '../assets/registrationOutput'
 import { readBackgrounds } from '../aixel/library'
 import { readAixelBundle } from '../assets/aixelBundle'
 import { importRoomPicture } from './roomEditor'
+
+/** Read only the labels for the room editor, without decoding every layer PNG in the library. */
+export function roomBackgroundLayers(folder: string) {
+  try {
+    const asset = registrationJson(folder, 'asset.json')
+    if (!isRecord(asset) || !Array.isArray(asset.layers)) return []
+    return asset.layers.flatMap((row: unknown) =>
+      isRecord(row) && typeof row.id === 'string' && typeof row.name === 'string' && row.name.trim()
+        ? [{ id: row.id, name: row.name }] : [])
+  } catch {
+    return []
+  }
+}
 
 /** A background sent from aixel, copied into the room after its bundle is checked. */
 export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, name: string, assetId: string,

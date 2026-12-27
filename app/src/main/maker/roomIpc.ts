@@ -21,7 +21,7 @@ import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorRet
 import { changePlayer, stepPlayerChange } from './playerChange'
 import { makePlannedRooms } from './plannedRooms'
 import { playRooms } from './playRooms'
-import { importRoomBackground } from './roomBackground'
+import { importRoomBackground, roomBackgroundLayers } from './roomBackground'
 import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { newRoomsProblem } from '../../shared/openRequest'
@@ -131,7 +131,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
   })
   handle('makerRoomBackgrounds', (gameId) => readBackgrounds(getGame(gameId))
-    .map(({ source, name, folder }) => ({ assetId: source.assetId, exportVersion: source.exportVersion, name, path: join(folder, 'background.png') })))
+    .map(({ source, name, folder }) => ({ assetId: source.assetId, exportVersion: source.exportVersion, name,
+      path: join(folder, 'background.png'), layers: roomBackgroundLayers(folder) })))
   handle('makerRoomLinkedIds', async (gameId, room): Promise<InvokeResult<'makerRoomLinkedIds'>> => {
     try {
       return { ok: true, ids: await incomingExitIds(getGame(gameId).path, room) }
