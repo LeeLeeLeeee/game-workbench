@@ -5,7 +5,7 @@ import type { Point } from '../../../shared/maker/projection'
 import type { RoomPictureImage } from '../../../shared/maker/room'
 import { propLayerFrame, type RoomPropLayer } from '../../../shared/maker/propLayers'
 import { roomImage, type RoomImage } from '../../../shared/maker/roomGround'
-import { cropRoomPicture, lightRoomPicture, mixRoomLight, type RoomLight } from '../../../shared/maker/roomLight'
+import { cropRoomPicture, lightRoomPicture, type RoomLight } from '../../../shared/maker/roomLight'
 import { drawSmooth } from '../../gym/drawSmooth'
 import type { EffectClock } from '../effects/effectClock'
 
@@ -44,7 +44,7 @@ function PictureStrip({ picture, frames, ends, offset, step, add, camera, span, 
   frames: RoomImage[]; ends: readonly number[]; offset: Point; step: number; add: boolean; clock: EffectClock; playing: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const { lit: receives, resolution = 1, repeat } = picture
+  const { lit: receives, brightness: level, resolution = 1, repeat } = picture
   const smooth = picture.display === 'smooth'
   const corner = pictureAt({ x: picture.at[0], y: picture.at[1] }, { x: camera[0], y: camera[1] }, picture)
   const x = corner.x - camera[0] + offset[0] / resolution, y = corner.y - camera[1] + offset[1] / resolution
@@ -64,8 +64,8 @@ function PictureStrip({ picture, frames, ends, offset, step, add, camera, span, 
       if (frame === shown) return
       shown = frame
       const image = edge ? withNeighbors(frames[frame], edge) : frames[frame]
-      const look = (at: Point, near: readonly RoomLight[]) => pictureCanvas(add ? image
-        : mixRoomLight(image, lightRoomPicture(image, { lit: receives, resolution }, at, near, brightness), lighting))
+      const look = (at: Point, near: readonly RoomLight[]) => pictureCanvas(
+        lightRoomPicture(image, { lit: add ? false : receives, resolution, brightness: level }, at, near, brightness, lighting))
       let plain: OffscreenCanvas | undefined
       ctx.clearRect(0, 0, columns, rows)
       for (let copy = first; copy < first + copies; copy++) {
@@ -91,7 +91,7 @@ function PictureStrip({ picture, frames, ends, offset, step, add, camera, span, 
     }
     draw()
     if (playing && ends.length > 1) return clock.subscribe(draw)
-  }, [frames, ends, add, receives, resolution, smooth, camera, lights, brightness, lighting, clock, playing, x, y, width, height, apart, edge, first, copies, left, top, columns, rows])
+  }, [frames, ends, add, receives, level, resolution, smooth, camera, lights, brightness, lighting, clock, playing, x, y, width, height, apart, edge, first, copies, left, top, columns, rows])
   return <canvas ref={canvas} aria-hidden="true" width={columns} height={rows} className="room-bitmap" data-picture={picture.id}
     style={{ opacity, left: left * zoom, top: top * zoom, width: columns * zoom, height: rows * zoom, ...(add && { mixBlendMode: 'plus-lighter' as const }) }} />
 }

@@ -20,6 +20,14 @@ const map = { pass: ['....', '##=.', '#...'], tileSize: 8 }
 const back: MapPicture = { id: 'sky', file: 'sky.png', layer: 'back', at: [0, 0], order: 0, repeat: 'x', lit: true }
 const sources = { sky: { image: solid(8, 100), hash: '' } }
 
+it('배경 자체의 밝기가 윗면 판정에 반영되고 조명을 숨겨도 유지된다', () => {
+  for (const lighting of [0, 1]) {
+    const check = (brightness: number) => faintLedges(map, floor(100), [{ ...back, brightness }], sources, [0, 0], [], 100, lighting)
+    expect(check(100)).toHaveLength(3)
+    expect(check(50)).toEqual([])
+  }
+})
+
 it('checks exposed floor and platform tops, including repeated backgrounds, up to a gap of 20', () => {
   const check = (value: number) => faintLedges(map, floor(value), [back], sources, [0, 0], [], 100, 1)
   expect(check(81).map(cell => cell.x)).toEqual([0, 8, 16])

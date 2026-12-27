@@ -26,6 +26,9 @@ it('W159: reads the light of a picture and the empty space, and refuses other va
   expect(readMapPictures([{ ...picture, lit: true }])).toEqual([{ ...picture, lit: true }])
   expect(readMapPictures([{ ...picture, lit: false }])).toEqual([{ ...picture, lit: false }])
   expect(readMapPictures([{ ...picture, lit: 1 }])).toBeNull()
+  for (const brightness of [0, 50]) expect(readMapPictures([{ ...picture, brightness }])).toEqual([{ ...picture, brightness }])
+  expect(readMapPictures([{ ...picture, brightness: 100 }])).toEqual([picture])
+  for (const brightness of [-1, 50.3, 101, '50']) expect(readMapPictures([{ ...picture, brightness }])).toBeNull()
   expect(room({ backdrop: '#102030' })).toMatchObject({ backdrop: '#102030' })
   for (const backdrop of ['102030', '#10203', '#1020300', '#10203G', 5]) expect(room({ backdrop })).toBeNull()
 })
@@ -102,6 +105,10 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     }
     loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 1\n')
     expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBeUndefined()
+    const dim = map({ pictures: [{ ...picture, brightness: 50 }] })
+    expect(roomValuesProblem(game, dim)).toBe(valuesLoaderOldMessage)
+    loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 2\n')
+    expect(roomValuesProblem(game, dim)).toBeUndefined()
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

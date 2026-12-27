@@ -5,7 +5,7 @@ import type { Point } from '../../../shared/maker/projection'
 import type { RoomBackground, RoomPictureFrom, RoomPictureImage, RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import type { StageBounds, StageBox } from '../../ui/StageOverlay'
-import { dragPictureEdge, pictureLayer, pictureSpeed, resizePicture, type PictureEdge } from './pictureEdit'
+import { dragPictureEdge, pictureBrightness, pictureLayer, pictureSpeed, resizePicture, type PictureEdge } from './pictureEdit'
 import { RoomThumb } from './RoomThumb'
 import { RoomPopup, StageGrip, StageValue } from './RoomStageParts'
 
@@ -116,6 +116,18 @@ const SPEED_REACH = 90
 const SPEED_REST = 34
 
 /** The frame, its grips and the bar of the picture picked on the stage. */
+export function PictureBrightness({ value = 100, mixed, disabled, onChange }: {
+  value?: number; mixed?: boolean; disabled: boolean; onChange: (value: number) => void
+}) {
+  const change = (level: number) => onChange(Math.max(0, Math.min(100, Math.round(level))))
+  return <>
+    배경 밝기
+    <Button aria-label="배경 어둡게" disabled={disabled || value === 0} onClick={() => change(value - 10)}>−</Button>
+    <StageValue label="배경 밝기" value={value} text={mixed ? '겹마다 다름' : value + '%'} disabled={disabled} onChange={change} />
+    <Button aria-label="배경 밝게" disabled={disabled || value === 100} onClick={() => change(value + 10)}>+</Button>
+  </>
+}
+
 export function RoomPictureControls({ picture, shown, source, name, box, zoom, bounds, disabled, onDraft, onChange, onRemove, onKeyDown, onSpeed }: {
   /** `picture` as it was before the drag, `shown` as the drag has it now. */
   picture: MapPicture; shown: MapPicture; source: RoomPictureImage; name: string; box: StageBox; zoom: number; bounds: StageBounds; disabled: boolean
@@ -199,6 +211,9 @@ export function RoomPictureControls({ picture, shown, source, name, box, zoom, b
         <Button disabled={disabled} onClick={onRemove}>빼기</Button>
         <Button aria-expanded={detail} onClick={() => setDetail(!detail)}>자세히</Button>
       </div>
+      {picture.layer === 'back' && <div className="room-popup-row">
+        <PictureBrightness value={picture.brightness} disabled={disabled} onChange={value => onChange(pictureBrightness(picture, value))} />
+      </div>}
       {detail && <div className="room-popup-row">
         <Button disabled={disabled || picture.order === 0} onClick={() => onChange({ ...picture, order: picture.order - 1 })}>한 겹 뒤로</Button>
         <Button disabled={disabled || picture.order === 3} onClick={() => onChange({ ...picture, order: picture.order + 1 })}>한 겹 앞으로</Button>

@@ -36,7 +36,7 @@ export function addonApi(text: string, name: string): number {
 export const supportsOutsideFloor = (loader: string): boolean => addonApi(loader, 'OUTSIDE_API') >= OUTSIDE_API
 export const PICTURE_API = 1
 /** Values a newer room can hold; map.gd without the marker would draw the room as if they were missing. */
-export const supportsRoomValues = (loader: string): boolean => addonApi(loader, 'ROOM_VALUES_API') >= 1
+export const supportsRoomValues = (loader: string, version = 1): boolean => addonApi(loader, 'ROOM_VALUES_API') >= version
 export const supportsPortraits = (talk: string): boolean => addonApi(talk, 'PORTRAIT_API') >= 1
 export const supportsRoomPictures = (loader: string): boolean => addonApi(loader, 'PICTURE_API') >= PICTURE_API
 

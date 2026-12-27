@@ -124,7 +124,7 @@ function appRoom(game: string): RoomImage {
 for (const view of ['side', 'top-down', 'quarter'] as const) {
   test(`W159: ${view} 방의 빈 곳과 방 그림이 편집 화면과 게임에서 같은 빛을 받는다`, async () => {
     const picture = (id: string, extra: object) => ({ id, file: `pictures/${id}.png`, layer: 'back', order: 0, ...extra })
-    const pictures = [picture('hill', { at: [60, 24], lit: true }), picture('leaf', { at: [84, 40], layer: 'front', lit: false }),
+    const pictures = [picture('hill', { at: [60, 24], lit: true, brightness: 70 }), picture('leaf', { at: [84, 40], layer: 'front', lit: false }),
       picture('old', { at: [150, 40] }), picture('fine', { at: [40, 60], layer: 'front', lit: true, display: 'smooth', resolution: 2 })]
     const game = makeGame(`lit-${view}`, view, { brightness: 40, backdrop: '#8090c0', pictures })
     paint(join(game, 'pictures/old.png'), 30, 30, () => [200, 200, 200, 255])
@@ -147,6 +147,34 @@ for (const view of ['side', 'top-down', 'quarter'] as const) {
     expect(hexAt(actual, 220, 4)).not.toBe('#8090c0')
   })
 }
+
+test('W279: 빛 안 받기를 켠 배경만 어둡게 해도 땅과 인물, 등불과 전경은 그대로다', async () => {
+  const shots: { actual: PNG; app: RoomImage }[] = []
+  for (const brightness of [100, 50]) {
+    const game = makeGame('dusk-' + brightness, 'side', { brightness: 100, backdrop: '#8090c0', pictures: [
+      { id: 'hill', file: 'pictures/hill.png', at: [10, 30], layer: 'back', order: 0, lit: false, brightness },
+      { id: 'leaf', file: 'pictures/leaf.png', at: [100, 70], layer: 'front', order: 1 },
+    ] })
+    const actual = await capture(game), app = appRoom(game)
+    if (process.env.W159_SHOTS) writeFileSync(join(process.env.W159_SHOTS, 'dusk-' + brightness + '.png'), PNG.sync.write(actual))
+    const down = (SCREEN[1] - app.height) / 2
+    const pixel = (40 * app.width + 20) * 4
+    expect([...app.data.slice(pixel, pixel + 4)]).toEqual(brightness === 50 ? [25, 60, 35, 255] : [50, 120, 70, 255])
+    expect(hexAt(actual, 20, 40 + down)).toBe(brightness === 50 ? '#193c23' : '#327846')
+    shots.push({ actual, app })
+  }
+  const [before, after] = shots
+  // The ground and lamp hide part of the hill. Only its visible pixels may change.
+  let changed = 0, mismatch = 0
+  for (let i = 0; i < before.actual.data.length; i += 4) {
+    const gameChanged = before.actual.data[i] !== after.actual.data[i]
+    const editorChanged = before.app.data[i] !== after.app.data[i]
+    if (gameChanged) changed++
+    if (gameChanged !== editorChanged) mismatch++
+  }
+  expect(changed).toBe(90 * 60 - 37 * 29 - 4 * 5)
+  expect(mismatch).toBe(0)
+})
 
 test('W159: 위에서 본 옛 방은 등불과 방 밝기 값이 있어도 어두워지지 않는다', async () => {
   const before = await capture(makeGame('top-old-before', 'top-down', { brightness: 40 }, { addon: BEFORE }))
