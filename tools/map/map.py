@@ -573,8 +573,13 @@ def rebase_structure(original, latest, strokes, doors, view):
     return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
 
 
+class HiddenProps(ValueError):
+    pass
+
+
 def check_wall_cover(s, added, props, walls, grid):
     # Use the preview's sort order and actual wall pixels. Allow a low rim across the feet.
+    hidden = []
     for name, x, y in added:
         prop = props[name]
         left, top = prop_position(s, {"x": x, "y": y}, prop)
@@ -592,7 +597,9 @@ def check_wall_cover(s, added, props, walls, grid):
         solid = np.asarray(alpha) >= 128
         area = np.count_nonzero(solid)
         if area and 2 * np.count_nonzero(solid & (np.asarray(cover) >= 128)) >= area:
-            raise ValueError(f"{name} ({x}, {y}): 벽이 소품의 절반 이상을 가립니다. 벽에서 떨어진 칸에 다시 놓으세요.")
+            hidden.append(f"{name} ({x}, {y})")
+    if hidden:
+        raise HiddenProps(f"{', '.join(sorted(hidden))}: 벽이 소품의 절반 이상을 가립니다. 벽에서 떨어진 칸에 다시 놓으세요.")
 
 
 def room_structure(d, s, layout, strokes, doors, manual_doors, height, prior_low_front, *, first_layout):
@@ -1295,6 +1302,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         return 0
     except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
+        return 1
+    except HiddenProps as e:
+        # Nothing was written. Leave the step open so the same run can move the props and try again.
+        print(e)
+        progress = status.read_status(d)
+        progress["steps"][STEP].update(state="pending", startedAt=None)
+        status.save(d, progress, status.now_iso())
         return 1
     except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
         message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."

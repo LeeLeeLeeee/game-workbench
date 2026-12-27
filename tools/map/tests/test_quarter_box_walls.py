@@ -249,7 +249,7 @@ def test_05_accepts_platform_next_to_low_front_and_ignores_legacy_shades(map_dir
         assert coordinate + "의 벽이" in message
 
 
-def test_new_prop_behind_wall_checks_visible_pixels(map_dir, tmp_path):
+def test_new_prop_behind_wall_checks_visible_pixels(map_dir, tmp_path, capsys):
     assets = register_walls(tmp_path)
     settings(map_dir, {**SETTINGS, "view": "quarter", "tileSize": TILE, "props": ["lamp"]})
     base(map_dir)
@@ -273,8 +273,10 @@ def test_new_prop_behind_wall_checks_visible_pixels(map_dir, tmp_path):
     assert map_tool.run(map_dir) == 0
     assert read(path)["props"] == [lamp]
     decide(map_dir, "redo")
-    assert map_tool.run(map_dir, [{**lamp, "x": 3}]) != 0
-    assert "(3, 5)" in read(map_dir / "status.json")["steps"]["05-map"]["message"]
+    capsys.readouterr()
+    assert map_tool.run(map_dir, [{**lamp, "x": 3}, {**lamp, "x": 5}]) != 0
+    message = capsys.readouterr().out
+    assert "(3, 5)" in message and "(5, 5)" in message
     assert read(path)["props"] == [lamp]
-    decide(map_dir, "redo")
+    # The same run can move the lamps without another request from the app.
     assert map_tool.run(map_dir, [{**lamp, "y": 2}]) == 0
