@@ -1,4 +1,4 @@
-import { STANDIN_ENEMY, STANDIN_HERO, isStandin, standin } from '../../shared/maker/standin'
+import { STANDIN_ENEMY, STANDIN_HERO, STANDIN_ITEM, isStandin, standin, standinItem } from '../../shared/maker/standin'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
 import { detailRects, fitsDetailImage, readTerrainDetail, TERRAIN_DETAIL_PNG } from '../../shared/maker/terrainDetail'
@@ -451,6 +451,7 @@ export function roomResources(game: string, settings: MapSettings,
   }
   const usedItems = roomItemNames(map)
   for (const name of new Set([...candidates, ...usedItems])) {
+    if (name === STANDIN_ITEM) continue
     try {
       const from = registeredSource(name, 'item.json')
       if (!from) throw new Error()
@@ -476,6 +477,7 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
     }
   }
+  if (!Object.keys(items).length || usedItems.has(STANDIN_ITEM)) items[STANDIN_ITEM] = standinItem()
   const walls = readRoomWalls(game, settings, undefined, candidates, usedWallNames(map.walls), warnings)
   materialRevisions.wallSets = walls.wallRevisions
   const effects: NonNullable<RoomSnapshot['effects']> = Object.create(null)

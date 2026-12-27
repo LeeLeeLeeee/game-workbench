@@ -6,7 +6,8 @@ import { Fragment, type CSSProperties, createContext, useCallback, useContext, u
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
-import { actorEndsGame, DESIGN_BACKGROUND_ID, endsGame, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
+import { actorEndsGame, DESIGN_BACKGROUND_ID, roomItemNames, endsGame, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
+import { STANDIN_ITEM } from '../../../shared/maker/standin'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -686,8 +687,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stageStairs = stageMap.version === 3 ? stageMap.stairs : undefined
   const stageSettings = useMemo(() => r ? { ...settings, size: stageMap.size } : settings, [r, settings, stageMap.size])
   const ground = useMemo(() => renderRoomGround(stageSettings, { terrain: stageMap.terrain, terrains: map.terrains, seed: map.seed, pictures: stageMap.pictures,
+    passEdits: stageMap.passEdits, walls: stageMap.walls,
     heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder, exits: stageMap.exits, terrainDetailEdits: stageMap.terrainDetailEdits }, setData, undefined, initial.materials),
-    [stageSettings, stageMap.terrain, map.terrains, map.terrainOrder, map.seed, stageMap.pictures, stageHeights, stageStairs, stageMap.exits, stageMap.terrainDetailEdits, setData, initial.materials])
+    [stageSettings, stageMap.terrain, stageMap.passEdits, stageMap.walls, map.terrains, map.terrainOrder, map.seed, stageMap.pictures, stageHeights, stageStairs, stageMap.exits, stageMap.terrainDetailEdits, setData, initial.materials])
   const detailPieces = ground.detailPieces ?? []
   const blockedNotices = useMemo(() => ground.blockedTilesets.map(({ reason, name }) => ({
     key: `${reason},${name}`,
@@ -720,9 +722,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
   const originalGround = useMemo(() => !r && (useOriginalGround || initial.originalGround?.side && !setData.some(({ detail }) => detail))
-    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
+    ? registeredRoomGround(settings, map,
       initial.originalGround, ground.image) : null,
-    [r, settings, useOriginalGround, setData, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
+    [r, settings, useOriginalGround, setData, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, map.passEdits, map.walls, map.exits, initial.originalGround, ground.image])
   const colorBlockFloor = map.view === 'quarter' && !originalGround && map.tilesets.length === 0 && !map.terrains.some(({ material }) => material && initial.materials?.[material])
   const background = originalGround ?? ground.image
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap, background.floor) : [], [stageMap, background.floor])
@@ -770,6 +772,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsRoomEffectsAddon ? ['roomEffects' as const] : []),
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
+    ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
     ...(roomUsesPortrait(map, initial.actors) ? ['portraits' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : []),
     ...(map.music ? ['sounds' as const] : []),

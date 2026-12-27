@@ -9,7 +9,7 @@ import { createSkill } from '../../src/main/assets/playAssets'
 import { createBlankRoom, openRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { roomCellFoot } from '../../src/shared/maker/room'
 import { withMapHeight } from '../../src/shared/maker/roomHeight'
-import { STANDIN_ENEMY, STANDIN_HERO } from '../../src/shared/maker/standin'
+import { STANDIN_ENEMY, STANDIN_HERO, STANDIN_ITEM } from '../../src/shared/maker/standin'
 import { newSkill } from '../../src/shared/playAssets'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
@@ -65,6 +65,18 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
     if (!tried.ok) throw new Error(tried.message)
     return tried.scene.path
   }
+  const made = createBlankRoom(game, { view, tileSize: 16, size: [30, 14] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  const { placement, revision } = openRoom(game, made.room)
+  const at = roomCellFoot(placement, [6, y])
+  placement.actors = [{ asset: STANDIN_HERO, at, scale: 1, tag: 'player', order: 0 }]
+  placement.items = [{ asset: STANDIN_ITEM, at, order: 1 }, { asset: STANDIN_ITEM, at, order: 2, role: 'key' }]
+  placement.exits[0].opens = 'key'
+  placement.goal = { item: STANDIN_ITEM, count: 1, area: [10, y, 1, 1] }
+  const saved = saveRoom(game, made.room, randomUUID(), revision, placement, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const pickup = tryRoomVersion(game, made.room, openRoom(game, made.room).revision, ADDON)
+  if (!pickup.ok) throw new Error(pickup.message)
   const scenes = [room('hero', STANDIN_ENEMY), room(STANDIN_HERO, 'foe'), room(STANDIN_HERO, STANDIN_ENEMY)]
   const lunges = [room(STANDIN_HERO, STANDIN_ENEMY, true), room(STANDIN_HERO, 'foe', true)]
   // Raised floors draw at 0, over a warning at -1.
@@ -89,6 +101,22 @@ func press(down: bool) -> void:
 	Input.parse_input_event(event)
 
 func run() -> void:
+	var collect = load("res://${pickup.scene.path}").instantiate()
+	root.add_child(collect)
+	current_scene = collect
+	for i in 6: await physics_frame
+	var picked := [collect.links.item_count("${STANDIN_ITEM}"), collect.links.hud_key_count(), collect.links.closed_count(), collect.ending.won]
+	var door: Array = collect.links.exits()[0].cell
+	collect.player.position = collect.room.cell_center(Vector2i(int(door[0]) - 1, int(door[1])))
+	collect.links.try_key_door()
+	picked.append_array([collect.links.hud_key_count(), collect.links.closed_count()])
+	collect.player.position = collect.room.cell_center(Vector2i(10, ${y}))
+	for i in 3: await process_frame
+	picked.append(collect.ending.won)
+	print("PICKED:", JSON.stringify(picked))
+	paused = false
+	collect.free()
+	await process_frame
 	for path in ${JSON.stringify(scenes)}:
 		var scene = load("res://" + path).instantiate()
 		root.add_child(scene)
@@ -196,6 +224,7 @@ func run() -> void:
   spawnSync(GODOT, ['--headless', '--editor', '--import', '--path', game], { encoding: 'utf8', timeout: 60_000 })
   const result = spawnSync(GODOT, ['--headless', '--fixed-fps', '60', '--path', game, '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 60_000 })
   expect(result.stderr).not.toMatch(/SCRIPT ERROR|asset\.json/)
+  expect(result.stdout).toContain('PICKED:[1,1,1,false,0,0,true]')
   expect(result.stdout.split('\n').filter(line => line.startsWith('DASH:')).map(line => JSON.parse(line.slice(5))))
     .toEqual(Array(lunges.length * 2).fill(Array(8).fill(true)))
   if (pair) expect(result.stdout).toContain('PAIR:[true,true,true,2]')

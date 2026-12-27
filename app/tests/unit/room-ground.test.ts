@@ -58,6 +58,7 @@ it.each([16, 47] as const)('identifies the painted tile under each pixel in a %s
   const picked = new Int16Array(width * height)
   const result = renderRoomGround(settings, { terrain, terrains }, sets, picked)
   expect(result).toEqual(renderRoomGround(settings, { terrain, terrains }, sets))
+  expect(renderRoomGround(settings, { terrain, terrains, passEdits: [{ x: 3, y: 3, pass: 'block' }, { x: 4, y: 4, pass: 'hazard' }] }, sets)).toEqual(result)
   const samples = layout === 47
     ? [[28, 28, 0], [36, 28, -1], [4, 4, 193]]
     : [[26, 26, 4], [30, 26, 8], [26, 30, 2], [30, 30, 1], [36, 28, 0]]

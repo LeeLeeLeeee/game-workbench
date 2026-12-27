@@ -400,13 +400,19 @@ func _show_rewards() -> void:
 		_pickups.append({"node": given, "sprite": given, "reward": reward, "id": "", "asset": str(reward.get("asset")), "key": reward.get("role") == "key"})
 		_total += 1
 
+static func standin_texture(asset: Dictionary) -> Texture2D:
+	var shape := Image.create_empty(asset.size[0], asset.size[1], false, Image.FORMAT_RGBA8)
+	for rect: Array in asset.standin:
+		shape.fill_rect(Rect2i(rect[0], rect[1], rect[2], rect[3]), Color(rect[4]))
+	return ImageTexture.create_from_image(shape)
+
 func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	var path := str(asset.get("file", ""))
 	var at: Variant = item.get("at")
 	var anchor: Variant = asset.get("anchor")
-	if path.is_empty() or not at is Array or at.size() != 2 or not anchor is Array or anchor.size() != 2:
+	if (path.is_empty() and not asset.has("standin")) or not at is Array or at.size() != 2 or not anchor is Array or anchor.size() != 2:
 		return null
-	var texture := _picture(path)
+	var texture := standin_texture(asset) if asset.has("standin") else _picture(path)
 	if texture == null:
 		push_warning("Cannot read item: " + str(item.get("asset", "")))
 		return null
@@ -416,7 +422,7 @@ func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	sprite.texture = texture
 	sprite.offset = -Vector2(float(anchor[0]), float(anchor[1]))
 	sprite.position = Vector2(float(at[0]), float(at[1]))
-	if not is_same(item.get("still"), true):
+	if not path.is_empty() and not is_same(item.get("still"), true):
 		_animate(sprite, path)
 	return sprite
 

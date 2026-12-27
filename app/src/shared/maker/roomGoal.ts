@@ -1,3 +1,4 @@
+import { STANDIN_ITEM } from './standin'
 import { DEFAULT_HIDE_MS, type RoomGoal } from './map'
 import type { Point } from './projection'
 import type { RoomPlacement, RoomSnapshot } from './room'
@@ -67,4 +68,13 @@ export function withItemUse(room: RoomPlacement, indexes: readonly number[], use
     const gathered = use.pickup ?? pickup !== false, stands = use.still ?? !!still
     return { ...rest, ...(role && gathered && { role }), ...(!gathered && { pickup: false as const }), ...(stands && { still: true as const }) }
   }) }
+}
+
+/** Keep the count and all the ways this room gives its temporary item together. */
+export function replaceStandinItem(room: RoomPlacement, asset: string): RoomPlacement {
+  const replace = <T extends { asset: string }>(item: T) => item.asset === STANDIN_ITEM ? { ...item, asset } : item
+  return { ...room, items: room.items?.map(replace),
+    goal: room.goal?.item === STANDIN_ITEM ? { ...room.goal, item: asset } : room.goal,
+    exits: room.exits.map(exit => exit.reward ? { ...exit, reward: replace(exit.reward) } : exit),
+    props: room.props.map(prop => prop.change?.drop ? { ...prop, change: { ...prop.change, drop: replace(prop.change.drop) } } : prop) }
 }

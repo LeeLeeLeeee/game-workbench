@@ -18,6 +18,7 @@ from top_walls import BOX
 
 # The app's stand-in characters (app/src/shared/maker/standin.ts) and their tags. They have no files.
 STANDINS = [("@hero", "player"), ("@enemy", "enemy")]
+STANDIN_ITEM = "@item"
 
 
 def asset_name(value):
@@ -124,7 +125,7 @@ def valid_goal(goal, cols, rows):
     if goal["item"] is None:
         if count != 0 or "collectedSound" in goal:
             return False
-    elif not asset_name(goal["item"]) or not 1 <= count <= 999:
+    elif not (asset_name(goal["item"]) or goal["item"] == STANDIN_ITEM) or not 1 <= count <= 999:
         return False
     if not isinstance(area, list) or len(area) != 4 or any(type(n) is not int for n in area):
         return False
@@ -219,7 +220,7 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("actors", lambda a: (asset_name(a.get("asset")) or (a.get("asset"), a.get("tag")) in STANDINS) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
                    and isinstance(a.get("tag"), str) and order(a.get("order"))):
         return False
-    if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))
+    if "items" in layout and not entries("items", lambda item: (asset_name(item.get("asset")) or item.get("asset") == STANDIN_ITEM)
                                         and pair(item.get("at")) and order(item.get("order"))
                                         and ("role" not in item or item["role"] == "key")
                                         and ("pickup" not in item or item["pickup"] is False)
