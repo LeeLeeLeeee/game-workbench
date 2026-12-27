@@ -9,6 +9,8 @@ extends "side_fight.gd"
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
 const SHOT_AIM := 100000.0
+## How near a wall a dash comes (combat.gd).
+const LUNGE_RADIUS := 6.0
 const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다"
 
 ## Which way the hero faces, in room pixels: the last way it moved.
@@ -33,8 +35,10 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		_last = player.node.position
 		facing = Vector2.LEFT if player.left else Vector2.RIGHT
 		_arm_hero(_skills, _used)
-		if player_plays.is_empty() and (not enemies.is_empty() or "spawns" in host and host.spawns.left() > 0):
-			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
+		var clear_exit: bool = data.get("exits", []).any(func(exit: Dictionary) -> bool: return exit.get("opens") == "enemy-clear")
+		var foes: bool = enemies.any(func(one: Dictionary) -> bool: return not one.has("standin")) or "spawns" in host and host.spawns.left() > 0
+		if player_plays.is_empty() and (enemies.any(_ends_game) or clear_exit and foes):
+			hint = NO_ATTACK
 	for enemy in enemies:
 		_enter(enemy)
 		_standins = _standins or enemy.has("standin")
@@ -70,7 +74,12 @@ func _enter(enemy: Dictionary) -> void:
 		return
 	for attack in _arm_enemy(enemy, _skills, _used):
 		var play: Node2D = attack.play
-		play.add_target("player", player.node, player.asset_path, PLAYER_HP, _target_options(player))
+		var target := _target_options(player)
+		if enemy.mark.has("lunge"):
+			# The warning is on the floor. Passing below it with only the head over the strip is a dodge.
+			var half := minf(room.tile_size * 0.2, player.anchor_width * player.mark.get("scale", 1.0) * 0.5)
+			target.hurtboxes = [{"id": "feet", "box": {"x": -half, "y": -half, "width": half * 2, "height": half * 2}}]
+		play.add_target("player", player.node, player.asset_path, PLAYER_HP, target)
 		play.hit_received.connect(_on_player_hit.bind(play))
 		enemy.plays.append(attack)
 
@@ -173,6 +182,20 @@ func cells_between(a: Vector2, b: Vector2) -> float:
 		return (room._cell_point(a) - room._cell_point(b)).length()
 	return a.distance_to(b) / room.tile_size
 
+## The dash slides along walls (workbench_play.gd move_body). It has to end where its box still meets the hero.
+func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
+	var at: Vector2 = enemy.node.global_position
+	var target: Vector2 = player.node.global_position
+	# This close to a wall it cannot start: it walks on.
+	var steps := 0 if play.blocked(at.x, at.y, LUNGE_RADIUS) else ceili(at.distance_to(target) / 2.0)
+	var step := (target - at) / maxi(1, steps)
+	for i in steps:
+		if not play.blocked(at.x + step.x, at.y, LUNGE_RADIUS):
+			at.x += step.x
+		if not play.blocked(at.x, at.y + step.y, LUNGE_RADIUS):
+			at.y += step.y
+	return at.distance_to(target) <= maxf(LUNGE_RADIUS * 1.5, room.tile_size / 2.0)
+
 func _think_top(enemy: Dictionary, delta: float) -> void:
 	if _busy(enemy) or _clock < enemy.rest_until:
 		return
@@ -181,8 +204,10 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		return
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
-	if enemy.has("standin"):
+	if enemy.has("standin") or enemy.mark.has("lunge"):
 		_face_toward(enemy, target - at)
+		if _try_lunge(enemy, cells_between(at, target), at.distance_to(target)):
+			return
 		if at.distance_to(target) > 1.0:
 			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
 		return

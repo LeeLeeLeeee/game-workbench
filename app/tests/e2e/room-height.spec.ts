@@ -361,7 +361,11 @@ for (const source of ['explicit', 'legacy', 'game'] as const) test(`the loader g
       const want = expected.movements.find((m: { from: number[]; to: number[] }) => m.from.join() === move.from.join() && m.to.join() === move.to.join())
       expect([move.open, move.back], `${move.from} → ${move.to}`).toEqual([want.open, want.open])
     }
-    expect(got.actors32).toEqual(expected.actors32)
+    // The raised actor sorts just in front of its supporting tile. Only the sort key moves.
+    const raised = expected.actors32.raised_actor
+    expect(got.actors32.raised_actor.sortY).toBeGreaterThan(raised.sortY)
+    expect(got.actors32.raised_actor.sortY).toBeLessThan(raised.sortY + 1 / 32)
+    expect(got.actors32).toEqual({ ...expected.actors32, raised_actor: { ...raised, sortY: got.actors32.raised_actor.sortY } })
     expect(got.actorCalls).toEqual([true, true])
     const { heightFaceColors } = JSON.parse(readFileSync(join(fixture, 'map-18.json'), 'utf8'))
     const colors = source === 'explicit' ? heightFaceColors : source === 'legacy' ? ['#203040', '#e7cf9a'] : ['#101820', '#5a646e']

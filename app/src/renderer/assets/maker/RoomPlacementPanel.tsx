@@ -306,28 +306,44 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
       {prop && map.view === 'side' && <Button aria-pressed={!!prop.front} disabled={disabled} onClick={() => front(!prop.front)}>캐릭터 앞에</Button>}
   </>
   const another = <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
+  const lunge = actor?.lunge
+  const attack = <div className="room-popup-row">
+    <Button aria-pressed={!!lunge} disabled={disabled}
+      onClick={() => setActor({ lunge: lunge ? undefined : { warnMs: 500, cells: 4 } })}>예고하고 덮치기</Button>
+    {lunge && <>
+      <StageValue label="예고 시간" value={lunge.warnMs} text={`예고 ${lunge.warnMs}ms`} disabled={disabled}
+        onChange={value => setActor({ lunge: { ...lunge, warnMs: Math.max(100, Math.min(3000, Math.round(value))) } })} />
+      <StageValue label="닿는 거리" value={lunge.cells} text={`닿는 거리 ${lunge.cells}칸`} disabled={disabled}
+        onChange={value => setActor({ lunge: { ...lunge, cells: Math.max(1, Math.min(12, Math.round(value))) } })} />
+      <span>{asset && asset.standin ? '캐릭터로 바꿔도 덮치기를 유지합니다' : '끄면 캐릭터의 원래 공격을 씁니다'}</span>
+    </>}
+  </div>
   if (actor && asset && asset.standin) {
     const hero = actor.tag === 'player'
     const speed = actor.override?.speed ?? FIGHTER_DEFAULTS.speed.enemy
     const picks = Object.entries(room.actors).filter(([, entry]) => !entry.standin &&
       (hero ? entry.role === 'player' : entry.role === 'enemy' || entry.role === 'boss' || !entry.role))
       .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image }))
-    return <div className="room-popup-row">
-      <strong className="room-picked-name">{asset.displayName}</strong>
-      {hero ? <StandinHero gameId={gameId} actor={asset} side={map.view === 'side'} disabled={disabled} /> : <>
-        <StageValue label="적 빠르기" value={speed} text={`1초에 ${speed}px`} disabled={disabled}
-          onChange={value => setActor({ override: { speed: Math.max(1, Math.min(600, Math.round(value))) } })} />
-        <StageValue label="적 크기" value={actor.scale} text={`크기 ${formatGameScale(actor.scale)}`} disabled={disabled}
-          onChange={value => setActor({ scale: Math.max(0.25, Math.min(4, value)) })} />
-        {another}
-      </>}
-      {!!picks.length && <>바꾸기<RoomPicks label="캐릭터로 바꾸기" value={actor.asset} picks={picks} disabled={disabled}
-        onPick={to => hero ? onPlayer(actor.asset, to, true) : setActor({ asset: to, scale: room.actors[to].gameScale ?? 1,
-          tag: room.actors[to].role === 'boss' ? 'boss' : 'enemy' })} /></>}
-      <Button disabled={disabled} onClick={remove}>빼기</Button>
-    </div>
+    return <>
+      <div className="room-popup-row">
+        <strong className="room-picked-name">{asset.displayName}</strong>
+        {hero ? <StandinHero gameId={gameId} actor={asset} side={map.view === 'side'} disabled={disabled} /> : <>
+          <StageValue label="적 빠르기" value={speed} text={`1초에 ${speed}px`} disabled={disabled}
+            onChange={value => setActor({ override: { speed: Math.max(1, Math.min(600, Math.round(value))) } })} />
+          <StageValue label="적 크기" value={actor.scale} text={`크기 ${formatGameScale(actor.scale)}`} disabled={disabled}
+            onChange={value => setActor({ scale: Math.max(0.25, Math.min(4, value)) })} />
+          {another}
+        </>}
+        {!!picks.length && <>바꾸기<RoomPicks label="캐릭터로 바꾸기" value={actor.asset} picks={picks} disabled={disabled}
+          onPick={to => hero ? onPlayer(actor.asset, to, true) : setActor({ asset: to, scale: room.actors[to].gameScale ?? 1,
+            tag: room.actors[to].role === 'boss' ? 'boss' : 'enemy' })} /></>}
+        <Button disabled={disabled} onClick={remove}>빼기</Button>
+      </div>
+      {!hero && attack}
+    </>
   }
   return <>
+    {(lunge || actor?.tag === 'enemy' || actor?.tag === 'boss') && attack}
     <div className="room-popup-row">
       <strong className="room-picked-name">{roomAssetName(room, { kind: item.kind, name })}</strong>
       {pickup && <Button aria-pressed={pickup.role === 'key'} disabled={disabled} onClick={() => {
