@@ -1,5 +1,6 @@
 import type { CharacterSettings } from '../../../shared/characterSettings'
 import { JUMP_DEFAULTS, JUMP_LIMITS, fallStep, jumpRule, leapOf, letGo, type CharacterJump } from '../../../shared/jump'
+import { isLost, moveAcross, moveDown, type SideGround } from '../../../shared/sideGround'
 import type { JumpPath } from './jumpPicture'
 
 // The values 「뛰어 보기」 sets, and the curves they make. The curves step the game's own rule, so the hero lands where they end.
@@ -40,6 +41,20 @@ export function jumpPath(jump: CharacterJump | undefined, tile: number, speed: n
     path.push([speed * path.length / 1000, y])
   } while (y < 0)
   return path
+}
+
+/** Full-speed jump in the room, sampled every millisecond like stepStage. */
+export function landingPath(jump: CharacterJump | undefined, tile: number, speed: number, ground: SideGround, start: { x: number; y: number }, way: number): JumpPath | null {
+  const rule = jumpRule(jump), body = { x: start.x, y: start.y }, path: [number, number][] = [[0, 0]]
+  let vy = -leapOf(rule, tile)
+  for (;;) {
+    moveAcross(ground, tile, body, way * speed / 1000)
+    const step = fallStep(rule, tile, vy, 1), met = moveDown(ground, tile, body, step.dy)
+    if (isLost(ground, tile, body)) return null
+    path.push([(body.x - start.x) * way, body.y - start.y])
+    if (met === 'floor') return path
+    vy = met ? 0 : step.vy
+  }
 }
 
 /** Off a ledge at full speed, for as long as a press still jumps. */

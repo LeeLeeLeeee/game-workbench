@@ -52,20 +52,23 @@ export interface JumpMarks {
   /** The highest point of `jump`. */
   top: readonly [number, number]
   tap: JumpPath | null
-  /** The point of `jump` from which a press is taken for the next one. */
-  early: readonly [number, number] | null
+  landing: JumpPath | null
+  earlyMs?: number
   /** Past every open end: the way down on which a press still jumps. */
   late: { path: JumpPath; ends: readonly { x: number; y: number; way: 1 | -1 }[] } | null
   trail: readonly (readonly [number, number])[]
 }
 
-export function drawJump(ctx: CanvasRenderingContext2D, view: JumpView, tile: number, { from, jump, top, tap, early, late, trail }: JumpMarks): void {
+export function drawJump(ctx: CanvasRenderingContext2D, view: JumpView, tile: number, { from, jump, landing, top, tap, earlyMs, late, trail }: JumpMarks): void {
   const { zoom } = view, x = (along: number): number => view.x(from.x + from.way * along), floor = view.y(from.y)
   const far = jump.at(-1)?.[0] ?? 0
-  if (early) {
-    const left = Math.min(x(early[0]), x(far)) - 26, wide = Math.abs(x(far) - x(early[0])) + 52, y = view.y(from.y + early[1])
+  const end = landing?.at(-1)
+  if (earlyMs && landing && end) {
+    const windowPath = landing.slice(-earlyMs - 1), early = windowPath[0]
+    strokePath(ctx, onScreen(windowPath, view, from, from.way), JUMP_COLORS.early, 7)
+    const left = Math.min(x(early[0]), x(end[0])) - 26, wide = Math.abs(x(end[0]) - x(early[0])) + 52, y = view.y(from.y + early[1])
     ctx.fillStyle = `${JUMP_COLORS.early}40`
-    ctx.fillRect(left, y, wide, floor - y)
+    ctx.fillRect(left, y, wide, view.y(from.y + end[1]) - y)
     ctx.fillStyle = JUMP_COLORS.early
     ctx.fillRect(left, y - 1, wide, 3)
   }
@@ -77,7 +80,8 @@ export function drawJump(ctx: CanvasRenderingContext2D, view: JumpView, tile: nu
     for (const [tx, ty] of trail) ctx.lineTo(view.x(tx), view.y(ty))
     ctx.stroke()
   }
-  strokePath(ctx, onScreen(jump, view, from, from.way), '#fff', 2.5, [7, 5])
+  strokePath(ctx, onScreen(jump, view, from, from.way), '#ffffff45', 2.5, [7, 5])
+  if (landing) strokePath(ctx, onScreen(landing, view, from, from.way), '#fff', 2.5, [7, 5])
   if (tap) strokePath(ctx, onScreen(tap, view, from, from.way), JUMP_COLORS.low, 2.5, [7, 5])
   // A mark for every cell up, and one for every cell along.
   ctx.strokeStyle = '#ffffff90'
@@ -90,10 +94,12 @@ export function drawJump(ctx: CanvasRenderingContext2D, view: JumpView, tile: nu
   ctx.fillStyle = '#fff'
   ctx.fillRect(Math.min(x(0), x(far)), floor + 10, Math.abs(x(far) - x(0)), 2)
   for (let along = tile; along < far; along += tile) ctx.fillRect(x(along) - 1, floor + 6, 2, 8)
+  if (!end) return
+  const foot = view.y(from.y + end[1])
   ctx.beginPath()
-  ctx.moveTo(x(far), floor)
-  ctx.lineTo(x(far) - 8, floor + 12)
-  ctx.lineTo(x(far) + 8, floor + 12)
+  ctx.moveTo(x(end[0]), foot)
+  ctx.lineTo(x(end[0]) - 8, foot + 12)
+  ctx.lineTo(x(end[0]) + 8, foot + 12)
   ctx.fill()
 }
 
