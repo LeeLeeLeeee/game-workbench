@@ -118,7 +118,8 @@ export function placeBackground(pictures: MapPicture[], incoming: MapPicture[], 
     const placed = { ...row, order: Math.min(limit, row.order) }
     if (!old) return placed
     const delta = row === incoming[0] ? heights[old.id] - heights[row.id] : 0
-    return pictureSpeed({ ...placed, at: [old.at[0], old.at[1] + delta] }, old.parallax ?? 1)
+    const kept = placed.layer === 'back' ? pictureBrightness(placed, old.brightness ?? 100) : placed
+    return pictureSpeed({ ...kept, at: [old.at[0], old.at[1] + delta] }, old.parallax ?? 1)
   })
   return [...layers, ...others]
 }

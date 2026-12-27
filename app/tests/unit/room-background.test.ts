@@ -58,6 +58,14 @@ it('새 하늘의 밑면을 유지하고 빠르기 1도 보존한다', () => {
   }
 })
 
+it('새 판의 배경으로 바꿔도 겹마다 정한 밝기를 지킨다', () => {
+  const [sky, far] = copy('dusk', 0.1, 'sky', 'far')
+  const heights = Object.fromEntries([sky, far].flatMap(({ picture, image }) => [[picture.id, image.image.height], [`old-${picture.id}`, image.image.height]]))
+  const old = [{ ...sky.picture, id: `old-${sky.picture.id}`, brightness: 50 }, { ...far.picture, id: `old-${far.picture.id}` }]
+  expect(placeBackground(old, [sky.picture, far.picture], heights).map(({ id, brightness }) => [id, brightness]))
+    .toEqual([[sky.picture.id, 50], [far.picture.id, undefined]])
+})
+
 it('뒤 그림을 교체하거나 동시에 지워도 합친 그림의 순서를 지킨다', () => {
   const p: MapPicture = { id: 'p', at: [0, 0], file: mapPictureFile('p'), layer: 'back', order: 0 }
   const q = { ...p, id: 'q' }
