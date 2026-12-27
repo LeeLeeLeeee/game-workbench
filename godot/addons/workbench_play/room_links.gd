@@ -47,7 +47,7 @@ var _fallback_player: Node2D
 var _mark: Dictionary
 var _asset: Dictionary
 var _last_exit := ""
-var _arrival_exit := ""
+var _arrival_exits: Array = []
 var _arrival_cell: Vector2i
 var _notice := ""
 var _had_enemies := false
@@ -316,7 +316,8 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 		return
 	# _inside normally puts the feet one cell off the door. Keep that door guarded
 	# while a held direction carries the hero from the landing cell onto it.
-	_arrival_exit = arrival.get("exit", _exit_at(mover))
+	# In a door several cells wide the landing cell is a door too.
+	_arrival_exits = [arrival.get("exit", ""), _exit_at(mover)].filter(func(id: String) -> bool: return not id.is_empty())
 	_arrival_cell = _foot_cell(mover)
 	var side_body: Node = host.get("side_body") if "side_body" in host else null
 	if side_body != null:
@@ -517,12 +518,13 @@ func _process(delta: float) -> void:
 	_rest_notice_left = maxf(0.0, _rest_notice_left - delta)
 	_pass_campfire(_room.to_local(mover.global_position))
 	var id := _exit_at(mover)
-	if not _arrival_exit.is_empty() and id != _arrival_exit and (_last_exit == _arrival_exit or _foot_cell(mover) != _arrival_cell):
-		_arrival_exit = ""
+	# With every key let go the hero turns back on purpose.
+	if id not in _arrival_exits and (_last_exit in _arrival_exits or _foot_cell(mover) != _arrival_cell or not Input.is_anything_pressed()):
+		_arrival_exits = []
 	if id != _last_exit:
 		_last_exit = id
 		_notice = ""
-	if _notice.is_empty() and not id.is_empty() and id != _arrival_exit and not _closed.has(id):
+	if _notice.is_empty() and not id.is_empty() and id not in _arrival_exits and not _closed.has(id):
 		_leave(id)
 	var lines: Array[String] = []
 	if _rest_notice_left > 0.0:

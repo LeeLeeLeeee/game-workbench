@@ -4,7 +4,11 @@ const RoomLinks = preload("room_links.gd")
 
 const SOURCE := "res://source/preview.tscn"
 const QUARTER := "res://quarter/preview.tscn"
+const WIDE := "res://generated/rooms/wide/published.tscn"
 const DESTINATION := "res://generated/rooms/bell/published.tscn"
+
+var _mark := {"asset": "hero", "at": [56, 48], "tag": "player", "scale": 1, "order": 0}
+var _asset := {"file": "res://hero.png", "size": [16, 16], "anchor": [8, 16]}
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -73,6 +77,7 @@ func _run() -> void:
 	await process_frame
 	print("OPENED ", map.pass_at(gate) == "walk" and closed.texture.get_image().get_pixel(0, 0).r > 0.5)
 	var left := InputEventKey.new()
+	left.keycode = KEY_LEFT # As a real key press carries both.
 	left.physical_keycode = KEY_LEFT
 	left.pressed = true
 	Input.parse_input_event(left)
@@ -102,9 +107,36 @@ func _run() -> void:
 		for frame in 8:
 			await process_frame
 		print("CAN_RETURN ", current_scene != null and current_scene.scene_file_path == "res://generated/rooms/home/published.tscn")
+	await _check_wide_door()
 	await _check_quarter_door()
 	_check_legacy_key_state()
 	quit()
+
+func _enter_wide() -> Node2D:
+	set_meta(RoomLinks.ARRIVAL, {"path": WIDE, "exit": "outer", "mark": _mark, "asset": _asset})
+	change_scene_to_file(WIDE)
+	await scene_changed
+	for frame in 20:
+		await process_frame
+	return current_scene.get("player")
+
+## The landing cell of a door two cells wide is a door too. With no key held the hero can turn back at once.
+func _check_wide_door() -> void:
+	var hero := await _enter_wide()
+	print("WIDE_DOOR_STAYS ", current_scene.scene_file_path == WIDE)
+	hero.position = Vector2(8, 48)
+	for frame in 3:
+		await process_frame
+	print("WIDE_DOOR_GUARDED ", current_scene != null and current_scene.scene_file_path == WIDE)
+	set_meta(RoomLinks.ARRIVAL, {"path": DESTINATION, "exit": "west", "mark": _mark, "asset": _asset})
+	change_scene_to_file(DESTINATION)
+	await scene_changed
+	for frame in 20:
+		await process_frame
+	(current_scene.get("player") as Node2D).position = Vector2(8, 48)
+	for frame in 8:
+		await process_frame
+	print("RETURNS_AFTER_STOP ", current_scene != null and current_scene.scene_file_path == "res://generated/rooms/home/published.tscn")
 
 func _check_quarter_door() -> void:
 	var enemy := Node.new()
