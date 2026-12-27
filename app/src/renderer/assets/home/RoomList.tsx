@@ -4,7 +4,7 @@ import type { MakerActionResult, NewAssetDefaults } from '../../../shared/contra
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { isRoomSize, mapAssetChoices, mapSizeProblem, MAP_ASSET_FIELDS, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import type { RoomPlayCheck } from '../../../shared/maker/roomChecks'
-import { roomNameSuggestion, type AssetOverview, type MakeOverviewState, type RoomOverview } from '../../../shared/overview'
+import { roomNameSuggestion, roomPendingNote, type AssetOverview, type MakeOverviewState, type RoomOverview } from '../../../shared/overview'
 import { errorText } from '../../input'
 import { Button, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useAssetOverview } from './AssetsHome'
@@ -59,11 +59,10 @@ export function roomsOf(overview: AssetOverview): RoomRow[] {
   }))
   const registered = overview.registered.filter((row) => row.kind === 'map').map((row): RoomRow => {
     const tryout = row.room?.check?.tried
-    const latest = row.room?.latest
-    const notInGame = latest !== undefined && row.room?.inGame && latest > row.room.inGame.version ? latest : undefined
+    const pending = roomPendingNote(row.room?.pending, row.room?.latest, row.room?.inGame?.version)
     const [state, note]: [RoomFilter, string] = tryout?.result === 'problem' ? ['문제', 'Godot 확인 · 문제 있음']
+      : pending ? ['내 차례', pending]
       : row.reviews > 0 ? ['내 차례', `확인할 것 ${row.reviews}개`]
-      : notInGame !== undefined ? ['내 차례', `방 판 ${notInGame} · 게임 반영 전`]
       : row.working > 0 ? ['작업 중', `진행 중인 작업 ${row.working}개`]
       : ['할 일 없음', '게임에 넣음']
     return {

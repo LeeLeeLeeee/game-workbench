@@ -29,10 +29,17 @@ export interface RoomOverview {
   inGame?: { version: number; check: RoomPlayCheck | null }
   /** The newest saved version, newer than `inGame` when one was saved after putting the room in the game. */
   latest?: number
+  /** Unpublished edits, as shown on 할 일. */
+  pending?: number
   /** The game starts in this room (its main scene); `tried` when that is an older 「Godot에서 해 보기」 scene of it. */
   start?: { tried?: number }
   /** The room in the game still has a stand-in character (standin.ts). */
   standin?: true
+}
+
+export function roomPendingNote(changes?: number, latest?: number, inGame?: number): string | null {
+  if (changes) return `바뀐 ${changes}건 · 게임에 넣기 전`
+  return latest !== undefined && inGame !== undefined && latest > inGame ? `방 판 ${latest} · 게임 반영 전` : null
 }
 
 export interface MakeOverviewRow {

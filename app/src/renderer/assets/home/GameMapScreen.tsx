@@ -558,6 +558,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
   }
 
   const states = rooms.flatMap(({ name }) => rows.get(name) ?? [])
+  const changed = states.filter((row) => row.room?.pending).length
   const newDoor = drawn?.end && 'side' in drawn.end ? drawn.end.room : null
   const hot = drawn?.end && 'exit' in drawn.end ? drawn.end : aim?.to ?? null
 
@@ -570,7 +571,10 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
         </div>
         <Button variant="segment" onClick={onGameScreen}>게임 화면</Button>
         <GameCodeHandoff key={gameId} gameId={gameId} /></>}
-      primary={play.button} />
+      primary={<>
+        {changed > 0 && <span className="gm-pending">누르면 바뀐 방 {changed}개를 게임에 넣습니다</span>}
+        {play.button}
+      </>} />
     {map?.ownScene !== undefined && <p className="gm-strip" role="status"><b>이 게임은 코드가 정합니다.</b> 여기서 정한 값은 게임에 나오지 않을 수 있습니다. 위의 「코드 AI에게 보낼 글」을 복사해 코드 AI에게 보내세요.</p>}
     <div className="gm-addon"><PlayAddonUpdate gameId={gameId} features={map && map.screen[0] >= 960 && map.screen[1] >= 540 ? ['ownScreen'] : []} anyOld install={false} addon={addon} /></div>
     {map?.problem && <p className="gm-strip gm-problem" role="alert">{map.problem}</p>}
@@ -602,6 +606,7 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
           const [x, y] = px(at(room.name))
           const dim = filter !== null && row?.state !== filter
           const makes = !room.layout
+          const pending = !makes && row?.room?.pending && row.state === '내 차례'
           return <div key={room.name} className="gm-room" data-room={room.name} data-making={makes || undefined} data-dim={dim || undefined} data-picked={pick === room.name || undefined}
             data-target={(drawn?.end?.room === room.name || newDoor === room.name) || undefined}
             style={{ left: x, top: y, width: room.size[0] * zoom, height: room.size[1] * zoom }}>
@@ -622,8 +627,10 @@ export function GameMapScreen({ gameId, startAt, onOpen, onCreate, onCharacter, 
               }}>
               <RoomPicture gameId={gameId} room={room} />
             </button>
-            <span className="gm-name">{room.title}</span>
-            {row && (makes || row.state !== '할 일 없음') && <span className="gm-state" data-state={row.state}>{row.state}{!makes && <small> {noteOf(row)}</small>}</span>}
+            <span className="gm-name"><span>{room.title}</span>
+              {pending ? <span className="gm-state" data-state={row.state}>{row.note}</span> : null}
+            </span>
+            {!pending && row && (makes || row.state !== '할 일 없음') && <span className="gm-state" data-state={row.state}>{row.state}{!makes && <small> {noteOf(row)}</small>}</span>}
             {makes && row && <span className="gm-stagename">{row.stage}</span>}
           </div>
         })}

@@ -253,11 +253,22 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await expect.poll(scenes).toHaveLength(1)
   await expect(part('start')).toBeVisible()
 
+  const pending = page.getByText('누르면 바뀐 방 2개를 게임에 넣습니다')
+  const todos = () => page.evaluate(async () => (await window.wb.todoList('map')).items
+    .map(({ task }) => task).filter((task) => task.includes('게임에 넣기 전')).sort())
+  await expect(pending).toHaveCount(0)
+
   // Doors: an arrow key picks the other door, Enter joins them.
   await part('door-room-exit_1').focus()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
   await expect.poll(() => placement('room').exits[0].link?.room).toBe('room_2')
+
+  await expect(pending).toBeVisible()
+  await expect(page.getByRole('button', { name: '내 차례 2', exact: true })).toBeVisible()
+  const linked = '바뀐 1건 · 게임에 넣기 전'
+  await expect(stage().getByText(linked, { exact: true })).toHaveCount(2)
+  await expect.poll(todos).toEqual([linked, linked])
 
   // The campfire: dropped on a room, moved with the arrow keys, taken back with undo.
   const target = await middle('room-room_2')
@@ -291,6 +302,7 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await expect(part('start')).toContainText('해 보기를 누르면 여기서 시작')
   expect(placement('room').actors).toEqual([])
   expect(placement('room_2').actors[0]).toMatchObject({ asset: 'hero', tag: 'player' })
+  await expect.poll(todos).toEqual(['바뀐 2건 · 게임에 넣기 전', '바뀐 3건 · 게임에 넣기 전'])
   await shot('07-start-waits')
 
   // The screen: only the two lines of project.godot change.
@@ -324,6 +336,9 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   await expect.poll(scenes).toHaveLength(2)
   expect((await scenes())[1]).toBe('res://generated/rooms/room_2/published.tscn')
   await expect(part('start')).not.toContainText('해 보기를')
+  await expect(pending).toHaveCount(0)
+  await expect.poll(todos).toEqual([])
+  await expect(page.getByRole('button', { name: '할 일 없음 2', exact: true })).toBeVisible()
 })
 
 test('says when the code decides and when the add-on is old', async () => {

@@ -52,7 +52,7 @@ import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { gameClearColor, roomViewport } from './projectScreen'
 import { equal, mergeRoomDraft } from './roomDraftMerge'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions, versionPicturePath } from './roomVersionStore'
-import { sameRoomVersion, type RoomCheckMark, type RoomVersionRecord, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
+import { roomChangeCount, roomVersionsFolder, sameRoomVersion, type RoomCheckMark, type RoomVersionsFile, type RoomVersionRecord, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
 import { aixelRoomFormatDifferences, readAixelRoomFormat, type AixelRoomFormat } from '../aixel/roomFormat'
 import { getMake } from './usecases'
@@ -2153,6 +2153,26 @@ function latestRoomScene(game: string, name: string): RoomScene | null {
     if (scene) return scene
   }
   return null
+}
+
+// The map can change several rooms without saving a new version of any of them.
+export function pendingRoomChanges(game: string, name: string, settings: MapSettings, versions: RoomVersionsFile): number {
+  const record = versions.versions.find(({ version }) => version === versions.inGame)
+  if (!record) return 0
+  const folder = `art/make/${name}/${step}`
+  const work = registrationBytes(game, `${folder}/placement.json`)
+  const saved = registrationBytes(game, `${roomVersionsFolder(name)}/${record.version}.json`)
+  if (!work || !saved) return 0
+  // Unedited rooms normally have identical files. Skip decoding both grids in that case.
+  const same = work.equals(saved)
+  if (same && !record.pictures) return 0
+  const read = (bytes: Buffer) => checkPlacement(JSON.parse(bytes.toString('utf8')), settings, legacyExitCells)
+  const current = read(work)
+  const pictures = (current.pictures ?? []).filter(({ id, file }) => {
+    const hash = record.pictures?.[id]
+    return hash && registrationHash(game, `${folder}/${file}`) !== hash
+  })
+  return pictures.length + (same ? 0 : roomChangeCount(read(saved), current))
 }
 
 /** The saved versions of a room. A stored room that no longer reads is shown without its picture. */
