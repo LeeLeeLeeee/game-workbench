@@ -2389,7 +2389,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     else delete next.end
     if (!next.opens) delete next.opens
     if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
-    if ('link' in patch) setExitLinkNotice('')
+    if ('link' in patch) setExitLinkNotice([])
     if (patch.id !== undefined && patch.id !== exit.id) {
       nextRename.current = { from: exit.id, to: patch.id }
       heldExitIds.current.delete(exit.id)
@@ -3365,7 +3365,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>
                 <Button aria-expanded={itemDetail} onClick={() => setItemDetail(!itemDetail)}>자세히</Button>
               </div>
-              {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
+              {exitLinkNotice.filter(({ ids }) => ids.includes(pickedExit.id)).map(({ text }) =>
+                <p key={text} className="room-tool-hint" role="status">{text}</p>)}
               {itemDetail && <div className="room-picked-body">
               <p className="room-tool-hint">칸 {cellLabel(pickedExit.cell)}</p>
               <RoomExitFields exit={pickedExit} label={exitNames[exitIndex ?? 0]} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}

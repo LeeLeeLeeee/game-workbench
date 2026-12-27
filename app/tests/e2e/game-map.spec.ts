@@ -790,3 +790,32 @@ test('W183: a door with a reward becomes the end, and undo and redo move its roo
     await expect(editor.getByText('다른 방 1개의 돌아오는 길도 뗐습니다.')).toBeVisible()
   }
 })
+
+test('W278: 두 번째 문을 놓을 때 첫 번째 문의 연결 안내가 남지 않는다', async ({}, testInfo) => {
+  await launch()
+  await blankRoom()
+  await blankRoom()
+  const first = placement('room')
+  first.exits[0].link = { room: 'room_2', roomTitle: '새 방' }
+  writeFileSync(join(game, 'art/make/room/05-map/placement.json'), JSON.stringify(first))
+  writeFileSync(join(game, 'art/make/room_2/05-map/placement.json'), JSON.stringify({ ...placement('room_2'), exits: [] }))
+  await page.getByRole('button', { name: '맞춤' }).click()
+  await part('room-room_2').dblclick()
+  const editor = page.getByRole('region', { name: '방 편집', exact: true })
+  await editor.getByRole('button', { name: '출입구', exact: true }).click()
+  const canvas = editor.getByLabel('방 칸 편집')
+  const place = async (x: number) => {
+    await editor.getByRole('button', { name: '새 출입구' }).click()
+    const box = (await canvas.boundingBox())!
+    await page.mouse.click(box.x + box.width * x, box.y + box.height / 2)
+  }
+  const linked = editor.getByText(/두 출입구 이어짐/)
+  await place(0.35)
+  await expect(linked).toBeVisible()
+  await place(0.65)
+  await expect.poll(() => placement('room_2').exits).toHaveLength(2)
+  await page.screenshot({ path: testInfo.outputPath('second-door.png') })
+  await expect(linked).toHaveCount(0)
+  expect(placement('room_2').exits[0].link.room).toBe('room')
+  expect(placement('room_2').exits[1].link).toBeUndefined()
+})
