@@ -81,6 +81,19 @@ for (const { name, rows, picks } of cases) {
   })
 }
 
+it('keeps both free ends of a quarter partition aligned with its middle in all four views', () => {
+  const { grid } = boxRoomFixture(['#######', '#.....#', '#..#..#', '#..#..#', '#..#..#', '#.....#', '#######'])
+  for (const r of turns) {
+    const { pieces } = quarterBoxWallPieces(grid, sets, r)
+    const middle = pieces[3][3]
+    expect(middle).toBe(r % 2 ? 0 : 2)
+    for (const row of [2, 4]) {
+      const [x, y] = quarterViewCell([3, row], grid.size, r)
+      expect(pieces[y][x]).toBe(middle)
+    }
+  }
+})
+
 it('uses four independent frames and lowers only the two sides now facing the viewer', () => {
   const sides: QuarterSide[] = ['top', 'right', 'bottom', 'left']
   const front = [['right', 'bottom'], ['top', 'right'], ['top', 'left'], ['bottom', 'left']]

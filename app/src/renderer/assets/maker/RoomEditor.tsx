@@ -2356,7 +2356,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           ? <RoomLayeredProp key={key} index={kind === 'prop' ? index : undefined} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
               sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
-          : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
+          : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} joined={kind === 'height'} />
         return shadow ? <Fragment key={key}>
           <RoomBitmap image={shadow.image} at={shift(shadow.x, shadow.y)} size={[shadow.width, shadow.height]} zoom={zoom} opacity={opacity} />
           {picture}
@@ -4000,13 +4000,22 @@ function TileLinkFields({ name, link, defaults, lowerEmpty, room, disabled, onLi
   </>
 }
 
-function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.height] }: { image: RoomImage; at: Point; zoom: number; opacity?: number; size?: Point }) {
+function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.height], joined }: {
+  image: RoomImage; at: Point; zoom: number; opacity?: number; size?: Point; joined?: boolean
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     canvas.current?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
   }, [image])
+  // Scale touching diamonds from one origin. A subpixel offset resolves nearest-pixel
+  // ties consistently when two neighbouring canvases sample the same boundary.
+  const bias = 1 / 256
+  const style = joined && !Number.isInteger(zoom)
+    ? { left: 0, top: 0, transformOrigin: 'top left',
+        transform: `translate(${bias}px, ${bias}px) scale(${zoom}) translate(${at[0]}px, ${at[1]}px)` }
+    : { width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }
   return <canvas ref={canvas} aria-hidden="true" width={image.width} height={image.height} className="room-bitmap"
-    style={{ opacity, width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }} />
+    style={{ ...style, opacity }} />
 }
 
 /** The fire room_links.gd Campfire draws, at its feet. It burns here, so that it is seen before anyone has passed it. */

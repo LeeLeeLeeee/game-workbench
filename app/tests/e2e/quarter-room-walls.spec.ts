@@ -252,6 +252,7 @@ test('walls a quarter room high, lowers its front walls, frames its doors and ed
   expect(saved.wallSets).toEqual([{ name: wall, shape: 'box', height: H, lowHeight: wallJson.lowHeight }])
   expect(saved.wallPieces).toEqual(quarterRoomWallPieces(saved, {}).pieces)
 
+  await setLowFront(false)
   // Four doors, one in the middle of each wall: frames by side, all high.
   await roomButton('출입구').click()
   const doorCells: Point[] = [[4, 0], [7, 4], [4, 7], [0, 3]]

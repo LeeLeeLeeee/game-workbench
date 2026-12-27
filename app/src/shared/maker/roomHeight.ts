@@ -1,7 +1,7 @@
 import { ASSET_NAME, isRecord } from '../validators'
 import rules from './heightRules.json'
 import boxRules from './boxWallRules.json'
-import { topWallPieces } from './topWalls'
+import { quarterBoxWallPieces } from './quarterBoxWalls'
 import { readQuarterBoxWallOutput, readQuarterWallOutput, wallFormat } from './wall'
 import type { TopBoxWallSet } from './topWalls'
 import type { EditableMap, MapSettings, MapV3 } from './map'
@@ -155,7 +155,7 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
         const set = (Object.hasOwn(wallSets, name) ? wallSets[name] : undefined) ?? declared.get(name)
         let low = variant === 'low'
         if (boxSets[name]) {
-          boxPieces ??= topWallPieces({
+          boxPieces ??= quarterBoxWallPieces({
             size: map.size, wall: (x, y) => map.walls[y][x]?.split(':')[0] ?? null,
             exit: (x, y) => exits.has(stairKey([x, y])) ? 'open' : null
           }, boxSets).pieces
