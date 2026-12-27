@@ -15,11 +15,16 @@
 .cs-sound small { color: var(--fog); }
 .cs-sound-add { min-height: 40px; padding: 4px 8px; border: 1px dashed var(--slate); border-radius: 8px; background: none; cursor: pointer; word-break: keep-all; }
 .cs-cuts-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
-.cs-cut-cell { position: relative; flex: 1 0 78px; min-width: 0; height: 128px; box-sizing: border-box; padding: 3px; border: 1px solid var(--graphite); border-radius: 8px; background: #121212; text-align: center; }
+.cs-cut-cell { position: relative; flex: 1 0 78px; min-width: 0; min-height: 128px; box-sizing: border-box; padding: 3px; border: 1px solid var(--graphite); border-radius: 8px; background: #121212; text-align: center; }
 .cs-cut-cell > small { position: absolute; left: 6px; top: 2px; color: var(--fog); }
 .cs-cut-cell canvas { display: block; margin: auto; }
 .cs-cut-cell[data-now] { border-color: var(--white); }
-.cs-slot { display: grid; place-items: center; width: 100%; height: 34px; margin-top: 3px; padding: 0; border: 1px dashed var(--iron); border-radius: 6px; background: none; overflow: hidden; touch-action: none; cursor: pointer; }
+.cs-wave { position: relative; }
+.cs-together { width: 100%; border: 1px dashed var(--iron); border-radius: 5px; color: var(--fog); background: none; padding: 4px 0; font-size: 11px; cursor: pointer; }
+.cs-cuts [data-hot] { outline: 2px solid var(--pick); outline-offset: -2px; }
+.cs-slot span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cs-cut-cell[data-full] .cs-slot { padding-right: 27px; }
+.cs-slot { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: 34px; margin-top: 3px; padding: 0; border: 1px dashed var(--iron); border-radius: 6px; background: none; overflow: hidden; touch-action: none; cursor: pointer; }
 .cs-cut-cell[data-step] .cs-slot { border-color: var(--pick); background: #14301e; color: #a8d7b1; }
 .cs-cut-cell[data-full] .cs-slot { border: 1px solid #b8583a; background: #3a1d14; color: #ffcbb8; cursor: grab; }
 .cs-cut-cell[data-hit] .cs-slot { background: #ec7a55; color: #000; }
