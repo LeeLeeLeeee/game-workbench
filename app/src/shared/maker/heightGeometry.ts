@@ -119,24 +119,32 @@ export function roomExitHeightBlocks(map: MapOutput) {
   })
 }
 
-export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
-  edge?: (a: Point, b: Point) => boolean, diagonal = !edge): Point[] {
-  const walk = (cell: Point) => walkable(map, cell)
+/** Predecessor by row-major cell index. A source points to itself, an unseen cell to -1. */
+export function walkTree(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
+  edge?: (a: Point, b: Point) => boolean, diagonal = !edge) {
+  const [width, height] = map.size
   const moves = diagonal ? flatDirections : directions
-  const queue = start.filter(walk)
-  const seen = new Set(queue.map((cell) => cell.join()))
+  const queue = start.filter(cell => walkable(map, cell))
+  const parent = new Int32Array(width * height).fill(-1)
+  for (const [x, y] of queue) parent[y * width + x] = y * width + x
   for (let i = 0; i < queue.length; i++) {
     const a = queue[i]
     for (const direction of moves) {
-      const b = add(a, direction), key = b.join()
-      if (seen.has(key) || !walk(b) || (edge && !edge(a, b))) continue
-      seen.add(key)
+      const b = add(a, direction), key = b[1] * width + b[0]
+      if (parent[key] !== -1 || !walkable(map, b) || (edge && !edge(a, b))) continue
+      parent[key] = a[1] * width + a[0]
       queue.push(b)
     }
   }
+  return { parent, queue }
+}
+
+export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
+  edge?: (a: Point, b: Point) => boolean, diagonal = !edge): Point[] {
+  const { parent } = walkTree(map, start, edge, diagonal)
   const result: Point[] = []
   for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
-    if (walk([x, y]) && !seen.has([x, y].join())) result.push([x, y])
+    if (parent[y * map.size[0] + x] === -1 && walkable(map, [x, y])) result.push([x, y])
   }
   return result
 }
