@@ -74,3 +74,10 @@ it('finds the props whose picture is not the one the map was made from', () => {
   expect(changedProps(registered, new Map([['aixel_rock', 'ddd']]))).toEqual([])
   expect(changedProps(registered, new Map([['aixel_rock', 'eee']]))).toEqual(['aixel_rock'])
 })
+
+it('restores a mirrored prop in the same direction after removing the lower tile', () => {
+  const preview = image(2, 1, () => BLACK)
+  const prop = image(2, 1, x => x ? ROCK : EMBER)
+  clearBackground(preview, [], [{ image: prop, at: [0, 0], flip: true }])
+  expect([...preview.data]).toEqual([...ROCK, ...EMBER])
+})

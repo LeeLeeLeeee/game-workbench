@@ -1,3 +1,4 @@
+import { placedFootprint } from './propFootprint'
 // 기획판에서 받은 방의 목표, 방 그림, 문 조건: what the room editor shows of them and how the sketch becomes cells.
 import { baseWalkTerrain, mapCellAt, mapCellKey, type MapExit, type RoomGoal } from './map'
 import { paintRoomTerrain, type RoomPlacement } from './room'
@@ -93,7 +94,7 @@ function placedCells(map: RoomPlacement, footprints: Readonly<Record<string, Poi
     if (cell) kept.add(mapCellKey({ x: cell[0], y: cell[1] }))
   }
   for (const prop of map.props) {
-    const [cols, rows] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+    const [cols, rows] = placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined)
     for (let y = prop.y; y < prop.y + rows; y++) for (let x = prop.x; x < prop.x + cols; x++) kept.add(mapCellKey({ x, y }))
   }
   map.walls.forEach((row, y) => row.forEach((wall, x) => { if (wall !== null) kept.add(mapCellKey({ x, y })) }))

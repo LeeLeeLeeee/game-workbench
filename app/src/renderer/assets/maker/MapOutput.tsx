@@ -1,3 +1,4 @@
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { isMapFix, mapCanvas, mapCellKey, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, readTerrainReviewSettings, type TerrainClassification, type TerrainReviewSettings, type MapSettings, type MapOutput as MapData } from '../../../shared/maker/map'
@@ -112,7 +113,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     if (!doodle || !data) return null
     const props = positions.flatMap((p) => {
       const footprint = metadata?.get(p.name)?.footprint
-      return footprint ? [{ ...p, footprint }] : []
+      return footprint ? [{ ...p, footprint: placedFootprint(p, footprint) }] : []
     })
     return compareRoomDoodle(doodle.draft, { ...data, props }, draft?.terrain)
   }, [data, doodle, draft?.terrain, metadata, positions])

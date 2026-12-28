@@ -429,3 +429,15 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
   position: absolute; pointer-events: none; height: 3px; margin-top: -2px;
   background: #ff9f43; box-shadow: 0 1px #251502, 0 -1px #251502;
 }
+
+.room-flip-note, .room-flip header, .room-flip footer, .room-flip section { display: flex; align-items: center; gap: 12px; }
+.room-flip-note { padding: 6px 14px; background: #342d21; }
+.room-flip-note strong, .room-flip-issue { color: var(--room-warn); }
+.room-flip-note span, .room-flip header strong, .room-flip footer span { margin-right: auto; }
+.room-flip.mk-manage-dialog { width: min(980px, calc(100vw - 48px)); }
+.room-flip section { margin-block: 16px; }
+.room-flip section > div { flex: 1; padding-top: 12px; background: #152025; border-radius: 8px; text-align: center; }
+.room-flip svg { display: block; width: 100%; height: min(365px, 44vh); }
+.room-flip footer { margin-top: 16px; }
+.room-flip-count { opacity: .7; }
+.room-flip-issue:not(:empty) + .room-flip-count { margin-left: 12px; }

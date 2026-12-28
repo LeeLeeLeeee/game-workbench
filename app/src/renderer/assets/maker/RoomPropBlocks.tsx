@@ -1,3 +1,4 @@
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { heightCellRise } from './roomEdits'
 import { mapCellKey, mapCellPosition, mapTileHeight, type MapProp } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
@@ -12,13 +13,14 @@ export function propBlock(map: RoomPlacement, prop: MapProp, art: RoomPropImage)
   const { x, y, scale = 1, offset = [0, 0] } = prop
   const c = prop.blockBy && art.collision
   const [ax, ay] = art.anchor
-  const [fx, fy] = roomPropFoot(map, [x, y], art.footprint)
+  const size = placedFootprint(prop, art.footprint)
+  const [fx, fy] = roomPropFoot(map, [x, y], size)
   const box = c && {
     x: fx + offset[0] + (prop.facing === 'left' ? ax - c.x - c.width : c.x - ax) * scale,
     y: fy + offset[1] + (c.y - ay) * scale, width: c.width * scale, height: c.height * scale
   }
   const w = map.tileSize, h = mapTileHeight(map)
-  let x0 = x, y0 = y, x1 = x + art.footprint[0], y1 = y + art.footprint[1]
+  let x0 = x, y0 = y, x1 = x + size[0], y1 = y + size[1]
   if (box) {
     x0 = box.x / w
     y0 = box.y / h

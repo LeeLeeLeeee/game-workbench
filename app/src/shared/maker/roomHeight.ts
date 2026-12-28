@@ -1,3 +1,4 @@
+import { placedFootprint } from './propFootprint'
 import { ASSET_NAME, isRecord } from '../validators'
 import rules from './heightRules.json'
 import boxRules from './boxWallRules.json'
@@ -171,7 +172,7 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
     }
   }
   for (const [index, { name, x, y }] of map.props.entries()) {
-    const [width, length] = Object.hasOwn(footprints, name) ? footprints[name] : [1, 1]
+    const [width, length] = placedFootprint(map.props[index], Object.hasOwn(footprints, name) ? footprints[name] : undefined)
     const k = level(x, y)
     for (let b = y; b < Math.min(rows, y + length); b++) {
       for (let a = x; a < Math.min(cols, x + width); a++) {

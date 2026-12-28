@@ -83,3 +83,21 @@ def test_layout_finishes_and_draws_registered_character_and_item(tmp_path):
     with Image.open(room / "map-preview.png") as preview:
         assert preview.getpixel((x + 32, y + 60)) == (230, 20, 120, 255)
         assert preview.getpixel((x + 80, y + 60)) == (20, 210, 240, 255)
+
+
+def test_quarter_flipped_bench_picture_and_passage():
+    from map_geometry import facing_prop, pass_rows, prop_position
+
+    bench = {"image": Image.new("RGBA", (192, 169)), "footprint": [4, 1], "anchor": [95, 157]}
+    placed = {"name": "bench", "x": 16, "y": 16, "facing": "left", "swapFootprint": True}
+    layout = {"size": [30, 30], "tileSize": 64, "view": "quarter", "version": 2, "props": [placed],
+              "terrains": [{"id": "floor"}], "terrain": [["floor"] * 30 for _ in range(30)]}
+    flipped = facing_prop(bench, placed)
+    assert flipped["footprint"] == [1, 4]
+    assert prop_position(layout, placed, flipped) == (815, 435)
+    rows = pass_rows(layout, {"bench": bench["footprint"]})
+    assert [row[16:20] for row in rows[16:20]] == ["#..."] * 4
+    for marker in (False, None):
+        placed["swapFootprint"] = marker
+        assert facing_prop(bench, placed)["footprint"] == [4, 1]
+        assert pass_rows(layout, {"bench": bench["footprint"]})[16][16:20] == "####"

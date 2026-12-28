@@ -1,3 +1,4 @@
+import { placedFootprint } from './propFootprint'
 import { baseWalkTerrain, mapCanvas, mapCellKey, writeMapOutput, type MapPass, type RoomGoal } from './map'
 import { stairDelta } from './roomHeight'
 import type { Point } from './projection'
@@ -223,7 +224,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     Math.max(0, Math.min(start + extent, length) - Math.max(0, start))
   const props = room.props.flatMap((entry) => {
     const cell = cellOf(entry)
-    const [width, height] = Object.hasOwn(footprints, entry.name) ? footprints[entry.name] : [1, 1]
+    const [width, height] = placedFootprint(entry, Object.hasOwn(footprints, entry.name) ? footprints[entry.name] : undefined)
     const [x, y] = move(cell)
     const anchorStays = keeps(cell)
     if (!anchorStays && !(survives(entry.x, width, room.size[0], horizontal) &&

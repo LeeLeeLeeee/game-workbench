@@ -9,6 +9,10 @@ LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/
 MAX_FOOTPRINT = 32
 
 
+def placed_footprint(placement, size):
+    return size[::-1] if placement.get("swapFootprint") is True else size
+
+
 def valid_footprint(footprint):
     return (isinstance(footprint, list) and len(footprint) == 2
             and all(type(v) is int and 1 <= v <= MAX_FOOTPRINT for v in footprint))

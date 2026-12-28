@@ -1,3 +1,6 @@
+import { RoomPropFlip } from './RoomPropFlip'
+import { faceProps } from './propFlip'
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { PropBlockGuide, gapHint, withPropBlocks } from './RoomPropBlocks'
 import { RoomFilm } from './RoomFilm'
 import { GameCodeHandoff } from '../GameCodeHandoff'
@@ -1172,7 +1175,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   /** An enemy put in a line or given another role no longer ends the game: said beside it. */
-  function updateActors(next: RoomPlacement): void {
+  function updateActors(edited: RoomPlacement): void {
+    const next = faceProps(latest.current, edited, initial.props)
+    if (!next) {
+      setNotice('뒤집으면 소품이 방 밖으로 나갑니다. 안쪽으로 옮긴 뒤 뒤집으세요.')
+      return
+    }
     const index = item?.kind === 'actor' ? item.index : -1
     const lost = !!latest.current.actors[index]?.end && next.actors[index]?.tag !== latest.current.actors[index].tag && !next.actors[index]?.end
     if (updatePlacement(next) && lost) setLostEnd(index)
@@ -2594,7 +2602,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const tallOnPurpose = guideImage?.role === 'enemy' || guideImage?.role === 'boss'
   const placedHeight = guideActor && guideBounds && !ghost ? guideBounds.height * guideActor.scale : 0
   const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
-  const footprint: Point = liveProp && Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : [1, 1]
+  const footprint: Point = liveProp ? placedFootprint(liveProp, Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : undefined) : [1, 1]
   const highlightCell = stroke.current?.snapped ? null : keyboardCell ?? (liveProp ? [liveProp.x, liveProp.y] as Point : hover)
   const cells: Point[] = highlightCell
     ? Array.from({ length: keyboardCell ? 1 : footprint[0] * footprint[1] }, (_, i) => [
@@ -3152,6 +3160,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
         </>}
       </div></>} />
+    <RoomPropFlip map={map} room={initial} disabled={locked} change={updatePlacement} />
     {wallChange && <p className="room-message" role="status">{wallChange} <Button disabled={locked}
       onClick={() => void checkWalls(true)}>벽 세트 다시 읽기</Button></p>}
     {filmOpen && <RoomFilm gameId={gameId} name={name} changed={!nothingToPublish} close={() => setFilmOpen(false)} />}
@@ -3659,7 +3668,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </RoomPopup>
             })()}
             {groupAnchor && !moving && !edgePull && !marquee && <RoomPopup key="group" box={groupAnchor} bounds={stageView} label="함께 고른 것" onKeyDown={shortcuts}>
-              <RoomItemGroupFields map={map} room={initial} group={group} disabled={locked} change={updatePlacement} remove={removeGroup}
+              <RoomItemGroupFields map={map} room={initial} group={group} disabled={locked} change={updateActors} remove={removeGroup}
                 nudge={(dx, dy) => updatePlacement(shiftGroup(map, group, turnedStep(dx, dy)))} />
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}

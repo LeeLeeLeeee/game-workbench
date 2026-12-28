@@ -1,3 +1,4 @@
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, type MapPass, type RoomEffect } from '../../../shared/maker/map'
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
@@ -67,7 +68,7 @@ export function wallOccupancy(current: RoomPlacement, skipped: Set<string>, asse
   return ([x, y]: Point) => {
     let occupied = false
     for (const prop of current.props) {
-      const [width, height] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+      const [width, height] = placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined)
       if (x < prop.x || y < prop.y || x >= prop.x + width || y >= prop.y + height) continue
       skipped.add(assets.props[prop.name]?.displayName || prop.name)
       occupied = true
@@ -147,14 +148,14 @@ export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cel
   }
   const prop = current.props[selected.index]
   if (!prop || (snap && !cell)) return current
-  const footprint: Point = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+  const footprint: Point = placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined)
   const [fx, fy] = roomPropFoot(current, [0, 0], footprint)
   const [cx, cy] = roomCellFoot(current, [0, 0])
   const [x, y] = cell && (snap || current.version === 3) ? cell : mapCellAt(current, pixel[0] - fx + cx, pixel[1] - fy + cy) ?? cell ?? [prop.x, prop.y]
   const [px, py] = roomPropFoot(current, [x, y], footprint)
   const offset: Point = snap ? [0, 0] : [pixel[0] - px, pixel[1] - py]
   if (x === prop.x && y === prop.y && offset.every((n, i) => n === (prop.offset?.[i] ?? 0))) return current
-  return { ...current, props: current.props.map((entry, i) => i === selected.index ? { ...entry, x, y,
+  return { ...current, props: current.props.map((entry, i) => i === selected.index ? { ...reviewMovedProp(entry), x, y,
     ...(offset.some((n) => n !== 0) || entry.offset ? { offset } : {}) } : entry) }
 }
 
@@ -204,6 +205,12 @@ function turnedBy(map: RoomPlacement, at: Point, r: QuarterTurn, turn: typeof tu
   return [x - x0, y - y0]
 }
 
+function reviewMovedProp(prop: RoomPlacement['props'][number]) {
+  if (prop.swapFootprint !== false) return prop
+  const { swapFootprint: _keep, ...rest } = prop
+  return rest
+}
+
 /** A prop's offset kept within its cell: the cell under its foot is the one it blocks. */
 function settledProp(map: RoomPlacement, prop: RoomPlacement['props'][number], offset: Point, r: QuarterTurn): RoomPlacement['props'][number] {
   const [px, py] = turnedBy(map, offset, r, unturnRoomPixel)
@@ -235,7 +242,7 @@ export function shiftGroup(map: RoomPlacement, group: RoomItem[], [dx, dy]: Poin
     const shifted = { ...prop, x: prop.x + dx, y: prop.y + dy }
     const next = ox || oy ? settledProp(map, shifted, [(prop.offset?.[0] ?? 0) + ox, (prop.offset?.[1] ?? 0) + oy], r) : shifted
     if (next.x < 0 || next.y < 0 || next.x >= map.size[0] || next.y >= map.size[1]) return map
-    props[index] = next
+    props[index] = reviewMovedProp(next)
   }
   return { ...map, props, items }
 }
@@ -271,14 +278,14 @@ function draggedOne(current: RoomPlacement, at: Point, drag: { item: RoomItem; o
   if (drag.item.kind === 'prop') {
     const prop = current.props[drag.item.index]
     if (!prop) return current
-    const [fx, fy] = roomPropFoot(current, [0, 0], footprints[prop.name] ?? [1, 1])
+    const [fx, fy] = roomPropFoot(current, [0, 0], placedFootprint(prop, footprints[prop.name]))
     const [cx, cy] = roomCellFoot(current, [0, 0])
     shift = [fx - cx, fy - cy]
   }
   if (r && drag.item.kind === 'prop') {
     const prop = current.props[drag.item.index]
     if (!prop) return current
-    const hit = unturnPropFoot(current, foot, r, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1])
+    const hit = unturnPropFoot(current, foot, r, placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined))
     return moved(current, drag.item, hit?.foot ?? unturnRoomPixel(current, foot, r), hit?.cell ?? null, snap, footprints)
   }
   if (r) {
@@ -304,8 +311,9 @@ export function itemCell(current: RoomPlacement, entry: RoomItem): Point | null 
 
 /** The ways out nobody can see in the game: no picture, sign or prop on the cell, and no gap in a wall. */
 export function unmarkedExits(map: RoomPlacement, { props, effects }: Pick<RoomSnapshot, 'props' | 'effects'>): number[] {
-  const marked = new Set(map.props.flatMap(({ name, x, y }) => {
-    const [columns, rows] = props[name]?.footprint ?? [1, 1]
+  const marked = new Set(map.props.flatMap(prop => {
+    const { name, x, y } = prop
+    const [columns, rows] = placedFootprint(prop, props[name]?.footprint)
     return Array.from({ length: columns * rows }, (_, i) => [x + i % columns, y + Math.floor(i / columns)].join())
   }))
   map.effects?.forEach((effect, index) => {

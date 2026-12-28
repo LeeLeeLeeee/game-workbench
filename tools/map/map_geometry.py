@@ -13,6 +13,7 @@ import numpy as np
 
 from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height, unproject
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
+from prop_geometry import placed_footprint
 from top_walls import BOX
 
 
@@ -179,6 +180,7 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool
                    and ("blockBy" not in p or (p["blockBy"] == "collision" and p.get("pass", None if s["view"] == "side" else "block") == "block"))
+                   and ("swapFootprint" not in p or (s["view"] == "quarter" and p.get("facing") == "left" and type(p["swapFootprint"]) is bool))
                    and p.get("facing", "right") in ("left", "right")):
         return False
     if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
@@ -818,6 +820,8 @@ def facing_prop(prop, placement):
     width = prop["image"].width
     mirrored = {**prop, "image": prop["image"].transpose(Image.Transpose.FLIP_LEFT_RIGHT),
                 "anchor": [width - prop["anchor"][0], prop["anchor"][1]]}
+    if placement.get("swapFootprint"):
+        mirrored["footprint"] = placed_footprint(placement, prop["footprint"])
     if prop.get("light"):
         mirrored["light"] = {**prop["light"], "at": [width - prop["light"]["at"][0], prop["light"]["at"][1]]}
     return mirrored
@@ -852,7 +856,7 @@ def pass_rows(layout, footprints):
         value = prop.get("pass", default)
         if value is None or prop.get("blockBy") == "collision":
             continue
-        width, height = footprints.get(prop["name"], (1, 1))
+        width, height = placed_footprint(prop, footprints.get(prop["name"], (1, 1)))
         for y in range(prop["y"], min(rows, prop["y"] + height)):
             for x in range(prop["x"], min(cols, prop["x"] + width)):
                 grid[y][x] = marks[value]

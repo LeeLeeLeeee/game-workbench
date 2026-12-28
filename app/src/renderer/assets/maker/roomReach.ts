@@ -1,3 +1,4 @@
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { gapHint } from './RoomPropBlocks'
 import { goalPropIndex } from '../../../shared/maker/roomGoal'
 import { mapCellAt, mapTerrainName, writeMapOutput } from '../../../shared/maker/map'
@@ -60,7 +61,7 @@ export function blockedGoal(map: RoomPlacement, reach: ReturnType<typeof roomRea
   if (canArrive(map, reach)) return null
   const named = goalPropIndex(map.props, map.goal.prop)
   const index = named >= 0 ? named : map.props.findIndex(prop => {
-    const [w, h] = footprints[prop.name] ?? [1, 1]
+    const [w, h] = placedFootprint(prop, footprints[prop.name])
     return prop.x < x + width && prop.x + w > x && prop.y < y + height && prop.y + h > y
   })
   const prop = map.props[index]
@@ -151,7 +152,7 @@ export function sideFooting(map: RoomPlacement, footprints: Readonly<Record<stri
   for (const { cell: [x, row] } of map.exits) if (row === y) overridden.add(x)
   for (const prop of map.props) {
     if (prop.pass !== 'walk') continue
-    const [width, height] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+    const [width, height] = placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined)
     if (prop.y > y || prop.y + height <= y) continue
     for (let x = prop.x; x < prop.x + width; x++) overridden.add(x)
   }

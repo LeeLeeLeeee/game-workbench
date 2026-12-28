@@ -1,3 +1,4 @@
+import { placedFootprint } from './propFootprint'
 import type { RoomGoal } from './map'
 import type { Point } from './projection'
 import { quarterViewCell, quarterViewSize, quarterMapCell, type QuarterTurn } from './quarterBoxWalls'
@@ -114,16 +115,18 @@ export function turnedRoom(room: RoomPlacement, r: QuarterTurn, sets: RoomWallSe
     ...(room.effects && { effects: room.effects.map((effect) => ({ ...effect, at: rounded(turnRoomPixel(room, effect.at, r)) })) }),
     ...(room.goal && { goal: { ...room.goal, area: turnedArea(room.goal.area, cell) } }),
     props: room.props.map((prop) => {
-      const [cols, rows] = Object.hasOwn(props, prop.name) ? props[prop.name].footprint : [1, 1]
+      const original = Object.hasOwn(props, prop.name) ? props[prop.name].footprint : undefined
+      const [cols, rows] = placedFootprint(prop, original)
+      const shown = prop.swapFootprint && r % 2 ? { ...prop, swapFootprint: undefined } : prop
       const corners = [cell([prop.x, prop.y]), cell([prop.x + cols - 1, prop.y + rows - 1])]
       const [x, y]: Point = [Math.min(corners[0][0], corners[1][0]), Math.min(corners[0][1], corners[1][1])]
       // The footprint's bottom corner on the turned board, where the picture stands.
       const [a, b] = [Math.max(...corners.map(([u]) => u)) + 1, Math.max(...corners.map(([, v]) => v)) + 1]
       const [tx, ty] = gridPixel(room.tileSize, h, [a, b])
-      const [px, py] = roomPropFoot({ ...room, size }, [x, y], [cols, rows])
+      const [px, py] = roomPropFoot({ ...room, size }, [x, y], placedFootprint(shown, original))
       const [ox, oy] = prop.offset ?? [0, 0]
       const offset: Point = [Math.round(tx - px + ox), Math.round(ty - py + oy)]
-      return { ...prop, x, y, ...(offset[0] || offset[1] || prop.offset ? { offset } : {}) }
+      return { ...shown, x, y, ...(offset[0] || offset[1] || prop.offset ? { offset } : {}) }
     })
   }
   const names = quarterBoxNames(room, sets)

@@ -132,6 +132,23 @@ func _initialize():
 	print("broken ", room.pass_at(Vector2i(11, 10)), " ", room._prop_blocks.size())
 	room._placed_props[0].sprite.free()
 	room.free()
+
+	var door := {"name":"box","x":10,"y":10,"facing":"left","swapFootprint":true,"change":{"to":"open","pass":"walk"}}
+	data.props = [door]
+	room = room_of("quarter", Vector2i(30, 17), 64, data)
+	room._map_data = data
+	room._saved_rows = room._pass.duplicate()
+	room._build_collision(1, 64)
+	room._placed_props[0] = {"sprite": Sprite2D.new(), "spot": Vector2.ZERO}
+	print("door cells ", room.prop_cells(door))
+	var span = room._placed_footprint(door, {"footprint":[3,1]})
+	print("door foot ", room._prop_foot(Vector2i(10, 10), span))
+	room._pass_again(room.prop_cells(door))
+	print("door closed ", room.pass_at(Vector2i(10, 12)), " ", room.pass_at(Vector2i(12, 10)))
+	room.change_prop(0)
+	print("door open ", room.pass_at(Vector2i(10, 12)), " ", room.pass_at(Vector2i(12, 10)))
+	room._placed_props[0].sprite.free()
+	room.free()
 	quit()
 `)
     const run = spawnSync(godot, ['--headless', '--path', root, '--script', 'test.gd'], { encoding: 'utf8', timeout: 30000 })
@@ -140,6 +157,10 @@ func _initialize():
     expect(out).toContain('side enemy (656.0, 960.0)')
     expect(out).toContain('side drop 896.0')
     expect(out).toContain('broken walk 0')
+    expect(out).toContain('door cells [(10, 10), (10, 11), (10, 12)]')
+    expect(out).toContain('door foot (512.0, 384.0)')
+    expect(out).toContain('door closed block walk')
+    expect(out).toContain('door open walk walk')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -1,3 +1,4 @@
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 // 맵 미리보기의 바탕 빼기 (G-112): map-preview.png fills the background cells with the tileset's lower tile, so a black
 // outline dot left on a tile edge vanishes into a black background. The game lays the tiles over its own backdrop and
 // drops the pixels equal to that tile at the same place (ember-miner scripts/mine_room.gd); this does the same here.
@@ -13,7 +14,7 @@ export interface Rgba { data: Uint8ClampedArray<ArrayBuffer>; width: number; hei
 /** A background tile and the top-left of every place the preview drew a tile of its set. */
 export interface BackgroundLayer { tile: Rgba; places: readonly Point[] }
 /** A prop's picture and its top-left in the preview, in the order map.py drew them (back to front). */
-export interface PropSprite { image: Rgba; at: Point }
+export interface PropSprite { image: Rgba; at: Point; flip?: boolean }
 
 /**
  * Clears every preview pixel that equals the background tile's pixel at the same place in a drawn tile, then lays the
@@ -41,14 +42,14 @@ export function clearBackground(preview: Rgba, layers: readonly BackgroundLayer[
       }
     }
   }
-  for (const { image, at: [sx, sy] } of sprites) {
+  for (const { image, at: [sx, sy], flip } of sprites) {
     for (let y = 0; y < image.height; y++) {
       const py = sy + y
       if (py < 0 || py >= height) continue
       for (let x = 0; x < image.width; x++) {
         const px = sx + x
         if (px < 0 || px >= width) continue
-        const s = (y * image.width + x) * 4
+        const s = (y * image.width + (flip ? image.width - 1 - x : x)) * 4
         const p = (py * width + px) * 4
         const a = image.data[s + 3]
         if (a === 0) continue
@@ -65,9 +66,9 @@ export function clearBackground(preview: Rgba, layers: readonly BackgroundLayer[
 }
 
 /** Where map.py's prop_position puts a prop's picture: its anchor on the bottom centre of its footprint's box. */
-export function propPlace(settings: MapSettings, at: { x: number; y: number }, prop: { footprint: Point; anchor: Point }): Point {
+export function propPlace(settings: MapSettings, at: { x: number; y: number; swapFootprint?: boolean }, prop: { footprint: Point; anchor: Point }): Point {
   const w = settings.tileSize, h = mapTileHeight(settings)
-  const [cols, rows] = prop.footprint
+  const [cols, rows] = placedFootprint(at, prop.footprint)
   const round = (n: number): number => Math.floor(n + 0.5)
   if (settings.view !== 'quarter') return [round(at.x * w + Math.floor(cols * w / 2) - prop.anchor[0]), round((at.y + rows) * h - prop.anchor[1])]
   const left = (at.x - at.y + settings.size[1] - rows) * w / 2
@@ -191,7 +192,7 @@ export function backdropProblem(settings: MapSettings, changed: readonly string[
 
 /** The map preview without its tilesets' lower tiles, as a PNG data URL, and how many pixels went. */
 export async function previewWithoutBackground(gameId: string, settings: MapSettings, preview: string, origin: Point,
-  placements: readonly { name: string; x: number; y: number }[], read?: Map<string, PropFiles>): Promise<{ url: string; cleared: number }> {
+  placements: readonly { name: string; x: number; y: number; swapFootprint?: boolean }[], read?: Map<string, PropFiles>): Promise<{ url: string; cleared: number }> {
   const layers: BackgroundLayer[] = []
   for (const name of settings.tilesets) {
     const source = lowerTileSource(await window.wb.makerJson(gameId, name, 'tileset.json'))
@@ -208,10 +209,12 @@ export async function previewWithoutBackground(gameId: string, settings: MapSett
     if (!prop) throw new Error(`${placement.name}의 소품 그림을 읽을 수 없습니다.`)
     const image = pictures.get(placement.name) ?? await pixelsOf(prop.url)
     pictures.set(placement.name, image)
-    const [x, y] = propPlace(settings, placement, prop)
+    const flip = placement.swapFootprint
+    const [x, y] = propPlace(settings, placement, flip
+      ? { footprint: prop.footprint, anchor: [image.width - prop.anchor[0], prop.anchor[1]] } : prop)
     const [cols, rows] = prop.footprint
     sprites.push({ depth: settings.view === 'quarter' ? placement.x + placement.y + cols + rows : placement.y + rows,
-      sprite: { image, at: [x + origin[0], y + origin[1]] } })
+      sprite: { image, flip, at: [x + origin[0], y + origin[1]] } })
   }
   sprites.sort((a, b) => a.depth - b.depth)
   const picture = await pixelsOf(preview)

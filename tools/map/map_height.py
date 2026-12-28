@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 
+from prop_geometry import placed_footprint
 from top_walls import BOX
 
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/heightRules.json").read_text(encoding="utf-8"))
@@ -128,7 +129,7 @@ def check_height(layout, footprints, wall_sets):
                     raise ValueError(f"({a}, {b})의 벽이 ({x}, {y})의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.")
     for prop in layout["props"]:
         x, y, name = prop["x"], prop["y"], prop["name"]
-        width, length = footprints.get(name, (1, 1))
+        width, length = placed_footprint(prop, footprints.get(name, (1, 1)))
         for b in range(y, min(h, y + length)):
             for a in range(x, min(w, x + width)):
                 if (a, b) in stairs or levels[b][a] != levels[y][x]:

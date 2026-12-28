@@ -347,7 +347,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		var sprite := Sprite2D.new()
 		sprite.name = "Prop%d" % prop._index
 		var meta := _set_prop(sprite, prop.name)
-		var footprint := _point(meta.get("footprint", [1, 1]))
+		var footprint := _placed_footprint(prop, meta)
 		var cell := Vector2i(int(prop.x), int(prop.y))
 		sprite.position = _prop_foot(cell, footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
@@ -687,7 +687,7 @@ func _build_prop_blocks(data: Dictionary) -> void:
 				if not excluded.has(cell):
 					_pass[cell.y] = _pass[cell.y].substr(0, cell.x) + "#" + _pass[cell.y].substr(cell.x + 1)
 			continue
-		var foot := _prop_foot(Vector2i(int(prop.x), int(prop.y)), _point(meta.footprint)) + _point(prop.get("offset", [0, 0]))
+		var foot := _prop_foot(Vector2i(int(prop.x), int(prop.y)), _placed_footprint(prop, meta)) + _point(prop.get("offset", [0, 0]))
 		var scale_by := Vector2(-1 if prop.get("facing") == "left" else 1, 1) * float(prop.get("scale", 1))
 		var at := foot + (Vector2(box.x, box.y) - _point(meta.anchor)) * scale_by
 		var rect := Rect2(at, Vector2(box.width, box.height) * scale_by).abs()
@@ -809,9 +809,13 @@ func prop_file(asset: String) -> String:
 func placed_prop(index: int) -> Dictionary:
 	return _placed_props.get(index, {})
 
+func _placed_footprint(prop: Dictionary, meta: Dictionary) -> Vector2:
+	var cells := _point(meta.get("footprint", [1, 1]))
+	return Vector2(cells.y, cells.x) if view == "quarter" and prop.get("swapFootprint") == true else cells
+
 ## The cells a placed prop stands on.
 func prop_cells(prop: Dictionary) -> Array[Vector2i]:
-	var footprint := Vector2i(_point(_read(prop_file(prop.name)).get("footprint", [1, 1])))
+	var footprint := Vector2i(_placed_footprint(prop, _read(prop_file(prop.name))))
 	var cells: Array[Vector2i] = []
 	for y in range(int(prop.y), mini(int(prop.y) + footprint.y, size.y)):
 		for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):

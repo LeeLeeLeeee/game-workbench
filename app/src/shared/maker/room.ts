@@ -1,3 +1,4 @@
+import { placedFootprint } from './propFootprint'
 import type { CharacterPart, PathStyle } from '../characterSettings'
 import { scaleRoomSprite } from './roomLight'
 import { boxWallVariant } from './boxWalls'
@@ -565,7 +566,7 @@ function quarterDepth(map: RoomPlacement, props: RoomSnapshot['props'], placed: 
   const fixed = placed.filter(s => s.kind === 'prop' || s.kind === 'wall').map(s => {
     const prop = s.kind === 'prop' ? map.props[s.index] : null
     const x = prop?.x ?? s.index % map.size[0], y = prop?.y ?? Math.floor(s.index / map.size[0])
-    const [w, h] = prop ? props[prop.name].footprint : [1, 1]
+    const [w, h] = prop ? placedFootprint(prop, props[prop.name].footprint) : [1, 1]
     const left = (x - y - h + map.size[1]) * unit * 2, right = left + (w + h) * unit * 2
     const cy = (x + y + (w + h) / 2) * unit
     const lift = s.sortY - s.at[1]
@@ -661,7 +662,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const placedProp = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
     if (!placedProp) return []
     const prop = entry.facing === 'left' ? mirroredProp(placedProp) : placedProp
-    const [x, y] = roomPropFoot(map, [entry.x, entry.y], prop.footprint)
+    const [x, y] = roomPropFoot(map, [entry.x, entry.y], placedFootprint(entry, prop.footprint))
     const [dx, dy] = entry.offset ?? [0, 0]
     return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
       side ? (entry.front ? 1 : -2) : 0, 'prop', index, map.version === 3 ? heightLevel(map, entry.x, entry.y) * map.heightStep : 0)]

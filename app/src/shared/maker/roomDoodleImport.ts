@@ -1,3 +1,4 @@
+import { placedFootprint } from './propFootprint'
 import { isRecord } from '../validators'
 import { mapCellAt, mapCellKey } from './map'
 import type { Point } from './projection'
@@ -87,7 +88,7 @@ export function roomDoodleCoordinateProblem(map: RoomPlacement, { doodle }: Room
 function roomDoodleProtectedCells(map: RoomPlacement, footprints: Readonly<Record<string, Point>>, pixelEdits: DoodlePoint[]): Map<string, string> {
   const protectedCells = new Map<string, string>()
   for (const prop of map.props) {
-    const [cols, rows] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+    const [cols, rows] = placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined)
     for (let y = prop.y; y < Math.min(map.size[1], prop.y + rows); y++) {
       for (let x = prop.x; x < Math.min(map.size[0], prop.x + cols); x++) {
         protectedCells.set(mapCellKey({ x, y }), '소품 발판')
