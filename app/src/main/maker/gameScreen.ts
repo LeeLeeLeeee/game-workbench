@@ -1,8 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
-import { GAME_SCREEN_FILE, isScreenImage, readGameScreen, type GameScreen } from '../../shared/gameScreen'
+import { GAME_SCREEN_FILE, isScreenImage, readGameScreen, startPicturePath, type GameScreen } from '../../shared/gameScreen'
 import { registeredAssets, registeredBasePicture } from '../assets/scan'
-import { writeJsonAtomic } from '../infra/jsonStore'
+import type { GameEntry } from '../../shared/contracts/shell'
+import { readBackgrounds } from '../aixel/library'
+import { readAixelBundle } from '../assets/aixelBundle'
+import { sha256, sha256File, writeFileAtomic, writeJsonAtomic } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 
 function layoutFile(game: string): string {
@@ -25,6 +28,18 @@ export function saveGameScreenLayout(game: string, layout: GameScreen): void {
   if (!readGameScreen(layout)) throw new Error('게임 화면 배치를 확인하세요.')
   gameScreenLayout(game)
   writeJsonAtomic(layoutFile(game), layout)
+}
+
+// Keep an immutable copy in the game so exporting, undo and later library changes are independent.
+export function copyStartPicture(game: GameEntry, layout: GameScreen, hash: string): void {
+  const path = startPicturePath(hash)
+  const found = readBackgrounds(game).find(row => row.files['background.png'] === hash)
+  if (!found || (layout.start?.background !== path && layout.start?.logo !== path)) throw new Error('고른 배경을 다시 확인하세요.')
+  const bundle = readAixelBundle(found.folder)
+  if (bundle.kind !== 'background' || sha256(bundle.picture) !== hash) throw new Error('배경 그림이 바뀌었습니다. 다시 고르세요.')
+  const file = resolveInside(game.path, path)
+  if (!existsSync(file)) return writeFileAtomic(file, bundle.picture)
+  if (sha256File(file) !== hash) throw new Error('같은 이름의 다른 그림이 있습니다.')
 }
 
 export function gameScreenIcons(game: string): { path: string; title: string }[] {

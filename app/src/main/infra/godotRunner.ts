@@ -12,10 +12,10 @@ const roomPreviews = new Map<string, ChildProcess>()
 export const openGamePid = (gamePath: string): number | undefined => roomPreviews.get(gamePath)?.pid
 
 /** Run a saved room scene and replace the preview this app last started for the game. */
-export function playGodotScene(executable: string, gamePath: string, scene: string, onWaiting?: ImportWaitNotice, onClosed?: () => void): Promise<void> {
+export function playGodotScene(executable: string, gamePath: string, scene: string, onWaiting?: ImportWaitNotice, onClosed?: () => void, start = false): Promise<void> {
   const key = gameKey(gamePath)
   const launch = () => {
-    const child = spawn(executable, ['--path', gamePath, ...gameWindowArgs(gamePath), '--scene', scene, ...LIVE_ARGS], { stdio: 'ignore', detached: true })
+    const child = spawn(executable, ['--path', gamePath, ...gameWindowArgs(gamePath), '--scene', scene, ...(start ? ['--', '--workbench-start'] : LIVE_ARGS)], { stdio: 'ignore', detached: true })
     return new Promise<void>((resolve, reject) => {
       child.once('spawn', () => {
         const previous = roomPreviews.get(gamePath)

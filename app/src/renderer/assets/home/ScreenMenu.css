@@ -31,3 +31,29 @@
 .gs-menu-tabs button[aria-pressed=true] { border-color: #edc196; background: #40332f; color: #ffda99; }
 .gs-menu-thumb { position: absolute; left: 8px; top: 8px; width: calc(100% - 16px); height: 65px; z-index: 1; background: #141526 center / cover; overflow: hidden; pointer-events: none; }
 .gs-menu-thumb > div { position: absolute; left: 50%; margin-left: -58px; transform-origin: left top; }
+.gs-start-back { position: absolute; inset: 0; background: #13112b; }
+.gs-start-back:not(:has(+ .gs-start)) { filter: brightness(.36); }
+.gs-start-back img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.gs-start-back .gs-start-fill { object-fit: cover; filter: brightness(.45); }
+.gs-start .gs-menu-rows { inset: auto; width: 144px; }
+.gs-start-title, .gs-start .gs-menu-keys {
+  position: absolute; bottom: auto;
+  text-shadow: -1px -1px #160f27, 1px -1px #160f27, -1px 1px #160f27, 1px 1px #160f27;
+}
+.gs-start-title {
+  border: 0; padding: 0; background: none; color: #fff1b3; cursor: text;
+  font: inherit; white-space: pre; text-shadow: 0 2px #ae563e, -1px -1px #160f27, 1px -1px #160f27, -1px 1px #160f27, 1px 1px #160f27;
+}
+.gs-start-title img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.gs-start-title button, .gs-start input {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; text-shadow: inherit; text-align: center; white-space: inherit; cursor: text;
+}
+.gs-start-edit { position: relative; background: #ffcb61; }
+.gs-start-title button:hover, .gs-start input { background: rgb(255 208 128 / .14); }
+.gs-start input { outline: 1px solid #edc196; user-select: text; }
+.gs-start [role=alert] {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); z-index: 1;
+  font: 12px/18px system-ui; padding: 0 4px; color: #ffcb92; background: #34252a; text-shadow: none;
+}
+.gs-start-tools .gs-icon-options img { width: 52px; height: 32px; }

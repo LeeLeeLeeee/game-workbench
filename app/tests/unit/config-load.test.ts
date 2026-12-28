@@ -318,7 +318,7 @@ it.each([
   const { invoke } = await register()
   const scene = 'res://generated/rooms/bell/1/room.tscn'
   expect(await invoke(method, game.id, scene)).toEqual({ ok: true })
-  expect(launch).toHaveBeenCalledWith(game.godotPath, game.path, scene, expect.any(Function), ...method === 'playGodotScene' ? [expect.any(Function)] : [])
+  expect(launch).toHaveBeenCalledWith(game.godotPath, game.path, scene, expect.any(Function), ...method === 'playGodotScene' ? [expect.any(Function), undefined] : [])
 })
 
 it('does not replace hand edits or launch Godot when their backup cannot be written', async () => {

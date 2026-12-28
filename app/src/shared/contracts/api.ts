@@ -82,7 +82,7 @@ export interface ConfigApi {
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */
   openGodotEditor(gameId: string, resPath?: string): Promise<ActionResult>
-  playGodotScene(gameId: string, scene: string): Promise<ActionResult>
+  playGodotScene(gameId: string, scene: string, start?: boolean): Promise<ActionResult>
   /** What the game window playGodotScene opened plays with; null while none is open. Changes come as scope `liveGame`. */
   liveGame(gameId: string, of: LiveGameOf): Promise<LiveGameView | null>
   /** Reveal an absolute path, or a path relative to the game folder, in Finder. */
@@ -217,7 +217,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomFilm(gameId: string, room: string, send?: { first: [number, number]; revision: string }): Promise<import('../maker/filmRoom').FilmPreview>
   makerRoomVersionSave(gameId: string, room: string, revision: string): Promise<RoomVersionSave>
   gameScreenLayout(gameId: string): Promise<GameScreen>
-  gameScreenSave(gameId: string, layout: GameScreen): Promise<void>
+  gameScreenSave(gameId: string, layout: GameScreen, backgroundHash?: string): Promise<void>
   gameScreenIcons(gameId: string): Promise<{ path: string; title: string }[]>
   gameScreenIcon(gameId: string, path: string): Promise<string | null>
   /** The UI sets the game screen can use, in the game or not yet. */

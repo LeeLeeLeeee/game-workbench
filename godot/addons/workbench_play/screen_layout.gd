@@ -1,5 +1,6 @@
 extends RefCounted
 
+const START_API := 1
 const PAUSE_API := 1
 const HIDDEN_COUNTERS_API := 1
 const UI_EXTRAS_API := 1
@@ -36,6 +37,23 @@ static func parse(raw: Variant) -> Dictionary:
 			for name: String in piece:
 				if name not in ["health", "ammo", "boss", "collection"] or not is_same(piece[name], true):
 					return {}
+			continue
+		if key == "start":
+			if not piece is Dictionary or not _line(piece.get("title")) or piece.title.length() > 20:
+				return {}
+			for field: String in piece:
+				match field:
+					"title": continue
+					"background", "logo":
+						if not _image(piece[field]):
+							return {}
+					"play":
+						if not _line(piece.play) or piece.play.length() > 16:
+							return {}
+					"disabled":
+						if not is_same(piece.disabled, true):
+							return {}
+					_: return {}
 			continue
 		if key == "end":
 			if not piece is Dictionary or piece.size() != 1 or not _line(piece.get("text")):

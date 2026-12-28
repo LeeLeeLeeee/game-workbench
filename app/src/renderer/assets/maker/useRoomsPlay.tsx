@@ -4,9 +4,10 @@ import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { PlayStops } from './PlayStops'
 
-export function useRoomsPlay({ gameId, available, blocked, settled, onRoomsChanged, onOpen, onNotice }: {
+export function useRoomsPlay({ gameId, available, start, blocked, settled, onRoomsChanged, onOpen, onNotice }: {
   gameId: string
   available: boolean
+  start?: boolean
   blocked?: string
   /** Waits for what the screen is still saving; false when that failed, and the game does not start. */
   settled?: () => Promise<boolean>
@@ -34,7 +35,7 @@ export function useRoomsPlay({ gameId, available, blocked, settled, onRoomsChang
         return
       }
       setBusy('Godot을 여는 중')
-      const opened = await window.wb.playGodotScene(gameId, result.scene)
+      const opened = await window.wb.playGodotScene(gameId, result.scene, start)
       onNotice(opened.ok ? result.notes.join(' ') : opened.message ?? 'Godot 장면 열기 실패')
     } catch (reason) {
       onNotice(errorText(reason))

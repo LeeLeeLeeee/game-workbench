@@ -48,3 +48,12 @@ it('hides only automatic counters without dropping their placements or leaving a
     expect(readGameScreen({ ...placed, hidden: invalid })).toBeNull()
   }
 })
+
+it('keeps start artwork and text when switched off and validates both lines like screen_layout.gd', () => {
+  const start = { title: '🌙'.repeat(20), play: '출발'.repeat(8), background: 'assets/sea.png', logo: 'assets/title.png', disabled: true }
+  expect(readGameScreen({ version: 1, start })?.start).toEqual(start)
+  for (const change of [{ title: ' ' }, { title: start.title + '!' }, { play: 'a\nb' }, { play: start.play + '!' },
+    { background: '/sea.png' }, { logo: '../title.png' }, { disabled: false }, { extra: true }]) {
+    expect(readGameScreen({ version: 1, start: { ...start, ...change } })).toBeNull()
+  }
+})
