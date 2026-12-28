@@ -26,7 +26,7 @@ async function look(gameId: string, alive: () => boolean, onStep: (done: number,
   // The size row and the rooms come first: the asset list takes a second on a big game.
   const [base, map] = await Promise.all([read('방과 크기', window.wb.gameCheckBase(gameId)), read('게임 지도', window.wb.makerMap(gameId))])
   if (!alive()) return null
-  onStep(0, 0, { facts: { overview: null, map, notices: null, rooms: base?.rooms ?? [], assets: [], unused: [] }, base, motions: new Map(), effects: [], problems: [] })
+  onStep(0, 0, { facts: { overview: null, map, notices: null, rooms: base?.rooms ?? [], oldMotions: base?.oldMotions ?? [], assets: [], unused: [] }, base, motions: new Map(), effects: [], problems: [] })
   const [overview, notices, plays] = await Promise.all([
     read('에셋 목록', window.wb.assetOverview(gameId)), read('aixel 새 묶음', window.wb.aixelNotices(gameId)), read('이펙트', window.wb.listPlayAssets(gameId))
   ])
@@ -48,7 +48,7 @@ async function look(gameId: string, alive: () => boolean, onStep: (done: number,
   const unused: { type: 'asset' | 'effect' | 'sound'; id: string; title: string }[] = []
   const unread = new Set<string>()
   const soFar = (): GameChecked => ({
-    facts: { overview, map, notices, rooms: base?.rooms ?? [], assets: [...assets], unused: [...unused] }, base,
+    facts: { overview, map, notices, rooms: base?.rooms ?? [], oldMotions: base?.oldMotions ?? [], assets: [...assets], unused: [...unused] }, base,
     motions: new Map(views.map(({ name, motions }) => [name, motions])), effects: plays?.effects ?? [],
     problems: [...problems, ...unread.size ? [`쓰는 곳을 다 찾지 못했습니다. 읽을 수 없는 파일: ${[...unread].join(', ')}`] : []]
   })

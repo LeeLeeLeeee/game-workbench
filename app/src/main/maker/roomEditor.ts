@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
-import { clearRoomMotions, pendingRoomMotions } from '../assets/aixelRoomMotions'
+import { clearRoomMotions, followMotionNames, installedRoomMotions, keepMotionNames, oldMotionSessions, pendingRoomMotions } from '../assets/aixelRoomMotions'
 import { isDeepStrictEqual } from 'node:util'
+import type { OldMotionRoom } from '../../shared/gameCheck'
 import { PNG } from 'pngjs'
 import { ROOM_OUTPUT_OLD } from '../../shared/contracts/maker'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
@@ -480,7 +481,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const installed = inGame === undefined || savedVersions.inGame !== undefined
     ? null : readRoomMapOutput(inGame, configured, legacyExitCells)
   const snapshot: RoomSnapshot = {
-    revision: openedRevision, settings: renderSettings, placement, ...(faceColors && { heightFaceColors: faceColors }), registered: hasRoomRegistration(game, name),
+    revision: openedRevision, motionNames: keepMotionNames(game, Object.keys(resources.actors)), settings: renderSettings, placement, ...(faceColors && { heightFaceColors: faceColors }), registered: hasRoomRegistration(game, name),
     registrationMigration,
     mapCompatibility: readMapCompatibility(game), ...(hasOwnCode(game) && { ownCode: true as const }),
     doodleImport: readRoomDoodleImport(game, store, name, files.maker),
@@ -502,7 +503,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       : { terrainOrder: installed.terrainOrder, tilesets: installed.tilesets } }),
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
-      : sceneDiffers ? '게임의 방 배치와 실행 장면이 다릅니다. 게임에 다시 넣으세요.' : undefined,
+      : sceneDiffers ? '게임의 방 배치와 실행 장면이 다릅니다. 게임에 다시 넣으세요.' : installedMotionNotice(game, inGame, placement),
     tiles: resources.tiles, materials: resources.materials, props: resources.props, unusableProps: resources.unusableProps, actors: resources.actors, items: resources.items, effects: resources.effects, wallSets: resources.wallSets,
     pictures: withVersionPictures(game, files, placement, pictures, savedVersions.latest),
     ...(placement.pictures?.length ? { pictureAddonOutdated: roomPictureAddonOutdated(game, placement.version) } : {}),
@@ -542,6 +543,12 @@ export function sameWorkingRoomPictures(game: string, name: string, map: RoomPla
   } catch {
     return false
   }
+}
+
+function installedMotionNotice(game: string, inGame: unknown, placement: RoomPlacement): string | undefined {
+  const { missing, differs } = installedRoomMotions(game, inGame, placement)
+  return missing.length ? `게임에 든 방이 지금 없는 동작을 씁니다(${missing.join(', ')}). 게임에 다시 넣으세요.`
+    : differs ? '게임에 든 방의 동작이 지금 배치와 다릅니다. 게임에 다시 넣으세요.' : undefined
 }
 
 /** The game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
@@ -654,7 +661,8 @@ export function findAixelRooms(game: string, materials: AixelRoomMaterial[], act
     const count = actor ? Math.max(actorCount(working), actorCount(installed)) : 0
     if (!count && !(installed && materials.some((material) => usesAixelMaterial(installed, material)))) continue
     const change = pendingRoomMotions(game, name, data.inGame)
-    const renamed = change && materials.some(material => material.kind === 'character' && change.assets.has(material.asset))
+    const renamed = materials.some(material => material.kind === 'character' && change?.assets.has(material.asset)) ||
+      installedRoomMotions(game, data.inGame, null).missing.length > 0
     targets.push({ name, title, count, revision: files.revision(), unchecked: aixelRoomUnchecked(game, name, data),
       ...(renamed && { renamedMotions: true }) })
   }
@@ -669,7 +677,8 @@ function canRefreshAixelRoom(game: string, name: string, data: ReturnType<typeof
   if (isRecord(work) && (work.passCheck || (Array.isArray(work.resizeChanges) && work.resizeChanges.length))) return false
   if (openDrafts(game, name).length) return false
   const change = pendingRoomMotions(game, name, inGame)
-  if (!sameRegisteredRoom(inGame, working) && !(change && sameRegisteredRoom({ ...inGame, actors: change.after }, working))) return false
+  // With names changed, a layout still holding the old ones would go in again as it was.
+  if (!sameRegisteredRoom(change ? { ...inGame, actors: change.after } : inGame, working)) return false
   return sameWorkingRoomPictures(game, name, working, !!work)
 }
 
@@ -793,6 +802,17 @@ function pictureStamp(path: string) {
 }
 
 /** 게임 지도: the rooms of the game, whether each is in it, and its layout as last worked on. Writes nothing. */
+/** Rooms in the game whose motion names are not the ones their characters or their working files have now. */
+export function oldMotionRooms(game: string): OldMotionRoom[] {
+  return registeredAssets(game).assets.filter(({ kind }) => kind === 'map').flatMap(({ name }) => {
+    try {
+      const { inGame, working } = readAixelRoom(game, name)
+      const found = installedRoomMotions(game, inGame, working)
+      return found.missing.length || found.differs ? [{ room: name, ...found }] : []
+    } catch { return [] } // The map says that a room cannot be read.
+  })
+}
+
 export function mapRooms(game: string, assets = registeredAssets(game).assets) {
   return [...sideRoomNames(game, '', assets).keys()].map((name) => {
     let title = name
@@ -1488,13 +1508,9 @@ function stagedDraft(value: unknown): value is { base: unknown; placement: unkno
   return isRecord(value) && 'base' in value && 'placement' in value
 }
 
-function checkDraftMotions(draft: unknown) {
-  if (isRecord(draft) && draft.motionNamesChanged === true) {
-    throw new Error('가져오기에서 동작 이름이 바뀌었습니다. 방을 다시 열어 초안을 확인하세요.')
-  }
-}
-
-export function keepRoomDraft(game: string, name: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): string {
+/** `motionNames`: what the room was opened with. */
+export function keepRoomDraft(game: string, name: string, session: string, placement: RoomPlacement | null, base: RoomPlacement,
+  motionNames?: string): string {
   const problem = unsupportedMapVersion(placement) ?? unsupportedMapVersion(base)
   if (problem) throw new Error(problem)
   const draft = roomDraftPath(name, session)
@@ -1504,9 +1520,10 @@ export function keepRoomDraft(game: string, name: string, session: string, place
     if (stagedDraft(previous) && equal(previous.base, base) && equal(previous.placement, base)) rmSync(path, { force: true })
     return draft
   }
-  checkDraftMotions(previous)
+  const next = followMotionNames(game, placement, motionNames)
+  if (next !== placement) oldMotionSessions.add(session)
   // A save can advance the stored base before its reply reaches the editor.
-  writeJsonAtomic(path, { base: stagedDraft(previous) ? previous.base : base, placement })
+  writeJsonAtomic(path, { base: stagedDraft(previous) ? previous.base : followMotionNames(game, base, motionNames), placement: next })
   return draft
 }
 
@@ -1663,7 +1680,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
     if (problem) throw new Error(problem)
     // The editor has already staged its newest input, which can be ahead of this save.
     const staged = readJsonOptional(draftFile)
-    checkDraftMotions(staged)
+    if (oldMotionSessions.has(session)) throw new Error('가져오기에서 동작 이름이 바뀌었습니다. 고친 내용은 초안에 남았습니다. 최신 방을 다시 읽은 뒤 초안을 복구하세요.')
     if (!stagedDraft(staged)) writeJsonAtomic(draftFile, placement)
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)

@@ -34,6 +34,12 @@ describe('게임 검사', () => {
       ['door:a/right', { view: 'map', room: 'a', door: 'right' }], ['door:a/up', { view: 'map', room: 'a', door: 'up' }], ['room-reach:b', { view: 'map', room: 'b' }]])
   })
 
+  it('says which rooms in the game name motions that are gone, before those that only differ', () => {
+    const found = gameFindings(facts({ map: map([room('a', [], true)], 'a'), oldMotions: [{ room: 'b', missing: [], differs: true }, { room: 'a', missing: ['인사'], differs: true }] }))
+    expect(found.map(({ id, group }) => [id, group])).toEqual([['room-motions:a', 'broken'], ['room-motions:b', 'old']])
+    expect(found[0].says).toContain('인사')
+  })
+
   it('leaves the rooms of a game that starts in its own scene alone', () => {
     expect(gameFindings(facts({ map: map([room('a', []), room('b', [])], null) }))).toEqual([])
   })

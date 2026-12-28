@@ -321,9 +321,11 @@ function RejoinPictures({ gameId, row }: { gameId: string; row: RejoinMotion }) 
   </div>
 }
 
-function Rejoin({ gameId, prompt, onNext }: { gameId: string; prompt: RejoinPrompt; onNext: (answers: RejoinAnswers) => void }) {
-  const [answers, setAnswers] = useState<RejoinAnswers>({})
-  const [names, setNames] = useState<Record<string, string>>({})
+function Rejoin({ gameId, prompt, given, onNext }: { gameId: string; prompt: RejoinPrompt; given: RejoinAnswers; onNext: (answers: RejoinAnswers) => void }) {
+  // A motion that stays can hold a name the next one wanted. What was picked before that question stays picked.
+  const [answers, setAnswers] = useState<RejoinAnswers>(() => Object.fromEntries(prompt.motions.flatMap(({ id }) => given[id] ? [[id, given[id]]] : [])))
+  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(answers)
+    .flatMap(([id, answer]) => answer.pick === 'rename' ? [[id, answer.name]] : [])))
   const left = prompt.motions.filter(row => !answers[row.id] || rejoinProblem(prompt, row, answers)).length
   return <>
     <p className="ai-sub">같은 동작인지 확인할 기록이 없습니다. 두 그림을 보고 어떻게 받을지 고르세요.</p>
@@ -1097,6 +1099,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   const [recovery, setRecovery] = useState<{ done: NonNullable<AixelNotices['recovered']>; undone: NonNullable<AixelNotices['rolledBack']> }>({ done: [], undone: [] })
   const [batchNote, setBatchNote] = useState('')
   const [batchProblems, setBatchProblems] = useState<BatchProblem[]>([])
+  const rejoinGiven = useRef<RejoinAnswers>({})
   const [roomTargets, setRoomTargets] = useState<AixelRoomTarget[]>([])
   const [roomNote, setRoomNote] = useState('')
   const [roomProblems, setRoomProblems] = useState<string[]>([])
@@ -1719,8 +1722,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
 
           {plan.rejoin && result?.status === 'stale' && <p className="ai-warn" role="status">{result.why}</p>}
           {plan.rejoins && !imported && <p><button type="button" className="ai-small" disabled={installing} onClick={() => void loadPlan(entry)}>이름이 같은 동작 다시 고르기</button></p>}
-          {plan.rejoin ? <Rejoin key={plan.rejoin.motions.map(row => row.id).join()} gameId={gameId} prompt={plan.rejoin}
-            onNext={answers => void loadPlan(entry, answers)} /> : <>
+          {plan.rejoin ? <Rejoin key={plan.rejoin.motions.map(row => row.id).join()} gameId={gameId} prompt={plan.rejoin} given={rejoinGiven.current}
+            onNext={answers => { rejoinGiven.current = answers; void loadPlan(entry, answers) }} /> : <>
           {offerPortrait && saved && values && <section className="ai-card">
             <div className="ai-roles">
               <button type="button" disabled={valuesDisabled} aria-pressed={values.role === saved.role} onClick={() => setValues(saved)}>{roleLabel(saved.role)} · 현재</button>

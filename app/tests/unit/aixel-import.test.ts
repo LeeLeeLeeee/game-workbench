@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -9,6 +10,7 @@ import {
   createBlankRoom, findAixelRooms, keepRoomDraft, openRoom, publishRoom, refreshAixelRoom, saveRoom
 } from '../../src/main/maker/roomEditor'
 import * as registration from '../../src/main/assets/registrationTransaction'
+import { keepMotionNames } from '../../src/main/assets/aixelRoomMotions'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { installedAixelProfileCandidate, readLibraryView } from '../../src/main/aixel/library'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
@@ -1218,6 +1220,10 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     const draft = join(game, keepRoomDraft(game, 'yard', '12345678-1234-1234-1234-123456789012', { ...old, seed: 1 }, old))
     const effects = join(game, destination, 'asset-effects.json')
     writeFileSync(effects, JSON.stringify({ version: 1, targets: { attack: [] } }))
+    const normal = readFileSync(join(game, destination, 'attack.png'))
+    writeFileSync(join(game, destination, 'attack_n.png'), normal)
+    const broken = motionRoom('broken', 'attack')
+    writeFileSync(broken, '{')
     writeMotionEdition(2, 'slash', 4)
     const plan = planAixelImport(bundle, game)
     expect(plan.motions).toContainEqual(expect.objectContaining({
@@ -1237,6 +1243,9 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     expect(JSON.parse(readFileSync(settings, 'utf8'))).toEqual(moves(committed ? 'slash' : 'attack'))
     expect(existsSync(join(game, destination, 'attack.png'))).toBe(!committed)
     expect(existsSync(join(game, destination, 'slash.png'))).toBe(committed)
+    expect(readFileSync(join(game, destination, committed ? 'slash_n.png' : 'attack_n.png'))).toEqual(normal)
+    expect(existsSync(join(game, destination, committed ? 'attack_n.png' : 'slash_n.png'))).toBe(false)
+    expect(readFileSync(broken, 'utf8')).toBe('{')
     expect(importAixelBundle(bundle, game)).toMatchObject({ status: phase === 'after-commit' ? 'already-installed' : 'updated' })
     expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({ motion: 'slash', hitFrame: 3 })
     expect(existsSync(join(game, destination, 'attack.png'))).toBe(false)
@@ -1263,7 +1272,7 @@ it('warns only for published uses and never republishes other changes with a mot
     const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [40, 14] }, 'right')
     if (!made.ok) throw new Error(made.message)
     const opened = openRoom(game, made.room)
-    const saved = saveRoom(game, made.room, '12345678-1234-1234-1234-123456789012', opened.revision, {
+    const saved = saveRoom(game, made.room, randomUUID(), opened.revision, {
       ...opened.placement, actors: [
         { tag: 'player', asset: shortName, at: [116, 192], scale: 1, order: 0 },
         { tag: 'npc', asset: shortName, at: [300, 192], scale: 1, order: 1, idleMotion }
@@ -1278,7 +1287,7 @@ it('warns only for published uses and never republishes other changes with a mot
   const plain = room()
   const edited = room('attack')
   const active = room('attack')
-  const session = '12345678-1234-1234-1234-123456789012'
+  const session = randomUUID()
   const opened = openRoom(game, active)
   const next = structuredClone(opened.placement)
   next.actors[1].at = [318, 192]
@@ -1309,7 +1318,7 @@ it('warns only for published uses and never republishes other changes with a mot
   expect(targets().filter(room => room.renamedMotions).map(room => room.name).sort()).toEqual([edited, active].sort())
 })
 
-it('renames by actor and face, preserves history and rejects queued edits from the old session', () => {
+it('renames by actor and face, preserves history and keeps queued edits from the old session under the new names', () => {
   writeMotionEdition(1, 'attack', 4)
   importAixelBundle(bundle, game)
   const file = motionRoom('yard', 'attack')
@@ -1321,6 +1330,7 @@ it('renames by actor and face, preserves history and rejects queued edits from t
   const session = '12345678-1234-1234-1234-123456789012'
   const old = JSON.parse(original)
   const draft = join(game, keepRoomDraft(game, 'yard', session, { ...old, seed: 1 }, old))
+  const names = keepMotionNames(game, [shortName])
   writeMotionEdition(2, 'slash', 4)
   expect(planAixelImport(bundle, game).notes).toContain('대사 1곳, 방 1곳, 방 초안 1개의 동작 이름도 함께 바꿉니다.')
   expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
@@ -1330,9 +1340,9 @@ it('renames by actor and face, preserves history and rejects queued edits from t
     speakerMotion: 'attack', heroMotion: 'slash', after: { speakerIdle: 'attack', hero: { idle: 'slash', move: 'slash' } } }] } })
   expect(readFileSync(other)).toEqual(untouched)
   expect(readFileSync(history, 'utf8')).toEqual(original)
-  expect(() => keepRoomDraft(game, 'yard', session, old, old)).toThrow('동작 이름')
+  keepRoomDraft(game, 'yard', session, { ...old, seed: 2 }, old, names)
   expect(saveRoom(game, 'yard', session, 'old', old, false)).toMatchObject({ ok: false })
-  expect(JSON.parse(readFileSync(draft, 'utf8'))).toMatchObject({ base: saved, placement: { ...saved, seed: 1 } })
+  expect(JSON.parse(readFileSync(draft, 'utf8'))).toMatchObject({ base: saved, placement: { ...saved, seed: 2 } })
 })
 
 it.each([['block', 'attack'], ['block', 'dodge']])('moves both motion IDs at once to %s and %s', (a, b) => {

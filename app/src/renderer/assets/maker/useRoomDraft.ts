@@ -17,7 +17,7 @@ type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean;
 type HistoryEntry = { placement: RoomPlacement; keptPropCount: number; playerChange?: string; doorReturns?: string }
 type SaveFailure = { message: string; draft: string }
 export interface RoomSaveQueue {
-  revision: RoomSnapshot['revision']; wallRevision: RoomSnapshot['wallRevision']; base: RoomPlacement
+  revision: RoomSnapshot['revision']; wallRevision: RoomSnapshot['wallRevision']; base: RoomPlacement; motionNames: RoomSnapshot['motionNames']
   pending: EditTask[]; task: Promise<void> | null; running: boolean; blocked: SaveFailure | null; draft: string
 }
 
@@ -106,7 +106,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
   const history = useRef<{ undo: HistoryEntry[]; redo: HistoryEntry[] }>({ undo: [], redo: [] })
   const confirmedPass = useRef(initial.placement.passCheck ? null : initial.placement.pass)
   const latest = useRef(initial.placement)
-  const save = useRef<RoomSaveQueue>({ revision: initial.revision, wallRevision: initial.wallRevision, base: initial.placement, pending: [], task: null, running: false, blocked: null, draft: '' })
+  const save = useRef<RoomSaveQueue>({ revision: initial.revision, wallRevision: initial.wallRevision, base: initial.placement, motionNames: initial.motionNames, pending: [], task: null, running: false, blocked: null, draft: '' })
   const duplicateExits = useMemo(() => duplicateExitCells(map.exits), [map.exits])
   const hasDuplicateExits = duplicateExits.length > 0
 
@@ -193,7 +193,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
     if (!next) return false
     const boundary = confirm || JSON.stringify(current.doodleApplied) !== JSON.stringify(next.doodleApplied)
     try {
-      const staged = window.wb.makerRoomDraft(gameId, name, session, next, queue.base)
+      const staged = window.wb.makerRoomDraft(gameId, name, session, next, queue.base, queue.motionNames)
       if (!staged.ok) throw new Error(staged.message)
       queue.draft = staged.path
     } catch (error) {
@@ -416,6 +416,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
     latest.current = next
     save.current.base = next
     save.current.revision = room.revision
+    save.current.motionNames = room.motionNames
     setMap(next)
     save.current.wallRevision = room.wallRevision
   }

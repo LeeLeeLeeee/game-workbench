@@ -1,12 +1,16 @@
-import { readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { ASSET_EFFECTS_FILE } from '../../shared/assetEffects'
 import { ASSET_NAME } from '../../shared/validators'
+import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
-import { registrationPath } from './registrationOutput'
+import { hasMotionPicture } from './layout'
+import { registeredDirectory } from './registeredDirectory'
+import { REGISTRATION_MARKER, registrationPath } from './registrationOutput'
 
 const drafts = '.workbench/room-drafts'
-const draftName = /^([a-z][a-z0-9_]{1,31})--[a-f0-9-]{36}\.json$/
+const draftName = /^[a-z][a-z0-9_]{1,31}--([a-f0-9-]{36})\.json$/
 const placement = (name: string) => `art/make/${name}/05-map/placement.json`
 
 export function motionReferenceFolder(path: string) {
@@ -21,38 +25,111 @@ export function motionReferenceFile(path: string, dir: string) {
     (parts.length === 3 && path.startsWith(drafts + '/') && draftName.test(parts[2]))
 }
 
-// Read each field once, including in cycles such as A → B → A.
-function renameRoom(room: unknown, asset: string, names: Map<string, string>) {
-  let changes = 0, lines = 0
-  function rename(owner: unknown, record: Record<string, unknown>, key: string) {
-    const old = record[key]
-    if (asset !== owner || typeof old !== 'string' || !names.has(old)) return
-    record[key] = names.get(old)
-    changes++
-  }
-  if (!isRecord(room) || !Array.isArray(room.actors)) return { changes, lines }
+type Visit = (owner: unknown, record: Record<string, unknown>, key: string) => void
+/** Every field of a room that names a character's motion, with the character it belongs to. */
+function visitMotions(room: unknown, visit: Visit, line?: () => void) {
+  if (!isRecord(room) || !Array.isArray(room.actors)) return
   const hero = room.actors.find(actor => isRecord(actor) && actor.tag === 'player')
   for (const actor of room.actors) {
     if (!isRecord(actor)) continue
-    rename(actor.asset, actor, 'idleMotion')
+    visit(actor.asset, actor, 'idleMotion')
     const talk = actor.talk
     if (!isRecord(talk) || !Array.isArray(talk.lineMotions)) continue
     for (const row of talk.lineMotions) {
       if (!isRecord(row)) continue
-      const before = changes
-      rename(talk.face, row, 'motion')
-      rename(hero?.asset, row, 'heroMotion')
-      rename(actor.asset, row, 'speakerMotion')
+      visit(talk.face, row, 'motion')
+      visit(hero?.asset, row, 'heroMotion')
+      visit(actor.asset, row, 'speakerMotion')
       const after = row.after
-      if (isRecord(after)) rename(actor.asset, after, 'speakerIdle')
+      if (isRecord(after)) visit(actor.asset, after, 'speakerIdle')
       if (isRecord(after) && isRecord(after.hero)) {
-        rename(after.hero.asset, after.hero, 'idle')
-        rename(after.hero.asset, after.hero, 'move')
+        visit(after.hero.asset, after.hero, 'idle')
+        visit(after.hero.asset, after.hero, 'move')
       }
-      if (changes > before) lines++
+      line?.()
     }
   }
+}
+
+// Read each field once, including in cycles such as A → B → A.
+function renameRoom(room: unknown, asset: string, names: Map<string, string>) {
+  let changes = 0, lines = 0, inLine = false
+  visitMotions(room, (owner, record, key) => {
+    const old = record[key]
+    if (asset !== owner || typeof old !== 'string' || !names.has(old)) return
+    record[key] = names.get(old)
+    changes++
+    inLine = key !== 'idleMotion'
+  }, () => {
+    lines += Number(inLine)
+    inLine = false
+  })
   return { changes, lines }
+}
+
+/** The names each imported motion has now, from the marker beside the pictures. */
+function motionIds(game: string, asset: string): Map<string, string> {
+  try {
+    const marker: unknown = JSON.parse(readFileSync(join(registeredDirectory(game, asset), REGISTRATION_MARKER), 'utf8'))
+    return new Map(Object.entries(isRecord(marker) && isRecord(marker.motions) ? marker.motions : {})
+      .flatMap(([name, motion]) => isRecord(motion) && typeof motion.motionId === 'string' ? [[name, motion.motionId]] : []))
+  } catch { return new Map() } // Not from aixel.
+}
+
+const opened = new Map<string, Map<string, Map<string, string>>>()
+/** Keeps the names an editor opens a room with, under a key it sends back with its drafts. Another process may do the import. */
+export function keepMotionNames(game: string, assets: string[]): string {
+  const names = new Map(assets.filter(asset => ASSET_NAME.test(asset)).map(asset => [asset, motionIds(game, asset)]))
+  const key = sha256(JSON.stringify([...names].map(([asset, ids]) => [asset, ...ids])))
+  opened.set(key, names)
+  return key
+}
+/** The room with the names its motions have now. The room itself when none changed since `key`. */
+export function followMotionNames<T>(game: string, room: T, key: string | undefined): T {
+  const before = opened.get(key ?? '')
+  if (!before) return room
+  const assets = new Set<string>()
+  visitMotions(room, owner => { if (typeof owner === 'string' && before.get(owner)?.size) assets.add(owner) })
+  let next: T | undefined
+  let changes = 0
+  for (const asset of assets) {
+    const now = motionIds(game, asset)
+    const names = new Map([...now].map(([name, id]) => [id, name]))
+    const renamed = new Map([...before.get(asset)!].flatMap(([from, id]): [string, string][] => {
+      const to = names.get(id)
+      // One linked to another motion of the game leaves its old name there, and rooms stay with it.
+      const stays = !now.has(from) && hasMotionPicture(registeredDirectory(game, asset), from)
+      return to && to !== from && !stays ? [[from, to]] : []
+    }))
+    if (renamed.size) changes += renameRoom(next ??= structuredClone(room), asset, renamed).changes
+  }
+  return next && changes ? next : room
+}
+/** Editors holding a motion name from before an import. Their draft has the new names; the editor itself must be opened again. */
+export const oldMotionSessions = new Set<string>()
+
+/** Whether the room in the game names motions its characters no longer have, or the same places name others in the working room.
+ * Read from the files, so it still holds after the app was closed. */
+export function installedRoomMotions(game: string, inGame: unknown, working: unknown): { missing: string[]; differs: boolean } {
+  const missing = new Set<string>()
+  const named = (room: unknown) => {
+    const names: unknown[] = []
+    const rest: unknown = structuredClone(isRecord(room) ? { actors: room.actors } : null)
+    visitMotions(rest, (_owner, record, key) => {
+      names.push(record[key])
+      delete record[key]
+    })
+    return { names, rest }
+  }
+  visitMotions(inGame, (owner, record, key) => {
+    const name = record[key]
+    if (typeof owner !== 'string' || !ASSET_NAME.test(owner) || typeof name !== 'string') return
+    const dir = registeredDirectory(game, owner)
+    if (existsSync(join(dir, 'asset.json')) && !hasMotionPicture(dir, name)) missing.add(name)
+  })
+  const [installed, work] = [named(inGame), named(working)]
+  return { missing: [...missing],
+    differs: isDeepStrictEqual(installed.rest, work.rest) && !isDeepStrictEqual(installed.names, work.names) }
 }
 
 // Only allow the explicit "다시 넣기" shortcut for the exact actor change made by this import.
@@ -75,20 +152,26 @@ export function motionReferences(game: string, dir: string, asset: string, names
   const changes = new Map<string, RoomChange>()
   const summary: string[] = []
   let lines = 0, draftCount = 0
+  const unread: string[] = []
+  const sessions: string[] = []
   function entries(folder: string) {
     const root = registrationPath(game, folder)
     return root.stat?.isDirectory() ? readdirSync(root.path, { withFileTypes: true }) : []
   }
-  function json(path: string) {
-    const raw = read(path)
-    if (!raw) return null
-    try { return JSON.parse(raw.toString('utf8')) as unknown }
-    catch { throw new Error('동작 이름을 바꿀 파일을 읽을 수 없습니다. ' + path) }
+  // One broken file keeps its old names. It does not stop the character.
+  function json(path: string, label: string) {
+    try {
+      const raw = read(path)
+      return raw && JSON.parse(raw.toString('utf8')) as unknown
+    } catch {
+      unread.push(label)
+      return null
+    }
   }
   for (const entry of entries('art/make')) {
     if (!entry.isDirectory() || !ASSET_NAME.test(entry.name)) continue
     const path = placement(entry.name)
-    const work = json(path)
+    const work = json(path, '방 ' + entry.name)
     const result = renameRoom(work, asset, names)
     if (!result.changes) continue
     writes.set(path, work)
@@ -98,14 +181,13 @@ export function motionReferences(game: string, dir: string, asset: string, names
   for (const entry of entries(drafts)) {
     if (!entry.isFile() || !draftName.test(entry.name)) continue
     const path = drafts + '/' + entry.name
-    const draft = json(path)
+    const draft = json(path, '방 초안 ' + entry.name)
     if (!isRecord(draft)) continue
     const base = renameRoom(draft.base, asset, names)
     const result = renameRoom(draft.placement ?? draft, asset, names)
     if (!base.changes && !result.changes) continue
-    // A live editor can still send its next queued edit with the old names.
-    draft.motionNamesChanged = true
     writes.set(path, draft)
+    sessions.push(draftName.exec(entry.name)![1])
     draftCount++
   }
   for (const [name, room] of installed) {
@@ -118,18 +200,22 @@ export function motionReferences(game: string, dir: string, asset: string, names
   if (rooms) summary.push(`방 ${rooms}곳`)
   if (draftCount) summary.push(`방 초안 ${draftCount}개`)
   const path = dir + '/' + ASSET_EFFECTS_FILE
-  const effects = json(path)
+  const effects = json(path, ASSET_EFFECTS_FILE)
   if (isRecord(effects) && isRecord(effects.targets)) {
     const entries = Object.entries(effects.targets)
     const count = entries.filter(([name]) => names.has(name)).length
-    const targets = Object.fromEntries(entries.map(([name, value]) => [names.get(name) ?? name, value]))
-    if (Object.keys(targets).length !== entries.length) throw new Error('새 동작 이름과 게임에서 정한 효과가 겹칩니다. ' + path)
+    // No motion has the new name yet, so effects already under it are left from one that is gone.
+    const taken = new Set(entries.flatMap(([name]) => names.get(name) ?? []))
+    const targets = Object.fromEntries(entries.filter(([name]) => names.has(name) || !taken.has(name))
+      .map(([name, value]) => [names.get(name) ?? name, value]))
     if (count) {
       writes.set(path, { ...effects, targets })
       summary.push(`동작 효과 ${count}곳`)
     }
   }
-  return { writes, summary: summary.join(', '), committed() {
+  return { writes, summary: summary.join(', '),
+    problem: unread.length ? unread.join(', ') + '은(는) 읽을 수 없어 동작 이름을 바꾸지 않습니다.' : null, committed() {
+    for (const session of sessions) oldMotionSessions.add(session)
     for (const [path, change] of changes) {
       if (isDeepStrictEqual(change.before, change.after)) pending.delete(path)
       else pending.set(path, change)

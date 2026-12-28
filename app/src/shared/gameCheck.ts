@@ -97,13 +97,16 @@ export function checkedAsset(view: CharacterView): CheckedAsset {
 export interface CheckedRoom { room: string; cells: Point[]; start: string }
 /** One thing standing in the size row, cropped to its painted pixels. */
 export interface StandingAsset extends CharacterSizeReference { kind: ReadyAssetKind; role?: AssetRole; scale: number }
-export interface GameCheckBase { rooms: CheckedRoom[]; kept: Record<string, string>; standing: StandingAsset[]; referenceHeight: number }
+/** A room in the game that names motions its characters no longer have, or others than its working file. */
+export interface OldMotionRoom { room: string; missing: string[]; differs: boolean }
+export interface GameCheckBase { rooms: CheckedRoom[]; oldMotions: OldMotionRoom[]; kept: Record<string, string>; standing: StandingAsset[]; referenceHeight: number }
 
 export interface CheckFacts {
   overview: AssetOverview | null
   map: GameMap | null
   notices: AixelNotices | null
   rooms: readonly CheckedRoom[]
+  oldMotions?: readonly OldMotionRoom[]
   assets: readonly CheckedAsset[]
   /** Looked up everywhere and used nowhere. */
   unused: readonly { type: 'asset' | 'effect' | 'sound'; id: string; title: string }[]
@@ -118,7 +121,7 @@ function doorProblem(map: GameMap, link: GameMapDoor['links'][number]): string |
   return to.layout && !to.layout.doors.some(({ id }) => id === link.exit) ? `「${to.title}」에 도착할 문이 없습니다` : null
 }
 
-function roomFindings({ map, overview, rooms }: CheckFacts): CheckFinding[] {
+function roomFindings({ map, overview, rooms, oldMotions = [] }: CheckFacts): CheckFinding[] {
   const found: CheckFinding[] = []
   const registered = new Set(overview?.registered.map(({ name }) => name))
   const room = (name: string): CheckPlace => ({ view: 'room', name, registered: registered.has(name) })
@@ -145,6 +148,10 @@ function roomFindings({ map, overview, rooms }: CheckFacts): CheckFinding[] {
     if (cells.length) found.push({ id: `room-cells:${name}`, mark: cells.join(' '), group: 'broken', title: shown?.title ?? name, says: `${start}에서 갈 수 없는 칸이 ${cells.length}칸 있습니다.`,
       picture: { kind: 'room', room: name, spots: cells }, open: room(name) })
   }
+  for (const { room: name, missing } of oldMotions) found.push({ id: `room-motions:${name}`, mark: missing.join(), group: missing.length ? 'broken' : 'old',
+    title: map?.rooms.find((entry) => entry.name === name)?.title ?? name, picture: { kind: 'room', room: name }, open: room(name),
+    says: missing.length ? `게임에 든 방이 지금 없는 동작을 씁니다: ${list(missing)}. 방에서 동작을 확인하고 게임에 다시 넣으세요.`
+      : '게임에 든 방의 동작이 작업 중인 방과 다릅니다. 게임에 다시 넣으세요.' })
   for (const row of [...overview?.registered ?? [], ...overview?.makes ?? []]) {
     const name = 'name' in row ? row.name : row.char
     const { tried } = row.room?.check ?? {}

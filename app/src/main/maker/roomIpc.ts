@@ -144,10 +144,10 @@ export function registerRoomIpc(ctx: MainContext): void {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
     }
   })
-  ipcMain.on(IPC.makerRoomDraft, (event, ...[gameId, room, session, placement, base]: InvokeArgs<'makerRoomDraft'>) => {
+  ipcMain.on(IPC.makerRoomDraft, (event, ...[gameId, room, session, placement, base, motionNames]: InvokeArgs<'makerRoomDraft'>) => {
     let result: InvokeResult<'makerRoomDraft'>
     try {
-      result = { ok: true, path: keepRoomDraft(getGame(gameId).path, room, session, placement, base) }
+      result = { ok: true, path: keepRoomDraft(getGame(gameId).path, room, session, placement, base, motionNames) }
     } catch (error) {
       result = { ok: false, message: error instanceof Error ? error.message : String(error) }
     }

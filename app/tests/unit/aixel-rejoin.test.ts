@@ -1,12 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport } from '../../src/main/assets/aixelImport'
 import * as registration from '../../src/main/assets/registrationTransaction'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { createBlankRoom, findAixelRooms, keepRoomDraft, oldMotionRooms, openRoom, publishRoom, refreshAixelRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import type { AixelImportApply, AixelImportPlan, RejoinAnswers } from '../../src/shared/aixelImport'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 import fixture from '../fixtures/aixel-bundle/export.json'
@@ -250,4 +252,198 @@ it('W306: keeps the game as it is and says what to do when the bundle changes af
   send(3, { 인사: { id: 5, fill: 11 } })
   expect(apply(next)).toMatchObject({ status: 'stale', why: expect.stringContaining('다시 고르세요') })
   expect(names()).toEqual(['인사'])
+})
+
+/** A work file of a room whose hero stands in `motion`. */
+function work(name: string, motion: string) {
+  const file = join(game, 'art/make', name, '05-map/placement.json')
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ version: 2, actors: [{ tag: 'npc', asset: shortName, idleMotion: motion }] }))
+  return () => JSON.parse(readFileSync(file, 'utf8')).actors[0].idleMotion
+}
+
+it('W312: moves the directions of two motions that trade names, with their rooms', () => {
+  start({ 걷기: { id: 1, fill: 10 }, '걷기-ne': { id: 2, of: '걷기', dir: 'ne', fill: 11 },
+    뛰기: { id: 3, fill: 20 }, '뛰기-ne': { id: 4, of: '뛰기', dir: 'ne', fill: 21 } })
+  skill('걷기')
+  const [walk, side] = [work('one', '걷기'), work('two', '뛰기-ne')]
+  send(2, { 뛰기: { id: 1, fill: 10 }, '뛰기-ne': { id: 2, of: '뛰기', dir: 'ne', fill: 11 },
+    걷기: { id: 3, fill: 20 }, '걷기-ne': { id: 4, of: '걷기', dir: 'ne', fill: 21 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect(['뛰기', '뛰기-ne', '걷기', '걷기-ne'].map(color)).toEqual([10, 11, 20, 21])
+  expect([installed().motions['뛰기-ne'].of, installed().motions['걷기-ne'].of]).toEqual(['뛰기', '걷기'])
+  expect([skillMotion(), walk(), side()]).toEqual(['뛰기', '뛰기', '걷기-ne'])
+})
+
+it.each([['rename', '새 이름'], ['skip', '인사'], ['link', '인사']] as const)('W312: rooms follow a renamed motion that also clashes in the game (%s)', (pick, name) => {
+  start({ 인사: { id: 1 } })
+  draw('손짓')
+  const room = work('one', '인사')
+  send(2, { 손짓: { id: 1 } })
+  const next = answer(pick)
+  expect(apply(next, Object.fromEntries(next.choices.map(({ id, kind }) => [id, { kind, pick: 'keep-game' }])) as AixelImportApply['answers']).status).toBe('updated')
+  expect(room()).toBe(name)
+  expect(names()).toContain(name)
+})
+
+it.each(['skip', 'link', 'rename'] as const)('W312: a motion can take the name of one that then stays where it is (%s)', pick => {
+  start({ x: { id: 1, fill: 10 }, y: { id: 2, fill: 20 } })
+  draw('z')
+  const [one, two] = [work('one', 'x'), work('two', 'y')]
+  send(2, { y: { id: 1, fill: 10 }, z: { id: 2, fill: 20 } })
+  let answers: RejoinAnswers = {}
+  for (let i = 0; i < 3; i++) {
+    const { rejoin } = plan(answers)
+    if (!rejoin) break
+    for (const { id, name } of rejoin.motions) answers = { ...answers, [id]: answers[id] ?? (name === 'z' && pick !== 'rename' ? { pick } : { pick: 'rename', name: name + ' 2' }) }
+  }
+  const next = plan(answers)
+  expect(next.rejoin).toBeUndefined()
+  expect(apply(next, Object.fromEntries(next.choices.map(({ id, kind }) => [id, { kind, pick: 'keep-game' }])) as AixelImportApply['answers']).status).toBe('updated')
+  expect([one(), two()].map(color)).toEqual([10, 20])
+})
+
+it('W312: names that differ only in case or jamo keep the game spelling, also when two trade names', () => {
+  start({ Walk: { id: 1, fill: 10 }, Run: { id: 2, fill: 20 } })
+  const room = work('one', 'Walk')
+  send(2, { walk: { id: 1, fill: 10 }, Run: { id: 2, fill: 20 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect([names(), room()]).toEqual([['Run', 'Walk'], 'Walk'])
+  send(3, { run: { id: 1, fill: 10 }, walk: { id: 2, fill: 20 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect([names(), color('Run'), color('Walk'), room()]).toEqual([['Run', 'Walk'], 10, 20, 'Run'])
+})
+
+it('W312: a normal map goes with its picture', () => {
+  start({ x: { id: 1, fill: 10 }, y: { id: 2, fill: 20 } })
+  writeFileSync(join(dir, 'x_n.png'), strip({ fill: 110 }))
+  send(2, { y: { id: 1, fill: 10 }, x: { id: 2, fill: 20 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect([existsSync(join(dir, 'x_n.png')), existsSync(join(dir, 'y_n.png'))]).toEqual([false, true])
+  send(3, { z: { id: 1, fill: 10 }, x: { id: 2, fill: 20 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect(color('z_n')).toBe(110)
+  send(4, { z: { id: 1, fill: 12 }, x: { id: 2, fill: 20 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect(color('z_n')).toBe(110)
+})
+
+it('W312: an unreadable room, draft or effect file does not stop the import, and is named', () => {
+  start({ 인사: { id: 1 } })
+  const good = work('good', '인사')
+  work('bad', '인사')
+  writeFileSync(join(game, 'art/make/bad/05-map/placement.json'), '{')
+  mkdirSync(join(game, 'art/make/folder/05-map/placement.json'), { recursive: true })
+  const drafts = join(game, '.workbench/room-drafts')
+  mkdirSync(drafts, { recursive: true })
+  writeFileSync(join(drafts, 'yard--12345678-1234-1234-1234-123456789012.json'), 'x')
+  writeFileSync(join(dir, 'asset-effects.json'), '[')
+  send(2, { 눈인사: { id: 1 } })
+  const next = plan()
+  expect(next.notes?.find(note => note.includes('읽을 수 없어'))).toMatch(/bad.*folder.*yard.*asset-effects/)
+  expect(apply(next)).toMatchObject({ status: 'updated', kept: expect.arrayContaining([expect.stringContaining('bad')]) })
+  expect(good()).toBe('눈인사')
+  expect(readFileSync(join(game, 'art/make/bad/05-map/placement.json'), 'utf8')).toBe('{')
+})
+
+it('W312: effects left on a motion the game no longer has give way to the renamed one', () => {
+  start({ 인사: { id: 1 } })
+  const file = join(dir, 'asset-effects.json')
+  writeFileSync(file, JSON.stringify({ version: 1, targets: { 눈인사: ['old'], 인사: ['mine'] } }))
+  send(2, { 눈인사: { id: 1 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(file, 'utf8')).targets).toEqual({ 눈인사: ['mine'] })
+})
+
+function publishedRoom(idleMotion?: string) {
+  cpSync('../godot/addons/workbench_play', join(game, 'addons/workbench_play'), { recursive: true })
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [40, 14] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  const opened = openRoom(game, made.room)
+  const saved = saveRoom(game, made.room, randomUUID(), opened.revision, { ...opened.placement, actors: [
+    { tag: 'player', asset: shortName, at: [116, 192], scale: 1, order: 0 },
+    { tag: 'npc', asset: shortName, at: [300, 192], scale: 1, order: 1, ...(idleMotion && { idleMotion }) }] }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const result = publishRoom(game, made.room, openRoom(game, made.room).revision)
+  if (!result.ok) throw new Error(result.message)
+  return made.room
+}
+
+it('W312: an edit made in an editor open since before the import is not lost and asks nothing', { timeout: 20000 }, () => {
+  start({ 인사: { id: 1 }, 앉기: { id: 2 } })
+  const room = publishedRoom('인사')
+  const open = openRoom(game, room), session = randomUUID()
+  send(2, { 앉기: { id: 1 }, 인사: { id: 2 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  const next = structuredClone(open.placement)
+  next.actors[1].at = [318, 192]
+  const draft = keepRoomDraft(game, room, session, next, open.placement, open.motionNames)
+  const saved = saveRoom(game, room, session, open.revision, next, false)
+  expect(saved).toMatchObject({ ok: false, draft, message: expect.stringContaining('동작 이름') })
+  const back = openRoom(game, room, draft)
+  expect(back.recovery).toBeUndefined()
+  expect(back.placement.actors[1]).toMatchObject({ at: [318, 192], idleMotion: '앉기' })
+})
+
+it('W312: an old name picked in an open editor does not reach a room that had none', { timeout: 20000 }, () => {
+  start({ 인사: { id: 1 } })
+  const room = publishedRoom()
+  const open = openRoom(game, room), session = randomUUID()
+  send(2, { 눈인사: { id: 1 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  // Edits that name no motion go on as before.
+  const moved = structuredClone(open.placement)
+  moved.actors[1].at = [318, 192]
+  keepRoomDraft(game, room, session, moved, open.placement, open.motionNames)
+  const saved = saveRoom(game, room, session, open.revision, moved, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const named = structuredClone(moved)
+  named.actors[1].idleMotion = '인사'
+  const draft = keepRoomDraft(game, room, session, named, moved, open.motionNames)
+  expect(saveRoom(game, room, session, saved.revision, named, false)).toMatchObject({ ok: false, draft })
+  expect(openRoom(game, room, draft).placement.actors[1]).toMatchObject({ at: [318, 192], idleMotion: '눈인사' })
+})
+
+it('W312: a room without a work file is not put in again with the old names', { timeout: 20000 }, () => {
+  start({ 인사: { id: 1 } })
+  const room = publishedRoom('인사')
+  rmSync(join(game, 'art/make', room, '05-map/placement.json'))
+  send(2, { 눈인사: { id: 1 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  const [target] = findAixelRooms(game, [{ kind: 'character', asset: shortName }])
+  const result = refreshAixelRoom(game, target, true)
+  const inGame = () => JSON.parse(readFileSync(join(game, 'assets/characters', room, 'map.json'), 'utf8')).actors[1].idleMotion
+  expect(result.ok ? inGame() : 'refused').not.toBe('인사')
+})
+
+it('W312: the files alone tell that a room in the game still names the old motions', { timeout: 20000 }, () => {
+  start({ 인사: { id: 1 }, 앉기: { id: 2 } })
+  const room = publishedRoom('인사')
+  expect(oldMotionRooms(game)).toEqual([])
+  send(2, { 앉기: { id: 1 }, 인사: { id: 2 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect(oldMotionRooms(game)).toEqual([{ room, missing: [], differs: true }])
+  send(3, { 눈인사: { id: 1 }, 앉기: { id: 2 } })
+  expect(apply(plan())).toMatchObject({ status: 'updated' })
+  expect(oldMotionRooms(game)).toEqual([{ room, missing: ['인사'], differs: true }])
+  expect(openRoom(game, room).legacyGameDifference).toContain('없는 동작을 씁니다(인사)')
+  const [target] = findAixelRooms(game, [{ kind: 'character', asset: shortName }])
+  expect(target.renamedMotions).toBe(true)
+  expect(refreshAixelRoom(game, target, true)).toMatchObject({ ok: true })
+  expect(oldMotionRooms(game)).toEqual([])
+  expect(openRoom(game, room).legacyGameDifference).toBeUndefined()
+})
+
+it('W312: an open editor keeps a name the game still has after its motion was linked to another', { timeout: 20000 }, () => {
+  start({ 인사: { id: 1 } })
+  draw('손짓')
+  const room = publishedRoom('인사')
+  const open = openRoom(game, room), session = randomUUID()
+  send(2, { 손짓: { id: 1 } })
+  const next = answer('link')
+  expect(apply(next, Object.fromEntries(next.choices.map(({ id, kind }) => [id, { kind, pick: 'keep-game' }])) as AixelImportApply['answers'])).toMatchObject({ status: 'updated' })
+  const moved = structuredClone(open.placement)
+  moved.actors[1].at = [318, 192]
+  keepRoomDraft(game, room, session, moved, open.placement, open.motionNames)
+  expect(saveRoom(game, room, session, open.revision, moved, false)).toMatchObject({ ok: true })
 })

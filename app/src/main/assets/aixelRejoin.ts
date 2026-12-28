@@ -60,16 +60,7 @@ export function rejoinMotions(bundle: Character, folder: string, dir: string, pa
 
   // A swap or chain frees its old names together, before any incoming name is assigned.
   const moving = new Set<string>()
-  for (const [root, names] of groups) {
-    if (aliases.has(bundle.motions.get(root)!.id)) continue
-    for (const name of names) {
-      const prior = byId.get(bundle.motions.get(name)!.id)
-      if (prior && motionKey(prior) !== motionKey(name)) moving.add(prior)
-    }
-  }
-  const destinations = new Map<string, string | null>()
-  for (const [root, names] of groups) {
-    if (root === '기준그림') continue
+  function place(root: string, names: string[]) {
     const entry = bundle.motions.get(root)!
     const prior = byId.get(entry.id)
     const target = prior && (aliases.has(entry.id) || motionKey(prior) === motionKey(root)) ? prior : root
@@ -79,21 +70,44 @@ export function rejoinMotions(bundle: Character, folder: string, dir: string, pa
       const match = taken.get(motionKey(candidate(name)))
       return match && !moving.has(match) && old.get(match) !== bundle.motions.get(name)!.id
     })
+    const compare = conflicts.includes(root) ? root : conflicts[0]
+    const gamePart = conflicts.length ? taken.get(motionKey(candidate(compare)))! : ''
+    const bytes = gamePart ? read(gamePart + '.png') : null
+    const id = sha256(JSON.stringify([bundle.hash, entry.id, gamePart, fileHash(bytes), current[gamePart]]))
+    return { entry, target, suffix, candidate, conflicts, compare, gamePart, bytes, id }
+  }
+  const roots = [...groups].filter(([root]) => root !== '기준그림')
+  for (const [root, names] of roots) {
+    if (aliases.has(bundle.motions.get(root)!.id)) continue
+    for (const name of names) {
+      const prior = byId.get(bundle.motions.get(name)!.id)
+      // A name in separate jamo cannot be given to another motion.
+      if (prior && prior === prior.normalize('NFC') && motionKey(prior) !== motionKey(name)) moving.add(prior)
+    }
+  }
+  // One that is skipped or linked elsewhere leaves its old name in the game, so the next in the chain is asked about too.
+  for (let size = -1; size !== moving.size;) {
+    size = moving.size
+    for (const [root, names] of roots) {
+      const { conflicts, id } = place(root, names)
+      const pick = conflicts.length ? answers?.[id]?.pick : undefined
+      if (pick === 'skip' || pick === 'link') for (const name of names) moving.delete(byId.get(bundle.motions.get(name)!.id) ?? '')
+    }
+  }
+  const destinations = new Map<string, string | null>()
+  for (const [root, names] of roots) {
+    const { entry, target, suffix, candidate, conflicts, compare, gamePart, bytes, id } = place(root, names)
     if (!conflicts.length) {
-      if (target !== root) aliases.add(entry.id)
+      if (motionKey(target) !== motionKey(root)) aliases.add(entry.id)
       for (const name of names) destinations.set(name, taken.get(motionKey(candidate(name))) ?? candidate(name))
       continue
     }
     const gameName = taken.get(motionKey(target)) ?? target
-    const compare = conflicts.includes(root) ? root : conflicts[0]
     const matches = conflicts.map(name => taken.get(motionKey(candidate(name)))!)
     const linkProblem = matches.some(name => sentIds.has(old.get(name) ?? '')) ? '게임의 이 동작은 새 묶음의 다른 동작과 이미 이어져 있습니다.'
       : matches.some(name => !Object.hasOwn(current, name)) ? '게임에 그림만 있고 동작 정보가 없어 이을 수 없습니다.'
         : matches.some(name => name !== name.normalize('NFC')) ? '게임 동작 이름의 한글 자모가 나뉘어 있어 이을 수 없습니다.' : null
-    const gamePart = taken.get(motionKey(candidate(compare)))!
     const next = bundle.motions.get(compare)!
-    const bytes = read(gamePart + '.png')
-    const id = sha256(JSON.stringify([bundle.hash, entry.id, gamePart, fileHash(bytes), current[gamePart]]))
     const suffixes = names.map(suffix)
     let index = 2
     while (suffixes.some(part => used.has(motionKey(root + ' ' + index + part)))) index++

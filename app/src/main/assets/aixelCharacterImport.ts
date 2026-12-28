@@ -597,6 +597,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   if (renames.size) read(CHARACTER_SETTINGS_FILE)
   const references = renames.size ? motionReferences(game, dir, gameAsset, renames, read, installed) : null
   if (references?.summary) notes.push(references.summary + '의 동작 이름도 함께 바꿉니다.')
+  if (references?.problem) notes.push(references.problem)
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -712,10 +713,14 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     if (typeof motion.of !== 'string' || !renames.has(motion.of)) continue
     layout.motions[name] = { ...motion, of: renames.get(motion.of) }
   }
-  for (const from of renames.keys()) {
-    delete layout.motions[from]
-    add(from + '.png', null)
-  }
+  // The game's own normal map and albedo go with their picture.
+  const companions = ['_n.png', '_albedo.png'].flatMap(end => [...renames].flatMap(([from, to]) => {
+    const bytes = readAsset(from + end)
+    return bytes && (renames.has(to) || !readAsset(to + end)) ? [{ from: from + end, to: to + end, bytes }] : []
+  }))
+  for (const from of [...renames.keys()].map(name => name + '.png').concat(companions.map(({ from }) => from))) add(from, null)
+  for (const { to, bytes } of companions) install(to, bytes)
+  for (const from of renames.keys()) delete layout.motions[from]
   for (const pair of plan.motions) {
     const { gameName, bundleName, motionId } = pair
     if (!motionId) continue
@@ -980,6 +985,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   const settings = renames.size ? renamedCharacterMotions(read(CHARACTER_SETTINGS_FILE), gameAsset, renames) : undefined
   if (settings !== undefined) add(CHARACTER_SETTINGS_FILE, registrationJsonBytes(settings), true)
   if (references?.summary) received.push(references.summary + '의 동작 이름도 함께 바꿨습니다.')
+  if (references?.problem) kept.push(references.problem)
   for (const [path, value] of references?.writes ?? []) add(path, registrationJsonBytes(value), true)
   for (const [hash, bytes] of context.basis) {
     const path = picturePath(maker, hash)

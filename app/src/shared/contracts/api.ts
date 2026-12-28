@@ -211,7 +211,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomImportPicture(gameId: string, room: string, from?: RoomPictureFrom): Promise<RoomPictureImport | null>
   makerRoomBackgrounds(gameId: string): Promise<RoomBackground[]>
   makerRoomLinkedIds(gameId: string, room: string): Promise<{ ok: true; ids: string[] } | { ok: false; message: string }>
-  makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
+  makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement, motionNames?: string): RoomDraftResult
   makerRoomAcknowledgeResize(gameId: string, room: string, id: string): Promise<RoomResizeReceipt[]>
   /** `afterAddonUpdate`: the editor puts the room in right after replacing the add-on; the whole add-on is checked first. */
   /** `version`: the saved version that goes in. The working room must still be that version; it is then marked as the one in the game. */

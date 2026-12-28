@@ -194,6 +194,8 @@ export interface RoomSnapshot {
   /** The game has scripts of its own: a moved cell may be written in them too. */
   ownCode?: true
   revision: string
+  /** Stands for the motion names the room was opened with. This editor's drafts send it back. */
+  motionNames?: string
   settings: MapSettings
   placement: RoomPlacement
   characterReferenceHeight?: number
