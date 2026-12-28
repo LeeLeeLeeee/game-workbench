@@ -255,7 +255,8 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
       const wallX = Math.abs(t.x - x) > 1e-7, wallY = Math.abs(t.y - y) > 1e-7
       if (wallX || wallY) {
         if (wall === 'stop') f.left = 0
-        else if (wall === 'return' && (s.x !== t.x || s.y !== t.y)) {
+        else if (wall === 'return' && (c.launch.again?.returning !== 'last' || f.primary) && (s.x !== t.x || s.y !== t.y)) {
+          if (c.launch.again?.returning) f.returning = true
           const way = forward(s.x - t.x, s.y - t.y), speed = Math.hypot(v.x, v.y)
           f.velocity = { x: way.x * speed, y: way.y * speed }
         } else {
@@ -264,6 +265,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
         }
         record(f.cast, 'wall', '벽/소품', {}, t)
       }
+      if (f.returning && f.velocity.x * (s.x - t.x) + f.velocity.y * (s.y - t.y) <= 0) delete f.returning
       for (const other of targets) {
         if (f.seen.length > hit.most) break
         if (!other.hp || f.seen.includes(other.id) || other.defense === 'invincible' && time < other.invincibleMs) continue
@@ -414,6 +416,14 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
                 delete t.knock
                 t.flight = { velocity: { x: way.x * launch.speed, y: way.y * launch.speed }, left: launch.ms,
                   cast, cause: contactSeq, floor: t.flight?.floor ?? t.y, seen: [t.id] }
+                if (launch.wall === 'return' && launch.again?.returning === 'last') {
+                  for (const other of targets) {
+                    if (!other.flight?.primary) continue
+                    delete other.flight.primary
+                    delete other.flight.returning
+                  }
+                  t.flight.primary = true
+                }
               } else t.knock = { age: 0, wall: false, delta: { x: away.x * force, y: away.y * force }, cast }
               if (t.hp === 0 && !t.flight) {
                 record(cast, 'kill', `${t.id} · 사망`, { ...info, hpBefore: 0, damage: 0, causeSeq: contactSeq }, t, undefined, shot ?? undefined)

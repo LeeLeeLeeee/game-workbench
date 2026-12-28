@@ -51,6 +51,7 @@ export interface PlayAddonState {
   shadowLift: boolean
   flatShadows: boolean
   launch: boolean
+  returnTarget: boolean
   statusEffect: boolean
   /** workbench_play.gd shakes and flashes as a skill says. */
   screenFeel: boolean

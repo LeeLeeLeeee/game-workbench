@@ -53,7 +53,7 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
   }
   if (!sameValue(before.skill.combat?.launch, after.skill.combat?.launch)) {
     const show = (l: typeof DEFAULT_COMBAT.launch): string => l
-      ? `${{ away: '멀리', keys: '누른 방향', up: '위로' }[l.to]} ${l.speed}px/초 · ${l.ms}ms · 충돌 피해 ${l.hit.damage} · 최대 ${l.hit.most}마리 · 전달 ${l.hit.pass}% · ${{ stop: '멈춤', bounce: '튕김', return: '돌아옴' }[l.wall]}${l.wall === 'return' ? ` · 놓치면 하트 ${l.again?.missHurts ?? 0}개` : ''}` : '끔'
+      ? `${{ away: '멀리', keys: '누른 방향', up: '위로' }[l.to]} ${l.speed}px/초 · ${l.ms}ms · 충돌 피해 ${l.hit.damage} · 최대 ${l.hit.most}마리 · 전달 ${l.hit.pass}% · ${{ stop: '멈춤', bounce: '튕김', return: '돌아옴' }[l.wall]}${l.wall === 'return' ? ` · ${l.again?.returning === 'last' ? '마지막으로 친 하나' : '모두'}${l.again?.returning ? ' (동그라미)' : ''} · 놓치면 하트 ${l.again?.missHurts ?? 0}개` : ''}` : '끔'
     out.push(`맞은 적 날리기 ${show(before.skill.combat?.launch)}→${show(after.skill.combat?.launch)}`)
   }
   // In words, as 맵 전투 names it (2026-11-22: the list showed the JSON).

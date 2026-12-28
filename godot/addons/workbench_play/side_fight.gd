@@ -19,7 +19,7 @@ var _near: NearMiss
 var _smooth_heads := {}
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
-const LAUNCH_API := 2
+const LAUNCH_API := 3
 const Combat = preload("combat.gd")
 const NEAR_MISS_API := 1 # Reports near misses to the hero in all three views.
 const TOUCH_API := 1 # An enemy set to `touch` hurts the hero it touches in a side room.
@@ -1009,6 +1009,7 @@ func _follow_skills(enemy: Dictionary) -> void:
 func _launch(enemy: Dictionary, f: Dictionary) -> void:
 	if enemy.mark.get("noLaunch", false) and not enemy.mark.has("spawn"):
 		return
+	Combat.select_return(f, enemies)
 	enemy.flight = f
 	if enemy.has("body") and not enemy.fly:
 		enemy.body.velocity = Vector2(0, f.velocity.y)
@@ -1075,9 +1076,10 @@ func _step_flights(delta: float) -> void:
 				_fall_on_path(enemy, at, next)
 			if not enemy.has("flight"):
 				break
-			if f.get("miss", 0) > 0 and f.velocity.dot(player.node.position - next) <= 0:
-				_missed_return(enemy, f.miss)
-				f.miss = 0
+			if f.has("miss") and f.velocity.dot(player.node.position - next) <= 0:
+				if enemy.hp > 0 and f.miss > 0:
+					_missed_return(enemy, f.miss)
+				f.erase("miss")
 			_hit_bodies(enemy, f)
 			if side and enemy.body.on_floor and f.velocity.y > 0 and (f.launch.to == "up" or f.velocity.x == 0):
 				f.left = 0

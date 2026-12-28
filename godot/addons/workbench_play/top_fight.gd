@@ -9,7 +9,7 @@ extends "side_fight.gd"
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
 const TOP_FOLLOW_API := 1
-const TOP_LAUNCH_API := 1
+const TOP_LAUNCH_API := 2
 const SHOT_AIM := 100000.0
 ## How near a wall a dash comes (combat.gd).
 const LUNGE_RADIUS := 6.0
@@ -365,15 +365,31 @@ func _face_toward(enemy: Dictionary, way: Vector2) -> void:
 	if absf(way.x) > 0.001 and (way.x < 0.0) != enemy.left:
 		_face(enemy, way.x < 0.0)
 
+## The old return has no marker. A harmless, defeated body still finishes its flight.
+func _draw_return(enemy: Dictionary, feet: Vector2) -> void:
+	if enemy.hp <= 0 or not enemy.has("flight"):
+		return
+	var f: Dictionary = enemy.flight
+	if not f.has("miss") or not f.launch.get("again", {}).has("returning"):
+		return
+	var half: float = enemy.body_height * 0.5
+	var center := to_local(feet) - Vector2(0, half)
+	var radius := maxf(half, _apart_width(enemy) * 0.5) + 5.0
+	draw_arc(center, radius, 0, TAU, 48, Color.WHITE, 5.0, true)
+	draw_arc(center, radius, 0, TAU, 48, Color("#087f9a"), 3.0, true)
+
 ## The health bar sits over the drawn picture, which a room with heights lifts above the ground point.
 func _draw() -> void:
 	_draw_shots()
 	var hud := _screen_hud()
 	for enemy in enemies:
-		if not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
+		if not is_instance_valid(enemy.node):
 			continue
 		var feet: Vector2 = enemy.sprite.global_position if is_instance_valid(enemy.sprite) else enemy.node.global_position
 		var top: Vector2 = to_local(feet) - Vector2(8, _bar_height(enemy))
+		_draw_return(enemy, feet)
+		if hud != null and hud.shows_boss(enemy):
+			continue
 		if not UiLook.enemy_bar.is_empty():
 			var units := _bar_units(enemy)
 			UiLook.draw_enemy(self, top - Vector2(8 * (units - 1), 0), units, float(enemy.hp) / enemy.max_hp)

@@ -63,7 +63,9 @@ export function combatSettingsProblems(value: unknown, version = 1): string[] {
     if (!isRecord(l) || !['away', 'keys', 'up'].includes(String(l.to)) || !['stop', 'bounce', 'return'].includes(String(l.wall)) ||
       !whole(l.speed, 1, 2000) || !whole(l.ms, 1, 10000) || !isRecord(l.hit) || !whole(l.hit.damage, 0, 9999) ||
       !whole(l.hit.most, 0, 100) || !whole(l.hit.pass, 0, 100) ||
-      (l.again !== undefined && (!isRecord(l.again) || (l.again.missHurts !== undefined && !whole(l.again.missHurts, 0, 99))))) errors.push('combat.launch: 날리는 방향, 속도, 시간과 충돌 값을 확인하세요.')
+      (l.again !== undefined && (!isRecord(l.again) ||
+        (l.again.returning !== undefined && l.again.returning !== 'all' && l.again.returning !== 'last') ||
+        (l.again.missHurts !== undefined && !whole(l.again.missHurts, 0, 99))))) errors.push('combat.launch: 날리는 방향, 속도, 시간과 충돌 값을 확인하세요.')
   }
   if (typeof v.flashColor !== 'string' || !HEX_COLOR.test(v.flashColor)) errors.push('combat.flashColor: #rrggbb 색이어야 합니다')
   if (version === 2 || v.delivery != null) errors.push(...deliveryProblems(v.delivery, version))
