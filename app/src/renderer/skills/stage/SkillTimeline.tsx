@@ -94,7 +94,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   const againOf = (of: SkillFile): number => Math.max(of.cooldownMs - castLead(of), endOf(of))
   const pinned = againOf(saved) > endOf(saved) + 1200
   const span = castLead(saved) + (pinned ? endOf(saved) + 400 : againOf(saved)) + 120
-  const scale = clamp((wide - NAMES - 80 - (status ? FOLD_WIDTH + RULES_WIDTH - 40 : 0)) / span, 0.2, 1.1), rest = castLead(saved)
+  const scale = clamp((wide - NAMES - 140 - (status ? FOLD_WIDTH + RULES_WIDTH - 40 : 0)) / span, 0.2, 1.1), rest = castLead(saved)
   const plainX = (clock: number): number => NAMES + (clock + rest) * scale, plainClock = (x: number): number => (x - NAMES) / scale - rest
   let fold: Fold | null = null
   const X = (clock: number): number => foldX(fold, clock, plainX)
@@ -106,7 +106,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
     const x = Math.max(againX, plainX(touch + Math.max(saved.staging.hitstop, saved.staging.shakeMs)) + 12), clock = plainClock(x)
     fold = { clock, x, scale: FOLD_WIDTH / Math.max(1, touch + STATUS_LIMITS.ms.max - clock) }
   }
-  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 140, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0, range ? X(range.stops[range.stops.length - 1]) + 24 : 0)
+  const total = Math.max(wide, X(endOf(skill)) + 60, againX + 190, fold ? fold.x + FOLD_WIDTH + RULES_WIDTH : 0, range ? X(range.stops[range.stops.length - 1]) + 24 : 0)
   const toClock = (clientX: number): number => foldClock(fold, clientX - (tracks.current?.getBoundingClientRect().left ?? 0) + (tracks.current?.scrollLeft ?? 0), plainClock)
   const ms = (dx: number): number => dx / scale
 
@@ -189,7 +189,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   const { staging } = skill
   const hitName = fight.outcome === 'block' ? '막으면' : '맞으면'
   const ready = nextCastMs(skill, fight)
-  const againText = (way === 'dash' && !boxes.length) || ready === skill.cooldownMs ? `${ready / 1000}초마다` : `${fight.outcome === 'miss' ? '빗나가면' : hitName} ${seconds(ready)}`
+  const result = way === 'dash' && !boxes.length ? '' : fight.outcome === 'miss' ? '빗나가면 ' : hitName + ' '
   const stopBy = (now: SkillFile, by: number): SkillFile => setStaging(now, { hitstop: clamp(Math.round(now.staging.hitstop + by), 0, 200) })
   const still = (now: SkillFile): SkillFile => now
   const hits = boxes.length > 0 || way === 'projectile' || way === 'area'
@@ -367,8 +367,11 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
           onClick={(event) => { if (event.detail === 0) { seek(starts[frame]); press({ kind: 'cut', frame }, `${frame + 1}번 컷`, event.currentTarget) } }}>{attack && <CutPicture art={attack} frame={frame} width={long * scale - 2} />}</button>)}
         <div className="st-rest" style={{ left: X(motionStop), width: Math.max(2, combat.recoveryMs * scale) }}>{combat.recoveryMs * scale > 44 ? '회복' : ''}</div>
         <button type="button" className="st-grip st-tall" data-grip="recovery" aria-label={`회복 ${seconds(combat.recoveryMs)}`} style={{ left: X(endOf(skill)), color: '#8f8f8f' }} onPointerDown={(event) => pull(event, (now, dx) => recoverBy(now, ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => recoverBy(now, (dx || -dy) * 10)))} />
-        <button type="button" className="st-again" data-grip="again" aria-label="다시 쓰기까지" style={{ left: againX }} onPointerDown={(event) => pull(event, (now, dx) => againBy(now, pinned ? dx * 20 : ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => againBy(now, (dx || -dy) * 50)))} />
-        <span className="st-again-text" style={{ left: againX }}><StageNumber text={againText} value={skill.cooldownMs / 1000} label="다시 쓰기까지 초" onValue={(value) => change((now) => ({ ...now, cooldownMs: clamp(Math.round(value * 1000), 0, 60000) }))} /></span>
+        <button type="button" className="st-again" data-grip="again" aria-label="재사용 시간 조절" style={{ left: againX }} onPointerDown={(event) => pull(event, (now, dx) => againBy(now, pinned ? dx * 20 : ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => againBy(now, (dx || -dy) * 50)))} />
+        <span className="st-again-text" style={{ left: againX }}>
+          <span>재사용 <StageNumber text={`${skill.cooldownMs / 1000}초`} value={skill.cooldownMs / 1000} label="재사용 시간 초" onValue={(value) => change((now) => ({ ...now, cooldownMs: clamp(Math.round(value * 1000), 0, 60000) }))} /></span>
+          <span>{result}다음 공격까지 {seconds(ready)}</span>
+        </span>
       </div>
       {tips && <div className="st-tip-row">
         <span className="st-name">이동(px){tips.cuts.some(cut => cut?.body) && <><br />상대까지</>}</span>
