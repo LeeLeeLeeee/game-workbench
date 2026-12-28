@@ -20,6 +20,7 @@ vi.mock('react', async (original) => {
     !!deps && !!state.deps && deps.length === state.deps.length && deps.every((d, i) => Object.is(d, state.deps![i]))
   return { ...await original<typeof import('react')>(),
     useId: () => 'a',
+    useContext: () => undefined,
     useState: (initial: unknown) => {
       const state = slot()
       if (!('value' in state)) state.value = typeof initial === 'function' ? (initial as () => unknown)() : initial

@@ -1,3 +1,4 @@
+import { duplicateGameLabels } from '../shared/gameLabels'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -538,7 +539,7 @@ export function registerConfigIpc(
       const game = getGame(gameId)
       const options: MessageBoxOptions = {
         type: 'question',
-        message: `“${game.displayName ?? game.name}”을 Workbench 목록에서 뺄까요?`,
+        message: `“${duplicateGameLabels(loadConfig().games).get(game.id) ?? game.displayName ?? game.name}”을 Workbench 목록에서 뺄까요?`,
         detail: '게임 폴더와 파일은 그대로 남습니다.',
         buttons: ['취소', '목록에서 빼기'],
         defaultId: 0,

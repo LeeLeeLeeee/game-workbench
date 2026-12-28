@@ -448,6 +448,20 @@ it('backs up duplicate game IDs, then keeps both folders independently selectabl
   expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ games: [first], last })
 })
 
+it('names the folder when asking to remove one of two games with the same name', async () => {
+  const games = ['겨울', '여름'].map((folder) => ({ id: folder, path: join(h.dir, folder), name: 'game' }))
+  writeFileSync(file, JSON.stringify({ games }))
+  const { dialog } = await import('electron')
+  const { invoke, loadConfig } = await register()
+  const asked = (): string => (vi.mocked(dialog.showMessageBoxSync).mock.lastCall!.at(-1) as unknown as { message: string }).message
+  vi.mocked(dialog.showMessageBoxSync).mockReturnValueOnce(1)
+  invoke('removeGame', '여름', true)
+  expect(asked()).toContain('“game · 여름”')
+  expect(loadConfig().games).toMatchObject([{ id: '겨울', name: 'game' }])
+  invoke('removeGame', '겨울', true)
+  expect(asked()).toContain('“game”')
+})
+
 it('preserves unrecognized settings through unrelated saves', async () => {
   const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', editor: { scale: 2 } }
   const last = { gameId: 'mine', tab: 'todo', item: null, panel: 'future' }

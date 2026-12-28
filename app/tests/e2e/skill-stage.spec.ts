@@ -73,6 +73,7 @@ test.beforeEach(async () => {
   skill({ ...slash, activeEnd: 2, hitboxes: [{ id: 'near', from: 1, to: 1, group: 1, box: { x: 4, y: -60, width: 50, height: 40 } }, { id: 'far', from: 2, to: 2, group: 2, box: { x: 30, y: -50, width: 60, height: 30 } }] })
   skill(newSkill('arrow', '화살', 'hunter', '쏘기', 4, 1, 'projectile'))
   skill(newSkill('thrust', '찌르기', 'spear', '공격', 4, 1, 'melee'))
+  skill({ ...newSkill('roll', '구르기', 'hunter', '쏘기', 4, 1, 'dash'), hitboxes: [] })
   const effect = join(game, 'assets/effects/sparks')
   mkdirSync(effect, { recursive: true })
   writeFileSync(join(effect, 'effect.json'), JSON.stringify({ version: 1, id: 'sparks', name: '불티', description: '', style: 'sparks',
@@ -394,4 +395,15 @@ test('W232: 옛 형식 스킬도 무대로 열리고, 옮기거나 공격 방식
   expect(read('no-way').hitboxes?.[0].box).toEqual({ x: 7, y: -58, width: 41, height: 33 })
   // Back to the file as it was opened, which is not saved over.
   await expect(stage().getByRole('button', { name: '되돌리기' })).toBeEnabled()
+})
+
+test('재사용 시간과 다시 쓸 수 있는 때를 나눠 적고, 때리지 않는 피하기에는 공격이라고 적지 않는다', async () => {
+  const again = stage().locator('.st-again-text')
+  await open('화살')
+  await expect(again).toContainText(/재사용 [\d.]+초(맞으면|빗나가면) 다음 공격까지 [\d.]+초/)
+  await open('찌르기')
+  await expect(again).toContainText(/재사용 [\d.]+초(맞으면|빗나가면) 다음 공격까지 [\d.]+초/)
+  await open('구르기')
+  await expect(again).toContainText(/재사용 [\d.]+초다시 쓰기까지 [\d.]+초/)
+  await expect(again).not.toContainText('공격')
 })

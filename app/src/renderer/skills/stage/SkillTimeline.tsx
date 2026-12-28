@@ -189,7 +189,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   const { staging } = skill
   const hitName = fight.outcome === 'block' ? '막으면' : '맞으면'
   const ready = nextCastMs(skill, fight)
-  const result = way === 'dash' && !boxes.length ? '' : fight.outcome === 'miss' ? '빗나가면 ' : hitName + ' '
+  const nextText = way === 'dash' && !boxes.length ? '다시 쓰기까지' : `${fight.outcome === 'miss' ? '빗나가면' : hitName} 다음 공격까지`
   const stopBy = (now: SkillFile, by: number): SkillFile => setStaging(now, { hitstop: clamp(Math.round(now.staging.hitstop + by), 0, 200) })
   const still = (now: SkillFile): SkillFile => now
   const hits = boxes.length > 0 || way === 'projectile' || way === 'area'
@@ -370,7 +370,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
         <button type="button" className="st-again" data-grip="again" aria-label="재사용 시간 조절" style={{ left: againX }} onPointerDown={(event) => pull(event, (now, dx) => againBy(now, pinned ? dx * 20 : ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => againBy(now, (dx || -dy) * 50)))} />
         <span className="st-again-text" style={{ left: againX }}>
           <span>재사용 <StageNumber text={`${skill.cooldownMs / 1000}초`} value={skill.cooldownMs / 1000} label="재사용 시간 초" onValue={(value) => change((now) => ({ ...now, cooldownMs: clamp(Math.round(value * 1000), 0, 60000) }))} /></span>
-          <span>{result}다음 공격까지 {seconds(ready)}</span>
+          <span>{nextText} {seconds(ready)}</span>
         </span>
       </div>
       {tips && <div className="st-tip-row">
