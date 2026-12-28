@@ -3,6 +3,17 @@ import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
 import { initialTerrainOrder, moveTerrainInOrder } from '../../../shared/maker/terrainOrder'
 
+export function withTerrainSlip(room: RoomPlacement, id: string, value: number, all: boolean): RoomPlacement {
+  if (room.view === 'side') return room
+  const slip = Math.max(0, Math.min(100, Math.round(value)))
+  const terrains = room.terrains.map((item) => {
+    if ((!all && item.id !== id) || (item.pass ?? 'walk') !== 'walk' || (item.slip ?? 0) === slip) return item
+    const { slip: _old, ...rest } = item
+    return slip ? { ...rest, slip } : rest
+  })
+  return terrains.every((item, i) => item === room.terrains[i]) ? room : { ...room, terrains }
+}
+
 /** Thicker pieces are blocks to climb around, not ledges. */
 const LEDGE_ROWS = 2
 

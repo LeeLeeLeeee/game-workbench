@@ -579,6 +579,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
       return {
         ...entry,
         ...(draft.pass !== original?.pass && { pass: draft.pass }),
+        ...(draft.slip !== original?.slip && { slip: draft.slip }),
         ...((draft.draw === false) !== (original?.draw === false) && { draw: draft.draw }),
         ...(draft.label !== original?.label && { label: draft.label })
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ledgePasses, withTerrainPass } from '../../src/renderer/assets/maker/terrainPaint'
+import { ledgePasses, withTerrainPass, withTerrainSlip } from '../../src/renderer/assets/maker/terrainPaint'
 import { readTerrainReviewSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 
@@ -58,4 +58,15 @@ describe('a pit', () => {
     expect(withTerrainPass(top, 'air', 'hazard').terrainOrder?.[0]).toBe('air')
     expect(withTerrainPass(top, 'air', 'block').terrainOrder).toBeUndefined()
   })
+})
+
+it('sets slip for one or all walkable terrains without changing the underlying colours or hazards', () => {
+  const ice = room(['....'], { view: 'quarter', terrains: [...empty.terrains,
+    { id: 'snow', name: '눈', color: '#ffffff', pass: 'walk' }, { id: 'sea', name: '바다', color: '#0000ee', pass: 'hazard' }] })
+  const one = withTerrainSlip(ice, 'air', 50, false)
+  expect(one.terrains.map((t) => t.slip)).toEqual([50, undefined, undefined, undefined])
+  const all = withTerrainSlip(one, 'air', 100, true)
+  expect(all.terrains.map((t) => t.slip)).toEqual([100, undefined, 100, undefined])
+  expect(withTerrainSlip(all, 'air', 0, true)).toEqual(ice)
+  expect(withTerrainSlip(empty, 'air', 100, true)).toBe(empty)
 })

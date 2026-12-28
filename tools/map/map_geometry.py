@@ -172,6 +172,7 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not entries("terrains", lambda t: isinstance(t.get("id"), str) and t["id"] in ids
                    and t.get("pass") in allowed and type(t.get("draw", True)) is bool
+                   and type(t.get("slip", 0)) is int and 0 <= t.get("slip", 0) <= 100
                    and ("label" not in t or terrain_label(t["label"]))
                    and ("material" not in t or asset_name(t["material"]))):
         return False

@@ -43,6 +43,7 @@ export interface PlayAddonState {
   status: boolean
   /** It also plays a status made from an effect (status.effect). */
   noLaunch: boolean
+  slip: boolean
   shadowLift: boolean
   launch: boolean
   statusEffect: boolean
