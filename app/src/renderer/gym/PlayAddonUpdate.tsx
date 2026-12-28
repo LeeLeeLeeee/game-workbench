@@ -72,6 +72,7 @@ const featureAddons = {
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },
   status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' },
   follow: { missing: (state: PlayAddonState) => !state.follow, subject: '쫓아오기와 돌진 순서', particle: '를' },
+  hitMs: { missing: (state: PlayAddonState) => !state.hitMs, subject: '맞는 시간', particle: '을' },
   noLaunch: { missing: (state: PlayAddonState) => !state.noLaunch, subject: '날아가지 않음', particle: '을' },
   slip: { missing: (state: PlayAddonState) => !state.slip, subject: '미끄러운 바닥', particle: '을' },
   shadowLift: { missing: (state: PlayAddonState) => !state.shadowLift, subject: '높이에 따른 그림자 조절', particle: '을' },

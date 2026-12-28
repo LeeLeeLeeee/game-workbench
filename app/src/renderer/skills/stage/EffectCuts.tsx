@@ -45,7 +45,7 @@ function LayerCuts({ image, layer, multiple, skill, fight, index, left, scale, c
   const { hit, picked, delay, match, move } = effectPeak(skill, ref, fight, layer, peak, cuts)
   const delta = match?.delta ?? 0
   const label = !picked ? '정점 컷을 고르세요' : !hit ? '맞지 않음' : !match ? '나오지 않음' :
-    delta === 0 ? '맞는 때와 같음 · 0ms' : `${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}`
+    delta === 0 ? '명중과 동시에 · 0ms' : `${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}`
   const patch = (part: Partial<typeof ref>) => change(now => ({ ...now, effects: now.effects.map((item, i) => i === index ? { ...item, ...part } : item) }))
   return <div className="st-row st-peaks">
     <span className="st-name" title={layer.id}>{multiple ? layer.id : '정점'}</span>

@@ -659,7 +659,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const locked = writing ? '저장 중' : side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : old ? '옛 형식' : null
   const olderFeature = usesLayerEffect ? 'effectLayers' : !onStage || usesEffects ? 'effects' : null
   const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
-    <PlayAddonUpdate gameId={gameId} features={[...(draft.combat?.launch ? ['launch'] as const : []), ...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status === undefined ? [] : resolveStatus(draft, statuses.named)?.effect ? ['statusEffect'] as const : ['status'] as const), ...(hasFeel(draft) ? ['screenFeel'] as const : [])]} install inline />
+    <PlayAddonUpdate gameId={gameId} features={[...(draft.hitboxes?.some(box => box.hitMs !== undefined) ? ['hitMs'] as const : []), ...(draft.combat?.launch ? ['launch'] as const : []), ...(olderFeature ? [olderFeature] as const : []), ...(draft.combat?.status === undefined ? [] : resolveStatus(draft, statuses.named)?.effect ? ['statusEffect'] as const : ['status'] as const), ...(hasFeel(draft) ? ['screenFeel'] as const : [])]} install inline />
   </div>
   const openGameNames = (): void => {
     setNamesOpen(!namesOpen)
@@ -712,7 +712,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} named={statuses.named} bundle={mapBundle} scene={mapScene} attacker={mapAttacker} target={mapTarget}
       map={mapAsset} prop={mapProp} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
   </>
-  const boxCard = <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)}
+  const boxCard = <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)} cuts={durationsOf(draftMotion) ?? []}
     characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => { setHistory(({ back }) => ({ back: [...back.slice(-99), stepOf({})], forth: [] })); setDraft((prior) => prior && { ...prior, ...patch }) }} view={combatView} />
   const soundPicks = <>
     <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) sound.unlock(); setSoundOn(e.target.checked) }} />합성 타격음</label>

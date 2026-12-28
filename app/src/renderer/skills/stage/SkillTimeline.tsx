@@ -1,6 +1,6 @@
 import { smoothSheet } from '../../assets/sprite'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { attackBoxes, castLead, castLength, deliveryOf, shotsOf } from '../../../shared/play/combatPrimitives'
+import { attackBoxes, boxEnd, castLead, castLength, deliveryOf, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, type CombatBox } from '../../../shared/play/types'
 import { effectNeedsContact, type EffectFile, type SkillFile } from '../../../shared/playAssets'
 import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../../shared/paths'
@@ -117,8 +117,8 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
     arrowKeys((dx, dy) => change((from) => step(from, dx || -dy)))(event)
   }
   /** A band: its middle moves it, its ends change when it begins and stops. */
-  const band = ({ key, what, label, from, to, color, move, start, stop, step, stepStart, stepStop, drop, height = 18, look, top }: {
-    key: string; what: TimelinePick; label: string; from: number; to: number; color: string; height?: number
+  const band = ({ key, what, label, from, to, color, move, start, stop, step, stepStart, stepStop, drop, height = 18, look, top, limited }: {
+    limited?: number; key: string; what: TimelinePick; label: string; from: number; to: number; color: string; height?: number
     move: (now: SkillFile, by: number) => SkillFile; start?: (now: SkillFile, by: number) => SkillFile; stop?: (now: SkillFile, by: number) => SkillFile
     /** One press of an arrow key. */
     step: (now: SkillFile, by: number) => SkillFile; stepStart?: (now: SkillFile, by: number) => SkillFile; stepStop?: (now: SkillFile, by: number) => SkillFile
@@ -126,10 +126,11 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   }): ReactNode => {
     const pressed = (at: Element): void => { if (what.kind === 'box') onBox(what.id); press(what, label, at) }
     const grip = (side: 'start' | 'stop', at: number, make: (now: SkillFile, by: number) => SkillFile, by: (now: SkillFile, by: number) => SkillFile): ReactNode =>
-      <button type="button" className="st-grip" data-grip={`${key}-${side}`} aria-label={`${label} ${side === 'start' ? '시작' : '끝'}`} style={{ left: X(at) }}
+      <button type="button" className="st-grip"
+        title={what.kind === 'box' ? side === 'stop' ? '끌면 ms 단위로 조절 · 컷 경계에 붙음 · 방향키로 한 컷씩' : '시작 컷 바꾸기' : undefined} data-grip={`${key}-${side}`} aria-label={`${label} ${side === 'start' ? '시작' : '끝'}`} style={{ left: X(at) }}
         onPointerDown={(event) => pull(event, (now, dx) => make(now, ms(dx)))} onKeyDown={arrowKeys((dx, dy) => change((now) => by(now, dx || -dy)))} />
     return <>
-      <button type="button" className="st-band" data-band={key} data-on={same(picked as TimelinePick | null, what) || (what.kind === 'box' && box === what.id) || undefined} aria-label={`${label} ${seconds(from)}부터 ${seconds(to)}까지`}
+      <button type="button" className="st-band" title={what.kind === 'box' ? '눌러서 맞는 시간 입력 · 끌어서 컷 이동 · 오른쪽 끝은 ms 단위' : undefined} data-band={key} data-on={same(picked as TimelinePick | null, what) || (what.kind === 'box' && box === what.id) || undefined} aria-label={`${label} ${seconds(from)}부터 ${seconds(to)}까지`}
         style={{ left: X(from), width: Math.max(6, X(to) - X(from)), height, background: color }}
         onPointerDown={(event) => { const node = event.currentTarget, high = top && event.clientY - node.getBoundingClientRect().top < 7; pull(event, (now, dx, dy) => high ? top(now, dy) : move(now, ms(dx)), { click: () => pressed(node), look: look ? () => (look === 'from' ? from : to) : undefined }) }}
         onKeyDown={(event) => {
@@ -139,7 +140,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
         }} />
       {start && grip('start', from, start, stepStart ?? start)}
       {stop && grip('stop', to, stop, stepStop ?? stop)}
-      <span className="st-ms" style={{ left: X(Math.max(to, from + 6 / scale)) + 10 }}>{seconds(to - from)}</span>
+      <span className="st-ms" style={{ left: X(Math.max(to, from + 6 / scale)) + 10 }}>{what.kind === 'box' ? `${to - from}ms${limited ? ` · ${limited}ms 중 컷 끝까지만` : ''}` : seconds(to - from)}</span>
     </>
   }
 
@@ -157,13 +158,13 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   const boxes = attackBoxes(skill)
   const boxLanes = way !== 'melee' && way !== 'dash' ? null : boxes.map(({ id }, index) => {
     const entry = (now: SkillFile): { from: number; to: number } => attackBoxes(now).find((one) => one.id === id) ?? boxes[index]
-    const { from, to } = entry(skill), name = boxes.length > 1 ? `맞는 때 ${index + 1}` : '맞는 때'
+    const { from, to, hitMs } = boxes[index], name = boxes.length > 1 ? `맞는 시간 ${index + 1}` : '맞는 시간'
     const slide = (now: SkillFile, cut: number): SkillFile => { const at = entry(now), long = at.to - at.from, first = clamp(cut, 0, cuts - 1 - long); return edit.setBoxCuts(now, id, first, first + long, cuts) }
-    const open = (now: SkillFile, cut: number): SkillFile => { const at = entry(now); return edit.setBoxCuts(now, id, clamp(cut, 0, at.to), at.to, cuts) }
-    const shut = (now: SkillFile, edge: number): SkillFile => { const at = entry(now); return edit.setBoxCuts(now, id, at.from, clamp(edge - 1, at.from, cuts - 1), cuts) }
-    return lane(`box-${id}`, name, COLOR.hit, band({ key: `box-${index}`, what: { kind: 'box', id }, label: name, from: starts[from], to: starts[to + 1] ?? motionEnd, color: COLOR.hit,
-      move: (now, by) => slide(now, snap(entry(now).from, by)), start: (now, by) => open(now, snap(entry(now).from, by)), stop: (now, by) => shut(now, snap(entry(now).to + 1, by)),
-      step: (now, by) => slide(now, entry(now).from + by), stepStart: (now, by) => open(now, entry(now).from + by), stepStop: (now, by) => shut(now, entry(now).to + 1 + by),
+    const open = (now: SkillFile, cut: number): SkillFile => edit.setHitStart(now, id, cut, durations)
+    return lane(`box-${id}`, name, COLOR.hit, band({ key: `box-${index}`, what: { kind: 'box', id }, label: name, from: starts[from], to: boxEnd(boxes[index], starts), color: COLOR.hit,
+      limited: hitMs && hitMs > starts[to + 1] - starts[from] ? hitMs : undefined,
+      move: (now, by) => slide(now, snap(entry(now).from, by)), start: (now, by) => open(now, snap(entry(now).from, by)), stop: (now, by) => edit.dragHitEnd(now, id, durations, by, 6 / scale),
+      step: (now, by) => slide(now, entry(now).from + by), stepStart: (now, by) => open(now, entry(now).from + by), stepStop: (now, by) => edit.stepHitEnd(now, id, durations, by),
       drop: boxes.length > 1 || way === 'dash' ? (now) => edit.removeBox(now, id) : undefined }))
   })
   const goAt = (now: SkillFile, by: number): SkillFile => edit.setStart(now, Math.min(cuts - 1, snap(now.activeStart, by)), cuts)
@@ -359,7 +360,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
       <div className="st-cuts" onPointerDown={(event) => { if (event.target === event.currentTarget) scrub(event) }}>
         <span className="st-name">{attack ? `컷 ${cuts}` : '동작 없음'}</span>
         {lead > 0 && <div className="st-wait" style={{ left: X(-lead), width: lead * scale }}>{lead * scale > 70 ? `${lead / 1000}초 기다림` : ''}</div>}
-        {durations.map((long, frame) => <button key={frame} type="button" className="st-cut" data-frame={frame} data-hit={(hits && frame === skill.hitFrame) || undefined} aria-label={`${frame + 1}번 컷${frame === skill.hitFrame ? ', 맞는 컷' : ''}`} style={{ left: X(starts[frame]), width: Math.max(4, long * scale - 2) }}
+        {durations.map((long, frame) => <button key={frame} type="button" className="st-cut" data-frame={frame} data-hit={(hits && frame === skill.hitFrame) || undefined} aria-label={`${frame + 1}번 컷${frame === skill.hitFrame ? ', 대표 컷' : ''}`} style={{ left: X(starts[frame]), width: Math.max(4, long * scale - 2) }}
           onPointerDown={(event) => { const node = event.currentTarget; drag(event, { move: (_dx, _dy, at) => seek(clamp(toClock(at.clientX), -lead, lastClock)), click: () => { seek(starts[frame]); press({ kind: 'cut', frame }, `${frame + 1}번 컷`, node) } }) }}
           onContextMenu={(event) => { event.preventDefault(); if (!locked) onNewEvent(frame) }}
           onClick={(event) => { if (event.detail === 0) { seek(starts[frame]); press({ kind: 'cut', frame }, `${frame + 1}번 컷`, event.currentTarget) } }}>{attack && <CutPicture art={attack} frame={frame} width={long * scale - 2} />}</button>)}

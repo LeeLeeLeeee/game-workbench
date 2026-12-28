@@ -228,7 +228,12 @@ export interface SkillSound {
   volume: number
 }
 
-export interface AttackBox extends FrameBox { group: number }
+export const MIN_HIT_MS = 34 // One 30 Hz frame, rounded up. Never extend the selected cuts.
+export interface AttackBox extends FrameBox {
+  group: number
+  /** Cast time from the start of 'from'. Absent means through the end of 'to'. */
+  hitMs?: number
+}
 export interface AnchorKey { frame: number; x: number; y: number }
 
 /** S4 필드(motionEvents·hits·feedbacks)는 FeedbackFields. v2에서만 읽는다. */

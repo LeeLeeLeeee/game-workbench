@@ -83,6 +83,11 @@
 .ss-pill button { border: 0; border-radius: 6px; background: var(--graphite); cursor: pointer; }
 
 .ss-root .cs-pop { z-index: 60; background: #171717; }
+.ss-hit-time { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 8px 10px; border-bottom: 1px solid var(--iron); }
+.ss-hit-time label { color: #ff8597; font-weight: 600; }
+.ss-hit-time input { width: 66px; padding: 5px; text-align: right; background: #20181c; color: white; border: 1px solid #ff8597; border-radius: 5px; font: inherit; }
+.ss-hit-time span { margin-left: auto; color: #ccc; }
+.ss-hit-time button { background: #333; border-color: #555; }
 .ss-pop-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ss-pop-column { display: grid; gap: 6px; }
 .ss-pictures { display: flex; flex-wrap: wrap; gap: 4px; max-width: 540px; }

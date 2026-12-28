@@ -1,7 +1,7 @@
 import type { CombatBox } from '../../shared/combat'
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
-import { hitFramePatch } from '../../shared/skillStage'
-import { TOP_HURTBOX } from '../../shared/play/types'
+import { cutAt, cutStarts, hitFramePatch } from '../../shared/skillStage'
+import { MIN_HIT_MS, TOP_HURTBOX } from '../../shared/play/types'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { attackBoxes, skillEffectReferences, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
 
@@ -71,7 +71,7 @@ export function skillEffectsSummary(skill: SkillFile, nameOf: (id: string) => st
 /** 제목 아래 한 줄. */
 export function summaryLine(skill: SkillFile, durations: readonly number[] | null, nameOf: (id: string) => string | undefined): string {
   const way = wayOf(skill)
-  const parts = [way ? DELIVERY_WORDS[way].name : '공격 방식 미정', `판정 ${skill.activeStart + 1}~${skill.activeEnd + 1}번`, `맞는 컷 ${skill.hitFrame + 1}`]
+  const parts = [way ? DELIVERY_WORDS[way].name : '공격 방식 미정', `판정 ${skill.activeStart + 1}~${skill.activeEnd + 1}번`, `대표 컷 ${skill.hitFrame + 1}`]
   if (way !== 'projectile' && way !== 'area') parts.push(`닿는 거리 ${reachOf(skill)}px`)
   parts.push(`피해 ${skill.damage}`)
   if (durations) {
@@ -103,21 +103,32 @@ export function nextBoxId(boxes: readonly { id: string }[], stem = 'box'): strin
   for (let n = boxes.length + 1; ; n++) if (!boxes.some((b) => b.id === `${stem}-${n}`)) return `${stem}-${n}`
 }
 
+/** The cuts `from`~`to` of a box, no longer than it hits now; null when it is over before them. */
+export function boxPart(b: AttackBox, from: number, to: number, cuts: readonly number[]): AttackBox | null {
+  if (from > to) return null
+  if (b.hitMs === undefined) return { ...b, from, to }
+  const { hitMs, ...whole } = b, starts = cutStarts(cuts), end = starts[b.from] + hitMs
+  if (starts[from] >= end) return null
+  return end >= starts[to + 1] ? { ...whole, from, to } : { ...whole, from, to: cutAt(cuts, end - 1), hitMs: Math.max(MIN_HIT_MS, end - starts[from]) }
+}
+
 /** Splits `id` so `frame` gets its own copy (same group): 4~5번 → 4번 + 5번. */
-export function splitBox(boxes: readonly AttackBox[], id: string, frame: number): AttackBox[] {
+export function splitBox(boxes: readonly AttackBox[], id: string, frame: number, cuts: readonly number[]): AttackBox[] {
   const index = boxes.findIndex((b) => b.id === id)
   const b = boxes[index]
   if (!b || b.from === b.to || frame < b.from || frame > b.to) return [...boxes]
   const parts: AttackBox[] = []
   const used = [...boxes]
-  const piece = (from: number, to: number, keep: boolean): AttackBox => {
-    const next = { ...b, box: { ...b.box }, from, to, id: keep ? b.id : nextBoxId(used) }
+  const piece = (from: number, to: number, keep: boolean): void => {
+    const part = boxPart(b, from, to, cuts)
+    if (!part) return
+    const next = { ...part, box: { ...b.box }, id: keep ? b.id : nextBoxId(used) }
     if (!keep) used.push(next)
-    return next
+    parts.push(next)
   }
-  if (b.from < frame) parts.push(piece(b.from, frame - 1, true))
-  parts.push(piece(frame, frame, b.from === frame))
-  if (b.to > frame) parts.push(piece(frame + 1, b.to, false))
+  piece(b.from, frame - 1, true)
+  piece(frame, frame, b.from === frame)
+  piece(frame + 1, b.to, false)
   return [...boxes.slice(0, index), ...parts, ...boxes.slice(index + 1)]
 }
 

@@ -43,6 +43,7 @@ export interface PlayAddonState {
   /** workbench_play.gd puts the status of a skill on whom it hits. */
   status: boolean
   /** It also plays a status made from an effect (status.effect). */
+  hitMs: boolean
   noLaunch: boolean
   follow: boolean
   slip: boolean

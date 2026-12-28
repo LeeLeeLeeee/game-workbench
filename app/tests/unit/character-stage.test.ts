@@ -101,6 +101,11 @@ describe('changing the settings', () => {
     expect(stage.closeReach(skill('melee'), 32)).toBe(1.25)
     expect(stage.closeReach(skill('dash'), 32)).toBe(3.25)
     expect(stage.closeReach(skill('projectile'), 32)).toBeUndefined()
+    const rush = { ...skill('dash'), motion: 'rush', activeStart: 0 }
+    rush.combat!.dashMs = 100
+    expect(stage.closeReach(rush, 32, [{ ...motion('rush'), durations: [100] }])).toBe(3.25)
+    rush.hitboxes![0].hitMs = 51
+    expect(stage.closeReach(rush, 32, [{ ...motion('rush'), durations: [100] }])).toBe(2.25)
   })
   it('splits the health into at most three phases and copies the attacks in use', () => {
     const plain = [{ skill: 'a', to: 2 }]

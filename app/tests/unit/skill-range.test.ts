@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { saveHurtboxes } from '../../src/main/assets/hurtboxes'
 import { layoutStage } from '../../src/renderer/gym/effects'
 import { placeTarget } from '../../src/renderer/gym/stagePlacement'
+import { proposedAttack } from '../../src/renderer/skills/AgentBoxProposal'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
 import {
   editableBoxes, firstContact, groundAt, legacyRepeat, outsideBoxes, reachOf, setGround, splitBox, summaryLine, timingOf, toggleActive, wayOf
@@ -28,7 +29,7 @@ describe('스킬 화면 계산', () => {
     expect(wayOf(area)).toBe('area')
     expect(legacyRepeat(area)).toBe(true)
     expect(legacyRepeat({ ...area, combat: { ...area.combat, delivery: { ...area.combat.delivery, maxHits: 1 } } })).toBe(false)
-    expect(summaryLine(spider(1), DURATIONS, () => undefined)).toMatch(/^공격 방식 미정 · 판정 4~5번 · 맞는 컷 5 · 닿는 거리 48px · 피해 2/)
+    expect(summaryLine(spider(1), DURATIONS, () => undefined)).toMatch(/^공격 방식 미정 · 판정 4~5번 · 대표 컷 5 · 닿는 거리 48px · 피해 2/)
   })
 
   it('gives the real next-cast time, longer than the written cooldown', () => {
@@ -39,9 +40,19 @@ describe('스킬 화면 계산', () => {
   })
 
   it('splits a two-frame box so one frame can move on its own, same attack group', () => {
-    const boxes = splitBox(editableBoxes(spider()), 'attack', 3)
+    const boxes = splitBox(editableBoxes(spider()), 'attack', 3, DURATIONS)
     expect(boxes.map((b) => [b.id, b.from, b.to, b.group])).toEqual([['attack', 3, 3, 1], ['box-2', 4, 4, 1]])
     expect(reachOf({ ...spider(), hitboxes: boxes })).toBe(48)
+  })
+
+  it('gives the parts of a shortened box no more time than it had', () => {
+    const whole = { ...editableBoxes(spider())[0], from: 2, to: 5, hitMs: 200 }
+    const parts = (hitMs: number, frame: number) => splitBox([{ ...whole, hitMs }], 'attack', frame, DURATIONS).map((b) => [b.from, b.to, b.hitMs])
+    expect(parts(270, 3)).toEqual([[2, 2, undefined], [3, 3, undefined], [4, 4, 50]])
+    expect(parts(200, 2)).toEqual([[2, 2, undefined], [3, 3, 40]])
+    const cut = (frame: number) => ({ frame, attack: { x: 0, y: -9, width: 9, height: 9 }, hurt: null, ground: { frame, x: 0, y: 0 } })
+    const skill = { ...spider(), activeStart: 2, activeEnd: 5, hitboxes: [whole] }
+    expect(proposedAttack(skill, [cut(2), cut(3), cut(4)], DURATIONS).map((b) => [b.from, b.to, b.hitMs])).toEqual([[2, 2, undefined], [3, 3, 40]])
   })
 
   it('turns judgement on and off only at the ends of the active span', () => {
@@ -55,7 +66,7 @@ describe('스킬 화면 계산', () => {
   it('finds the first frame touching a target inside the reach', () => {
     const hurt = [{ x: -12, y: -30, width: 24, height: 30 }]
     expect(firstContact(spider(), 40, hurt)).toBe(3)
-    const raised = splitBox(editableBoxes(spider()), 'attack', 3).map((b) => b.from === 3 ? { ...b, box: { x: 22, y: -60, width: 20, height: 12 } } : b)
+    const raised = splitBox(editableBoxes(spider()), 'attack', 3, DURATIONS).map((b) => b.from === 3 ? { ...b, box: { x: 22, y: -60, width: 20, height: 12 } } : b)
     expect(firstContact(spider(), 40, hurt, raised)).toBe(4)
     expect(firstContact(spider(), 61, hurt)).toBeNull()
   })

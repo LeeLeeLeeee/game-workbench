@@ -5,7 +5,7 @@ import type { SkillBoxFrame, SkillBoxParts } from '../../shared/skillAgentTools'
 import { errorText } from '../input'
 import { RoomPicks } from '../assets/maker/RoomPicks'
 import { Button, Spinner } from '../ui'
-import { boxesAt, editableBoxes, groundAt, isActive, nextBoxId, wayOf } from './skillRange'
+import { boxPart, boxesAt, editableBoxes, groundAt, isActive, nextBoxId, wayOf } from './skillRange'
 import './skillAgentTools.css'
 
 type Display = 'current' | 'proposal' | 'alternate'
@@ -167,20 +167,24 @@ const bySize = ({ parts, areas }: SkillBoxParts, frame: number): { id: string; l
   return box ? [{ id, label, box }] : []
 }).sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height)
 
-function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[]): AttackBox[] {
+export function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[], cuts: readonly number[]): AttackBox[] {
   let boxes = editableBoxes(skill)
   const group = boxes.length ? Math.min(...boxes.map((b) => b.group)) : 1
   for (const { frame, attack } of frames) {
     if (!attack || !isActive(skill, frame)) continue
     const at = boxesAt(skill, frame, boxes).filter((b) => b.group === group)
+    const old = boxesAt(skill, frame).filter((b) => b.group === group), now = old.flatMap((b) => boxPart(b, frame, frame, cuts) ?? [])
+    if (old.length && !now.length) continue // Its hit is over before this cut.
+    const hitMs = now.length && now.every((b) => b.hitMs !== undefined) ? Math.max(...now.map((b) => b.hitMs!)) : undefined
     const used = [...boxes]
     const id = nextBoxId(used, 'part')
     boxes = [...boxes.flatMap((b) => {
       if (!at.includes(b)) return [b]
-      const tail = { ...b, id: b.from < frame ? nextBoxId(used, 'part-tail') : b.id, from: frame + 1 }
-      used.push(tail)
-      return [...(b.from < frame ? [{ ...b, to: frame - 1 }] : []), ...(b.to > frame ? [tail] : [])]
-    }), { id, group, from: frame, to: frame, box: attack }]
+      const head = boxPart(b, b.from, frame - 1, cuts), rest = boxPart(b, frame + 1, b.to, cuts)
+      const tail = rest && { ...rest, id: head ? nextBoxId(used, 'part-tail') : b.id }
+      if (tail) used.push(tail)
+      return [head, tail].filter((part) => part !== null)
+    }), { id, group, from: frame, to: frame, box: attack, ...(hitMs !== undefined && { hitMs }) }]
   }
   return boxes.sort((a, b) => a.group - b.group || a.from - b.from)
 }
@@ -188,8 +192,8 @@ function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[]): AttackBox[] 
 const boxText = (box: CombatBox | undefined | null): string => box ? `x ${box.x} y ${box.y} ${box.width}×${box.height}` : '없음'
 const displays: [Display, string][] = [['current', '현재 값'], ['proposal', '제안 값'], ['alternate', '번갈아 보기']]
 
-export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view = 'side' }: {
-  gameId: string; skill: SkillFile; set: (patch: Partial<SkillFile>) => void; frame: number; characterTitle: string; view?: CombatView
+export function AgentBoxCard({ gameId, skill, set, frame, cuts, characterTitle, view = 'side' }: {
+  gameId: string; skill: SkillFile; set: (patch: Partial<SkillFile>) => void; frame: number; cuts: readonly number[]; characterTitle: string; view?: CombatView
 }) {
   const proposal = useContext(Proposal)
   if (!proposal?.state.opened) return null
@@ -206,7 +210,7 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view =
   const currentAttack = boxesAt(skill, frame).sort((a, b) => a.group - b.group)[0]
   const ground = groundAt(skill, frame)
   const accept = async (): Promise<void> => {
-    const hitboxes = hasAttack ? proposedAttack(skill, frames) : []
+    const hitboxes = hasAttack ? proposedAttack(skill, frames, cuts) : []
     const patch = { hitboxes, hitbox: hitboxes[0]?.box ?? skill.hitbox,
       anchors: weapon ? skill.anchors : { ...skill.anchors, ground: frames.filter((row) => row.frame <= 63).map((row) => row.ground) } }
     const parsed = parseSkill(skillDefinition({ ...skill, ...patch }))

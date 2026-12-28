@@ -3,7 +3,7 @@ import { ARENA_H, arenaProblems, blocked, deliveryOf, simulateArena, type ArenaP
 import { activeHurtboxes, damageForGroup, feedbackTimeBudget, itemDamage, objectHitGroups, shotStart, singleCast } from '../../shared/arenaCombat'
 import { contactPoint, rectangle } from '../../shared/arenaGeometry'
 import { DEFAULT_COMBAT, frameAt, type CaseActual, type Expectation, type SkillCase, type SkillChecksFile, type TargetExpectation, type UnavailableCase } from '../../shared/combat'
-import { castLead, castLength, shotsOf } from '../../shared/play/combatPrimitives'
+import { boxActive, castLead, castLength, shotsOf } from '../../shared/play/combatPrimitives'
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
 
 const eventNames: Record<CombatEvent['kind'], string> = { cast: '시전', spawn: '공격 물체 생성', motion: '동작 사건', hit: '명중', block: '방어',
@@ -144,7 +144,9 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
       const frame = frameAt(t - lead, durations)
       const distance = d.kind === 'dash' ? c.dashDistance * Math.min(1, (t - start) / c.dashMs) : 0
       const origin = pointAt(Math.min(314, attacker.x + distance), attacker.y)
-      for (const { box, from, to, group } of definitions) if (from <= frame && frame <= to) {
+      for (const entry of definitions) {
+        if (!boxActive(entry, frame, t - lead, durations)) continue
+        const { box, group } = entry
         boxes.push({ at: t, group, shape: rectangle(skill.version === 1 && view === 'top' ? { ...box, y: -box.height / 2 } : box, origin, facing, view) })
       }
     }

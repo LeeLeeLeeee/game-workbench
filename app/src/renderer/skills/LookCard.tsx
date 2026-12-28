@@ -35,11 +35,11 @@ function LookComparison({ report }: { report: SkillLookReport }) {
   const timing = shot?.frame != null ? asFrame(shot.frame) : shot ? `${shot.timeMs}ms` : '구별 못 함'
   const diffs = [
     comparison.delivery === 'different' ? `공격 방식 (${way(read.delivery)} ↔ ${way(expected.delivery)})` : null,
-    comparison.timing === 'different' ? `맞는 때 (${timing} ↔ ${asFrame(expected.frame)})` : null
+    comparison.timing === 'different' ? `맞는 시간 (${timing} ↔ ${asFrame(expected.frame)})` : null
   ].filter(Boolean)
   const unclear = [
     comparison.delivery === 'unclear' ? '공격 방식' : null,
-    comparison.timing === 'unclear' ? '맞는 때' : null
+    comparison.timing === 'unclear' ? '맞는 시간' : null
   ].filter(Boolean)
   return <>
     {diffs.length > 0 && <p><b>다름</b> · {diffs.join(' · ')}</p>}

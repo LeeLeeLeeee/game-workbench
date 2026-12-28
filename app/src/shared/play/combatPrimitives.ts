@@ -1,4 +1,23 @@
 import { ARENA_H, ARENA_W, DEFAULT_DELIVERY, type ArenaArea, type AttackBox, type CombatBox, type Delivery, type SkillFile, type SkillShots } from './types'
+import { frameStart } from '../skillFeedback'
+
+export function boxActive(entry: AttackBox, frame: number, clock: number, durations: readonly number[]): boolean {
+  return frame >= entry.from && frame <= entry.to && (entry.hitMs === undefined || clock < frameStart(durations, entry.from) + entry.hitMs)
+}
+
+export function boxEnd(entry: AttackBox, starts: readonly number[]): number {
+  const end = starts[entry.to + 1] ?? starts[starts.length - 1]
+  return entry.hitMs === undefined ? end : Math.min(end, starts[entry.from] + entry.hitMs)
+}
+
+/** How far ahead a strike or a dash hits. With a box time set, a dash counts only what it covers by then. */
+export function directReach(skill: SkillFile, cuts?: readonly number[]): number {
+  const entries = attackBoxes(skill), dash = deliveryOf(skill)?.kind === 'dash' ? skill.combat : undefined
+  if (!dash || !cuts || entries.every(({ hitMs }) => hitMs === undefined)) return Math.max(0, ...entries.map(({ box }) => box.x + box.width)) + (dash?.dashDistance ?? 0)
+  const starts = Array.from({ length: cuts.length + 1 }, (_, frame) => frameStart(cuts, frame))
+  return Math.max(0, ...entries.map((entry) => entry.box.x + entry.box.width +
+    dash.dashDistance * Math.min(1, Math.max(0, boxEnd(entry, starts) - 1 - starts[skill.activeStart]) / dash.dashMs)))
+}
 
 export function attackBoxes(skill: SkillFile): AttackBox[] {
   return skill.version === 1 ? [{ id: 'legacy', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] : skill.hitboxes ?? []

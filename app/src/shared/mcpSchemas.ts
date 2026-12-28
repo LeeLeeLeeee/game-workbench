@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 import { DEFAULT_COMBAT, MAX_WARN_LEAD_MS, MAX_WINDOW_MS } from './combat'
-import { MAX_BOX } from './play/types'
+import { MAX_BOX, MIN_HIT_MS } from './play/types'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from './display'
 import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, PARAM_SPECS, PLAY_ID, STAGING_SPECS, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
@@ -172,7 +172,8 @@ const skillBody = {
   activeEnd: frame0('발동 끝'),
   hitbox: box.optional().describe('v1 재생 기록의 공격 상자'),
   hitboxes: z.array(z.object({ id: assetId('공격 상자'), from: frame0('켜지는 첫 프레임'), to: frame0('켜지는 마지막 프레임'),
-    group: z.number().int().positive(), box })).max(256).optional().describe('v2 공격 상자. 돌진은 빈 목록이면 때리지 않음(구르기). 같은 그룹은 대상당 한 번만 피해를 줌. x는 발밑에서 앞으로. y는 옆보기 게임에서 몸 높이(위가 −), 위보기(쿼터뷰) 게임에서는 발밑 바닥에서 겨눈 쪽의 오른편 거리(오른쪽을 겨누면 화면 아래, 가운데에 두려면 y = −높이 ÷ 2)'),
+    group: z.number().int().positive(), box,
+    hitMs: z.number().int().min(MIN_HIT_MS).optional().describe('from 컷 시작부터 맞는 시간(ms). to 컷 끝을 넘지 않음. 없으면 to 컷 끝까지') })).max(256).optional().describe('v2 공격 상자. 돌진은 빈 목록이면 때리지 않음(구르기). 같은 그룹은 대상당 한 번만 피해를 줌. x는 발밑에서 앞으로. y는 옆보기 게임에서 몸 높이(위가 −), 위보기(쿼터뷰) 게임에서는 발밑 바닥에서 겨눈 쪽의 오른편 거리(오른쪽을 겨누면 화면 아래, 가운데에 두려면 y = −높이 ÷ 2)'),
   anchors: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/),
     z.array(z.object({ frame: frame0('기준점 프레임'), x: z.number().min(-256).max(256), y: z.number().min(-256).max(256) }))).optional(),
   combat: combat.optional(),

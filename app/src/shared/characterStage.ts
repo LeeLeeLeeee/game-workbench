@@ -7,7 +7,7 @@ import type { CharacterView, MotionView, SkillEntry } from './types'
 import { findNamedMotion } from './motionUse'
 import motionNames from './motionNames.json'
 import { withNewBox } from './skillStage'
-import { deliveryOf } from './play/combatPrimitives'
+import { deliveryOf, directReach } from './play/combatPrimitives'
 import type { CombatBox, CombatView, Delivery, SkillFile } from './play/types'
 import { defaultHitFrame, newSkill } from './playAssets'
 
@@ -102,18 +102,18 @@ export function ownSkills(entries: readonly SkillEntry[], character: string): Sk
 }
 
 /** How far ahead a skill strikes, in px (side_fight.gd _reach). */
-export function skillReach(skill: SkillFile, tile: number): number {
+export function skillReach(skill: SkillFile, tile: number, motions: readonly StageMotion[] = []): number {
   const kind = deliveryOf(skill)?.kind
   if (kind === 'projectile' || kind === 'area') return FIGHTER_DEFAULTS.thrownSight * tile
-  const far = Math.max(0, ...(skill.hitboxes ?? []).map(({ box }) => box.x + box.width))
-  const reach = kind === 'dash' ? far + (skill.combat?.dashDistance ?? 0) : far
+  const motion = motions.find(({ name }) => name === skill.motion)
+  const reach = directReach(skill, motion && motionMs(motion))
   return reach > 0 ? reach : tile
 }
 
 /** How many cells ahead a hit or a dash reaches; a thrown or a ground attack is not kept near by it. */
-export function closeReach(skill: SkillFile, tile: number): number | undefined {
+export function closeReach(skill: SkillFile, tile: number, motions?: readonly StageMotion[]): number | undefined {
   const kind = deliveryOf(skill)?.kind
-  return kind === 'projectile' || kind === 'area' ? undefined : skillReach(skill, tile) / tile
+  return kind === 'projectile' || kind === 'area' ? undefined : skillReach(skill, tile, motions) / tile
 }
 
 /** What an enemy fights with when no distances are set: its first attack, and for a boss a thrown one besides. */
@@ -128,9 +128,9 @@ export function plainAttacks(skills: readonly SkillFile[], tag: FighterTag): Ski
 const halfCell = (cells: number): number => Math.round(cells * 2) / 2
 
 /** The same as distances, to show faintly and to write down before the first change. */
-export function plainDistances(skills: readonly SkillFile[], tag: FighterTag, tile: number): CharacterAttack[] {
+export function plainDistances(skills: readonly SkillFile[], tag: FighterTag, tile: number, motions?: readonly StageMotion[]): CharacterAttack[] {
   return plainAttacks(skills, tag).map((skill, index, all) => ({ skill: skill.id,
-    to: index > 0 ? FIGHTER_DEFAULTS.thrownSight : Math.max(0.5, Math.min(all.length > 1 ? 11.5 : 99, halfCell(skillReach(skill, tile) / tile))) }))
+    to: index > 0 ? FIGHTER_DEFAULTS.thrownSight : Math.max(0.5, Math.min(all.length > 1 ? 11.5 : 99, halfCell(skillReach(skill, tile, motions) / tile))) }))
 }
 
 export const plainKeys = (skills: readonly SkillFile[]): Partial<Record<SkillKey, string>> => {
