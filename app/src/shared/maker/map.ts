@@ -159,12 +159,18 @@ export const actorEndsGame = ({ tag, end }: { tag: string; end?: true }): boolea
 export interface MapSpawn { list: string[]; gapMs: number }
 export const MAX_SPAWNS = 30
 export const SPAWN_GAP = { min: 500, max: 8000, step: 500 } as const
+export interface TalkAfter {
+  hero?: { asset: string; idle?: string; move?: string }
+  speakerIdle?: string
+}
+
 /** `face`: the character whose picture is the portrait. Missing shows the words only. */
 export interface MapTalk {
   lines: string[]
   face?: string
   portrait?: 'large' | 'box'
-  lineMotions?: { line: string; motion: string | null; bubble?: true; heroMotion?: string; speakerMotion?: string }[]
+  again?: 'off' | { line: string }
+  lineMotions?: { line: string; motion: string | null; bubble?: true; heroMotion?: string; speakerMotion?: string; after?: TalkAfter }[]
 }
 
 // An older editor can change lines without changing lineMotions.
@@ -513,12 +519,17 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
   const spawnList = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
     integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0
+  const motion = (value: unknown) => value === undefined || (typeof value === 'string' && !!value.trim())
+  const after = (value: unknown) => isRecord(value) && motion(value.speakerIdle) &&
+    (value.hero === undefined || (isRecord(value.hero) && name(value.hero.asset) && motion(value.hero.idle) && motion(value.hero.move)))
   const talk = (value: unknown) => isRecord(value) && Array.isArray(value.lines) && value.lines.length >= 1 && value.lines.length <= MAX_TALK_LINES &&
     value.lines.every((line) => typeof line === 'string' && line.trim() !== '' && line.length <= MAX_TALK_LENGTH) && (value.face === undefined || name(value.face)) &&
     (value.portrait === undefined || value.portrait === 'large' || value.portrait === 'box') &&
+    (value.again === undefined || value.again === 'off' || (isRecord(value.again) && typeof value.again.line === 'string' &&
+      !!value.again.line.trim() && value.again.line.length <= MAX_TALK_LENGTH)) &&
     (value.lineMotions === undefined || (Array.isArray(value.lineMotions) && value.lineMotions.length <= MAX_TALK_LINES &&
       value.lineMotions.every(row => isRecord(row) && typeof row.line === 'string' && row.line.length <= MAX_TALK_LENGTH && (row.bubble === undefined || row.bubble === true) &&
-        [row.heroMotion, row.speakerMotion].every(name => name === undefined || (typeof name === 'string' && name.trim() !== '')) &&
+        motion(row.heroMotion) && motion(row.speakerMotion) && (row.after === undefined || after(row.after)) &&
         (row.motion === null || (typeof row.motion === 'string' && row.motion.trim() !== '')))))
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>

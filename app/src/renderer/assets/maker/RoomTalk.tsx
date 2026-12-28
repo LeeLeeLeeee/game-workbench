@@ -4,7 +4,7 @@ import { roomPreview, type roomFrame, type RoomPlacement, type RoomSnapshot } fr
 import { calm, Expressions, faceName, FaceThumb, TalkScreen } from '../Portrait'
 import { roomAssetName, RoomThumb } from './RoomThumb'
 import { bodyChoices, bodyPose, TalkBodies, useBodies, type Role } from './TalkBodies'
-import { talkFace, withLine } from './talkEdit'
+import { afterLine, talkFace, withLine, type AfterSlot } from './talkEdit'
 
 export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, change, close }: {
   gameId: string; actor: RoomPlacement['actors'][number]; map: RoomPlacement; room: RoomSnapshot; frame: ReturnType<typeof roomFrame>
@@ -46,7 +46,21 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const [picker, pick] = useState<Role>()
   const [hover, show] = useState<string>()
   const chosen = (role: Role) => picker === role && hover !== undefined ? hover : rows[at]?.[role]
-  const heroMotion = chosen('heroMotion'), speakerMotion = chosen('speakerMotion')
+  const [afterTab, setAfterTab] = useState(false)
+  const [previewMode, setPreview] = useState<'during' | 'idle' | 'move'>('idle')
+  const [writing, setWriting] = useState(false)
+  const again = draft?.again
+  const oneLine = writing || typeof again === 'object'
+  const after = rows[at]?.after
+  const changedHero = after?.hero && after.hero.asset !== hero?.asset
+  const previewAfter = afterTab && !playing && previewMode !== 'during'
+  const prior = rows.slice(0, at + Number(previewAfter)).map(row => row.after)
+  const travel = prior.filter(change => change?.hero?.asset === hero?.asset).map(change => change?.hero)
+  const rest = prior.findLast(change => change?.speakerIdle)?.speakerIdle
+  const state = previewAfter && previewMode === 'move' ? 'move' : 'idle'
+  const heroMotion = (!previewAfter && chosen('heroMotion')) || travel.findLast(change => change?.[state])?.[state]
+  const speakerMotion = (!previewAfter && chosen('speakerMotion')) || rest || (previewAfter ? actor.idleMotion : undefined)
+  const smooth = room.actors[asset]?.display === 'smooth' || (hero && room.actors[hero.asset]?.display === 'smooth')
   const roles = ['heroMotion', 'speakerMotion'] as const
   const person = (role: Role) => role === 'heroMotion' ? hero?.asset : asset
   const choices = (role: Role) => bodyChoices(bodies[person(role) ?? ''])
@@ -67,7 +81,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
     else delete row[role]
     list[at] = row
     const next = { ...draft, lineMotions: list }
-    if (!list.some(r => r.motion || r.bubble || r.heroMotion || r.speakerMotion)) {
+    if (!list.some(r => r.motion || r.bubble || r.heroMotion || r.speakerMotion || r.after)) {
       const { lineMotions, ...plain } = next
       return save(plain)
     }
@@ -139,6 +153,32 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
     list[at] = { ...row, ...(useBubble && { bubble: true }) }
     save({ ...draft, lineMotions: list })
   }
+  function repeat(mode: MapTalk['again'], editing = false) {
+    if (!draft) return
+    setWriting(editing)
+    const { again, ...plain } = draft
+    save(mode ? { ...plain, again: mode } : plain)
+  }
+  function field(slot: AfterSlot, role: Role, value?: string) {
+    const title = slot === 'move' ? '걷기' : '대기'
+    const options = choices(role)
+    const gone = value && !options.some(m => m.name === value)
+    return <label>{title}<select aria-label={(role === 'heroMotion' ? '주인공 ' : '상대 ') + title}
+      disabled={disabled || playing || !text.trim()} value={value ?? ''} onChange={e => {
+        if (!draft) return
+        setPreview(slot === 'move' ? 'move' : 'idle')
+        save(afterLine(draft, at, hero?.asset, slot, e.target.value))
+      }}>
+      <option value="">그대로</option>
+      {gone && <option disabled value={value}>{value} · 없어진 동작</option>}
+      {[true, false].map(loop => {
+        const group = options.filter(m => (m.loop !== false) === loop)
+        return group.length > 0 && <optgroup key={String(loop)} label={loop ? '되풀이' : '한 번 · 끝에서 멈춤'}>
+          {group.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
+        </optgroup>
+      })}
+    </select></label>
+  }
   function finish() {
     save(draft)
     close()
@@ -154,8 +194,9 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         play(true)
       }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
       <button onClick={finish}>닫기</button></header>
+    <div className={'pt-stage' + (smooth ? ' pt-smooth' : '') + (previewAfter ? ' pt-after-preview' : '')}>
     <TalkScreen {...{ gameId, width, height, info, large, replay }}
-      background={heroMotion || speakerMotion ? <TalkBodies key={at + '-' + replay} {...{ map, room, frame, actor, hero, bodies, heroMotion, speakerMotion, sx, sy }} /> : background} motion={current}
+      background={heroMotion || speakerMotion ? <TalkBodies key={at + '-' + replay} {...{ map, room, frame, actor, hero, bodies, heroMotion, speakerMotion, sx, sy, loop: previewAfter, standing: !!speakerMotion && (previewAfter || !chosen("speakerMotion")) }} /> : background} motion={current}
       bubble={bubble ? { words: text, more: at + 1 < count, speaker: { x: x - sx, width: speakerWidth, top: y - sy - speakerHeight, bottom: y - sy } } : undefined}
       legacyFace={size ? { size, picture: <RoomThumb display={face?.display} image={head!} size={size} /> } : undefined}
       reading={playing ? { words: text, index: at, space: Math.max(y - sy - heroHeight, height - y + sy), next: nextLine } : undefined}
@@ -169,8 +210,49 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
           go(at)
         }} />
     </TalkScreen>
+    {afterTab && !playing && <nav className="pt-compare">{(['during', 'idle', 'move'] as const).map(mode =>
+      <button key={mode} aria-pressed={previewMode === mode} onClick={() => setPreview(mode)}>
+        {mode === 'during' ? '대사 중' : mode === 'idle' ? '넘긴 뒤 · 대기' : '넘긴 뒤 · 걷기'}</button>)}</nav>}
+    </div>
     <aside className="pt-controls">
       <strong>{at + 1}번째 대사</strong>
+      <div className="pt-modes pt-tabs">{[false, true].map(mode =>
+        <button key={String(mode)} aria-pressed={mode === afterTab} disabled={playing} onClick={() => {
+          menu()
+          setAfterTab(mode)
+          setPreview('idle')
+        }}>{mode ? '이 대사 뒤로' : '이 대사 중'}</button>)}</div>
+      {afterTab ? <div className="pt-after">
+        <small>이 줄을 넘기면 다른 방에 가도 동작이 유지됩니다.</small>
+        {roles.map(role => {
+          const name = person(role), image = name && room.actors[name]
+          if (!image) return null
+          return <section key={role}>
+            <strong><RoomThumb display={image.display} image={image.image} size={30} />
+              {role === 'heroMotion' ? '주인공' : '상대'} · {label(name)}</strong>
+            {role === 'heroMotion' ? <>
+              {changedHero && <small>주인공이 바뀌어 앞서 고른 동작은 쓰지 않아요.</small>}
+              {field('idle', role, changedHero ? undefined : after?.hero?.idle)}
+              {field('move', role, changedHero ? undefined : after?.hero?.move)}
+            </> : field('speakerIdle', role, after?.speakerIdle)}
+          </section>
+        })}
+        <section>
+          <strong>다시 말을 걸면</strong>
+          <div className="pt-repeat">{(['same', 'line', 'off'] as const).map(mode =>
+            <button key={mode} disabled={disabled || playing || !draft} aria-pressed={mode === (oneLine ? 'line' : again ?? 'same')}
+              onClick={() => {
+                if (mode === 'line' && oneLine) return
+                repeat(mode === 'off' ? 'off' : undefined, mode === 'line')
+              }}>
+              {mode === 'same' ? '같은 대사' : mode === 'line' ? '한 줄만' : '말 걸지 않음'}</button>)}</div>
+          {oneLine && <input aria-label="다시 걸 때 대사" autoFocus disabled={disabled || playing || !draft}
+            placeholder="두 번째부터 할 말" maxLength={MAX_TALK_LENGTH} value={typeof again === 'object' ? again.line : ''}
+            onChange={e => repeat(e.target.value.trim() ? { line: e.target.value } : undefined, true)} />}
+          {oneLine && !again && <small>한 줄을 적어 주세요. 비워 두면 같은 대사가 나옵니다.</small>}
+          {!oneLine && !again && rows.some(row => row.after) && <small>바뀐 모습으로 같은 대사와 동작을 다시 합니다.</small>}
+        </section>
+      </div> : <>
       <div className="pt-modes">{[false, true].map(mode =>
         <button key={String(mode)} aria-pressed={bubble === mode} disabled={disabled || playing} onClick={() => setMode(mode)}>
           <svg viewBox="0 0 62 36" width="62" height="36" fill="#a5d7b6" aria-hidden="true">
@@ -209,8 +291,8 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
           <button key={name} disabled={disabled || playing || !text.trim()} onClick={() => {
             const next = draft
             setFaces(false)
-            if (next) save(name === talk?.face ? next : { lines: next.lines, ...(name && { face: name }),
-              ...(next.lineMotions?.some(row => row.bubble || row.heroMotion || row.speakerMotion) && { lineMotions: talkRows(next).map(row => ({ ...row, motion: null })) }) })
+            if (next) save(name === talk?.face ? next : { lines: next.lines, ...(next.again && { again: next.again }), ...(name && { face: name }),
+              ...(next.lineMotions?.some(row => row.bubble || row.heroMotion || row.speakerMotion || row.after) && { lineMotions: talkRows(next).map(row => ({ ...row, motion: null })) }) })
           }}>{room.actors[name] && <RoomThumb display={room.actors[name].display} image={room.actors[name].image} size={38} />}{name ? label(name) : '없음'}</button>)}
       </div>}
       {info && !bubble && <><div className="pt-modes">{(['large', 'box'] as const).map(mode =>
@@ -227,6 +309,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         </button>)}</div>
         <Expressions motions={motions} info={info} selected={current?.name ?? calm} choose={choose} disabled={disabled || playing || !text.trim()} />
       </>}
+      </>}
     </aside>
     <div className="pt-lines">
       <button aria-label="앞 대사" disabled={!start} onClick={() => go(start - 5)}>‹</button>
@@ -234,7 +317,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         const i = start + j, m = expression(i)
         return <div key={i}>
           <button className="pt-card" aria-pressed={i === at} onClick={() => go(i)}>
-            <span>{i + 1}　{(i === at ? bubble : rows[i]?.bubble) ? '말풍선' : m ? <><FaceThumb motion={m} info={info} size={26}/>{faceName(m.name)}</> : '대화 상자'}</span>
+            <span>{i + 1}　{(i === at ? bubble : rows[i]?.bubble) ? '말풍선' : m ? <><FaceThumb motion={m} info={info} size={26}/>{faceName(m.name)}</> : '대화 상자'}{rows[i]?.after && ' · 이후 동작 변경'}</span>
             <b>{(i === at ? text : lines[i]) || '대사 적기'}</b>
             {(rows[i]?.heroMotion || rows[i]?.speakerMotion) && <span className="pt-actions">{roles.map(role => {
               const name = person(role), value = rows[i][role]

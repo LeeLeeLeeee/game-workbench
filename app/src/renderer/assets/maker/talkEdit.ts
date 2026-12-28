@@ -37,3 +37,28 @@ export function talkFace(image: RoomImage): RoomImage | null {
   }
   return { width: side, height: side, data }
 }
+
+export type AfterSlot = 'idle' | 'move' | 'speakerIdle'
+
+/** Only the changed slots carry over. A different player may have motions with identical names. */
+export function afterLine(talk: MapTalk, at: number, player: string | undefined, slot: AfterSlot, value: string): MapTalk {
+  const list = talkRows(talk)
+  const row = { ...list[at] }
+  const after = { ...row.after }
+  if (slot === 'speakerIdle') {
+    if (value) after.speakerIdle = value
+    else delete after.speakerIdle
+  } else if (player) {
+    const hero = after.hero?.asset === player ? { ...after.hero } : { asset: player }
+    if (value) hero[slot] = value
+    else delete hero[slot]
+    if (hero.idle || hero.move) after.hero = hero
+    else delete after.hero
+  }
+  if (after.hero || after.speakerIdle) row.after = after
+  else delete row.after
+  list[at] = row
+  if (list.some(r => r.motion || r.bubble || r.heroMotion || r.speakerMotion || r.after)) return { ...talk, lineMotions: list }
+  const { lineMotions, ...plain } = talk
+  return plain
+}

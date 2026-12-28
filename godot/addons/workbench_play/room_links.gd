@@ -109,6 +109,11 @@ func _come_in(data: Dictionary, arrival: Dictionary) -> void:
 func _memory(name: String) -> Dictionary:
 	return _run.get_or_add(name, {}).get_or_add(_room_id, {})
 
+## The travelling hero keeps one choice per character. Identical speakers in different rooms are independent.
+func talk_memory() -> Dictionary:
+	var talks: Dictionary = _run.get_or_add("talks", {})
+	return {"heroes": talks.get_or_add("heroes", {}), "speakers": talks.get_or_add("rooms", {}).get_or_add(_room_id, {})}
+
 ## The same name for one placed thing every time its room opens. seen counts identical placements.
 static func placement_id(mark: Dictionary, seen: Dictionary) -> String:
 	var placement := JSON.stringify([int(mark.get("order", -1)), mark.get("asset"), mark.get("at")])

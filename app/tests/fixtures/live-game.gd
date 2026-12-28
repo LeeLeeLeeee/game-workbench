@@ -81,9 +81,11 @@ func _live() -> void:
 	# Through a door: what the hero came in with, not a new run.
 	current_scene.life.hp = 4
 	current_scene.links._run["picked"] = {"hall": {"gem": "gem"}}
+	current_scene.links.talk_memory().heroes.hero = {"idle": "empty"}
 	current_scene.links._leave("east")
 	await _wait(10)
 	_check(current_scene.scene_file_path.contains("yard") and current_scene.life.hp == 4, "the hero is in the yard")
+	_check(current_scene.links.talk_memory().heroes.get("hero") == {"idle": "empty"}, "dialogue changes follow a character through the door")
 	var spot: Vector2 = current_scene.player.position
 	current_scene.life.hp = 2
 	current_scene.links._run.picked["yard"] = {"key": "key"}
@@ -93,6 +95,7 @@ func _live() -> void:
 	await _wait(5)
 	_check(current_scene.scene_file_path.contains("yard") and current_scene.life.hp == 4 and current_scene.player.position == spot, "back at the door with the health it had")
 	_check(current_scene.links._run.picked == {"hall": {"gem": "gem"}}, "what was taken in this room is back, what was taken before stays: %s" % current_scene.links._run.picked)
+	_check(current_scene.links.talk_memory().heroes.get("hero", {}).is_empty(), "restart clears even a dialogue change made before entry")
 	_check(not paused, "also out of a stopped game")
 	current_scene.life.hp = 1
 	var box: Node = load("res://addons/workbench_play/sound_box.gd").of(current_scene.get_viewport())

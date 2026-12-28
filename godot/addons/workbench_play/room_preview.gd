@@ -577,7 +577,7 @@ func _ready() -> void:
 	talk = RoomTalk.new()
 	talk.name = "RoomTalk"
 	add_child(talk)
-	talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
+	talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top, room_links.talk_memory(), character_motion)
 	if life != null:
 		ending = RoomEnd.new()
 		ending.name = "RoomEnd"

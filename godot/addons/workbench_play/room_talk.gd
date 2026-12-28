@@ -10,6 +10,7 @@ const UiLook = preload("ui_look.gd")
 
 const PORTRAIT_API := 1
 const BUBBLE_API := 1
+const AFTER_API := 1
 const BODY_API := 1
 const IDLE_API := 1
 const PAPER := Color("#fff3d9")
@@ -36,6 +37,8 @@ var _speaker_body: Rect2
 var _standing_body: Rect2
 var _hero := {}
 var _speaker := {}
+var _travel: Node
+var _after := {}
 var _poses: Array[Pose] = []
 var _posed_at := 0 # The frame the poses began in.
 var _speakers: Array[Dictionary] = []
@@ -73,6 +76,7 @@ class Pose extends "character_motion.gd":
 	const PROPERTIES := ["texture", "hframes", "vframes", "frame", "region_enabled", "region_rect", "offset", "flip_h"]
 	const MARKS := [&"workbench_original", &"workbench_motion", &"workbench_cut"]
 	var saved := {}
+	var repeat_idle := true
 
 	func begin(person: Dictionary, other: Sprite2D, action: String, view: String, phase := 0.0) -> bool:
 		var sprite: Sprite2D = person.sprite
@@ -106,7 +110,7 @@ class Pose extends "character_motion.gd":
 	# Only idles join the tree. The dialogue poses advance separately while it is paused.
 	func _process(delta: float) -> void:
 		_ms += delta * 1000.0
-		_timed_frame(true)
+		_timed_frame(repeat_idle)
 
 	# Measure the entire action once, including jumps, so the tail stays clear and still.
 	func painted_top(fallback: float) -> float:
@@ -152,10 +156,11 @@ class Pose extends "character_motion.gd":
 		_carry()
 
 ## picture and top: the hero's Sprite2D and how far above its feet the painted body starts.
-func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, top: float) -> void:
+func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, top: float, memory := {}, travel: Node = null) -> void:
 	_host = host
 	_picture = picture
 	_hero_top = top
+	_travel = travel
 	for actor: Dictionary in placed:
 		var action: String = actor.mark.get("idleMotion", "")
 		if actor.sprite != picture and action.is_empty() and not actor.mark.get("talk") is Dictionary:
@@ -165,22 +170,22 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 			"anchor": actor.get("anchor", Vector2.ZERO), "room_feet": actor.get("room_feet", false)}
 		if actor.sprite == picture:
 			_hero = person
+			person.asset = actor.mark.asset
+			person.state = memory.get_or_add("heroes", {}).get_or_add(person.asset, {})
+			if travel != null and not person.state.is_empty():
+				travel.change_travel(person.state)
 			continue
-		if not action.is_empty():
-			# A wide idle must not let the hero talk from farther away.
-			person.rest = actor.sprite.get_rect()
-			var idle := Pose.new()
-			# Golden angle, as in the room editor. No random state or wall clock.
-			var phase := fmod(int(actor.mark.get("idleOrder", 0)) * 0.38196601125, 1.0)
-			if idle.begin(person, null, action, host.room.view, phase):
-				idle.process_mode = Node.PROCESS_MODE_PAUSABLE
-				actor.sprite.add_child(idle)
-			else:
-				idle.free()
+		var state: Dictionary = memory.get_or_add("speakers", {}).get_or_add(actor.get("id", str(actor.sprite.get_instance_id())), {})
+		person.state = state
+		var resumed: bool = state.has("idle") and _idle(person, state.idle)
+		if not resumed and not action.is_empty():
+			_idle(person, action, int(actor.mark.get("idleOrder", 0)))
 		if picture == null or not actor.mark.get("talk") is Dictionary:
 			continue
 		var talk: Dictionary = actor.mark.talk
 		person.talk = talk
+		if state.get("done", false) and talk.get("again") is String and talk.again == "off":
+			continue
 		_speakers.append(person)
 		var asset: Dictionary = assets.get(talk.get("face", ""), {})
 		if asset.is_empty() or _faces.has(talk.face) or _portraits.has(talk.face):
@@ -229,6 +234,24 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_smooth_face.region_enabled = true
 	_smooth_face.region_filter_clip_enabled = true
 	_box.add_child(_smooth_face)
+
+func _idle(person: Dictionary, action: String, placed_order := -1) -> bool:
+	var idle := Pose.new()
+	# Placed idles always loop at their golden-angle offset. A new idle follows the action's own clock.
+	var phase := fmod(maxi(0, placed_order) * 0.38196601125, 1.0)
+	# Keep the reach of the standing sprite even when its idle picture is wider.
+	var rest: Rect2 = person.sprite.get_rect()
+	if not idle.begin(person, null, action, _host.room.view, phase):
+		idle.free()
+		return false
+	idle.repeat_idle = placed_order >= 0 or bool(idle._sheet.loop)
+	if person.has("idle"):
+		person.idle.free()
+	person.get_or_add("rest", rest)
+	person.idle = idle
+	idle.process_mode = Node.PROCESS_MODE_PAUSABLE
+	person.sprite.add_child(idle)
+	return true
 
 func _exit_tree() -> void:
 	_restore_bodies()
@@ -303,12 +326,29 @@ func _read_keys() -> void:
 			_lay_out()
 		else:
 			_box.queue_redraw()
-	elif _index + 1 < _talk.lines.size():
+	else:
+		_advance_line()
+
+func _advance_line() -> void:
+	_restore_bodies()
+	if _after.has("hero") and _travel != null and _after.hero.asset == _hero.asset:
+		_travel.change_travel(_after.hero, _hero.state)
+	if _after.has("speakerIdle") and is_instance_valid(_speaker.sprite) and _idle(_speaker, _after.speakerIdle):
+		_speaker.state.idle = _after.speakerIdle
+		_standing_body = _body(_speaker.sprite)
+		_speaker_rect = _rect(_speaker.sprite)
+	if _index + 1 < _talk.lines.size():
 		_index += 1
 		_show_line()
 	else:
+		if _talk.has("again"):
+			_speaker.state.done = true
+			_speaker.state.bubble = _bubble
+			if _talk.again is String and _talk.again == "off":
+				_speakers.erase(_speaker)
+				if _speakers.is_empty():
+					hint = ""
 		line = ""
-		_restore_bodies()
 		_closing = true
 		_layer.hide()
 		_show_hints(true)
@@ -329,6 +369,11 @@ func _start() -> void:
 		return a.sprite.global_position.distance_squared_to(_picture.global_position) < b.sprite.global_position.distance_squared_to(_picture.global_position))
 	_speaker = near[0]
 	_talk = _speaker.talk
+	if _speaker.state.get("done", false) and _talk.get("again") is Dictionary:
+		var reply: String = _talk.again.line
+		_talk = _talk.duplicate()
+		_talk.lines = [reply]
+		_talk.lineMotions = [{"line": reply, "motion": null, "bubble": _speaker.state.get("bubble", false)}]
 	_speaker_rect = _rect(near[0].sprite)
 	_standing_body = _body(near[0].sprite)
 	_index = 0
@@ -386,7 +431,7 @@ func _restore_bodies() -> void:
 	_poses.clear()
 
 func _show_line() -> void:
-	_restore_bodies()
+	_after = {}
 	_posed_at = Engine.get_process_frames()
 	_speaker_body = _standing_body
 	line = _talk.lines[_index]
@@ -399,6 +444,7 @@ func _show_line() -> void:
 	for i in range(_row, rows.size()):
 		if rows[i].line == line:
 			_row = i + 1
+			_after = rows[i].get("after", {})
 			_bubble = rows[i].get("bubble", false)
 			if is_instance_valid(_speaker.sprite): # It can leave the room while it talks.
 				_play_body(_hero, _speaker.sprite, rows[i].get("heroMotion", ""))

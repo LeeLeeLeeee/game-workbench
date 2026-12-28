@@ -109,6 +109,19 @@ func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
 				if _valid_name(trimmed):
 					_names[key] = trimmed
 
+## Change only this player's travelling pictures, never the shared character settings.
+func change_travel(actions: Dictionary, remember := {}) -> void:
+	var chosen := _chosen.duplicate()
+	for state: String in ["idle", "move"]:
+		if actions.has(state) and not _read_sheet(actions[state]).is_empty():
+			chosen[state] = actions[state]
+			remember[state] = actions[state]
+	if chosen == _chosen:
+		return
+	_chosen = chosen
+	if _event.is_empty() and _travel in ["idle", "move"]:
+		_show_travel(0.0)
+
 ## Whether the character has a picture of its own for moving, being hit or falling, or any motion a person chose for it.
 func has_reactions() -> bool:
 	return (["move", "hit", "defeat"] + _chosen.keys()).any(func(state: String) -> bool:

@@ -21,7 +21,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsPortraits, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSoundSettings, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomExitNames, roomFrame, roomRenderPlacement, roomSceneLayout, roomSoundSettings, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkAfter, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomCreated, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { blankRoom } from '../../shared/maker/blankRoom'
 import { gameRoom } from '../../shared/maker/roomFields'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -2062,7 +2062,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === idleLoaderOldMessage || message === bodyLoaderOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === idleLoaderOldMessage || message === afterLoaderOldMessage || message === bodyLoaderOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2358,6 +2358,7 @@ function installedOutsideFloor(game: string): boolean {
 }
 
 const idleLoaderOldMessage = '가만히 있을 때의 동작을 재생하려면 게임의 Godot 애드온을 업데이트하세요.'
+const afterLoaderOldMessage = '대사 뒤 동작과 다시 말 걸기를 쓰려면 게임의 Godot 애드온을 업데이트하세요.'
 const bodyLoaderOldMessage = '대화 중 몸 동작을 재생하려면 게임의 Godot 애드온을 업데이트하세요.'
 const bubbleLoaderOldMessage = '말풍선을 표시하려면 게임의 Godot 애드온을 앱 것으로 바꾸세요.'
 const portraitLoaderOldMessage = '대화에 초상과 표정을 표시하려면 게임의 Godot 애드온을 업데이트하세요.'
@@ -2365,10 +2366,12 @@ const portraitLoaderOldMessage = '대화에 초상과 표정을 표시하려면 
 function checkPortraitLoader(scripts: string, room: RoomSnapshot): void {
   const idle = room.placement.actors.some(actor => actor.idleMotion)
   const portrait = roomUsesPortrait(room.placement, room.actors)
-  if (!idle && !portrait) return
+  const after = roomUsesTalkAfter(room.placement)
+  if (!idle && !portrait && !after) return
   const file = join(scripts, 'room_talk.gd')
   const script = existsSync(file) ? readFileSync(file, 'utf8') : ''
   if (idle && addonApi(script, 'IDLE_API') < 1) throw new Error(idleLoaderOldMessage)
+  if (after && addonApi(script, 'AFTER_API') < 1) throw new Error(afterLoaderOldMessage)
   if (!portrait) return
   if (roomUsesTalkBodies(room.placement) && addonApi(script, 'BODY_API') < 1) throw new Error(bodyLoaderOldMessage)
   if (roomUsesBubble(room.placement) && addonApi(script, 'BUBBLE_API') < 1) throw new Error(bubbleLoaderOldMessage)

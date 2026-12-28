@@ -256,6 +256,41 @@ test('가만히 있을 때 움직이던 인물을 주인공 시작으로 정해�
   expect(saved().actors[0]).not.toHaveProperty('idleMotion')
 })
 
+test('대사를 넘긴 뒤의 동작과 다시 걸 때의 대사를 고르고 원래대로 돌린다', async () => {
+  bird()
+  setRoom(now => ({ ...now, actors: [
+    { ...knight(400, 0, 'npc'), asset: 'bird', talk: { lines: ['받아!', '고마워!'] } },
+    { ...knight(352, 1, 'player'), asset: 'bird' }
+  ] }))
+  const original = readFileSync(placementPath(game, name), 'utf8')
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  const button = (name: string) => picked().getByRole('button', { name, exact: true })
+  const field = (name: string) => picked().getByRole('combobox', { name })
+  const talk = () => saved().actors[0].talk
+  await button('말하기').click()
+  await button('이 대사 뒤로').click()
+  await expect(button('같은 대사')).toHaveAttribute('aria-pressed', 'true')
+  await expect(field('상대 걷기')).toHaveCount(0)
+  await expect(field('주인공 대기').locator('optgroup[label="되풀이"] option')).toHaveText(['idle'])
+  await button('말 걸지 않음').click()
+  await expect.poll(() => talk()?.again).toBe('off')
+  await button('같은 대사').click()
+  for (const title of ['주인공 대기', '주인공 걷기', '상대 대기']) await field(title).selectOption('idle')
+  await expect(picked().getByText(/바뀐 모습으로/)).toBeVisible()
+  await button('한 줄만').click()
+  await picked().getByLabel('다시 걸 때 대사').fill('밝아졌어!')
+  await expect.poll(() => talk()?.again).toEqual({ line: '밝아졌어!' })
+  expect(talk()?.lineMotions?.[0].after).toEqual({ hero: { asset: 'bird', idle: 'idle', move: 'idle' }, speakerIdle: 'idle' })
+  await picked().locator('.pt-card').nth(1).click()
+  await expect(field('주인공 대기')).toHaveValue('')
+  await expect(picked().getByLabel('다시 걸 때 대사')).toHaveValue('밝아졌어!')
+  await picked().locator('.pt-card').first().click()
+  await button('같은 대사').click()
+  for (const title of ['주인공 대기', '주인공 걷기', '상대 대기']) await field(title).selectOption('')
+  await expect.poll(() => readFileSync(placementPath(game, name), 'utf8')).toBe(original)
+})
+
 test('몸 동작은 대사와 함께 옮겨지고, 초상과 말풍선을 바꿔도 두 사람의 선택이 남는다', async () => {
   for (const [id, action] of [['post', 'offer'], ['fox', 'jump']]) {
     asset(id, { 'idle.png': png(32, 32, [65, 54, 33, 255]), [action + '.png']: png(96, 48, [20, 150, 100, 255]),
