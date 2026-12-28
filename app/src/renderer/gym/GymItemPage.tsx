@@ -1,3 +1,4 @@
+import { useGameLabel } from '../gameLabel'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionResult, GymItemView } from '../../shared/types'
 import { errorText } from '../input'
@@ -177,7 +178,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
     ...(statusLine.primary === 'open_editor' ? [] : [{ label: 'Godot에서 검사 장면 열기', onSelect: () => void openEditor() }]),
     { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, view.scenePath) }
   ]
-  const head = <ScreenHeader title={view.displayName} meta={`검사 장면 · ${view.gameName}`}
+  const label = useGameLabel()
+  const head = <ScreenHeader title={view.displayName} meta={`검사 장면 · ${label ?? view.gameName}`}
     status={{ word: statusLine.badge?.text ?? '검사 장면', rest: nextStep, live: true }}
     actions={<>{statusLine.primary !== 'play' && playButton(false)}{(statusLine.primary !== 'run' || askFirst) && runButton(false)}</>} more={more} primary={primary} />
   const tabs = [{ id: 'input', label: '입력' }, { id: 'result', label: `결과 ${view.history.length}` }, { id: 'bugs', label: '버그 메모' }] as const

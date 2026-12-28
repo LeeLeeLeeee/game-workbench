@@ -1,3 +1,4 @@
+import { useGameLabel } from '../gameLabel'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { assetId } from '../assets/home/NewAsset'
 import type { GymItemView, GymListRow, GymListView } from '../../shared/types'
@@ -128,7 +129,7 @@ function useGameName(gameId: string): string {
     void window.wb.getState().then((state) => { if (alive) setName(state.games.find((game) => game.id === gameId)?.name ?? '') }, () => undefined)
     return () => { alive = false }
   }, [gameId])
-  return name
+  return useGameLabel() ?? name
 }
 
 function LogicSetup({ gameId, word, next, primary, more, list, children }: {

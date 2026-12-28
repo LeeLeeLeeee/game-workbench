@@ -1,3 +1,4 @@
+import { useGameLabel } from '../gameLabel'
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { validPlannedHeight, SCREEN_SIZE } from '../../shared/validators'
@@ -135,7 +136,8 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const [genreNotice, setGenreNotice] = useState('')
   /** Raised when a library is linked in this window: the 게임 팔레트 tab, mounted since the window opened, reads again. */
   const [paletteRead, setPaletteRead] = useState(0)
-  const aixel = useAixelSettings({ gameId, gameName: view?.name ?? gameName, onLinked: () => setPaletteRead((n) => n + 1) })
+  const displayName = useGameLabel() ?? view?.name ?? gameName
+  const aixel = useAixelSettings({ gameId, gameName: displayName, onLinked: () => setPaletteRead((n) => n + 1) })
   const [godotPath, setGodotPath] = useState('')
   const moreRef = useRef<HTMLDetailsElement>(null)
   const assetFolderRef = useRef<HTMLInputElement>(null)
@@ -362,7 +364,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'file'} disabled={paletteBusy} onChange={() => setPaletteSource('file')} /> 파일</label>
     </div>
     {paletteSource === 'aixel' ? <AixelPaletteField key={paletteRead} gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} onLinkLibrary={aixel.pickLibrary}
-      onWriteProfile={async () => profileWriteText(await window.wb.aixelWriteProfile(gameId), view.name ?? gameName)} /> : <>
+      onWriteProfile={async () => profileWriteText(await window.wb.aixelWriteProfile(gameId), displayName)} /> : <>
     <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
     <input
       id={`${id}-palette`}
@@ -396,7 +398,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
         <div className="settings-title">
           <div className="eyebrow">게임 설정</div>
           <h2 id={`${id}-title`} className="h-section">
-            {view?.name ?? gameName}
+            {displayName}
           </h2>
         </div>
         <div className="settings-head-actions">
@@ -694,7 +696,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
         <section className="field wide" aria-label="게임 화풍">
           <AixelStyleField key={paletteRead} gameId={gameId} chosen={view.settings.aixelStyle} disabled={gameBusy}
             onUsed={async () => setView(await window.wb.getSettings(gameId))} onLinkLibrary={aixel.pickLibrary}
-            onWriteProfile={async () => profileWriteText(await window.wb.aixelWriteProfile(gameId), view.name ?? gameName)} />
+            onWriteProfile={async () => profileWriteText(await window.wb.aixelWriteProfile(gameId), displayName)} />
         </section>
       </div>}
 

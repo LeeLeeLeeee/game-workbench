@@ -1,3 +1,4 @@
+import { duplicateGameLabels } from '../../shared/gameLabels'
 import { libraryLinks, libraryPaths } from './links'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -266,11 +267,12 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelLibrary', (gameId, recover, library, focus) => {
     const game = getGame(gameId)
     const roomFormats = () => gameRoomFormats(game.path)
-    if (recover !== true) return readLibraryView(game, { gameId: game.id, roomFormats }, library, focus)
+    const gameLabels = duplicateGameLabels(loadConfig().games)
+    if (recover !== true) return readLibraryView(game, { gameId: game.id, gameLabels, roomFormats }, library, focus)
     if (recoverInto(game.id, game.path).length) ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     const found = recoveredSince.get(game.id) ?? []
     recoveredSince.delete(game.id)
-    return readLibraryView(game, { gameId: game.id, roomFormats, ...(found.length && describeRecovery(game, found)) }, library, focus)
+    return readLibraryView(game, { gameId: game.id, gameLabels, roomFormats, ...(found.length && describeRecovery(game, found)) }, library, focus)
   })
   handle('aixelImage', (gameId, ref, thumb) => {
     const game = getGame(gameId)

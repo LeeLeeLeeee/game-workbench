@@ -1,3 +1,5 @@
+import { duplicateGameLabels } from '../shared/gameLabels'
+import { GameLabel, useGameLabel } from './gameLabel'
 import { queuePositionLabel } from '../shared/agents'
 import { Activity, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type GameView, type StageTarget, type TabId } from '../shared/types'
@@ -200,6 +202,7 @@ export function App() {
 
   const tab = savedTab ?? 'todo'
   const games = state?.games ?? []
+  const gameLabels = duplicateGameLabels(games)
   const game = games.find((g) => g.id === gameId) ?? games[0] ?? null
   const openGameId = game?.id ?? null
   useLayoutEffect(() => {
@@ -415,7 +418,7 @@ export function App() {
   ]
 
   return (
-    <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><HelpProvider value={help}><div className="app">
+    <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><HelpProvider value={help}><GameLabel.Provider value={game ? gameLabels.get(game.id) : undefined}><div className="app">
       {exportRoute ? <header className="topbar">게임 설정 · 내보내기</header> : <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
@@ -446,7 +449,7 @@ export function App() {
             <label htmlFor="project-select" className="caption">게임</label>
             <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onOpen={refresh} onChange={(id) => leaveNewAsset(() => go(id, tab))}
               options={[...games.map((project) => ({
-                value: project.id, label: project.name,
+                value: project.id, label: gameLabels.get(project.id) ?? project.name,
                 detail: counts[project.id] > 0 ? `확인할 것 ${counts[project.id]}` : undefined,
                 listDetail: project.pathExists ? undefined : '폴더 없음'
               })), { value: 'manage-game', label: '게임 관리…', action: () => leaveNewAsset(() => setManaging(true)) },
@@ -511,7 +514,7 @@ export function App() {
           globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
           onClose={() => setSettingsOpen(false)} />
       )}
-    </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
+    </div></GameLabel.Provider></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )
 }
 
@@ -520,6 +523,7 @@ function GameManagement({ game, onRemove, onClose }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const label = useGameLabel()
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -544,7 +548,7 @@ function GameManagement({ game, onRemove, onClose }: {
   return <dialog className="settings game-management" aria-label="게임 관리" ref={ref}
     onCancel={(event) => { if (busy) event.preventDefault() }} onClose={onClose} onKeyDown={(e) => e.stopPropagation()}>
     <div className="eyebrow">게임 관리</div>
-    <h2>{game.name}</h2>
+    <h2>{label ?? game.name}</h2>
     <p className="caption">{game.pathExists ? game.path : '게임 폴더를 찾을 수 없습니다'}</p>
     <div inert={busy}>
       <div className="settings-agents">

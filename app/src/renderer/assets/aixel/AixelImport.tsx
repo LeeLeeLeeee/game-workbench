@@ -1,3 +1,4 @@
+import { useGameLabel } from '../../gameLabel'
 import type { RejoinAnswers, RejoinMotion, RejoinPrompt } from '../../../shared/aixelImport'
 import { rejoinProblem } from '../../../shared/aixelRejoin'
 import { frameAt } from '../../../shared/combat'
@@ -1132,6 +1133,7 @@ export function AixelImport(props: AixelImportProps) {
 
 function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills, onNewSkill, onGameScreen, onBackground, library, switchTo }:
   AixelImportProps & { switchTo: (path: string) => void }) {
+  const targetGame = useGameLabel()
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
   const openedLibrary = useRef<string | undefined>(undefined)
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null)
@@ -1614,7 +1616,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   }
 
   const libraryLabel = view?.state === 'ready' ? `보관함 「${view.libraryName}」` : ''
-  const profileLabel = view?.state === 'ready' && view.profile?.summary ? `게임 프로필 · ${view.profile.summary}` : ''
+  const profileSummary = view?.state === 'ready' && view.profile?.summary ? `게임 프로필 · ${view.profile.summary}` : ''
+  const profileLabel = [targetGame && `받는 게임 ${targetGame}`, profileSummary].filter(Boolean).join(' · ')
   const crumbs = <><header className="ai-top">
     <b>aixel에서 가져오기</b>
     {view?.state === 'ready' ? <>

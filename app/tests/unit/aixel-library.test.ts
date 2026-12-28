@@ -116,6 +116,9 @@ describe('readLibraryView: what is left out and what goes together (1-2, 1-6)', 
     const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
     if (view.state !== 'ready') throw new Error(view.state)
     expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: '잉걸 광부', sendable: true }])
+    const gameLabels = new Map([['other', '잉걸 광부 · 여름']])
+    expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g', gameLabels }))
+      .toMatchObject({ otherProfiles: [{ profile: '잉걸 광부 · 여름' }] })
   })
 
   it('marks an effect that a listed 스킬 그림 묶음 carries', () => {

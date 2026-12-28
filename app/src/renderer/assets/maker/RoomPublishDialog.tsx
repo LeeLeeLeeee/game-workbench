@@ -1,3 +1,4 @@
+import { useGameLabel } from '../../gameLabel'
 import { useId, useMemo } from 'react'
 import { roomMaterialSummary } from '../../../shared/contracts/maker'
 import type { RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
@@ -32,6 +33,7 @@ export function RoomPublishDialog({ game, gameId, name, title, room, map, disabl
   const publishTo = currentVersion ? `저장한 ${publishTarget}판` : `지금 방(넣을 때 ${publishTarget}판으로 저장)`
   const publishCheck = publishTried ? `직접 해 봄 · ${publishTried.result === 'ok' ? '문제 없음' : '문제 있음'}`
     : currentVersion?.check?.sceneOpenedAt ? '장면만 열었음' : '확인 전'
+  const target = useGameLabel()
   const publishLine = `${publishFrom} → ${publishTo} · ${publishCheck}`
   const roleCounts = [...map.actors.reduce((counts, { tag }) => counts.set(tag, (counts.get(tag) ?? 0) + 1), new Map<string, number>())]
     .map(([tag, count]) => `${roomActorTagName(tag)} ${count}`).join(', ')
@@ -45,7 +47,7 @@ export function RoomPublishDialog({ game, gameId, name, title, room, map, disabl
       void publishSaved()
     }}>
       <h2 className="h-card" id={titleId}>{title}{registered ? ' 방을 게임에 다시 넣을까요?' : ' 방을 게임에 넣을까요?'}</h2>
-      <p className="caption" id={copyId}>{publishLine}</p>
+      <p className="caption" id={copyId}>{target && `받는 게임 ${target} · `}{publishLine}</p>
       {publishCaution && <p className="room-publish-caution"><span className="room-chip" data-warn>주의</span> <span>{publishCaution}</span></p>}
       {!publishTried && <>
         {otherRooms === undefined && <p role="status">함께 넣을 방 확인 중…</p>}

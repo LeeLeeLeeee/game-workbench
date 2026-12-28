@@ -366,6 +366,7 @@ function linkedBundles(links: AixelLibraryLink[], gameId?: string): LibraryBundl
 export interface LibraryReadOptions {
   /** This game's profile ID in the library. */
   gameId: string
+  gameLabels?: ReadonlyMap<string, string>
   readAt?: Date
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
   rolledBack?: AixelRolledBack[]
@@ -462,7 +463,8 @@ export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
     direct: sent.flatMap(({ kind, name, source }) => kind === 'background' || kind === 'ui' ? [{ kind, name, source, ...(conflicts.has(source.assetId) && { conflict: true as const }) }] : []),
     entries, otherProfiles: bundles.filter((bundle) => !madeForGame(bundle, options.gameId)).map((bundle) => ({
-      assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? ''),
+      assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind,
+      profile: options.gameLabels?.get(bundle.profile?.gameId ?? '') ?? profileName(library, bundle.profile?.gameId ?? ''),
       ...(sentPerGame(bundle.kind) && bundle.kind !== 'effect' && bundle.kind !== 'effect-set' && !bundle.doorSet && { sendable: true as const })
     })), gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
     rolledBack: options.rolledBack ?? [], reference: referenceCharacter(game.path, installed, profile)
