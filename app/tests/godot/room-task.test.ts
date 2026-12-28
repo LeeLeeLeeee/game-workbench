@@ -12,8 +12,10 @@ it('counts, times and restarts a room challenge once', async () => {
   const line = (at: [number, number], count: number, nextWhenLeft?: number) =>
     foe(at, { tag: 'spawn', spawn: { list: Array(count).fill('biter'), gapMs: 500, ...(nextWhenLeft !== undefined && { nextWhenLeft }) } })
   const room = (actors: TestRoom['actors'], more: object, pass = open): TestRoom => ({ view: 'top-down', pass, actors: [hero, ...actors], more })
-  const schedule = (nextWhenLeft: number) => [[1, 2, 3], [1, 3]].map((waveNos, i) =>
-    foe([120 + 140 * i, 72], { tag: 'spawn', spawn: { list: waveNos.map(() => 'biter'), gapMs: 500, nextWhenLeft, waveNos } }))
+  const schedule = (nextWhenLeft: number) => [[1, 2, 3], [1, 3]].map((waveNos, i) => {
+    const spawn = { list: waveNos.map(() => 'biter'), gapMs: 500, nextWhenLeft, waveNos }
+    return { ...foe([120 + 140 * i, 72], { tag: 'spawn' }), spawn }
+  })
   const waveWaitMs = [200, 200, 200]
   const three = [foe([120, 72]), foe([184, 72]), foe([250, 100])]
   const door = { id: 'out', cell: [23, 4], opens: 'task' }
@@ -49,6 +51,9 @@ it('counts, times and restarts a room challenge once', async () => {
       oneLeft: room(schedule(1), { waveWaitMs }),
       short: room(schedule(0), { waveWaitMs, task: { seconds: 1, end: 'win' } }),
       through: room(schedule(1), { waveWaitMs, rest: [24, 40], task: { seconds: 1, end: 'win' }, exits: [door] }),
+      placed: room([...schedule(0), foe([200, 110])], { waveWaitMs, exits: [{ id: 'clear', cell: [23, 6], opens: 'enemy-clear' }] }),
+      partial: room(schedule(0), { waveWaitMs, rest: [24, 40] }),
+      changed: room(schedule(0).map(a => ({ ...a, spawn: { ...a.spawn, list: [...a.spawn.list, 'biter'] } })), { waveWaitMs }),
       waves: room([line([120, 72], 3, 0), line([184, 72], 3, 0)], {}),
       gaps: room([line([120, 72], 3), line([184, 72], 3)], {}),
       camp: room(three, { task: { fell: 3, seconds: 1, end: 'lose' }, rest: [24, 40] }),

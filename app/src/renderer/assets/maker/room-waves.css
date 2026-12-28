@@ -25,7 +25,7 @@
 .room-wave-grid nav button, .room-wave-grid table button { background: transparent; border: none; padding: 0; }
 .room-wave-grid nav strong { padding: 12px 0; color: var(--room-accent); border-bottom: 2px solid; }
 .room-wave-grid input { width: 57px; box-sizing: border-box; text-align: center; padding: 5px 2px; cursor: text; }
-.room-wave-grid section { overflow: auto; max-height: 45vh; margin-bottom: 12px; border: 1px solid var(--iron); border-radius: 8px; }
+.room-wave-grid section { overflow: auto; scroll-padding-left: 112px; max-height: 45vh; margin-bottom: 12px; border: 1px solid var(--iron); border-radius: 8px; }
 .room-wave-grid table { width: 100%; border-spacing: 0; white-space: nowrap; }
 .room-wave-grid :is(td, th) { padding: 0; height: 52px; min-width: 65px; background: #101013; text-align: center; border: 1px solid transparent; border-right-color: var(--graphite); border-bottom-color: var(--graphite); }
 .room-wave-grid tr > th:first-child { position: sticky; left: 0; z-index: 1; min-width: 112px; text-align: left; padding: 0 12px; background: #17171a; }

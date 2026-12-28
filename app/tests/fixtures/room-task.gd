@@ -243,6 +243,42 @@ func _run() -> void:
 	await _frames(25)
 	_check(links.task_done and scene.spawns.left() == 0 and fight.enemies.is_empty(), "returning to a cleared room keeps its waves gone")
 
+	await _open("placed")
+	await _frames(16)
+	_check(fight.enemies.size() == 3, "the first wave does not wait for an enemy that stood there")
+	for enemy in fight.enemies.slice(1):
+		_kill(enemy)
+	await _frames(30)
+	_check(fight.enemies.size() == 1 and scene.spawns.left() == 3, "an enemy that stood there counts for the next wave")
+	_kill(fight.enemies[0])
+	await _frames(5)
+	_check(links._closed.has("clear"), "the door waits for the waves still to come")
+	for i in 2:
+		await _frames(16)
+		for enemy in fight.enemies.duplicate():
+			_kill(enemy)
+	await _frames(5)
+	_check(scene.spawns.left() == 0 and not links._closed.has("clear"), "the last wave opens the door for a cleared room")
+
+	await _open("partial")
+	await _frames(16)
+	_kill(fight.enemies[0])
+	set_meta(links.ARRIVAL, {"path": scene.scene_file_path, links.RUN: links._run})
+	await _open("partial")
+	await _frames(16)
+	_check(fight.enemies.size() == 1 and scene.spawns.left() == 3, "only the one left of wave one comes again")
+	_kill(fight.enemies[0])
+	set_meta(links.ARRIVAL, {"path": scene.scene_file_path, links.RUN: links._run})
+	await _open("partial")
+	await _frames(16)
+	_check(fight.enemies.size() == 1 and scene.spawns.left() == 2, "a wave that fell before is skipped")
+
+	await _open("changed")
+	await _frames(20)
+	_check(fight.enemies.is_empty() and scene.spawns.left() == 7, "lines that do not match the waves keep their own time")
+	await _frames(35)
+	_check(fight.enemies.size() == 2 and scene.spawns.left() == 5, "and lose no enemy")
+
 	# With a campfire in the game.
 	await _open("camp")
 	links._run.hasRest = true

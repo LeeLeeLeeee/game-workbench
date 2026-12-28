@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { includeNewSpawns, setWaves, startWaves, stopWaves, validWaves, waveCells, waveSpots } from '../../src/renderer/assets/maker/waveEdit'
+import { joinSpawn } from '../../src/renderer/assets/maker/spawnEdit'
 import { setRoomEffect } from '../../src/renderer/assets/maker/roomEdits'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { createBlankRoom, openRoom, sameRegisteredRoom } from '../../src/main/maker/roomEditor'
@@ -142,6 +143,30 @@ it('keeps independent queues byte for byte and recovers them after changing a gr
   expect(validWaves(added)).toBe(true)
   expect(added.actors[2].spawn?.waveNos).toEqual([1, 2])
   expect(includeNewSpawns(grouped, { ...grouped, actors: [] })).not.toHaveProperty('waveWaitMs')
+})
+
+it('does not lose an enemy that joined after the waves were changed', () => {
+  const actor = { ...change(flat, 'actors').actors[0], tag: 'spawn' }
+  const lines = (room: RoomPlacement) => waveSpots(room).map(({ spawn }) => spawn.list)
+  const grouped = startWaves({ ...flat, actors: [{ ...actor, spawn: { list: ['bat', 'bat'], gapMs: 500 } }, { ...actor, asset: 'fox', tag: 'enemy', order: 1 }] })
+  const joined = includeNewSpawns(grouped, joinSpawn(grouped, 0, 'fox', 1)!.room)
+  expect(lines(joined)).toEqual([['bat', 'bat', 'fox']])
+  expect(lines(stopWaves(joined))).toEqual([['bat', 'bat', 'fox']])
+
+  // An older app made the line longer, so the waves are laid out again from it.
+  const edited = setWaves(grouped, [500, 300], [['bat', 'wolf']], 0)
+  const longer = { ...edited, actors: edited.actors.map(a => a.spawn ? { ...a, spawn: { ...a.spawn, list: [...a.spawn.list, 'fox'] } } : a) }
+  expect(validWaves(longer)).toBe(false)
+  const again = startWaves(longer)
+  expect(validWaves(again)).toBe(true)
+  expect(lines(stopWaves(again))).toEqual([['bat', 'wolf', 'fox']])
+  expect(waveSpots(stopWaves(again))[0].spawn).not.toHaveProperty('nextWhenLeft')
+
+  // Another window went back to 위치마다 while this line kept what it had before.
+  const { waveWaitMs: _, ...apart } = edited
+  expect(lines(stopWaves(startWaves(apart)))).toEqual([['bat', 'wolf']])
+  const byTime = setWaves(edited, [500, 300], [['bat', 'wolf']], undefined)
+  expect(Object.keys(byTime.actors[0].spawn!)).not.toContain('nextWhenLeft')
 })
 
 it('round trips challenges and conditional spawns without adding them to old rooms', () => {

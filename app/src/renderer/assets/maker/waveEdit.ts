@@ -1,4 +1,4 @@
-import type { MapSpawn } from '../../../shared/maker/map'
+import { MAX_SPAWNS, type MapSpawn } from '../../../shared/maker/map'
 import type { RoomPlacement } from '../../../shared/maker/room'
 import { withSpawn } from './spawnEdit'
 
@@ -26,13 +26,22 @@ export function setWaves(map: RoomPlacement, waits: number[], rows: string[][], 
     const { beforeWaves, ...old } = actor.spawn
     const original = beforeWaves ?? { list: old.list, ...(old.nextWhenLeft !== undefined && { nextWhenLeft: old.nextWhenLeft }) }
     const changed = limit !== original.nextWhenLeft || list.length !== original.list.length || list.some((a, i) => a !== original.list[i])
-    return withSpawn(actor, { ...old, list, nextWhenLeft: limit, waveNos: row.flatMap((a, i) => a ? [i + 1] : []),
+    delete old.nextWhenLeft
+    return withSpawn(actor, { ...old, list, ...(limit !== undefined && { nextWhenLeft: limit }), waveNos: row.flatMap((a, i) => a ? [i + 1] : []),
       ...(changed && { beforeWaves: original }) })
   })
   return { ...map, actors, waveWaitMs: waits }
 }
 
-export function startWaves(map: RoomPlacement): RoomPlacement {
+/** The kept line is out of date once an older editor changed the count, or another window took the waves away. */
+export function startWaves(room: RoomPlacement): RoomPlacement {
+  const map = { ...room, actors: room.actors.map(actor => {
+    if (!actor.spawn?.beforeWaves) return actor
+    const { beforeWaves, ...spawn } = actor.spawn
+    if (!room.waveWaitMs) return { ...actor, spawn }
+    return spawn.waveNos?.length === spawn.list.length ? actor
+      : { ...actor, spawn: { ...spawn, beforeWaves: { ...beforeWaves, list: spawn.list } } }
+  }) }
   const spots = waveSpots(map)
   const waits = Array.from({ length: Math.max(...spots.map(a => a.spawn.list.length)) }, (_, i) => i ? 300 : 500)
   return setWaves(map, waits, spots.map(a => a.spawn.list), spots[0].spawn.nextWhenLeft ?? 0)
@@ -60,5 +69,11 @@ export function includeNewSpawns(current: RoomPlacement, next: RoomPlacement): R
       rows[i][at++] = asset
     }
   })
-  return setWaves(next, waits, rows, waveSpots(current)[0].spawn.nextWhenLeft)
+  // 위치마다 must not lose an enemy that left its own place for this line.
+  const actors = next.actors.map(actor => {
+    const { beforeWaves, list = [], waveNos = [] } = actor.spawn ?? {}
+    return !actor.spawn || !beforeWaves ? actor : { ...actor, spawn: { ...actor.spawn,
+      beforeWaves: { ...beforeWaves, list: [...beforeWaves.list, ...list.slice(waveNos.length)].slice(0, MAX_SPAWNS) } } }
+  })
+  return setWaves({ ...next, actors }, waits, rows, waveSpots(current)[0].spawn.nextWhenLeft)
 }

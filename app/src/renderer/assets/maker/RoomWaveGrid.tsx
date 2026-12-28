@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MAX_SPAWNS } from '../../../shared/maker/map'
 import type { RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
 import { roomAssetName, RoomThumb } from './RoomThumb'
@@ -28,6 +28,8 @@ export function RoomWaveGrid({ map, room, wave, select, disabled, update, arriva
   const selected = picked === null ? '' : rows[picked]?.[wave - 1]
   const counts = waits.map((_, i) => rows.filter(row => row[i]).length)
   const limit = spots[0].spawn.nextWhenLeft
+  const current = useRef<HTMLTableCellElement>(null)
+  useEffect(() => { void current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [wave, waits.length])
   const player = map.actors.find(a => a.tag === 'player')
   function save(column: number, left = limit) {
     if (rows.some(row => !row.some(Boolean))) return notify('각 자리에 한 마리는 남겨 주세요. 자리는 「놓기」에서 뺄 수 있어요.')
@@ -61,7 +63,7 @@ export function RoomWaveGrid({ map, room, wave, select, disabled, update, arriva
     </div>
     <section>
       <table><thead><tr><th>등장 위치</th>
-        {counts.map((count, i) => <th key={i} data-current={wave === i + 1}>
+        {counts.map((count, i) => <th key={i} ref={wave === i + 1 ? current : undefined} data-current={wave === i + 1}>
           <button onClick={() => { pick(null); select(i + 1) }}>무리 {i + 1}<small>{count}마리</small></button></th>)}
       </tr></thead><tbody>
       {spots.map(({ order, at, spawn, asset }, r) => {
@@ -111,7 +113,7 @@ export function RoomWaveGrid({ map, room, wave, select, disabled, update, arriva
         save(wave)
         pick(picked)
       }}>
-        {Object.keys(room.actors).filter(name => name === selected || (!room.actors[name].standin && room.actors[name].role !== 'portrait'))
+        {Object.keys(room.actors).filter(name => name === selected || (!room.actors[name].standin && !['portrait', 'player'].includes(room.actors[name].role ?? '')))
           .map(name => <option key={name} value={name}>{roomAssetName(room, { kind: 'actor', name })}</option>)}
       </select>
       <button onClick={() => { rows[picked][wave - 1] = ''; save(wave) }}>빼기</button>
