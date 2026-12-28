@@ -232,6 +232,7 @@ export interface MotionView {
   expectedFrames: number | null
   /** True when a playable frame contains a pixel with nonzero alpha. */
   hasVisibleFrames: boolean
+  paintedTop?: number
   /** Motion table 프레임 cell: `8 / 8`, `5 / 6`, or `8` without an expected count. */
   framesLabel: string
   /** Remembered FPS, else 12. */

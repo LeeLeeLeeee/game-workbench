@@ -520,6 +520,10 @@ export function roomExitPicture(exit: MapExit, preview?: RoomExitPreview): RoomE
   return exit.opens === 'key' ? 'lockedFrame' : 'frame'
 }
 
+export function roomUsesTalkBodies(map: Pick<RoomPlacement, 'actors'>): boolean {
+  return map.actors.some(({ talk }) => talk?.lineMotions?.some(row => row.heroMotion || row.speakerMotion))
+}
+
 export function roomUsesBubble(map: Pick<RoomPlacement, 'actors'>): boolean {
   return map.actors.some(({ talk }) => talk?.lineMotions?.some(row => row.bubble))
 }

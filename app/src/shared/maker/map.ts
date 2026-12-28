@@ -160,7 +160,7 @@ export interface MapTalk {
   lines: string[]
   face?: string
   portrait?: 'large' | 'box'
-  lineMotions?: { line: string; motion: string | null; bubble?: true }[]
+  lineMotions?: { line: string; motion: string | null; bubble?: true; heroMotion?: string; speakerMotion?: string }[]
 }
 
 // An older editor can change lines without changing lineMotions.
@@ -498,7 +498,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     value.lines.every((line) => typeof line === 'string' && line.trim() !== '' && line.length <= MAX_TALK_LENGTH) && (value.face === undefined || name(value.face)) &&
     (value.portrait === undefined || value.portrait === 'large' || value.portrait === 'box') &&
     (value.lineMotions === undefined || (Array.isArray(value.lineMotions) && value.lineMotions.length <= MAX_TALK_LINES &&
-      value.lineMotions.every(row => isRecord(row) && typeof row.line === 'string' && row.line.length <= MAX_TALK_LENGTH && (row.bubble === undefined || row.bubble === true) && (row.motion === null || (typeof row.motion === 'string' && row.motion.trim() !== '')))))
+      value.lineMotions.every(row => isRecord(row) && typeof row.line === 'string' && row.line.length <= MAX_TALK_LENGTH && (row.bubble === undefined || row.bubble === true) &&
+        [row.heroMotion, row.speakerMotion].every(name => name === undefined || (typeof name === 'string' && name.trim() !== '')) &&
+        (row.motion === null || (typeof row.motion === 'string' && row.motion.trim() !== '')))))
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))

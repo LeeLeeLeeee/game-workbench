@@ -35,6 +35,7 @@ const featureAddons = {
   propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' },
   effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' },
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
+  talkBodies: { missing: (state: PlayAddonState) => !state.talkBodies, subject: '대화 중 몸 동작', particle: '을' },
   bubbles: { missing: (state: PlayAddonState) => !state.bubbles, subject: '말풍선과 고른 단추 표시', particle: '를' },
   uiExtras: { missing: (state: PlayAddonState) => !state.screenApis?.includes('UI_EXTRAS_API'), subject: '말풍선과 고른 단추 표시 그림', particle: '을' },
   portraits: { missing: (state: PlayAddonState) => !state.portraits, subject: '대화 초상과 표정', particle: '을' },

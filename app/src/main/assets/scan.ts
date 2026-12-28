@@ -251,6 +251,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     },
     expectedFrames: analysis.expectedFrames,
     hasVisibleFrames: analysis.hasVisibleFrames,
+    paintedTop: analysis.paintedTop,
     framesLabel: analysis.framesLabel,
     fps: isAssetFps(ctx.judgments.fps[key]) ? ctx.judgments.fps[key] : DEFAULT_FPS,
     ...(layout.hold !== undefined && { hold: layout.hold }),
