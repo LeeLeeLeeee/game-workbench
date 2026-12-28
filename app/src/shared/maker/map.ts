@@ -122,6 +122,7 @@ export interface MapExit {
   arrival?: RoomArrival
   id: string
   cell: Point
+  width?: number
   frame?: string
   openFrame?: string
   lockedFrame?: string
@@ -218,6 +219,7 @@ export interface MapV2 extends MapLayout {
   brightOutside?: boolean
   /** Omitted in older rooms, where only a character setting can enable a shadow. */
   footShadows?: boolean
+  hazard?: { hero: number; enemy: 'fall'; effect?: string; sound?: string }
   walls: (string | null)[][]
   wallPieces: number[][]
   exits: MapExit[]
@@ -228,7 +230,7 @@ export interface MapV2 extends MapLayout {
    * `talk`, not for the hero, enemies and bosses: what this character says.
    * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
-  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; lunge?: { warnMs: number; cells: number }; spawn?: MapSpawn; talk?: MapTalk; idleMotion?: string; end?: true }[]
+  actors: { noFootShadow?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; lunge?: { warnMs: number; cells: number; stopPx?: number; motion?: string }; spawn?: MapSpawn; talk?: MapTalk; idleMotion?: string; end?: true }[]
   /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
   effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
@@ -550,6 +552,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
+  if (v.hazard !== undefined && (!isRecord(v.hazard) || !validArrival(v.hazard) || !integer(v.hazard.hero) || v.hazard.hero < 0 || v.hazard.enemy !== 'fall')) return false
   if (v.footShadows !== undefined && typeof v.footShadows !== 'boolean') return false
   if (v.brightOutside !== undefined && (s.view !== 'quarter' || typeof v.brightOutside !== 'boolean')) return false
   if (v.lowFrontWalls !== undefined && (s.view !== 'quarter' || typeof v.lowFrontWalls !== 'boolean')) return false
@@ -575,7 +578,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.wallPieceOverrides !== undefined && (!Array.isArray(v.wallPieceOverrides) ||
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell) && !quarterBoxAt(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
-    point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
+    point(e.cell) && onMap(...e.cell) && (e.width === undefined || (integer(e.width) && e.width > 0)) &&
+    (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
     (e.lockedFrame === undefined || name(e.lockedFrame)) &&
     (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
@@ -593,7 +597,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
     (a.lunge === undefined || (isRecord(a.lunge) && integer(a.lunge.warnMs) && a.lunge.warnMs >= 100 && a.lunge.warnMs <= 3000 &&
-      integer(a.lunge.cells) && a.lunge.cells >= 1 && a.lunge.cells <= 12)) &&
+      integer(a.lunge.cells) && a.lunge.cells >= 1 && a.lunge.cells <= 12 &&
+      (a.lunge.stopPx === undefined || (integer(a.lunge.stopPx) && a.lunge.stopPx >= 0)) &&
+      (a.lunge.motion === undefined || (typeof a.lunge.motion === 'string' && !!a.lunge.motion.trim())))) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&
     (a.idleMotion === undefined || (canTalk(a.tag) && typeof a.idleMotion === 'string' && !!a.idleMotion.trim())) &&
     (a.talk === undefined || (canTalk(a.tag) && talk(a.talk))) && (a.end === undefined || a.end === true)) ||

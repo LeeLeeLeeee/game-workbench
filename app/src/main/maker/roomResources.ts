@@ -162,7 +162,7 @@ export function roomGameSettings(game: string) {
 }
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'effects' | 'exits' | 'walls' | 'goal'>>, unusedTilesets: readonly string[], includePropLayers = false) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'effects' | 'exits' | 'walls' | 'goal' | 'hazard'>>, unusedTilesets: readonly string[], includePropLayers = false) {
   const store = createMakeStore(game)
   const candidates = registeredNames(game)
   const names = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name), ...candidates])
@@ -487,6 +487,7 @@ export function roomResources(game: string, settings: MapSettings,
   materialRevisions.wallSets = walls.wallRevisions
   const effects: NonNullable<RoomSnapshot['effects']> = Object.create(null)
   const usedEffects = new Set(map.effects?.map(({ asset }) => asset))
+  if (map.hazard?.effect) usedEffects.add(map.hazard.effect)
   if (map.goal?.effect) usedEffects.add(map.goal.effect)
   for (const exit of map.exits ?? []) {
     if (exit.markerEffect) usedEffects.add(exit.markerEffect)

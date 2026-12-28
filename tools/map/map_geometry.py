@@ -218,6 +218,7 @@ def valid_v2(s, layout, ids, in_map):
                 and layout["walls"][cell[1]][cell[0]] not in quarter_boxes for cell in overrides):
             return False
     if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
+                   and ("width" not in e or type(e["width"]) is int and e["width"] > 0)
                    and ("framePosition" not in e or e["framePosition"] == "cell")
                    and ("frameFlip" not in e or e["frameFlip"] is True)
                    and ("opens" not in e or e["opens"] in ("enemy-clear", "switch", "key"))

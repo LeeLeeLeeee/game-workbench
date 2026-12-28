@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { MapV2, MapV3 } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { stitchGround, stitchRuns } from '../../src/shared/maker/roomStitch'
+import { doorSpans, stitchGround, stitchRuns } from '../../src/shared/maker/roomStitch'
 
 function room(pass: string[], view: MapV2['view'] = 'top-down'): MapV2 {
   return {
@@ -11,6 +11,17 @@ function room(pass: string[], view: MapV2['view'] = 'top-down'): MapV2 {
     ground: { file: 'map-ground.png', size: [pass[0].length * 16, pass.length * 16] }
   }
 }
+
+it('widens doors along the opening without crossing a wall, hazard or another door', () => {
+  const map = room(['..#', '...', '...', '...', '..!', '...'])
+  map.exits = [{ id: 'gate', cell: [2, 2], opens: 'key' }]
+  expect(doorSpans(map)[0].cells).toEqual([[2, 2]])
+  expect(doorSpans(map, 'gate')[0].cells).toHaveLength(3)
+  map.exits[0].width = 5
+  expect(doorSpans(map)[0].cells).toEqual([[2, 2], [2, 1], [2, 3]])
+  map.exits.push({ id: 'other', cell: [2, 1] })
+  expect(doorSpans(map)[0].cells).toEqual([[2, 2], [2, 3]])
+})
 
 it('only dots the corridor, in 4px strokes with 4px gaps, leaving the saved floor alone', () => {
   const map = room(['.....'])

@@ -35,7 +35,7 @@ it('keeps the right-wall key notice visible and carries keys between rooms', () 
   const key = (at: [number, number], order: number) => ({ asset: 'key', at, order, role: 'key' })
   const frames = { frame: 'closed', openFrame: 'open', opens: 'key' }
   const source = { ...map, roomId: 'source', items: [key([24, 24], 5), key([24, 40], 5), key([56, 40], 6)], exits: [
-    { ...frames, id: 'gate', cell: [5, 2], lockedFrame: 'locked', link: { room: 'other', exit: 'gate' } },
+    { ...frames, id: 'gate', cell: [5, 2], width: 3, lockedFrame: 'locked', link: { room: 'other', exit: 'gate' } },
     { ...frames, id: 'spare', cell: [2, 0] },
     { id: 'switch', cell: [5, 3], opens: 'switch', switch: 7 }
   ], props: [{ name: 'closed', x: 4, y: 2, order: 7 }] }

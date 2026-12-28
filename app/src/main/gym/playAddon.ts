@@ -44,12 +44,12 @@ const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_L
 /** baked_effects.gd plays layer effects (layers/ sheets, lasts, blend); the marker sits in workbench_play.gd. */
 export const EFFECT_LAYER_API = 1
 const supportsEffectLayers = (main: string): boolean => addonApi(main, 'EFFECT_LAYER_API') >= EFFECT_LAYER_API
-export function needsSmoothScreenUpdate(game: string): boolean {
+export function needsSmoothScreenUpdate(game: string, required = 1): boolean {
   try {
     const addon = gameDir(game, 'addons/workbench_play', false)
     if (!addon) return false
     const file = join(addon, 'pixel_screen.gd')
-    return !look(file)?.isFile() || addonApi(readFileSync(file, 'utf8'), 'SMOOTH_SCREEN_API') < 1
+    return !look(file)?.isFile() || addonApi(readFileSync(file, 'utf8'), 'SMOOTH_SCREEN_API') < required
   } catch {
     // An unreadable add-on must not prevent access to the game's settings.
     return false

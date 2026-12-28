@@ -85,6 +85,7 @@ function play(view: View): Record<string, unknown> & Record<'show' | 'long_sound
     const goal = { item: 'gear', count: 1, area }
     const arrival = { prop: 7, state: 'open', hide: true, sound: 'tick', effect: 'burst' }
     const rooms: Record<string, object> = {
+      splash: { ...base, hazard: { hero: 1, enemy: 'fall', sound: 'tick', effect: 'burst' } },
       tones: { ...base, props: [], pickupSound: { sound: 'tick', volume: 60, rising: true },
         items: Array.from({ length: 9 }, (_, i) => ({ asset: 'gear', at: at(4 + 2 * i), order: 100 + i })) },
       thread: { ...base, pass: base.pass.map((row, y) => y === 3 ? row : '#'.repeat(columns)), exits: [{ id: "gate", cell: [12, 3], opens: "key" }], items: [...gears, gear('key', 103, { role: 'key' })], goal: { ...goal, showMs: 500 } },
@@ -133,6 +134,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('ends a %s room once enough is
   expect(result).toMatchObject({ arrival: [[], true, true, true, true, false, true, false, true], marker: [true, true, true], depart: [true, true, true, false, true] })
   if (view === 'side') expect(result).toMatchObject({ in_air: false, landed: 64 })
   expect(result).toMatchObject({
+    splash: [2, true, true, true, true],
     start: ['태엽 0/3\n주운 것 0/5', -1, [], false],
     moves: [false, true, true], same_place: [true, true],
     paused_items: [100, 101, 102],

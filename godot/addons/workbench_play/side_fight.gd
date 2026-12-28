@@ -49,6 +49,7 @@ var hint := ""
 var _key_names: Array[String] = []
 var problem := ""
 var enemy_casts := 0
+var player_attacked := false
 
 var room
 var _host: Node
@@ -254,7 +255,22 @@ func _lunge_attack(enemy: Dictionary) -> Array[Dictionary]:
 	var options := _play_options(enemy, "side" if side else "top")
 	options.erase("attackPose")
 	options.erase("attackBoxY")
-	if not play.configure_data(enemy.node, skill, {"motions": {"lunge": {"durations": [dash_ms]}}}, options):
+	# Fit the chosen picture to the same dash. The warning and the hit window stay put.
+	var motion: String = enemy.mark.lunge.get("motion", "")
+	var timing := Assets.motion({"motions": enemy.motions}, motion, 10.0) if not motion.is_empty() else {}
+	var durations := [dash_ms]
+	if not timing.is_empty():
+		var count: int = mini(timing.durations.size(), dash_ms)
+		durations.clear()
+		for i in count:
+			durations.append(floori(dash_ms * (i + 1.0) / count) - floori(dash_ms * float(i) / count))
+		skill.motion = motion
+		skill.activeEnd = count - 1
+		skill.hitboxes[0].to = count - 1
+		play.attack_frame.connect(func(pose: String, frame: int, way: Vector2) -> void:
+			if _takes_picture(enemy, play):
+				_show(enemy, pose, frame, way))
+	if not play.configure_data(enemy.node, skill, {"motions": {skill.motion: {"durations": durations}}}, options):
 		play.queue_free()
 		return []
 	_bind_fighter(play, enemy)
@@ -266,7 +282,11 @@ func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
 	var play: Node2D = enemy.plays[0].play
 	if not _lunge_open(enemy, play):
 		return false
-	play.combat.dashDistance = distance
+	var gap := minf(distance, enemy.mark.lunge.get("stopPx", 0))
+	play.combat.dashDistance = distance - gap
+	# Keep the front of the warning and hit at the target even though the feet stop short.
+	var box: Dictionary = play.skill.hitboxes[0].box
+	box.width = -2.0 * box.x + gap
 	if room.view == "quarter":
 		# Raised floors draw at 0 and would hide the warning.
 		play.z_index = 0 if room.height_at(enemy.node.position) > 0 or room.height_at(player.node.position) > 0 else -1
@@ -820,6 +840,7 @@ func _press(key: String, fresh: bool) -> bool:
 		return false
 	var play: Node2D = player_keys[key]
 	if _cast(play):
+		player_attacked = true
 		if weapons != null:
 			weapons.fired()
 		return true
@@ -862,6 +883,7 @@ func _physics_process(delta: float) -> void:
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
 	_stop_at_walls()
+	_check_pushes()
 	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()
@@ -888,6 +910,7 @@ func _physics_process(delta: float) -> void:
 		_move_parts(enemy, delta)
 	_touch_hero()
 	_protect()
+	_before_pushes()
 	for fighter: Dictionary in [player] + enemies:
 		fighter.mark_at = fighter.node.position # The skills move them next, as this node's children.
 	for enemy in _fallen:
@@ -948,6 +971,42 @@ func _follow_skills(enemy: Dictionary) -> void:
 		enemy.snake.reset()
 		return
 	enemy.snake.follow(dashes and not pushed)
+
+## Skills move the bodies between physics ticks. Check the whole push, even past a narrow strip.
+func _before_pushes() -> void:
+	if room.hazard.get("enemy") != "fall":
+		return
+	for enemy in enemies:
+		if not enemy.settings.get("fly", false):
+			enemy.push_from = enemy.node.position
+
+func _check_pushes() -> void:
+	if room.hazard.get("enemy") != "fall":
+		return
+	for i in range(enemies.size() - 1, -1, -1):
+		var enemy := enemies[i]
+		if enemy.has("push_from"):
+			_fall_on_path(enemy, enemy.push_from, enemy.node.position)
+
+func _fall_on_path(enemy: Dictionary, at: Vector2, to: Vector2) -> void:
+	var direction := at.direction_to(to)
+	# Side actors stand on the upper edge of the solid floor cell.
+	var sole := Vector2(0, 0.01) if enemy.has("body") else Vector2.ZERO
+	while at != to:
+		at = at.move_toward(to, 1.0)
+		if not room.hazard_at(room.cell_at(at - sole)):
+			continue
+		enemy.node.position = at
+		enemy.hp = 0
+		Status.end(enemy.status, enemy.status.clock)
+		# Carry the feet past the lip, staying on this stretch of water.
+		for i in range(roundi(room.tile_size * 0.65)):
+			var next := at + direction
+			if not room.hazard_at(room.cell_at(next - sole)) or not room.blocked_by(at - sole, next - sole).is_empty():
+				break
+			at = next
+		_defeat(enemy, at)
+		return
 
 static func _pushes(play: Node2D, id: String) -> bool:
 	for target: Dictionary in play.state.targets:
@@ -1537,7 +1596,29 @@ func _down() -> bool:
 	return _life() != null and _life().down
 
 ## Out of the enemy group at once (exits count it), then its falling picture if it has one, a short fade and gone.
-func _defeat(enemy: Dictionary) -> void:
+static var _sink_shader: Shader
+
+static func _submerge(one: Dictionary, fade: Tween, seconds: float) -> void:
+	var shadow: Node = one.sprite.get_node_or_null("Shadow")
+	if shadow != null:
+		shadow.hide()
+		shadow.set_process(false)
+	if _sink_shader == null:
+		_sink_shader = Shader.new()
+		_sink_shader.code = """
+			shader_type canvas_item;
+			uniform float surface = 0.0;
+			varying float local_y;
+			void vertex() { local_y = VERTEX.y; }
+			void fragment() { if (local_y > surface) { discard; } }
+		"""
+	var water := ShaderMaterial.new()
+	water.shader = _sink_shader
+	one.sprite.material = water
+	fade.tween_method(func(y: float) -> void: water.set_shader_parameter("surface", y), 0.0, -one.height / one.sprite.scale.y, seconds)
+
+func _defeat(enemy: Dictionary, sink_at := Vector2.INF) -> void:
+	var sinking := sink_at != Vector2.INF
 	enemies.erase(enemy)
 	if _near != null:
 		_near.forget(enemy.id)
@@ -1559,10 +1640,20 @@ func _defeat(enemy: Dictionary) -> void:
 			entry.play.queue_free()
 		var pictures := _character_motion(one)
 		seconds = maxf(seconds, pictures.event_seconds() if pictures != null else 0.0)
-	if enemy.has("body") and seconds > 0.0:
+	if not sinking and enemy.has("body") and seconds > 0.0:
 		_fallen.append(enemy) # One struck in the air still comes down.
 	for one: Dictionary in all:
 		var fade := create_tween()
+		if sinking:
+			if is_same(one, enemy):
+				fade.tween_property(one.node, "position", sink_at, 0.12)
+				fade.tween_callback(_host.fall_at.bind(room.to_global(sink_at)))
+			var sink_seconds := 0.48
+			_submerge(one, fade, sink_seconds)
+			fade.parallel().tween_property(one.node, "scale", Vector2.ONE * 0.05, sink_seconds)
+			fade.parallel().tween_property(one.node, "modulate:a", 0.0, 0.25).set_delay(sink_seconds - 0.25)
+			fade.tween_callback(_remove.bind(one))
+			continue
 		if one.snake == null:
 			fade.tween_interval(seconds)
 		fade.tween_property(one.node, "modulate:a", 0.0, 0.25 if one.snake == null else seconds + 0.25)

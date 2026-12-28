@@ -160,6 +160,8 @@ export interface SettingsView extends GameGenreSettings {
   addonVersion: string | null
   quarterWalk?: boolean
   smoothScreen?: boolean
+  hudSize?: 1 | 2 | 3
+  hideControls?: boolean
   smoothAddonOld?: boolean
   pixelScreen?: 'enabled' | 'custom' | 'available'
   /** What the game shows at once, when project.godot says so; `screen` is only what its genre starts with. */

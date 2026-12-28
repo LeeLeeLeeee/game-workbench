@@ -75,7 +75,7 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
 export function newGameProject(name: string, size: readonly [number, number] = [960, 540], smooth = false, quarterWalk = true): string {
-  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${ownDisplayOf(size)}${smooth ? 'smooth=true\n' : ''}\n[rendering]\n` +
+  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${ownDisplayOf(size)}hud_size=2\nhide_controls=true\n${smooth ? 'smooth=true\n' : ''}\n[rendering]\n` +
     'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n' +
     (quarterWalk ? '\n[workbench_movement]\nquarter_walk=true\n' : '')
 }
@@ -606,13 +606,16 @@ export function registerConfigIpc(
     return view(next)
   })
 
-  handle('getSettings', async (gameId) => {
+  handle('getSettings', async (gameId): Promise<SettingsView> => {
     const game = getGame(gameId)
     const godotPath = godotPathFor(game)
     const settings = readSettings(game.path)
     const palette = readPalette(game.path, settings.palette)
     const project = readProject(game.path)
     const smoothScreen = !!project && projectValue(project, 'workbench_pixel_screen', 'smooth') === 'true'
+    const size = project && Number(projectValue(project, 'workbench_pixel_screen', 'hud_size'))
+    const hudSize = size === 1 || size === 2 || size === 3 ? size : undefined
+    const hideControls = !!project && projectValue(project, 'workbench_pixel_screen', 'hide_controls') === 'true'
     const suggestFirstPalette = game.suggestFirstPalette === true && settings.palette === null
     const suggestion = suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
     return {
@@ -628,7 +631,8 @@ export function registerConfigIpc(
       pixelScreen: pixelScreenStatus(project),
       quarterWalk: !!project && projectValue(project, 'workbench_movement', 'quarter_walk') === 'true',
       smoothScreen,
-      smoothAddonOld: smoothScreen && needsSmoothScreenUpdate(game.path),
+      hudSize, hideControls,
+      smoothAddonOld: (smoothScreen || !!hudSize || hideControls) && needsSmoothScreenUpdate(game.path, hudSize || hideControls ? 2 : 1),
       ownScreen: ownScreen(game.path),
       paletteSwatches: palette.palette ?? [],
       paletteIssue: palette.paletteIssue,
@@ -657,26 +661,39 @@ export function registerConfigIpc(
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
-  handle('setSmoothScreen', async (gameId, expectedPath, smooth) => {
+  function screenSetting(gameId: string, expectedPath: string, key: 'smooth' | 'hide_controls' | 'hud_size', next: boolean | number) {
     const game = getGame(gameId)
     if (game.path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
     const original = readFileSync(resolveInside(game.path, 'project.godot'))
     const text = original.toString('utf8')
-    if (typeof smooth !== 'boolean' || pixelScreenStatus(text) !== 'enabled') throw new Error('게임 화면 배율을 먼저 맞추세요.')
-    const value = projectValue(text, 'workbench_pixel_screen', 'smooth')
-    if ((value === 'true') === smooth) return
+    if (pixelScreenStatus(text) !== 'enabled') throw new Error('게임 화면 배율을 먼저 맞추세요.')
+    const value = projectValue(text, 'workbench_pixel_screen', key)
+    if ((key === 'hud_size' ? Number(value) : value === 'true') === next) return
     // Each line keeps its own ending, so a file that mixes them changes in this one line only.
     const lines = text.split(/(?<=\n)/)
     const start = lines.findIndex(line => /^\s*\[workbench_pixel_screen\]/.test(line))
     const end = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line))
-    const at = lines.findIndex((line, i) => i > start && (end < 0 || i < end) && /^\s*smooth\s*=/.test(line))
-    if (at < 0) lines.splice(start + 1, 0, `smooth=true${lines[start].endsWith('\r\n') ? '\r\n' : '\n'}`)
-    else lines[at] = lines[at].replace(/=\s*[^;\s]+/, `=${smooth}`)
+    const at = lines.findIndex((line, i) => i > start && (end < 0 || i < end) && line.split('=', 1)[0].trim() === key)
+    if (at < 0) lines.splice(start + 1, 0, `${key}=${next}${lines[start].endsWith('\r\n') ? '\r\n' : '\n'}`)
+    else lines[at] = lines[at].replace(/=\s*[^;\s]+/, `=${next}`)
     checkEditor(game.path)
     assertRoomPixelScreenCompatible(game.path)
     refreshInstalledRoomRuntime(game.path, roomScripts())
     writeGymProject(game.path, original, lines.join(''))
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+  }
+
+  handle('setSmoothScreen', async (id, path, smooth) => {
+    if (typeof smooth !== 'boolean') throw new Error('화면 배율을 확인하세요.')
+    screenSetting(id, path, 'smooth', smooth)
+  })
+  handle('setHudSize', async (id, path, size) => {
+    if (![1, 2, 3].includes(size)) throw new Error('글씨와 하트 크기를 확인하세요.')
+    screenSetting(id, path, 'hud_size', size)
+  })
+  handle('setHideControls', async (id, path, hide) => {
+    if (typeof hide !== 'boolean') throw new Error('조작 안내 설정을 확인하세요.')
+    screenSetting(id, path, 'hide_controls', hide)
   })
 
   handle('alignPixelScreen', async (gameId, expectedPath) => {

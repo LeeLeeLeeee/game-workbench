@@ -418,7 +418,7 @@ func _start() -> void:
 
 ## Keep the space of the hints so the HUD does not move during a talk.
 func _show_hints(seen: bool) -> void:
-	for label: Label in [_host.info_label, _host.exit_label]:
+	for label: Label in [_host.info_label, _host.exit_label, _host.get("_guide")]:
 		if label != null:
 			label.self_modulate.a = 1.0 if seen else 0.0
 

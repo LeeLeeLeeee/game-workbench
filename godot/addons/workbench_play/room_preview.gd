@@ -11,6 +11,8 @@ const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const RoomSpawns = preload("room_spawns.gd")
 const RoomTalk = preload("room_talk.gd")
+const RoomEffects = preload("room_effects.gd")
+const SoundBox = preload("sound_box.gd")
 const RoomEnd = preload("room_end.gd")
 const RoomMusic = preload("room_music.gd")
 const HERO_ORDER := 9007199254740991 # As HERO_ORDER in room.ts.
@@ -51,6 +53,11 @@ var exit_label: Label
 var info_label: Label
 var _hud_rows: VBoxContainer
 var _info_spacer: Control
+var _guide: Label
+var _auto_guide := bool(ProjectSettings.get_setting("workbench_pixel_screen/hide_controls", false))
+var _guide_time := 0.0
+var _walked := false
+var _recalled := false
 var pixel_screen: PixelScreen
 var heights := false
 ## Side rooms: the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
@@ -87,6 +94,27 @@ var footpath: Footpath
 var walk_start := Vector2.ZERO
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
+func _hero_fell() -> void:
+	fall_at(player.global_position)
+	if life != null:
+		life.drain(int(room.hazard.get("hero", 0)))
+
+func fall_at(at: Vector2) -> void:
+	if room.hazard.has("effect"):
+		RoomEffects.once(room, room.hazard.effect, at)
+	if not room.hazard.has("sound"):
+		return
+	var heard: Dictionary = SoundBox.of(get_viewport()).next(room.hazard.sound)
+	if heard.is_empty():
+		return
+	var splash := AudioStreamPlayer2D.new()
+	room.add_child(splash)
+	splash.global_position = at
+	splash.stream = RoomEnd.once(heard.stream)
+	splash.pitch_scale = heard.pitch
+	splash.finished.connect(splash.queue_free)
+	splash.play()
+
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides.
 func _fit_info() -> void:
 	if pixel_screen != null:
@@ -119,15 +147,28 @@ func _avoid_hud() -> void:
 	var units := pixel_screen.ui_units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var screen := (pixel_screen.text.size if pixel_screen != null else get_viewport().get_visible_rect().size) / units
 	var base_top := 26.0 if pixel_screen != null else 24.0
+	if _guide != null:
+		var beside := _guide.visible and not exit_label.visible
+		base_top = 8.0 if beside else 26.0
+		var right := screen.x
+		if beside and life != null and life._hearts.visible:
+			right = life._hearts.position.x / PixelScreen.world_ui_units(pixel_screen.base.y)
+		_hud_rows.position.y = base_top * units
+		_hud_rows.size.x = maxf(1.0, right - 16.0) * units
+		if not _guide.visible:
+			_info_spacer.hide()
+			return
 	if pixel_screen != null:
 		if exit_label.visible:
 			base_top += exit_label.size.y / units + 4.0
 	else:
 		base_top = maxf(base_top, exit_label.position.y / units + exit_label.size.y / units + 2.0)
-	var font := info_label.get_theme_font("font")
-	var font_size := info_label.get_theme_font_size("font_size")
-	var width := minf(screen.x - 16.0, ceilf(font.get_string_size(controls, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x / units))
-	var height := ceilf(info_label.get_combined_minimum_size().y / units)
+	var label := _guide if _guide != null else info_label
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	var words := _guide.text if _guide != null else controls
+	var width := minf(screen.x - 16.0, ceilf(font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x / units))
+	var height := ceilf(label.get_combined_minimum_size().y / units)
 	var boxes: Array[Rect2] = []
 	if screen_hud != null and screen_hud.has_placed_pieces():
 		boxes = screen_hud.placed_boxes()
@@ -410,8 +451,45 @@ func _show_weapon(sprite: Sprite2D, picture_file: String) -> void:
 func _show_keys() -> void:
 	var before := controls
 	controls = UiLook.shown(_keys_line())
+	if _guide != null:
+		if before != controls:
+			_refresh_guide()
+		return
 	if not before.is_empty() and info_label.text.begins_with(before):
 		info_label.text = (controls + info_label.text.trim_prefix(before)).trim_prefix("\n")
+
+func _refresh_guide() -> void:
+	_guide.text = controls + (" · F1 도움" if _auto_guide else "")
+	_guide_time = 0.0
+	_guide.modulate.a = 1.0
+	var known := links.learned_controls()
+	_guide.visible = not _auto_guide or _recalled or Array(controls.split(" · ")).any(
+		func(part: String) -> bool: return not known.has(part))
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _guide == null or not _auto_guide or not event is InputEventKey:
+		return
+	if event.keycode == KEY_F1 and event.pressed and not event.echo:
+		if life != null and life.down:
+			return
+		_recalled = _recalled or not _guide.visible
+		_refresh_guide()
+
+func _tick_guide(delta: float) -> void:
+	if _guide == null or not _guide.is_visible_in_tree() or not _auto_guide:
+		return
+	var moved := _walked or (side_body != null and side_body.walked)
+	var attacked := fight.player_keys.is_empty() or fight.player_attacked
+	if not _recalled and not (moved and attacked):
+		return
+	_guide_time += delta
+	_guide.modulate.a = clampf((3.5 - _guide_time) * 2.0, 0.0, 1.0)
+	if _guide_time < 3.5:
+		return
+	_guide.hide()
+	_recalled = false
+	for part in controls.split(" · "):
+		links.learned_controls()[part] = true
 
 func _keys_line() -> String:
 	var walk := "← → 이동 · Space 점프" if side_body != null else "↑ ↓ ← → 이동"
@@ -542,6 +620,8 @@ func _ready() -> void:
 		life.hp = life.max_hp
 		add_child(life)
 		life.setup(self, hud, player_picture, player_file, character_motion)
+		if side_body != null and room.hazard.has("hero"):
+			side_body.touched_hazard.connect(_hero_fell)
 	if player != null:
 		weapons = Weapons.new()
 		weapons.name = "Weapons"
@@ -593,7 +673,16 @@ func _ready() -> void:
 		room.problems.append_array(ending.problems)
 	controls = UiLook.shown(_keys_line())
 	var lines: Array[String] = []
-	if not controls.is_empty():
+	if not controls.is_empty() and pixel_screen != null and (_auto_guide or ProjectSettings.has_setting("workbench_pixel_screen/hud_size")):
+		_guide = Label.new()
+		_guide.autowrap_mode = info_label.autowrap_mode
+		_hud_rows.add_child(_guide)
+		_hud_rows.move_child(_guide, 0)
+		if life != null:
+			life.fell.connect(_guide.hide)
+			life.fell.connect(info_label.show)
+		_refresh_guide()
+	elif not controls.is_empty():
 		lines.append(controls)
 	if fight != null and not fight.problem.is_empty():
 		lines.append(fight.problem)
@@ -601,6 +690,7 @@ func _ready() -> void:
 		lines.append(objects.problem)
 	lines.append_array(room.problems)
 	info_label.text = "\n".join(lines)
+	info_label.visible = _guide == null or not lines.is_empty()
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
 	var bounds := room.camera_bounds(ground_size)
@@ -695,6 +785,7 @@ func _begin(game_canvas: Node) -> void:
 
 func _process(delta: float) -> void:
 	if exit_label != null:
+		_tick_guide(delta)
 		_avoid_hud()
 	if player == null or exit_label == null:
 		return
@@ -757,9 +848,11 @@ func _process(delta: float) -> void:
 		remaining = remaining.move_toward(Vector2.ZERO, player.position.distance_to(next)) if winding else remaining - step
 		player.position = next
 	var moved := player.position - before
+	_walked = _walked or (direction != Vector2.ZERO and moved != Vector2.ZERO)
 	character_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
 	character_motion.walked(moved.length())
 	if room.hazard_at(room.cell_at(player.position)):
+		_hero_fell()
 		player.position = room.safe_spot(walk_start, room.spot("player"))
 	if links == null:
 		exit_label.text = room.exit_at(player.position)
@@ -769,7 +862,8 @@ func _process(delta: float) -> void:
 		var lines: Array[String] = [_standing()]
 		if not stopped.is_empty():
 			lines[0] += " · 막힘: " + BLOCKED[stopped]
-		if not controls.is_empty():
+		info_label.show()
+		if _guide == null and not controls.is_empty():
 			lines.push_front(controls) # The keys stay the first line (Z 공격 in rooms with heights too).
 		lines.append_array(room.problems)
 		info_label.text = "\n".join(lines)

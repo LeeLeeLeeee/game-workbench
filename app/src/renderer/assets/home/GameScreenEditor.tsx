@@ -94,9 +94,9 @@ function pieceSize(look: ScreenLook, key: Positional, screen: Point, maxHp: numb
 
 const controlsPx = (look: ScreenLook, screen: Point, pixel: boolean): number => look.font ? look.px('text', 11) * hudUnits(screen, pixel) : pixel ? 11 : 16
 
-function controlsTop(look: ScreenLook, screen: Point, words: string, pixel: boolean, maxHp: number): number {
+function controlsTop(look: ScreenLook, screen: Point, words: string, pixel: boolean, maxHp: number, align: boolean): number {
   const { layout } = look
-  const base = pixel ? 26 : 24
+  const base = align ? 8 : pixel ? 26 : 24
   const font = controlsPx(look, screen, pixel)
   const long = look.width(words, font)
   const width = Math.min(long, screen[0] - 16)
@@ -217,7 +217,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const [tick, setTick] = useState(0)
   const [scale, setScale] = useState(1)
   const [pixel, setPixel] = useState(true)
-  const [fit, setFit] = useState<{ path: string; enabled: boolean }>()
+  const [fit, setFit] = useState<{ path: string; enabled: boolean; hudSize?: number; hideControls?: boolean }>()
   const [heroSettings, setHeroSettings] = useState<{ asset: string; settings: CharacterSettings }>()
   const { plays } = useSkills(gameId)
   const { data: arms } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
@@ -245,8 +245,10 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     : setKey && aixel?.assetId === setKey.assetId && aixel.exportVersion === setKey.exportVersion)
     ?? choices.sets.find(set => usedSets.includes(setName(set))) ?? choices.sets[0]
   // As world_ui_units in pixel_screen.gd. Menus and the end screen have their own scale.
-  const units = (smoothUi || uiSet?.display === 'smooth' || shown?.ui?.heart) && (view === 'play' || view === 'talk')
-    ? pixel && fit?.enabled ? Math.max(1, Math.round(own[1] / 270)) : hudUnits(own, pixel)
+  const normal = Math.max(1, Math.round(own[1] / 270))
+  const size = fit?.hudSize ?? (fit?.enabled ? 2 : 1)
+  const units = view === 'play' || view === 'talk'
+    ? pixel ? (size === 1 ? 1 : normal + Number(size === 3)) : hudUnits(own, pixel)
     : 1
   const screen: Point = [own[0] / units, own[1] / units]
   const asset = room?.layout?.heroes[0]?.asset ?? map?.rooms.find(entry => entry.name === map.start?.room)?.layout?.heroes[0]?.asset
@@ -260,7 +262,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       const skill = ownSkills.find(entry => entry.id === settings.keys?.[key])
       return skill ? [`${key} ${skill.name}`] : []
     }) : ownSkills.some(skill => skill.combat?.delivery?.kind !== 'dash' || skill.hitboxes?.length) ? ['Z 공격'] : []),
-    room?.layout?.doors.some(door => door.opens === 'switch') ? '스위치 앞에서 ↑ 또는 Z' : ''
+    room?.layout?.doors.some(door => door.opens === 'switch') ? '스위치 앞에서 ↑ 또는 Z' : '',
+    fit?.hideControls && asset ? 'F1 도움' : ''
   ].filter(Boolean).join(' · ')
   const tooBig = !!look.font && look.font.id !== SMALL_FONT &&
     misfits(look, screen, controls, pixel, maxHp) > misfits(new ScreenLook({ ...look.layout, font: { id: SMALL_FONT } }, choices), screen, controls, pixel, maxHp)
@@ -269,7 +272,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     let active = true
     const load = () => { void window.wb.getSettings(gameId).then(settings => {
       if (!active) return
-      setFit(settings.pixelScreen === 'enabled' ? { path: settings.path, enabled: !!settings.smoothScreen } : undefined)
+      setFit(settings.pixelScreen === 'enabled' ? { path: settings.path, enabled: !!settings.smoothScreen, hudSize: settings.hudSize, hideControls: settings.hideControls } : undefined)
       setPixel(settings.pixelScreen === 'available' || settings.pixelScreen === 'enabled')
     }, () => {}) }
     load()
@@ -762,7 +765,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
           {view !== 'start' && shown && !shown.hidden?.health && !shown.health && !covered(screen[0] - 8 - heartsWidth, 8, [heartsWidth, 14]) && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
           {view !== 'start' && shown && !shown.hidden?.ammo && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
-          {view !== 'start' && shown && controls && <span className="gs-controls" style={{ top: controlsTop(look, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16, ...look.text(controlsPx(look, screen, pixel), '#f4f3f2', hudUnits(screen, pixel)), whiteSpace: 'normal' }}>{look.shown(controls)}</span>}
+          {view !== 'start' && shown && controls && <span className="gs-controls" style={{ top: controlsTop(look, screen, controls, pixel, maxHp, !!fit?.hudSize || !!fit?.hideControls), fontSize: pixel ? 11 : 16, ...look.text(controlsPx(look, screen, pixel), '#f4f3f2', hudUnits(screen, pixel)), whiteSpace: 'normal' }}>{look.shown(controls)}</span>}
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
           {view !== 'start' && shown && SCREEN_PIECES.map(key => {
             if (!shown[key]) return null
@@ -895,7 +898,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
           {choices.sets.some(set => set.display === 'smooth') ? '매끈한 UI를 골라 「한 벌 입히기」를 누르면 하트도 바뀝니다.' : 'aixel Paint에서 UI 한 벌을 만들어 가져오면 하트도 그림체에 맞출 수 있어요.'}
         </p>}
         {uiSet?.display === 'smooth' && own[1] >= 720 && fit && !fit.enabled && <p className="gs-too-big" role="note">
-          화면 맞춤을 켜면 하트와 대사가 커집니다. <Button variant="segment" disabled={saving} onClick={() => void enableFit()}>화면 맞춤 켜기</Button>
+          화면 맞춤을 켜면 작은 창에도 화면 전체가 보입니다. <Button variant="segment" disabled={saving} onClick={() => void enableFit()}>화면 맞춤 켜기</Button>
         </p>}
         <div className="gs-history" role="group" aria-label="편집 기록">
           <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!history.past.length} onClick={() => pressStep('past')} />

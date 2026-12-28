@@ -1329,6 +1329,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
                 output["pictures"] = layout["pictures"]
+            if "hazard" in layout:
+                output["hazard"] = layout["hazard"]
             if "footShadows" in layout:
                 output["footShadows"] = layout["footShadows"]
             if "brightOutside" in layout:

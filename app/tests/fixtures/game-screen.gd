@@ -51,6 +51,16 @@ func _run() -> void:
 	room.life.hit(2)
 	room.life.hit(2)
 	report.damage = [hud._damage.size(), hud._damage[1].amount, room.life.hp]
+	hud._measure()
+	var occupied: Array[Rect2] = []
+	var point := Vector2(110, 110)
+	var extent := Vector2(14, 14)
+	var later := {"age": 0.0}
+	var first_x: float = hud._damage_position(point, {"age": 0.2}, extent, occupied).x
+	var next_x: float = hud._damage_position(point, later, extent, occupied).x
+	occupied.clear()
+	later.age = 0.3
+	report.stable = first_x != next_x and hud._damage_position(point, later, extent, occupied).x == next_x
 	report.visited_first = hud.links.hud_visited().keys()
 	report.rooms = hud._minimap.rooms.keys()
 	hud.links.remember_picked("coin-a", "coin")

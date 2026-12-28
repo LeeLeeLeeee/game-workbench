@@ -18,7 +18,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { stitchGround } from '../../../shared/maker/roomStitch'
+import { doorSpans, stitchGround } from '../../../shared/maker/roomStitch'
 import { paintRoomTerrain, pinPropOrders, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomPreview, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkAfter, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { areaCorners, canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
@@ -67,7 +67,7 @@ import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, side
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
-import { ArrivalFields, ArrivalHero, effectPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
+import { ArrivalFields, ArrivalHero, effectPicks, soundPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
 import { RoomSun } from './RoomSun'
 import { joinSpawn, withActorTag } from './spawnEdit'
 import { putInto } from './propChangeEdit'
@@ -2870,6 +2870,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (marksShown && actorOverlays.current) spaceActorLabels(actorOverlays.current)
   }, [marksShown, actorLayerVisible, nameTags, displayed, visual, stageView, zoom, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
+  const opening = pickedExit && doorSpans(map, pickedExit.id).find(span => span.id === pickedExit.id)?.cells.length
   const pickedActor = tool === 'place' && item?.kind === 'actor' ? visual.actors[item.index] : undefined
   const fighterTag = pickedActor?.tag === 'spawn' ? 'enemy' : pickedActor?.tag ?? ''
   const fighterPlain = useFighterPlain(gameId, pickedActor && !initial.actors[pickedActor.asset]?.standin && isFighter(fighterTag) ? pickedActor.asset : undefined, fighterTag, map.tileSize)
@@ -3133,7 +3134,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {cellPassOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
             aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
-          {pass === 'hazard' && <p className="room-tool-hint">위험 · 지나갈 수 있음 · 해 보기에서 닿으면 들어온 자리로</p>}
+          {pass === 'hazard' && <>
+            <Button disabled={locked} aria-pressed={!!map.hazard} onClick={() => {
+              const { hazard, ...rest } = latest.current
+              updatePlacement(hazard ? rest : { ...rest, hazard: { hero: 1, enemy: 'fall' } })
+            }}>밀린 적이 빠짐</Button>
+            {map.hazard && <>
+              <StageValue label="주인공이 잃을 하트" value={map.hazard.hero} text={`주인공 하트 ${map.hazard.hero}개 잃음`} disabled={locked}
+                onChange={(value) => updatePlacement({ ...latest.current, hazard: { ...map.hazard!, hero: Math.max(0, Math.round(value)) } })} />
+              <RoomPicks label="빠질 때 이펙트" value={map.hazard.effect ?? ''} disabled={locked} picks={effectPicks(initial)}
+                onPick={id => updatePlacement({ ...latest.current, hazard: { ...map.hazard!, effect: id || undefined } })} />
+              <RoomPicks label="빠질 때 소리" value={map.hazard.sound ?? ''} disabled={locked} picks={soundPicks(goalShow, map.hazard.sound, '없음')}
+                onPick={id => updatePlacement({ ...latest.current, hazard: { ...map.hazard!, sound: id || undefined } })} />
+            </>}
+            <p className="room-tool-hint">이 방의 모든 위험 칸에 적용됩니다. 주인공은 들어온 자리로 돌아옵니다.</p>
+          </>}
           {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>
   return <div className="review-screen room-screen" role="region" aria-label="방 편집" onKeyDown={(event) => {
@@ -3707,6 +3722,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 : pickedExit ? <>
               <div className="room-popup-row">
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
+                <StageValue label="문 너비" value={pickedExit.width ?? 1} text={`문 너비 ${pickedExit.width ?? 1}칸`} disabled={locked}
+                  onChange={value => updateExit({ width: Math.round(value) > 1 ? Math.min(Math.round(value), Math.max(...map.size)) : undefined })} />
+                {opening && opening !== (pickedExit.width ?? 1) &&
+                  <p className="room-tool-hint">뚫린 곳 {opening}칸 · 문으로 쓰는 곳 {Math.min(opening, pickedExit.width ?? 1)}칸</p>}
                 <RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />
                 <RoomExitEnd key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} items={initial.items} disabled={locked} change={(end) => void endAtExit(pickedExit.id, end)} />
                 <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>

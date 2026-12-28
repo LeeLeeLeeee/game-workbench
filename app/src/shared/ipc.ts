@@ -32,6 +32,8 @@ export const IPC = {
   saveWeaponArms: 'wb:save-weapon-arms',
   getSettings: 'wb:get-settings',
   setQuarterWalk: 'wb:set-quarter-walk',
+  setHudSize: 'wb:set-hud-size',
+  setHideControls: 'wb:set-hide-controls',
   setSmoothScreen: 'wb:set-smooth-screen',
   alignPixelScreen: 'wb:align-pixel-screen',
   setGameScreen: 'wb:set-game-screen',

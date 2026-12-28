@@ -562,7 +562,7 @@ function inGameIsDraft(inGame: unknown, made: unknown): boolean {
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const visible = ({ singleBackground: _, ...picture }: MapPicture) => picture
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
-    'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
+    'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed', 'hazard'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces', 'heightFaceColors', 'autoHeightColors'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => isDeepStrictEqual(a[key], b[key])) &&
     isDeepStrictEqual(a.terrainOrder, b.terrainOrder) &&

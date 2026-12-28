@@ -7,7 +7,7 @@ const MARGIN := 8.0
 const UiLook = preload("ui_look.gd")
 ## Reads workbench_pixel_screen/own_size, so a screen of BASE twice over or more can be the game's own.
 const OWN_SCREEN_API := 1
-const SMOOTH_SCREEN_API := 1
+const SMOOTH_SCREEN_API := 2
 
 ## What the game shows at once, from project.godot (D1).
 var base := _own_screen()
@@ -111,9 +111,11 @@ static func size_text(label: Label, hud: int, zoom := 1.0) -> void:
 
 ## Hearts are drawn in the room viewport. Labels and dialogue use the same size in window pixels.
 static func world_ui_units(height: float) -> int:
-	if not ProjectSettings.get_setting("workbench_pixel_screen/smooth", false):
-		return 1
-	return maxi(1, roundi(height / BASE.y))
+	# Older projects tied the size to the room filter. Keep it until a size is chosen.
+	var fallback := 2 if ProjectSettings.get_setting("workbench_pixel_screen/smooth", false) else 1
+	var choice := int(ProjectSettings.get_setting("workbench_pixel_screen/hud_size", fallback))
+	var normal := maxi(1, roundi(height / BASE.y))
+	return 1 if choice == 1 else normal + int(choice == 3)
 
 func ui_units() -> float:
 	return _scale * world_ui_units(base.y)

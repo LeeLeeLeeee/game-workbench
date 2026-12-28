@@ -472,9 +472,27 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                   await window.wb.setSmoothScreen(gameId, view.path, smooth)
                   await load()
                 })
-              }} /> 매끄러운 그림 · 작은 창에도 화면 전체 맞추기 · 하트와 글자 키우기</label>
+              }} /> 매끄러운 그림 · 작은 창에도 화면 전체 맞추기</label>
+              <label>글씨와 하트 <select disabled={gameBusy} value={view.hudSize ?? (view.smoothScreen ? 2 : 1)} onChange={event => {
+                const size = Number(event.currentTarget.value)
+                if (size !== 1 && size !== 2 && size !== 3) return
+                void changeGame(async () => {
+                  await window.wb.setHudSize(gameId, view.path, size)
+                  await load()
+                })
+              }}>
+                <option value={1}>작게</option><option value={2}>보통</option><option value={3}>크게</option>
+              </select></label>
+              <label><input type="checkbox" checked={!view.hideControls} disabled={gameBusy} onChange={event => {
+                const hide = !event.currentTarget.checked
+                void changeGame(async () => {
+                  await window.wb.setHideControls(gameId, view.path, hide)
+                  await load()
+                })
+              }} /> 조작 안내 계속 보이기</label>
+              {view.hideControls && <p className="field-help">이동과 공격을 해 보면 안내가 사라집니다. F1로 다시 볼 수 있습니다.</p>}
               <p className="field-help">기준 화면 {(view.ownScreen ?? [480, 270]).join(' × ')}px · {view.smoothScreen ? '창에 맞춰 확대하거나 축소합니다.' : '창에 맞춰 정수 배율로 표시'}</p>
-              {view.smoothAddonOld && <p className="field-help" role="alert">게임의 실행 애드온이 오래됐습니다. 매끄러운 그림과 글자 크기를 적용하려면 실행 애드온에서 「앱 것으로 바꾸기」를 누르세요.</p>}
+              {view.smoothAddonOld && <p className="field-help" role="alert">게임의 실행 애드온이 오래됐습니다. 화면 설정을 적용하려면 실행 애드온에서 「앱 것으로 바꾸기」를 누르세요.</p>}
             </>}
             {view.pixelScreen === 'custom' && <p className="field-help">project.godot에 지정된 화면 설정을 사용합니다.</p>}
           </div>}

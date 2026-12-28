@@ -22,6 +22,8 @@ const games = [
   // The pixel screen enlarges the hearts with the room; its text is laid out in window pixels.
   { name: 'pixel screen', screen: [1920, 1080], window: [1920, 1080], stretch: false, pixel: true, times: 1, text: 44, shown: [480, 270, 1] },
   // Chosen on the game map: 960×540 is the game's own screen, and a room that fits it twice keeps the same pixels.
+  ...[1, 2, 3].map(times => ({ name: `pixel screen, HUD ${times}`, screen: [960, 540], window: [960, 540], stretch: false,
+    pixel: true, own: true, hud: times, times, text: 11 * times, shown: [960, 540, 1], view: 'side' })),
   { name: 'pixel screen of 960×540', screen: [960, 540], window: [1920, 1080], stretch: false, pixel: true, own: true, times: 1, text: 22, shown: [960, 540, 1] },
   { name: 'pixel screen with a 960×540 window written', screen: [960, 540], window: [1920, 1080], stretch: false, pixel: true, times: 1, text: 44, shown: [480, 270, 1] },
   { name: 'pixel screen with a placed piece', screen: [480, 270], window: [960, 540], stretch: false, pixel: true, placed: true, times: 1, text: 22, shown: [480, 270, 1] }
@@ -40,7 +42,8 @@ it.concurrent.each(games)('sizes hearts and text to the game\'s own screen: $nam
       '[application]', 'config/name="HUD size test"', '[display]',
       `window/size/viewport_width=${game.screen[0]}`, `window/size/viewport_height=${game.screen[1]}`,
       ...(game.stretch ? ['window/stretch/mode="canvas_items"'] : []),
-      ...('pixel' in game ? ['[workbench_pixel_screen]', 'enabled=true'] : []), ...('own' in game ? ['own_size=true'] : []), ''
+      ...('pixel' in game ? ['[workbench_pixel_screen]', 'enabled=true'] : []), ...('own' in game ? ['own_size=true'] : []),
+      ...('hud' in game ? [`hud_size=${game.hud}`, `hide_controls=${game.hud === 2}`] : []), ''
     ].join('\n'))
     if ('placed' in game) writeFileSync(join(root, 'workbench-screen.json'), JSON.stringify({
       version: 1, coin: { at: { left: 8, top: 26 } }

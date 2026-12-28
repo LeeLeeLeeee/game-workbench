@@ -107,17 +107,20 @@ func _draw() -> void:
 		var custom := UiLook.font != null
 		var size_px := (UiLook.px("damage") if custom else DAMAGE_FONT_SIZE) * _units
 		var width := UiLook.width(words, size_px) if custom else _damage_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
-		var at := _damage_position(point, entry.age, Vector2(width, size_px), occupied)
+		var at := _damage_position(point, entry, Vector2(width, size_px), occupied)
 		if custom:
 			UiLook.words(self, at, words, size_px, color, _units, true)
 		else:
 			_text(at, words, color, DAMAGE_FONT_SIZE, _damage_font)
 
 ## Place each number beside the closest overlapping group, including the outline.
-func _damage_position(point: Vector2, age: float, extent: Vector2, occupied: Array[Rect2]) -> Vector2:
+func _damage_position(point: Vector2, entry: Dictionary, extent: Vector2, occupied: Array[Rect2]) -> Vector2:
 	var pad := 3.0 * _units
 	var x := clampf(point.x - extent.x / 2, pad, maxf(pad, _screen.x - extent.x - pad))
-	var y := maxf(extent.y + pad, point.y - (4 + 24 * age) * _units)
+	# Keep the sideways shift while older hits fade away.
+	var origin := x
+	x = clampf(x + entry.get("shift", 0.0) * _units, pad, maxf(pad, _screen.x - extent.x - pad))
+	var y := maxf(extent.y + pad, point.y - (4 + 24 * entry.age) * _units)
 	var box := Rect2(Vector2(x, y - extent.y), extent).grow(pad)
 	var left := box
 	var right := box
@@ -131,6 +134,7 @@ func _damage_position(point: Vector2, age: float, extent: Vector2, occupied: Arr
 		box = left
 	else:
 		box = right
+	entry.shift = (box.position.x + pad - origin) / _units
 	occupied.insert(occupied.bsearch_custom(box, func(a: Rect2, b: Rect2) -> bool: return a.position.x < b.position.x), box)
 	return Vector2(box.position.x + pad, y).round()
 

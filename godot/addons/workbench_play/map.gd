@@ -114,10 +114,12 @@ var size := Vector2i.ZERO
 var tile_size := 32
 var view := ""
 var has_quarter_box_walls := false
+var hazard: Dictionary = {}
 var _pass: Array = []
 var _shadow_floor: Image
 var _spawns: Array = []
 var _exits: Dictionary = {}
+var _door_at := {}
 var _blocked_exits: Dictionary = {}
 var _collision_layer := 1
 var _prop_blocks := {}
@@ -266,6 +268,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_brightness = 1.0
 	_outside_below = 0.0
 	_exits.clear()
+	_door_at.clear()
 	_blocked_exits.clear()
 	_collision_layer = layer_number
 	_ledges.clear()
@@ -283,6 +286,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	for actor in _sort_items.keys():
 		_release_canvas(actor)
 	_map_data = data
+	hazard = data.get("hazard", {})
 	_saved_rows = _pass.duplicate()
 	_platform_thickness = platform_thickness
 	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
@@ -398,6 +402,9 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 			_add_room_node(sprite, _flat_wall_floor())
 		else:
 			_add_room_node(sprite)
+		_door_at[Vector2i(_point(exit.cell))] = exit.id
+	for id in _exits:
+		_exits[id].cells = _door_span(id)
 	_build_pictures(folder, data.get("pictures", []))
 	# Last, so the walls and props that widen the camera's room are known.
 	if view == "quarter" and options.get("outside_floor", true):
@@ -1030,12 +1037,39 @@ func _nearest_standing(at: Vector2, fallback: Vector2, door: bool, radius := her
 				best = spot
 	return best
 
+# Reserve every door centre first. Grow along the wall, alternating sides until both stop.
+func _door_span(id: String) -> Array[Vector2i]:
+	var door: Dictionary = _exits[id].data
+	var center := Vector2i(_point(door.cell))
+	var cells: Array[Vector2i] = [center]
+	var width := int(door.get("width", 1))
+	var axis := Vector2i.DOWN if view != "side" and center.x in [0, size.x - 1] else Vector2i.RIGHT
+	var sides := [-axis, axis]
+	var step := 1
+	while cells.size() < width and not sides.is_empty():
+		for direction: Vector2i in sides.duplicate():
+			var next := center + direction * step
+			if _door_at.has(next) or not _safe_cell(next):
+				sides.erase(direction)
+				continue
+			_door_at[next] = id
+			cells.append(next)
+			if cells.size() == width:
+				break
+		step += 1
+	return cells
+
 func exit_at(at: Vector2) -> String:
-	var cell := cell_at(at)
-	for id in _exits:
-		if _point(_exits[id].data.cell) == Vector2(cell):
-			return id
-	return ""
+	return _door_at.get(cell_at(at), "")
+
+func door_distance_squared(at: Vector2, id: String, unlocking := false) -> float:
+	var cell := cell_at(at - Vector2(0, 0.001) if view == "side" else at)
+	var best := INF
+	for door in _exits[id].cells:
+		if unlocking and not can_reach_door(cell, door):
+			continue
+		best = minf(best, cell_distance_squared(at, door))
+	return best
 
 func exit_spot(id: String) -> Vector2:
 	if not _exits.has(id):
@@ -1118,17 +1152,16 @@ func set_exit_blocked(id: String, blocked: bool) -> void:
 ## What a closed exit blocks: its cell, and with "tall" in a side room the cells over it up to the first blocked
 ## one or another exit, so nobody jumps or flies over the door.
 func _exit_cells(id: String) -> Array[Vector2i]:
-	var cell := Vector2i(_point(_exits[id].data.cell))
-	var cells: Array[Vector2i] = [cell]
+	var cells: Array[Vector2i] = _exits[id].cells.duplicate()
 	var tall = _exits[id].data.get("tall")
 	if view != "side" or not (tall is bool and tall):
 		return cells
-	var others := _exits.values().map(func(entry: Dictionary) -> Vector2i: return Vector2i(_point(entry.data.cell)))
-	for y in range(cell.y - 1, -1, -1):
-		var above := Vector2i(cell.x, y)
-		if PASS_VALUES[_pass[y].unicode_at(cell.x)] == "block" or above in others:
-			break
-		cells.append(above)
+	for cell in _exits[id].cells:
+		for y in range(cell.y - 1, -1, -1):
+			var above := Vector2i(cell.x, y)
+			if _ground_pass_at(above) == "block" or _door_at.has(above):
+				break
+			cells.append(above)
 	return cells
 
 func _block_cell(cell: Vector2i, blocked: bool) -> void:

@@ -126,7 +126,7 @@ export function RoomGoalDock({ map, room, goal, show, disabled, onStart, onChang
   </section>
 }
 
-const soundPicks = (show: RoomGoalShow, picked: string | undefined, none: string) => [{ value: '', label: none }, ...(show.sounds ?? []).map(({ id, sound: entry }) => ({ value: id, label: entry?.name ?? id })),
+export const soundPicks = (show: RoomGoalShow, picked: string | undefined, none: string) => [{ value: '', label: none }, ...(show.sounds ?? []).map(({ id, sound: entry }) => ({ value: id, label: entry?.name ?? id })),
     ...(picked && show.sounds && !show.sounds.some(({ id }) => id === picked) ? [{ value: picked, label: '없는 소리' }] : [])]
 
 export const effectPicks = (room: RoomSnapshot) => [{ value: '', label: '없음' },

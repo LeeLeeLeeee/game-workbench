@@ -58,6 +58,9 @@ func _run() -> void:
 	await _frames()
 	assert(_room().pass_at(Vector2i(5, 2)) == "block" and _shade("gate") == 128)
 	assert(_shade("spare") == 0)
+	assert(_room().pass_at(Vector2i(5, 0)) == "block" and _room().pass_at(Vector2i(5, 1)) == "block")
+	assert(_room().exit_at(Vector2(88, 56)) == "switch")
+	assert(_room().door_distance_squared(Vector2(72, 8), "gate", true) == 0.25)
 	var hud: Label = current_scene.get("exit_label")
 	await _go(Vector2(74, 55))
 	assert(hud.text == "스위치 필요 · 「switch」 문", "The switch condition uses the exit HUD")
@@ -102,7 +105,7 @@ func _run() -> void:
 	await _press(false)
 
 	current_scene.get("life").hit(2)
-	await _go(_room().exit_spot("gate"))
+	await _go(Vector2(88, 8))
 	assert(current_scene.scene_file_path == OTHER)
 	assert(current_scene.get("life").hp == 3, "The health left goes through the door")
 	assert(_keys() == 1 and _room().pass_at(Vector2i(0, 2)) == "block")

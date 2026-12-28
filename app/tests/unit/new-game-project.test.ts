@@ -13,5 +13,5 @@ it('sets up a native-size window for the managed pixel viewport in a new game', 
   const text = newGameProject('lake')
   expect(text).toContain('[display]\nwindow/size/viewport_width=960\nwindow/size/viewport_height=540\n')
   expect(text).toContain('window/size/window_width_override=960\nwindow/size/window_height_override=540\n')
-  expect(text).toContain('[workbench_pixel_screen]\nenabled=true\nown_size=true\n')
+  expect(text).toContain('[workbench_pixel_screen]\nenabled=true\nown_size=true\nhud_size=2\nhide_controls=true\n')
 })

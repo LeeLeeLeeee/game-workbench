@@ -46,6 +46,27 @@ func _run() -> void:
 		_check(seen.near < 40 and seen.back == 0, "%s: leaves the middle of a pool and comes: %s at %s" % [name, seen, fight.enemies[0].node.position])
 		scene.free()
 
+	for name: String in ["water", "sideWater", "flyWater"]:
+		await _open(name)
+		var one: Dictionary = fight.enemies[0]
+		var life: Node = scene.get("life")
+		var hp: int = life.hp
+		await physics_frame
+		one.node.position.x = 264 # One push spans the whole strip.
+		scene.get("player").position.x = 176 if name == "water" else 216
+		await physics_frame
+		await process_frame
+		await process_frame
+		_check(life.hp == hp - 2, "%s: hero pays exactly once" % name)
+		_check(fight.enemies.is_empty() == (name != "flyWater"), "%s: only walkers sink" % name)
+		if name != "flyWater":
+			await create_timer(0.22).timeout
+			_check(is_instance_valid(one.node) and one.node.scale.x < 1.0, "%s: shrinks" % name)
+			_check(_on_hazard(one), "%s: sinks inside the water" % name)
+			await create_timer(0.6).timeout
+			_check(not is_instance_valid(one.node), "%s: gone" % name)
+		scene.free()
+
 	# Driven past a strip, out of sight of the hero, its own spot is out of reach.
 	await _open("cut")
 	fight.enemies[0].node.position = Vector2(400, 72)

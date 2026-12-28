@@ -131,6 +131,7 @@ func _physics_process(delta: float) -> void:
 	if player.is_empty() or not is_instance_valid(player.node):
 		return
 	_track_hero()
+	_check_pushes()
 	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()
@@ -157,6 +158,7 @@ func _physics_process(delta: float) -> void:
 		_show_travel(enemy, _walked(enemy, delta), enemy.way)
 		_move_parts(enemy, delta)
 	_protect()
+	_before_pushes()
 	queue_redraw()
 
 ## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left

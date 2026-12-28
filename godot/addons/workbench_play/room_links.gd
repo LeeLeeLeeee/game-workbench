@@ -109,6 +109,9 @@ func _come_in(data: Dictionary, arrival: Dictionary) -> void:
 func _memory(name: String) -> Dictionary:
 	return _run.get_or_add(name, {}).get_or_add(_room_id, {})
 
+func learned_controls() -> Dictionary:
+	return _run.get_or_add("controls", {})
+
 ## The travelling hero keeps one choice per character. Identical speakers in different rooms are independent.
 func talk_memory() -> Dictionary:
 	var talks: Dictionary = _run.get_or_add("talks", {})
@@ -396,17 +399,12 @@ func _gain_key() -> void:
 
 ## Arrival has one preferred side. Unlocking accepts any neighbouring cell on the same floor.
 func _nearby_key_door(at: Vector2) -> String:
-	var cell := _room.cell_at(at - Vector2(0, 0.001) if _room.view == "side" else at)
 	var nearest := ""
 	var best := INF
 	for id: String in _closed:
 		if _closed[id] != "key":
 			continue
-		var xy: Array = _exits[id].cell
-		var door := Vector2i(int(xy[0]), int(xy[1]))
-		if not _room.can_reach_door(cell, door):
-			continue
-		var distance := _room.cell_distance_squared(at, door)
+		var distance := _room.door_distance_squared(at, id, true)
 		if distance < best:
 			best = distance
 			nearest = id
@@ -621,8 +619,7 @@ func _nearby_closed_exit(at: Vector2) -> String:
 	for id: String in _closed:
 		if _closed[id] == "key" and _key_run.count > 0:
 			continue
-		var cell: Array = _exits[id].cell
-		var distance := _room.cell_distance_squared(at, Vector2i(int(cell[0]), int(cell[1])))
+		var distance := _room.door_distance_squared(at, id)
 		if distance > limit or (distance == limit and not nearest.is_empty()):
 			continue
 		nearest = id

@@ -7,15 +7,41 @@ import type { RoomImage } from './roomGround'
 const shift = ([x, y]: Point, [dx, dy]: Point, i = 1): Point => [x + dx * i, y + dy * i]
 type Run = [Point, Point]
 
+/** Match map.gd's _door_span. For the inspector also count the open cells beyond the chosen width. */
+export function doorSpans(map: EditableMap, measure?: string) {
+  const doors = new Set(map.exits.map(e => e.cell.join()))
+  return map.exits.map(({ id, cell, width = 1 }) => {
+    const cells = [cell]
+    const vertical = map.view !== 'side' && (cell[0] === 0 || cell[0] === map.size[0] - 1)
+    const axis: Point = vertical ? [0, 1] : [1, 0]
+    let sides = [-1, 1]
+    for (let step = 1; sides.length && cells.length < (id === measure ? Infinity : width); step++) {
+      sides = sides.filter(sign => {
+        const next = shift(cell, axis, step * sign)
+        if (doors.has(next.join()) || map.pass[next[1]]?.[next[0]] !== '.') return false
+        if (cells.length >= width && id !== measure) return false
+        cells.push(next)
+        doors.add(next.join())
+        return true
+      })
+    }
+    return { id, cells }
+  })
+}
+
 /** The passage with its closed exits as map.gd blocks them (_exit_cells): a side room can stand on one, and a tall one shuts the cells over it. */
 function closedPass(map: EditableMap, openExit?: string): string[] {
   const rows = map.pass.map(row => [...row])
-  const doors = new Set(map.exits.map(e => e.cell.join()))
-  for (const { id, opens, cell: [x, y], tall } of map.exits) {
-    if (!opens || id === openExit || rows[y]?.[x] === undefined) continue
-    rows[y][x] = '#'
-    if (map.view === 'side' && tall)
-      for (let above = y - 1; above >= 0 && map.pass[above][x] !== '#' && !doors.has([x, above].join()); above--) rows[above][x] = '#'
+  const spans = doorSpans(map)
+  const doors = new Set(spans.flatMap(span => span.cells.map(cell => cell.join())))
+  for (const [index, { id, opens, tall }] of map.exits.entries()) {
+    if (!opens || id === openExit) continue
+    for (const [x, y] of spans[index].cells) {
+      if (rows[y]?.[x] === undefined) continue
+      rows[y][x] = '#'
+      if (map.view === 'side' && tall)
+        for (let above = y - 1; above >= 0 && map.pass[above][x] !== '#' && !doors.has([x, above].join()); above--) rows[above][x] = '#'
+    }
   }
   return rows.map(row => row.join(''))
 }

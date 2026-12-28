@@ -432,6 +432,9 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
+  let hazard = current.hazard
+  mergeItem('hazard', '위험 칸', base.hazard, hazard, placement.hazard,
+    (value) => value ? `적이 빠짐 · 주인공 하트 ${value.hero}개 잃음${value.effect ? ` · 이펙트 ${value.effect}` : ''}${value.sound ? ` · 소리 ${value.sound}` : ''}` : '주인공만 돌아옴', (value) => { hazard = value })
   let footShadows = current.footShadows
   mergeItem('footShadows', '발밑 그림자', base.footShadows, footShadows, placement.footShadows,
     (on) => on === undefined ? '캐릭터 설정' : on ? '켬' : '끔', (value) => { footShadows = value })
@@ -542,6 +545,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.pickupSound
   if (goal) next.goal = goal
   else delete next.goal
+  if (hazard) next.hazard = hazard
+  else delete next.hazard
   if (footShadows === undefined) delete next.footShadows
   else next.footShadows = footShadows
   if (brightOutside !== !!current.brightOutside) {

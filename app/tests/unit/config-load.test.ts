@@ -538,6 +538,14 @@ it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])(
   writeFileSync(project, mixed)
   await invoke('setSmoothScreen', game.id, game.path, true)
   expect(readFileSync(project, 'utf8')).toBe(mixed.replace('smooth = false', 'smooth =true'))
+  expect(await invoke('getSettings', game.id)).toMatchObject({ hudSize: undefined, hideControls: false })
+  await invoke('setHudSize', game.id, game.path, 3)
+  await invoke('setHideControls', game.id, game.path, true)
+  expect(await invoke('getSettings', game.id)).toMatchObject({ hudSize: 3, hideControls: true, smoothAddonOld: true })
+  await invoke('setSmoothScreen', game.id, game.path, false)
+  await invoke('setHudSize', game.id, game.path, 2)
+  await invoke('setHideControls', game.id, game.path, false)
+  expect(await invoke('getSettings', game.id)).toMatchObject({ hudSize: 2, hideControls: false, smoothScreen: false })
 })
 
 it.each([

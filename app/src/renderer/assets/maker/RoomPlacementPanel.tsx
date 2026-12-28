@@ -425,14 +425,29 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
   }
   const another = <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
   const lunge = actor?.lunge
+  const bodyWidth = (mark?: RoomPlacement['actors'][number]) => {
+    const bounds = mark && room.actors[mark.asset]?.visibleBounds
+    return mark && bounds ? (bounds.right - bounds.left) * mark.scale : map.tileSize
+  }
+  const stopPx = Math.ceil((bodyWidth(actor) + bodyWidth(map.actors.find(mark => mark.tag === 'player'))) / 2)
   const attack = <div className="room-popup-row">
     <Button aria-pressed={!!lunge} disabled={disabled}
-      onClick={() => setActor({ lunge: lunge ? undefined : { warnMs: 500, cells: 4 } })}>예고하고 덮치기</Button>
+      onClick={() => setActor({ lunge: lunge ? undefined : { warnMs: 500, cells: 4, stopPx } })}>예고하고 덮치기</Button>
     {lunge && <>
       <StageValue label="예고 시간" value={lunge.warnMs} text={`예고 ${lunge.warnMs}ms`} disabled={disabled}
         onChange={value => setActor({ lunge: { ...lunge, warnMs: Math.max(100, Math.min(3000, Math.round(value))) } })} />
       <StageValue label="닿는 거리" value={lunge.cells} text={`닿는 거리 ${lunge.cells}칸`} disabled={disabled}
         onChange={value => setActor({ lunge: { ...lunge, cells: Math.max(1, Math.min(12, Math.round(value))) } })} />
+      <StageValue label="멈추는 거리" value={lunge.stopPx ?? 0} text={`주인공 앞 ${lunge.stopPx ?? 0}px에서 멈춤`} disabled={disabled}
+        onChange={value => setActor({ lunge: { ...lunge, stopPx: Math.max(0, Math.round(value)) } })} />
+      <Button disabled={disabled || lunge.stopPx === stopPx}
+        onClick={() => setActor({ lunge: { ...lunge, stopPx } })}>몸 너비에 맞추기 · {stopPx}px</Button>
+      {asset && (!!asset.idleChoices?.length || lunge.motion) && <label>덮칠 때 그림 <select disabled={disabled} value={lunge.motion ?? ''}
+        onChange={event => setActor({ lunge: { ...lunge, motion: event.target.value || undefined } })}>
+        <option value="">그대로</option>
+        {asset.idleChoices?.map(name => <option key={name}>{name}</option>)}
+        {lunge.motion && !asset.idleChoices?.includes(lunge.motion) && <option disabled value={lunge.motion}>{lunge.motion} · 없음</option>}
+      </select></label>}
       <span>{asset && asset.standin ? '캐릭터로 바꿔도 덮치기를 유지합니다' : '끄면 캐릭터의 원래 공격을 씁니다'}</span>
     </>}
   </div>

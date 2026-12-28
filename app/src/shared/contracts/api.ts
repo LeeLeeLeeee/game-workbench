@@ -72,6 +72,8 @@ export interface ConfigApi {
   getSettings(gameId: string): Promise<SettingsView>
   setQuarterWalk(gameId: string, expectedPath: string, enabled: boolean): Promise<void>
   setSmoothScreen(gameId: string, expectedPath: string, smooth: boolean): Promise<void>
+  setHudSize(gameId: string, expectedPath: string, size: 1 | 2 | 3): Promise<void>
+  setHideControls(gameId: string, expectedPath: string, hide: boolean): Promise<void>
   alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
   /** What the game shows at once, in project.godot. A game without screen settings asks first. */
   setGameScreen(gameId: string, size: [number, number]): Promise<{ changed: boolean; note?: string }>

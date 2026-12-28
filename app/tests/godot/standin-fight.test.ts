@@ -55,7 +55,7 @@ it.each(['side', 'top-down', 'quarter'] as const)('fights stand-ins with real sk
     // The app offers a stand-in only while the game has no character, but one already placed stays.
     placement.actors = [{ asset: hero, at: roomCellFoot(placement, [6, y]), scale: 1, tag: 'player', order: 0 },
       { asset: enemy, at: roomCellFoot(placement, [layout === 'reach' ? 11 : 8, y]), scale: 1, tag: 'enemy', order: 1 }]
-    if (lunge) placement.actors[1].lunge = { warnMs: 500, cells: 4 }
+    if (lunge) placement.actors[1].lunge = { warnMs: 500, cells: 4, ...(enemy === 'foe' && !layout && { stopPx: 12, motion: '공격' }) }
     else placement.exits[0].opens = 'enemy-clear'
     if (layout === 'pair' || layout === 'straddle') placement.actors.push({ ...placement.actors[1], at: roomCellFoot(placement, [4, y]), order: 2 })
     placement.passEdits = [...placement.passEdits, ...walls.map(([x, y]) => ({ x, y, pass: 'block' as const }))]
@@ -148,10 +148,14 @@ func run() -> void:
 			for i in 14: await physics_frame
 			var fixed = not warning.is_empty() and play._warn == warning and foe.node.position == start
 			var near = false
+			var poses := {}
 			for i in 24:
 				await physics_frame
+				if foe.sprite.get_meta("workbench_motion", "") == "공격":
+					poses[foe.sprite.get_meta("workbench_cut", -1)] = true
 				near = near or scene.fight._near._last.values().has(false)
-			var landed = foe.node.position.distance_to(aim) < 1.0
+			var chosen = foe.mark.asset == "foe"
+			var landed = absf(foe.node.position.distance_to(aim) - (12 if chosen else 0)) < 1.0 and (poses.size() >= 2) == chosen
 			var resting: Vector2 = foe.node.position
 			for i in 16: await physics_frame
 			print("DASH:", JSON.stringify([fixed, landed, resting == foe.node.position, scene.fight.enemy_casts == 1,

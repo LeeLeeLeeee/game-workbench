@@ -298,6 +298,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.music) layout.push({ music: map.music })
   if (map.ambience) layout.push({ ambience: map.ambience })
   if (map.pickupSound) layout.push({ pickupSound: map.pickupSound })
+  if (map.hazard) layout.push({ hazard: map.hazard })
   if (map.footShadows !== undefined) layout.push({ footShadows: map.footShadows })
   if (map.brightOutside) layout.push({ brightOutside: true })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })

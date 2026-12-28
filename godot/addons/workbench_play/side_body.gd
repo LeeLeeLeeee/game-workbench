@@ -6,6 +6,8 @@ extends Node
 ## The moved node keeps the feet at its position; the body is a box above them. While its picture is a Sprite2D cut from
 ## a sheet (region_enabled), the body turns it to the side it walks and plays 「뛰기」 (or 「걷기」) and 「대기」 from asset.json.
 
+signal touched_hazard
+
 const MapLoader = preload("map.gd")
 const Status = preload("status.gd")
 const Stride = preload("stride.gd")
@@ -60,6 +62,7 @@ var _rest_region := Rect2()
 var _motions := {}
 var _motion_ms := 0.0
 var _stride := Stride.new()
+var walked := false
 var _was_moving := false
 var _jump_was_down := false
 var _jump := Jump.new()
@@ -152,11 +155,15 @@ func step(delta: float, direction: int, jump: bool, held := true) -> void:
 	var winding := footpath != null and on_floor and velocity.x != 0.0 and footpath.winding(body.position, Vector2(direction, 0))
 	_move_x(direction * speed * rate * delta * Footpath.REWIND_RATE if winding else velocity.x * delta, winding)
 	var step_px := (body.position.x - from) * facing
+	walked = walked or (direction != 0 and step_px != 0.0)
 	if not walks or held_facing == 0 and step_px < 0.0: # In the air, or still stopping after it turned.
 		step_px = 0.0
 	var before_y := body.position.y
 	_move_y((fell + velocity.y) / 2.0 * delta if _jump.exact and not walks else velocity.y * delta)
-	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
+	var wet := _touches_hazard(body.position)
+	if wet or body.position.y - box_cells.y * cell > room.size.y * cell:
+		if wet:
+			touched_hazard.emit()
 		body.position = room.safe_spot(start, room.spot("player"))
 		velocity = Vector2.ZERO
 		_jump.forget()
