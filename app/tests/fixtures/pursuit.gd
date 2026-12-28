@@ -51,6 +51,25 @@ func _run() -> void:
 	await _frames(150)
 	_check(fight.enemies.size() == 1 and fight.enemies[0].node.position.x > 96, "go around water")
 	scene.free()
+	for name in ["bite", "biteSide"]:
+		await _open(name)
+		await _frames(150)
+		_check(fight.enemy_casts > 0, "a melee follower strikes a hero standing still: " + name)
+		scene.free()
+	await _open("far")
+	for i in 400:
+		fight.player.node.position.x += 0.6
+		await _frames(1)
+	_check(fight.enemies.all(func(enemy: Dictionary) -> bool: return fight._pursuit.targets.has(enemy.id)), "a place out of sight keeps following")
+	scene.free()
+	await _open("lane")
+	await _frames(480)
+	_check(fight.enemies.all(func(enemy: Dictionary) -> bool: return enemy.node.position.distance_to(fight.player.node.position) < 100), "nobody stays behind when a lane has no room for a ring")
+	scene.free()
+	await _open("pen")
+	await _frames(20)
+	_check(fight._busy(fight.enemies[1]) and not fight._busy(fight.enemies[0]), "a nearer enemy shut in passes its turn on")
+	scene.free()
 	for mode in ["direct", "line", "both"]:
 		await _open(mode)
 		_check((fight._pursuit == null) == (mode == "direct"), "old rooms skip recording")
