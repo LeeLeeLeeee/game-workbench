@@ -320,7 +320,8 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-holder { position: absolute; pointer-events: none; }
 .room-holder[data-over] { outline: 2px solid var(--room-accent); outline-offset: 2px; }
 .room-end-ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.room-time-mark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 2px 5px; border-radius: 5px; color: white; background: #893700ed; white-space: nowrap; font-size: 11px; font-weight: 700; pointer-events: none; }
+.room-time-areas { position: absolute; inset: 0; pointer-events: none; }
+.room-time-mark { position: absolute; visibility: hidden; padding: 2px 5px; border-radius: 5px; color: white; box-shadow: 0 0 0 1px #ffffffc9; white-space: nowrap; font-size: 11px; font-weight: 700; pointer-events: none; }
 .room-held-mark, .room-holder-note { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); padding: 2px; border: 1px solid var(--iron); border-radius: 6px; background: rgb(0 0 0 / 0.78); white-space: nowrap; font-size: 11px; }
 .room-holder-note { padding: 2px 6px; border-color: var(--room-accent); }
 .room-held { display: inline-flex; align-items: center; gap: 6px; }

@@ -66,7 +66,7 @@ import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass, withTerrainSlip } from './terrainPaint'
 import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
-import { added, flatProp, flatRectangle, threatenedItems, timedLabels, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
+import { added, flatProp, flatRectangle, threatenedItems, timedAreas, timedLabel, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { RoomTaskDock, taskTitle, TaskPreview } from './RoomTask'
@@ -2925,18 +2925,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : asset ? `「${roomAssetName(initial, asset)}」 놓는 중 · ${canTile ? `끌어서 줄이나 네모로 놓기${flatStart && ghost ? ` · ${ghost.next.props.length - map.props.length}개` : ''}` : '칸 고르기'} · Esc 그만`
       : tool === 'terrain' ? `지형 칠하기 · 「${terrainNameById(map, terrain)}」`
         : tool === 'exit' && exitMode === 'move' ? '출입구 옮기기 · 빈 칸 고르기 · Esc 그만' : ''
-  const timeMarks = useMemo(() => {
-    const centers = new Map<number, Point>()
-    for (const sprite of displayed) {
-      if (sprite.kind !== 'prop' || !visual.props[sprite.index]?.timedChange) continue
-      const box = placementStageBox(sprite)
-      if (visibleBox(box)) centers.set(sprite.index, [box.x + box.width / 2, box.y + box.height / 2])
-    }
-    return timedLabels(visual.props, footprints, centers)
-  }, [visual.props, footprints, displayed, stageView, zoom, showMotion, layeredBounds])
-  const marksShown = !showOriginal && !comparing && !inspectingDoodle && !(cameraPreview && !!map.pictures?.length)
-  const reference = initial.characterReferenceHeight
+  const timeMaskId = useId()
   const actorLayerVisible = layerOpacity('actor') > 0
+  const hoverTime = hoverSprite?.kind === 'prop' && !visual.props[hoverSprite.index]?.change && visual.props[hoverSprite.index]?.timedChange?.seconds
+  const marksShown = !showOriginal && !comparing && !inspectingDoodle && !(cameraPreview && !!map.pictures?.length)
+  const showTimes = marksShown && nameTags && layerOpacity('prop') > 0
+  const timeAreas = useMemo(() => showTimes ? timedAreas(visual, footprints) : [], [showTimes, visual, footprints])
+  const reference = initial.characterReferenceHeight
   const actorOverlays = useRef<HTMLDivElement>(null)
   // Measure both sets of labels even when a view hides one, so toggling it keeps the other labels in place.
   const actorMarks = marksShown && actorLayerVisible ? displayed.flatMap((sprite) => {
@@ -2949,6 +2944,34 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   useLayoutEffect(() => {
     if (marksShown && actorOverlays.current) spaceActorLabels(actorOverlays.current)
   }, [marksShown, actorLayerVisible, nameTags, displayed, visual, stageView, zoom, initial])
+  // Keep the existing character/exit labels in place. Measure them after spaceActorLabels.
+  useLayoutEffect(() => {
+    const overlay = actorOverlays.current
+    if (!overlay || !timeAreas.length) return
+    const bounds = overlay.getBoundingClientRect()
+    const avoid = [...overlay.parentElement!.querySelectorAll<HTMLElement>(
+      '[data-actor-body], [data-actor-label], .room-held-mark, .room-corner-buttons, .room-sun')]
+      .filter(el => el.hasAttribute('data-actor-body') || getComputedStyle(el).visibility === 'visible')
+      .map(el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x: x - bounds.x, y: y - bounds.y, width, height }
+      })
+    const centers = new Map<number, Point>()
+    for (const sprite of displayed) {
+      if (sprite.kind !== 'prop' || !visual.props[sprite.index]?.timedChange) continue
+      const box = placementStageBox(sprite)
+      if (visibleBox(box)) centers.set(sprite.index, [box.x + box.width / 2, box.y + box.height / 2])
+    }
+    const labels = [...overlay.querySelectorAll<HTMLElement>('.room-time-mark')].map(el => ({ el, width: el.offsetWidth, height: el.offsetHeight }))
+    labels.forEach(({ el, width, height }, i) => {
+      const box = timedLabel(timeAreas[i], centers, avoid, bounds, width, height)
+      el.style.visibility = box ? 'visible' : 'hidden'
+      if (!box) return
+      el.style.left = `${box.x}px`
+      el.style.top = `${box.y}px`
+      avoid.push(box)
+    })
+  }, [timeAreas, actorLayerVisible, sizeView, displayed, visual, stageView, zoom, showMotion, layeredBounds, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
   const opening = pickedExit && doorSpans(map, pickedExit.id).find(span => span.id === pickedExit.id)?.cells.length
   const pickedActor = tool === 'place' && item?.kind === 'actor' ? visual.actors[item.index] : undefined
@@ -3740,9 +3763,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>}
           </div>
           <div ref={actorOverlays} className="room-stage-overlays" style={{ width: stageView.width, height: stageView.height }}>
+            {timeAreas.length > 0 && <svg aria-hidden="true" className="room-time-areas" width="100%" height="100%">
+              <mask id={timeMaskId}>
+                <rect width="100%" height="100%" fill="white" />
+                {actorMarks.map(({ box }, i) => <rect key={i} {...box} rx={Math.min(box.width, box.height) / 4} fill="black" />)}
+              </mask>
+              <g mask={`url(#${timeMaskId})`}>
+                <g transform={`translate(${stageView.x} ${stageView.y}) scale(${zoom})`}>
+                  {timeAreas.map(({ color, fill, outline }, i) => <g key={i}>
+                    <path d={fill} fill={color} fillOpacity={0.15} />
+                    <path d={outline} stroke={color} strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  </g>)}
+                </g>
+              </g>
+            </svg>}
+            {timeAreas.map(({ color, seconds }, i) => <span key={i} className="room-time-mark" style={{ background: color }}>{seconds}초</span>)}
             {canInspectPlacement && hoverItem && hoverBox && visibleBox(hoverBox) && <>
               <StageMark box={hoverBox} />
-              {!nameTags && <StageTag box={hoverBox} bounds={stageView}>{placementName(initial, map, hoverItem)}</StageTag>}
+              {(!nameTags || hoverTime) && <StageTag box={hoverBox} bounds={stageView}>{placementName(initial, map, hoverItem)}{hoverTime && ` · ${hoverTime}초`}</StageTag>}
             </>}
             {pickedSprite && item && selectedEffect?.when === 'near' && <EffectZone
               {...stageBox(pickedSprite.screenAt[0], pickedSprite.screenAt[1], 0, 0)} zoom={zoom} view={map.view} radius={selectedEffect.radius}
@@ -3799,12 +3837,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {marksShown && layerOpacity('prop') > 0 && displayed.map((sprite) => {
               if (sprite.kind !== 'prop') return null
               const drop = (visual.props[sprite.index]?.change ?? visual.props[sprite.index]?.timedChange)?.drop, held = drop && initial.items?.[drop.asset]
-              const seconds = timeMarks.get(sprite.index)
-              if (!seconds && !held && heldOver !== sprite.index) return null
+              if (!held && heldOver !== sprite.index) return null
               const box = placementStageBox(sprite)
               return box && visibleBox(box) && <span key={`held:${sprite.index}`} className="room-holder" data-over={heldOver === sprite.index || undefined}
                 style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
-                {seconds && <span className="room-time-mark">{seconds}초</span>}
                 {heldOver === sprite.index ? <span className="room-holder-note">안에 넣기</span>
                   : held && <span className="room-held-mark" title={`안에 든 것 · ${roomAssetName(initial, { kind: 'item', name: drop.asset })}`}><RoomThumb image={held.image} display={held.display} size={20} /></span>}
               </span>

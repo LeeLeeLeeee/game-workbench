@@ -1,3 +1,4 @@
+import { areaCorners } from '../../../shared/maker/roomGoal'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, type MapPass, type MapProp, type RoomEffect } from '../../../shared/maker/map'
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
@@ -438,44 +439,64 @@ export function flatRectangle(room: RoomPlacement, name: string, prop: RoomPropI
   return { ...room, props }
 }
 
-/** One label per edge-connected area. Anchor on a real cell, including for rings and L shapes. */
-export function timedLabels(props: RoomPlacement['props'], footprints: Footprints, centers: Map<number, Point>) {
-  const used: Point[] = []
+// A diagonal stair-step is one strip too. Only shared edges disappear from its outline.
+const timeColors = ['#b84a06', '#007268', '#7530b5', '#a82757', '#2052b0', '#796000', '#367315']
+
+export function timedAreas(map: RoomPlacement, footprints: Footprints) {
   const cells = new Map<string, number>()
-  props.forEach((prop, index) => {
+  const times = new Set<number>()
+  map.props.forEach((prop, index) => {
     if (prop.change || !prop.timedChange) return
+    const { seconds } = prop.timedChange
+    times.add(seconds)
     const [w, h] = placedFootprint(prop, footprints[prop.name])
     for (let x = prop.x; x < prop.x + w; x++) {
-      for (let y = prop.y; y < prop.y + h; y++) cells.set([prop.timedChange.seconds, x, y].join(), index)
+      for (let y = prop.y; y < prop.y + h; y++) cells.set([seconds, x, y].join(), index)
     }
   })
-  const labels = new Map<number, number>()
+  const colors = new Map([...times].sort((a, b) => a - b).map((t, i) => [t, timeColors[i] ?? `hsl(${i * 137.508 % 360} 70% 31%)`]))
+  const areas = []
+  const seen = new Set<string>()
   for (const [key, index] of cells) {
+    if (seen.has(key)) continue
     const [seconds, x, y] = key.split(',').map(Number)
     const area = [{ x, y, index }]
-    cells.delete(key)
+    seen.add(key)
+    let fill = '', outline = ''
     for (const cell of area) {
-      for (const [x, y] of [[cell.x + 1, cell.y], [cell.x - 1, cell.y], [cell.x, cell.y + 1], [cell.x, cell.y - 1]]) {
-        const next = [seconds, x, y].join()
+      const { x, y } = cell
+      const rise = heightCellRise(map, [x, y])
+      const corners = areaCorners(map, [x, y, 1, 1]).map(([u, v]) => [u, v - rise])
+      fill += `M${corners.join('L')}Z`
+      const around = [[x, y - 1], [x + 1, y], [x, y + 1], [x - 1, y], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1], [x - 1, y - 1]]
+      around.forEach(([nx, ny], i) => {
+        const next = [seconds, nx, ny].join()
         const neighbor = cells.get(next)
-        if (neighbor === undefined) continue
-        cells.delete(next)
-        area.push({ x, y, index: neighbor })
-      }
+        if (neighbor === undefined && i < 4) outline += `M${corners[i]}L${corners[(i + 1) % 4]}`
+        if (neighbor === undefined || seen.has(next)) return
+        seen.add(next)
+        area.push({ x: nx, y: ny, index: neighbor })
+      })
     }
     const cx = area.reduce((sum, cell) => sum + cell.x, 0) / area.length
     const cy = area.reduce((sum, cell) => sum + cell.y, 0) / area.length
     const distance = (cell: typeof area[number]) => (cell.x - cx) ** 2 + (cell.y - cy) ** 2
-    // At fit zoom two neighboring strips are often closer than one label. Slide along the strip.
     area.sort((a, b) => distance(a) - distance(b))
-    const clear = area.find(cell => {
-      const at = centers.get(cell.index)
-      return at && used.every(([x, y]) => Math.abs(x - at[0]) >= 40 || Math.abs(y - at[1]) >= 24)
-    })
-    const anchor = clear ?? area.find(cell => centers.has(cell.index))
-    if (!anchor) continue
-    used.push(centers.get(anchor.index)!)
-    labels.set(anchor.index, seconds)
+    areas.push({ seconds, color: colors.get(seconds)!, fill, outline, area })
   }
-  return labels
+  return areas
+}
+
+// Slide along the visible strip. Never stack a fallback label on a character or another time.
+export function timedLabel(group: ReturnType<typeof timedAreas>[number], centers: Map<number, Point>,
+  avoid: StageBox[], bounds: Pick<StageBox, 'width' | 'height'>, width: number, height: number): StageBox | undefined {
+  for (const { index } of group.area) {
+    const at = centers.get(index)
+    if (!at) continue
+    const x = at[0] - width / 2, y = at[1] - height / 2
+    if (x < 0 || y < 0 || x + width > bounds.width || y + height > bounds.height) continue
+    if (avoid.some(box => x < box.x + box.width + 3 && x + width + 3 > box.x &&
+      y < box.y + box.height + 3 && y + height + 3 > box.y)) continue
+    return { x, y, width, height }
+  }
 }
