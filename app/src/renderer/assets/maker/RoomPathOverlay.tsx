@@ -1,3 +1,4 @@
+import { gapHint } from './RoomPropBlocks'
 import { useEffect, useMemo, useState } from 'react'
 import type { CharacterSettings } from '../../../shared/characterSettings'
 import { mapCanvas } from '../../../shared/maker/map'
@@ -44,6 +45,7 @@ export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, en
   actors: RoomSnapshot['actors']; registered?: string; enemy?: number; zoom: number; above: number
 }) {
   const [width, height] = mapCanvas(stage)
+  const areas = map.props.some(p => p.blockBy)
   const hero = map.actors.find(actor => actor.tag === 'player')
   const asset = hero?.asset ?? registered
   const art = asset && actors[asset]
@@ -111,7 +113,7 @@ export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, en
       {walk.targets.map((target, i) => {
         const { at, blocked, key, goal } = target
         const p = center(at), color = blocked || target === narrowTarget ? orange : mint
-        const text = [blocked ? '길 없음' : goal ? '목표' : '', target === narrowTarget ? '좁음' : ''].filter(Boolean).join(' · ')
+        const text = [blocked ? (areas ? gapHint : '길 없음') : goal ? '목표' : '', target === narrowTarget ? '좁음' : ''].filter(Boolean).join(' · ')
         return <g key={i}>
           {dot(p, color)}
           {(text || key) && label(p, (key ? '🔒' : '') + text, color)}
@@ -133,7 +135,7 @@ export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, en
       {map.goal && label(center([map.goal.area[0], map.goal.area[1]]), '목표')}
       {map.exits.map((exit, i) => exit.opens === 'key' && <g key={i}>{label(center(exit.cell), '🔒')}</g>)}
     </>}
-    {!walk && !jumps && label([width / 2, 0], hero || map.exits.length ? '시작할 바닥 없음' : '주인공 시작 또는 입구 필요', orange, 24)}
+    {!walk && !jumps && label([width / 2, 0], hero || map.exits.length ? (areas ? gapHint : '시작할 바닥 없음') : '주인공 시작 또는 입구 필요', orange, 24)}
     {actor && ruler && (() => {
       const { start, dir } = ruler
       const [x, foot] = actor.at

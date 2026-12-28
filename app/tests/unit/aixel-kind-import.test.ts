@@ -82,6 +82,19 @@ it('W75 두 번째 리뷰 2: an item, prop or effect bundle has no bodySize, so 
   expect(readAixelBundle(realpathSync(bundle))).not.toHaveProperty('bodySize')
 })
 
+it('accepts only booleans for bakedShadow and preserves the prop shadow choice', () => {
+  const prop = { footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 } }
+  const send = (bakedShadow: unknown) => publish('prop', 1, { 'prop.json': data({ ...prop, bakedShadow }), 'prop.png': image(16, 16) })
+  for (const invalid of ['false', 1, null]) {
+    send(invalid)
+    expect(() => readAixelBundle(realpathSync(bundle))).toThrow(/prop.json/)
+  }
+  send(false)
+  expect(() => readAixelBundle(realpathSync(bundle))).not.toThrow()
+  send(true)
+  expect(read(join(game, importAixelBundle(bundle, game).dir, 'prop.json'))).toEqual({ ...prop, bakedShadow: true })
+})
+
 it('keeps a smooth prop through import and room loading and rejects an unknown display', () => {
   const prop = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 } }
   const send = (display: string) => publish('prop', 1, { 'prop.json': data({ ...prop, display }), 'prop.png': image(32, 16) })

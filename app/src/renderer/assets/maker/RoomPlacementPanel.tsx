@@ -1,3 +1,4 @@
+import { blocking } from './RoomPropBlocks'
 import { StandinHero } from './StandinHero'
 import { FIGHTER_DEFAULTS } from '../../../shared/characterSettings'
 import { isFighter } from './RoomFighterControls'
@@ -171,6 +172,23 @@ function RoomNudge({ view, disabled, nudge }: {
   </span>
 }
 
+function PropBlockButtons({ map, room, props, disabled, set }: {
+  map: RoomPlacement; room: RoomSnapshot; props: RoomPlacement['props']; disabled: boolean
+  set: (patch: Pick<RoomPlacement['props'][number], 'blockBy'>) => void
+}) {
+  if (!props.length || !props.every(p => blocking(map, p))) return null
+  const missing = props.some(p => !room.props[p.name]?.collision)
+  const count = props.filter(p => p.blockBy).length
+  return <div className="room-popup-row">
+    <span className="room-seg" role="group" aria-label="막는 범위">
+      <button type="button" disabled={disabled} aria-pressed={!count} onClick={() => set({ blockBy: undefined })}>칸으로 막기</button>
+      <button type="button" disabled={disabled || missing} aria-pressed={count === props.length}
+        onClick={() => set({ blockBy: 'collision' })}>그림의 영역으로 막기</button>
+    </span>
+    {missing && <span className="room-reason">충돌 영역이 없는 소품은 칸으로 막습니다</span>}
+  </div>
+}
+
 export function RoomItemGroupFields({ map, room, group, disabled, change, remove, nudge }: {
   map: RoomPlacement; room: RoomSnapshot; group: RoomItem[]; disabled: boolean; change: (next: RoomPlacement) => void
   remove: () => void; nudge: (dx: number, dy: number) => void
@@ -181,7 +199,7 @@ export function RoomItemGroupFields({ map, room, group, disabled, change, remove
   const kind = props.size ? 'prop' : 'item'
   const label = props.size && indexes.length ? `소품 ${props.size}개 · 아이템 ${indexes.length}개`
     : `${names.size === 1 ? roomAssetName(room, { kind, name: [...names][0] }) : props.size ? '소품' : '아이템'} ${group.length}개`
-  const setProps = (patch: Pick<RoomPlacement['props'][number], 'noFootShadow' | 'facing'>) =>
+  const setProps = (patch: Pick<RoomPlacement['props'][number], 'noFootShadow' | 'facing' | 'blockBy'>) =>
     change({ ...map, props: map.props.map((p, i) => props.has(i) ? { ...p, ...patch } : p) })
   const selected = [...props].map(i => map.props[i])
   const left = selected.filter(p => p.facing === 'left').length
@@ -209,6 +227,7 @@ export function RoomItemGroupFields({ map, room, group, disabled, change, remove
         </span>
       </>}
     </div>}
+    {!indexes.length && <PropBlockButtons map={map} room={room} props={selected} disabled={disabled} set={setProps} />}
   </>
 }
 
@@ -340,7 +359,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
         {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
           .map((pass) => <button key={pass} type="button" disabled={disabled}
             aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
-            onClick={() => setProp({ pass })}>{passes[pass]}</button>)}
+            onClick={() => setProp({ pass, blockBy: pass === 'block' ? prop.blockBy : undefined })}>{passes[pass]}</button>)}
       </span>}
       {map.footShadows && (prop || actor) && <Button aria-pressed={!(prop ?? actor)?.noFootShadow} disabled={disabled}
         onClick={() => (prop ? setProp : setActor)({ noFootShadow: (prop ?? actor)?.noFootShadow ? undefined : true })}>발밑 그림자</Button>}
@@ -415,6 +434,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
+    {prop && <PropBlockButtons map={map} room={room} props={[prop]} disabled={disabled} set={setProp} />}
     {actor && players.length > 1 && <div className="room-popup-row">
       <RoomPicks label="주인공" value={actor.asset} disabled={disabled} onPick={(to) => onPlayer(actor.asset, to, everyRoom)}
         picks={players.map((value) => ({ value, label: roomAssetName(room, { kind: 'actor', name: value }), image: room.actors[value].image }))} />

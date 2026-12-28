@@ -17,13 +17,16 @@ func setup(room: Node2D, picture: Sprite2D, clip := false) -> void:
 	name = "Shadow"
 	show_behind_parent = true
 	_room = room
+	radius = foot_radius(picture)
+	picture.add_child(self)
+
+static func foot_radius(picture: Sprite2D) -> Vector2:
 	var image := image_of(picture)
 	var body := image.get_used_rect()
 	var feet := ceili(body.size.y / 4.0)
 	var width := image.get_region(Rect2i(0, body.end.y - feet, image.get_width(), feet)).get_used_rect().size.x
-	radius.x = maxf(4.0, roundf(width * WIDTH))
-	radius.y = maxf(2.0, roundf(radius.x * FLAT))
-	picture.add_child(self)
+	var half := maxf(4.0, roundf(width * WIDTH))
+	return Vector2(half, maxf(2.0, roundf(half * FLAT)))
 
 ## The cut a character's picture shows.
 static func image_of(picture: Sprite2D) -> Image:

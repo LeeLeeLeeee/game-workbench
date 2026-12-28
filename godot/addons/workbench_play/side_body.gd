@@ -214,9 +214,11 @@ func _move_y(distance: float) -> void:
 		if part < 0.0 and _hits_block(next):
 			velocity.y = 0.0
 			return
-		if part > 0.0 and (_hits_block(next) or _crosses_platform(body.position, next.y)):
-			# The top of the cell crossed in this step is the floor.
-			body.position.y = floorf(next.y / cell) * cell
+		var floor_y := room.side_prop_top(next, box_cells)
+		if part > 0.0 and (_hits_cell(next) or _crosses_platform(body.position, next.y)):
+			floor_y = minf(floor_y, floorf(next.y / cell) * cell)
+		if part > 0.0 and floor_y < INF:
+			body.position.y = floor_y
 			velocity.y = 0.0
 			on_floor = true
 			return
@@ -238,6 +240,9 @@ func _crosses_platform(at: Vector2, to_y: float) -> bool:
 	return false
 
 func _hits_block(at: Vector2) -> bool:
+	return _hits_cell(at) or room.side_prop_top(at, box_cells) < INF
+
+func _hits_cell(at: Vector2) -> bool:
 	var cell := float(room.tile_size)
 	var top := floori((at.y - box_cells.y * cell) / cell)
 	var bottom := floori((at.y - 0.0001) / cell)

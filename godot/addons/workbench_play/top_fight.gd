@@ -90,6 +90,8 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	add_child(play)
 	# The room's collision layer (map.gd builds it for every view) stops knock-back and shots at walls, so the default
 	# terrain_mask stays.
+	if not room._prop_blocks.is_empty() and "body_test" in play:
+		play.body_test = room.prop_stops_body
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
 			_play_options(fighter, "top")):
 		play.queue_free()
@@ -189,7 +191,7 @@ func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
 	var at: Vector2 = enemy.node.global_position
 	var target: Vector2 = player.node.global_position
 	# Terrain colliders alone do not include the closed edges of a raised floor.
-	if not room.can_move(enemy.node.position, player.node.position):
+	if not room.can_move(enemy.node.position, player.node.position, enemy.node.get_meta("foot_radius", Vector2.ZERO)):
 		return false
 	# This close to a wall it cannot start: it walks on.
 	var steps := 0 if play.blocked(at.x, at.y, LUNGE_RADIUS) else ceili(at.distance_to(target) / 2.0)
@@ -209,12 +211,13 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		return
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
+	var radius: Vector2 = enemy.node.get_meta("foot_radius", Vector2.ZERO)
 	if enemy.has("standin") or enemy.mark.has("lunge"):
 		_face_toward(enemy, target - at)
 		if _try_lunge(enemy, cells_between(at, target), at.distance_to(target)):
 			return
 		if at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target, true), enemy.stats.speed * delta)
+			_walk_to(enemy, room.next_step(at, target, true, radius), enemy.stats.speed * delta)
 		return
 	var cells := cells_between(at, target)
 	_in_mind(enemy, cells)
@@ -222,7 +225,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	if way in ["near", "strike"]:
 		_face_toward(enemy, target - at)
 		if way == "near" and at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+			_walk_to(enemy, room.next_step(at, target, false, radius), enemy.stats.speed * delta)
 		return
 	if way == "" and not enemy.usual.is_empty():
 		var near: Dictionary = enemy.usual[0]
@@ -233,7 +236,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if cells <= enemy.stats.sight and not near.thrown:
 			_face_toward(enemy, target - at)
 			if at.distance_to(target) > near.reach:
-				_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+				_walk_to(enemy, room.next_step(at, target, false, radius), enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
@@ -243,7 +246,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 			return
 	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
 		_face_toward(enemy, target - at)
-		_walk_to(enemy, room.next_step(at, target), enemy.stats.speed * delta)
+		_walk_to(enemy, room.next_step(at, target, false, radius), enemy.stats.speed * delta)
 		return
 	_wander(enemy, delta)
 
@@ -316,7 +319,8 @@ func _walk_to(enemy: Dictionary, goal: Vector2, length: float) -> bool:
 		return true
 	var next := at + move
 	var heights := bool(_host.get("heights")) if is_instance_valid(_host) else false
-	var closed: bool = not room.blocked_by(at, next).is_empty() if heights else room.pass_at(room.cell_at(next)) != "walk"
+	var radius: Vector2 = enemy.node.get_meta("foot_radius", Vector2.ZERO)
+	var closed: bool = not room.blocked_by(at, next, radius).is_empty() if heights else room.pass_at(room.cell_at(next)) != "walk" or room.hits_prop(at, next, radius)
 	if closed:
 		return false
 	enemy.node.position = next

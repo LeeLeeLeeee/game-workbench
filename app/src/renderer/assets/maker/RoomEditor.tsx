@@ -1,3 +1,4 @@
+import { PropBlockGuide, gapHint, withPropBlocks } from './RoomPropBlocks'
 import { RoomFilm } from './RoomFilm'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { faintLedges } from '../../../shared/maker/roomLedges'
@@ -613,10 +614,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stageMap = useMemo(() => r ? turnView(map) : flatView && map.version === 3 ? withoutMapHeight(map) : map, [r, turnView, flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
-  const reachability = useMemo(() => roomReach(map, passage), [map, passage])
-  const fire = useMemo(() => blockedCampfire(map, reachability), [map, reachability])
+  const checked = useMemo(() => withPropBlocks(map, initial.props), [map, initial.props])
+  const baseReach = useMemo(() => roomReach(map, passage), [map, passage])
+  const reachability = useMemo(() => checked === map ? baseReach
+    : roomReach(checked, checked.version === 3 ? heightGrid(checked) : null), [checked, map, baseReach])
+  const fire = useMemo(() => blockedCampfire(map, baseReach), [map, baseReach])
   const heightBlockedEntrances = useMemo(() => roomExitHeightBlocks(map), [map])
-  const goalBlock = useMemo(() => blockedGoal(map, reachability, footprints), [map, reachability, footprints])
+  const goalBlock = useMemo(() => blockedGoal(map, baseReach, footprints), [map, baseReach, footprints])
   const entryWarnings = useMemo(() => unsafeEntries(map), [map])
   const blockedEntrances = useMemo(() => blockedExits(map, passage, heightBlockedEntrances), [map, passage, heightBlockedEntrances])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
@@ -2249,6 +2253,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient, [transient, map, stageMap, flatView, r, turnView])
   const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, preview, wallSprites, initial.items, initial.effects),
     [visual, stageMap, sprites, initial.props, initial.actors, initial.items, initial.effects, preview, wallSprites])
+  const routeMap = useMemo(() => paths && transient !== map ? withPropBlocks(transient, initial.props) : checked,
+    [paths, transient, map, initial.props, checked])
   const unreachable = useMemo((): Point[] | undefined => r ? reachability?.cells.map(viewCell) : reachability?.cells, [r, reachability, viewCell])
   const animateGround = !tileDetail.preview && showMotion && groundOpacity > 0 && !!groundMotion
   // Keep lighting at the saved positions while dragging over animated water.
@@ -3403,6 +3409,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   if (kind === 'wall') return null
                   const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
                   return <div className="room-guides" key={`${kind}:${index}`}>
+                    {kind === 'prop' && tool === 'place' && (selected || index === (item?.kind === 'prop' ? item.index : -1) || groupKeys.has(pickKey({ kind, index }))) &&
+                      <PropBlockGuide map={visual} prop={visual.props[index]} art={initial.props[visual.props[index].name]} zoom={zoom} />}
                     {(layers.feet.visible || selected) && <span className="room-foot" style={{ left: screenAt[0] * zoom, top: screenAt[1] * zoom }} />}
                     {layers.collision.visible && prop.collision && <span className="room-collision" style={{
                       left: (x + prop.collision.x * scale) * zoom, top: (y + prop.collision.y * scale) * zoom,
@@ -3461,7 +3469,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   }} />
                 {stroke.current && <BrushGuide map={stageMap} zoom={zoom}
                   from={viewCell(stroke.current.from)} to={viewCell(stroke.current.to)} />}
-                {paths && !showOriginal && <RoomPaths gameId={gameId} map={transient} stage={visual} viewCell={viewCell}
+                {paths && !showOriginal && <RoomPaths gameId={gameId} map={routeMap} stage={visual} viewCell={viewCell}
                   actors={initial.actors} registered={registeredPlayer} zoom={zoom} above={above}
                   enemy={[hoverItem, tool === 'place' ? item : null].find(entry =>
                     entry?.kind === 'actor' && isFighter(transient.actors[entry.index]?.tag))?.index} />}
@@ -3690,8 +3698,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   <dt>통행</dt>
                   <dd><strong><RoomPassLabel pass={pickedCell.pass} /></strong> · {map.passEdits.some((entry) => mapCellKey(entry) === pickedCell.cell.join()) ? '이 칸만 바꿈' : '지형 따라'}</dd>
                   <dt>결과</dt>
-                  <dd>{problemKeys.has(pickedCell.cell.join())
-                    ? <><span className="room-chip" data-warn>문제</span> <strong>{reachability?.start}에서 갈 수 없음</strong></>
+                  <dd>{checked.pass[pickedCell.cell[1]][pickedCell.cell[0]] !== pickedCell.pass ? gapHint : problemKeys.has(pickedCell.cell.join())
+                    ? checked !== map ? gapHint : <><span className="room-chip" data-warn>문제</span> <strong>{reachability?.start}에서 갈 수 없음</strong></>
                     : <strong>{pickedCell.pass === '#' ? '아무도 지나가지 못함' : pickedCell.pass === '=' ? '위에 올라설 수 있음' : pickedCell.pass === '!' ? '닿으면 들어온 자리로 돌아감' : '다닐 수 있음'}</strong>}</dd>
                   <dt>이 칸만</dt>
                   <dd><span className="room-seg" role="group" aria-label="이 칸의 통행">
@@ -3709,7 +3717,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   </span> <span className="room-tool-hint">{terrainCellCount}칸</span></dd>
                 </dl>
                 <p className="room-tool-hint">{problemKeys.has(pickedCell.cell.join())
-                  ? `둘레가 막혀 ${reachability?.start}에서 올 길 없음 · 둘레 칸 하나를 열거나 이 칸 막기`
+                  ? checked !== map ? '' : `둘레가 막혀 ${reachability?.start}에서 올 길 없음 · 둘레 칸 하나를 열거나 이 칸 막기`
                   : ''}</p>
               </div>}
             </RoomPopup>}
@@ -3724,7 +3732,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const cell = viewCell(problemCells[0])
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
-              return visibleBox(box) && <span className="room-chip room-problem-tag" data-warn style={{ left: box.x + box.width, top: box.y }}>문제 · 갈 수 없는 칸 {problemCells.length}칸</span>
+              return visibleBox(box) && <span className="room-chip room-problem-tag" data-warn style={{ left: box.x + box.width, top: box.y }}>{checked !== map ? gapHint : `문제 · 갈 수 없는 칸 ${problemCells.length}칸`}</span>
             })()}
           </div>
           {/* The notes over the stage share one row that wraps, so none covers another, and pointers pass
@@ -3764,7 +3772,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">
               다닐 수 있음 {passCounts.walk}칸 · × 막힘 {passCounts.block}칸
               {(map.view === 'side' || passCounts.platform > 0) && ` · 발판 ${passCounts.platform}칸`}{passCounts.hazard > 0 && ` · 위험 ${passCounts.hazard}칸`}
-              {problemCells.length > 0 && ` · 노랑 점선 = 갈 수 없는 칸 ${problemCells.length}칸`}
+              {problemCells.length > 0 && ` · 노랑 점선 = ${checked !== map ? '확인할 칸' : '갈 수 없는 칸'} ${problemCells.length}칸`}
             </p>}
           </div>}
           {hasUrgent && <section className="room-card room-alerts room-stage-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>

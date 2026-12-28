@@ -84,6 +84,8 @@
 .room-foot-editor canvas { display: block; cursor: crosshair; image-rendering: pixelated; background: var(--obsidian); }
 .room-foot, .room-collision, .room-viewport, .room-cell { position: absolute; pointer-events: none; box-sizing: border-box; }
 .room-foot { width: 6px; height: 6px; border-radius: 50%; background: #ff87c2; transform: translate(-50%, -50%); }
+.room-prop-block { position: absolute; overflow: hidden; pointer-events: none; }
+.room-prop-block > span { position: absolute; background: #ff434759; box-shadow: inset 0 0 0 1.5px #ff5353; }
 .room-collision { border: 1px solid #84e695; }
 .room-viewport { border: 1px dashed #c5deff; }
 .room-composition-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; stroke: rgb(255 255 255 / 35%); stroke-width: 1px; }

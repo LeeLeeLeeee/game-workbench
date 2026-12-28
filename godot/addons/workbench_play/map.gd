@@ -14,6 +14,7 @@ const OUTSIDE_FLOOR := 0.42
 # last value past 10. Kept in sync with app/src/shared/maker/roomLightRules.json (outsideFade) and roomOutsideFloor().
 const OUTSIDE_API := 1
 const OUTSIDE_FADE: Array[float] = [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744, 0.1477, 0.1285, 0.1147, 0.1049, 0.0978]
+const PROP_BLOCK_API := 1
 const BRIGHT_OUTSIDE_API := 1
 const BRIGHT_OUTSIDE_FADE: Array[float] = [0.68, 0.6176, 0.573, 0.5409, 0.518, 0.5016, 0.4898, 0.4813, 0.4753, 0.471, 0.4678]
 const OUTSIDE_HASH := Vector2i(92821, 68917)
@@ -113,6 +114,10 @@ var _spawns: Array = []
 var _exits: Dictionary = {}
 var _blocked_exits: Dictionary = {}
 var _collision_layer := 1
+var _prop_blocks := {}
+var _expanded_blocks := {}
+var hero_radius := Vector2.ZERO
+var _side_blocks: Array[Rect2] = []
 var _ledges: Array[Rect2] = []
 ## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
@@ -242,6 +247,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		node.get_parent().remove_child(node)
 		node.queue_free()
 	_room_nodes.clear()
+	hero_radius = Vector2.ZERO
 	_wall_floor = null
 	_wall_top = 0.0
 	has_quarter_box_walls = false
@@ -314,6 +320,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_add_room_node(empty)
 	if view == "side":
 		_block_tall_props(data)
+	_build_prop_blocks(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
 		_build_ledges(platform_thickness)
@@ -416,8 +423,8 @@ func height_at(at: Vector2) -> float:
 ## crosses must be open, and a crossing exactly through a cell corner needs both L-shaped routes open. A move that starts
 ## or ends exactly on a corner is checked as if it went on through it, so a walk split there stops where one move would
 ## and the answer is the same both ways.
-func can_move(from: Vector2, to: Vector2) -> bool:
-	return blocked_by(from, to).is_empty()
+func can_move(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> bool:
+	return blocked_by(from, to, radius).is_empty()
 
 ## The point to walk to next on the way from `from` to `to`: the centre of the first neighbouring cell on the
 ## shortest way through open cell edges (the can_move rules: stairs lead up and down; cliffs, stair sides and blocked
@@ -426,11 +433,27 @@ func can_move(from: Vector2, to: Vector2) -> bool:
 ## The way is searched once backwards from the goal cell and shared by every caller until the goal cell changes or
 ## another room opens. An actor that can go straight can be sent straight by the game.
 ## A pursuer can stay put when there is no route, instead of heading straight for the closed edge.
-func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false) -> Vector2:
+func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false, radius := Vector2.ZERO) -> Vector2:
 	var start := Vector2i(_cell_point(from).floor())
 	var goal := Vector2i(_cell_point(to).floor())
 	var bounds := Rect2i(Vector2i.ZERO, size)
-	if start == goal or not bounds.has_point(start) or not bounds.has_point(goal):
+	if not bounds.has_point(start) or not bounds.has_point(goal):
+		return to
+	# The flow never crosses a partial cell. Join it from the open part at either end.
+	if _prop_blocks.has(start) or _prop_blocks.has(goal):
+		if can_move(from, to, radius):
+			return to
+		if _prop_blocks.has(goal):
+			goal = _open_neighbour(to, radius)
+			if _prop_blocks.has(goal):
+				return from
+		if _prop_blocks.has(start):
+			_flow_to(goal)
+			var exit := _open_neighbour(from, radius, true)
+			return from if exit == start else cell_center(exit)
+		if start == goal:
+			return cell_center(goal)
+	elif start == goal:
 		return to
 	_flow_to(goal)
 	if not _flow.has(start):
@@ -441,9 +464,24 @@ func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false) -> Vect
 	for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 		candidates.append((own + cell_center(start + step)) / 2.0)
 	for point in candidates:
-		if can_move(from, point):
+		if can_move(from, point, radius):
 			return point
 	return cell_center(next)
+
+func _open_neighbour(at: Vector2, radius: Vector2, on_route := false) -> Vector2i:
+	var cell := cell_at(at)
+	var best := cell
+	var distance := INF
+	for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		var other: Vector2i = cell + step
+		if _prop_blocks.has(other) or (on_route and not _flow.has(other)):
+			continue
+		var point := cell_center(other)
+		var d := at.distance_squared_to(point)
+		if d < distance and can_move(at, point, radius):
+			best = other
+			distance = d
+	return best
 
 ## Every cell's next cell on its shortest way to `goal` (the goal maps to itself; cells with no way are absent).
 func _flow_to(goal: Vector2i) -> void:
@@ -458,18 +496,18 @@ func _flow_to(goal: Vector2i) -> void:
 		var cell: Vector2i = queue.pop_front()
 		for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 			var other: Vector2i = cell + step
-			if _flow.has(other) or not bounds.has_point(other) or not _edge_open(other, cell):
+			if _flow.has(other) or _prop_blocks.has(other) or not bounds.has_point(other) or not _edge_open(other, cell):
 				continue
 			_flow[other] = cell
 			queue.append(other)
 
 ## Why can_move(from, to) is false: "blocked" (a cell that is not walkable), "cliff" (a height step without a stair),
 ## "stair_side" (the side or wrong end of a stair); "" when the move is open.
-func blocked_by(from: Vector2, to: Vector2) -> String:
+func blocked_by(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> String:
 	var a := _cell_point(from)
 	var b := _cell_point(to)
 	var cell := Vector2i(a.floor())
-	if pass_at(cell) != "walk" or pass_at(Vector2i(b.floor())) != "walk":
+	if pass_at(cell) != "walk" or pass_at(Vector2i(b.floor())) != "walk" or hits_prop(from, to, radius):
 		return "blocked"
 	var crossings: Array[Vector3] = []
 	for axis in 2:
@@ -584,6 +622,8 @@ func _block_tall_props(data: Dictionary) -> void:
 			continue
 		var folder := _asset_root.path_join(str(prop.name))
 		var meta := _read(folder.path_join("prop.json"))
+		if prop.get("blockBy") == "collision" and meta.has("collision"):
+			continue
 		var texture := _texture(folder.path_join(str(prop.name) + ".png"))
 		if meta.is_empty() or texture == null:
 			continue
@@ -595,6 +635,127 @@ func _block_tall_props(data: Dictionary) -> void:
 					continue
 				rows[y] = rows[y].substr(0, x) + "#" + rows[y].substr(x + 1)
 	_pass = rows
+
+# The saved pass rows hold the ground. Only movement tests the precise shape.
+# Clip at cell edges so an exit or a painted passage overrides just its own cell.
+func _build_prop_blocks(data: Dictionary) -> void:
+	_prop_blocks.clear()
+	_side_blocks.clear()
+	_expanded_blocks.clear()
+	var excluded := {}
+	for edit: Dictionary in data.get("passEdits", []):
+		excluded[Vector2i(int(edit.x), int(edit.y))] = true
+	for door: Dictionary in data.get("exits", []):
+		excluded[Vector2i(_point(door.cell))] = true
+	for prop: Dictionary in data.get("props", []):
+		if prop.get("blockBy") != "collision" or prop.get("pass", "block") != "block":
+			continue
+		var meta := _read(prop_file(prop.name))
+		var box: Dictionary = meta.get("collision", {})
+		if box.is_empty():
+			# A replacement picture can lose its rectangle. Fall back to ordinary cell walls.
+			_pass = _pass.duplicate()
+			for cell in prop_cells(prop):
+				if not excluded.has(cell):
+					_pass[cell.y] = _pass[cell.y].substr(0, cell.x) + "#" + _pass[cell.y].substr(cell.x + 1)
+			continue
+		var foot := _prop_foot(Vector2i(int(prop.x), int(prop.y)), _point(meta.footprint)) + _point(prop.get("offset", [0, 0]))
+		var scale_by := Vector2(-1 if prop.get("facing") == "left" else 1, 1) * float(prop.get("scale", 1))
+		var at := foot + (Vector2(box.x, box.y) - _point(meta.anchor)) * scale_by
+		var rect := Rect2(at, Vector2(box.width, box.height) * scale_by).abs()
+		var corners := _box_outline(rect)
+		var low := Vector2(size)
+		var high := Vector2.ZERO
+		for corner in corners:
+			var point := _cell_point(corner)
+			low = low.min(point)
+			high = high.max(point)
+		for y in range(maxi(0, floori(low.y)), mini(size.y, ceili(high.y))):
+			for x in range(maxi(0, floori(low.x)), mini(size.x, ceili(high.x))):
+				var cell := Vector2i(x, y)
+				if excluded.has(cell):
+					continue
+				for piece in Geometry2D.intersect_polygons(corners, _cell_outline(cell)):
+					_add_prop_piece(cell, piece)
+
+func _box_outline(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
+
+func _cell_outline(cell: Vector2i) -> PackedVector2Array:
+	if view != "quarter":
+		return _box_outline(Rect2(Vector2(cell) * tile_size, Vector2.ONE * tile_size))
+	var at := cell_center(cell)
+	var dx := Vector2(tile_size / 2.0, 0)
+	var dy := Vector2(0, tile_size / 4.0)
+	return PackedVector2Array([at - dy, at + dx, at + dy, at - dx])
+
+func _add_prop_piece(cell: Vector2i, piece: PackedVector2Array) -> void:
+	if not _prop_blocks.has(cell):
+		_prop_blocks[cell] = []
+	_prop_blocks[cell].append(piece)
+	if view == "side":
+		var rect := Rect2(piece[0], Vector2.ZERO)
+		for point in piece:
+			rect = rect.expand(point)
+		_side_blocks.append(rect)
+
+## Footprints are fixed for a whole walk, even if the animation changes width.
+## A diamond clipped by a passage may leave a sloping edge. Keep it when adding the feet.
+func _expanded(radius: Vector2) -> Dictionary:
+	if radius == Vector2.ZERO:
+		return _prop_blocks
+	if not _expanded_blocks.has(radius):
+		_expanded_blocks[radius] = {}
+	return _expanded_blocks[radius]
+
+func hits_prop(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> bool:
+	if _prop_blocks.is_empty():
+		return false
+	var blocks := _expanded(radius)
+	var a := _cell_point(from)
+	var b := _cell_point(to)
+	var pad := (Vector2.ONE * (radius.x + 2.0 * radius.y) if view == "quarter" else radius) / tile_size
+	var low := (a.min(b) - pad).floor()
+	var high := (a.max(b) + pad).floor()
+	for y in range(int(low.y), int(high.y) + 1):
+		for x in range(int(low.x), int(high.x) + 1):
+			var cell := Vector2i(x, y)
+			if not _prop_blocks.has(cell):
+				continue
+			if not blocks.has(cell):
+				blocks[cell] = []
+				for piece: PackedVector2Array in _prop_blocks[cell]:
+					var corners := PackedVector2Array()
+					for point in piece:
+						corners.append_array(_box_outline(Rect2(point - radius, 2.0 * radius)))
+					blocks[cell].append(Geometry2D.convex_hull(corners))
+			for piece: PackedVector2Array in blocks[cell]:
+				# Match the cell convention: the right and bottom edges belong to the next pixel.
+				var bounds := Rect2(piece[0], Vector2.ZERO)
+				for point in piece:
+					bounds = bounds.expand(point)
+				if from.min(to).x >= bounds.end.x or from.min(to).y >= bounds.end.y:
+					continue
+				if bounds.has_point(to) and Geometry2D.is_point_in_polygon(to, piece):
+					return true
+				for i in piece.size():
+					if Geometry2D.segment_intersects_segment(from, to, piece[i - 1], piece[i]) != null:
+						return true
+	return false
+
+func prop_stops_body(actor: Node2D, from: Vector2, to: Vector2) -> bool:
+	if view == "side":
+		return side_prop_top(to_local(to), SIDE_BOX) < INF
+	return hits_prop(to_local(from), to_local(to), actor.get_meta("foot_radius", Vector2.ZERO))
+
+func side_prop_top(at: Vector2, box_cells: Vector2) -> float:
+	var top := INF
+	var body_size := box_cells * tile_size
+	var body := Rect2(at - Vector2(body_size.x / 2.0, body_size.y), body_size)
+	for rect in _side_blocks:
+		if rect.intersects(body):
+			top = minf(top, rect.position.y)
+	return top
 
 func prop_file(asset: String) -> String:
 	return _asset_root.path_join(asset).path_join("prop.json")
@@ -653,7 +814,7 @@ func _pass_again(cells: Array[Vector2i]) -> void:
 		values[cell] = terrains[_map_data.terrain[cell.y][cell.x]]
 	for prop: Dictionary in _map_data.props:
 		var value: Variant = prop.get("pass", null if view == "side" else "block")
-		if value == null:
+		if value == null or prop.get("blockBy") == "collision":
 			continue
 		for cell in prop_cells(prop):
 			if values.has(cell):
@@ -673,6 +834,7 @@ func _pass_again(cells: Array[Vector2i]) -> void:
 		_saved_rows[cell.y] = _saved_rows[cell.y].substr(0, cell.x) + PASS_MARKS[values[cell]] + _saved_rows[cell.y].substr(cell.x + 1)
 	var before := _pass
 	_pass = _saved_rows.duplicate()
+	_build_prop_blocks(_map_data)
 	if view == "side":
 		_block_tall_props(_map_data)
 	# The room itself, as it was built: a closed exit keeps its own block over it.
@@ -709,18 +871,20 @@ func hazard_at(cell: Vector2i) -> bool:
 func _safe_cell(cell: Vector2i) -> bool:
 	return pass_at(cell) == "walk" and not hazard_at(cell)
 
-func _standing_cell(cell: Vector2i) -> bool:
-	if not _safe_cell(cell):
+func _standing_cell(cell: Vector2i, radius := hero_radius) -> bool:
+	if not _safe_cell(cell) or (not _prop_blocks.is_empty() and not _clear_at(_feet(cell), radius)):
 		return false
 	if view != "side":
 		return true
 	var below := cell + Vector2i.DOWN
 	return below.y < size.y and pass_at(below) in ["block", "platform"]
 
-## From above, movement tests the point itself. In side rooms keep the whole SideBody box clear.
-func _clear_at(at: Vector2) -> bool:
+## From above, only precise prop blocks also test the width of the feet. In side rooms keep the whole SideBody box clear.
+func _clear_at(at: Vector2, radius := hero_radius) -> bool:
 	if view != "side":
-		return _safe_cell(cell_at(at))
+		return _safe_cell(cell_at(at)) and not hits_prop(at, at, radius)
+	if side_prop_top(at, SIDE_BOX) < INF:
+		return false
 	var half := SIDE_BOX.x * tile_size / 2.0
 	var first := cell_at(at - Vector2(half, SIDE_BOX.y * tile_size))
 	var last := cell_at(at + Vector2(half - 0.0001, -0.0001))
@@ -763,7 +927,8 @@ func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
 	if view == "side" and _standing_cell(own): # Only a shoulder is in a wall: as far aside as the body needs.
 		var feet := _feet(own)
 		var slack := (1.0 - SIDE_BOX.x) * tile_size / 2.0
-		return Vector2(clampf(at.x, feet.x - slack, feet.x + slack), feet.y)
+		var aside := Vector2(clampf(at.x, feet.x - slack, feet.x + slack), feet.y)
+		return aside if side_prop_top(aside, SIDE_BOX) == INF else feet
 	return _nearest_standing(at, at, _blocked_exits.has(own))
 
 ## A normal drop onto a floor or a ledge is intentional. A drop into a hazard or
@@ -781,14 +946,14 @@ func entry_spot(door: Vector2, at: Vector2) -> Vector2:
 				break
 	return _nearest_standing(door, spot("player"), true)
 
-func _nearest_standing(at: Vector2, fallback: Vector2, door: bool) -> Vector2:
+func _nearest_standing(at: Vector2, fallback: Vector2, door: bool, radius := hero_radius) -> Vector2:
 	var best := fallback
 	# On a door a tie goes to the side toward the middle of the room.
 	var nearest := Vector2(INF, INF)
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x, y)
-			if not _standing_cell(cell):
+			if not _standing_cell(cell, radius):
 				continue
 			var spot := _feet(cell)
 			var away := Vector2(spot.distance_squared_to(at), cell_distance_squared(cell_center(size / 2), cell) if door else 0.0)

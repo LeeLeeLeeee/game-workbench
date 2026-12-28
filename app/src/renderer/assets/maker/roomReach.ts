@@ -1,3 +1,4 @@
+import { gapHint } from './RoomPropBlocks'
 import { goalPropIndex } from '../../../shared/maker/roomGoal'
 import { mapCellAt, mapTerrainName, writeMapOutput } from '../../../shared/maker/map'
 import { heightGrid, roomCellReach, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
@@ -16,7 +17,7 @@ export function roomReach(map: RoomPlacement, passage: Passage) {
   const reach = roomCellReach(map, passage)
   if (!reach) return null
   const { cells, start, sources } = reach
-  const warning = cells.length ? `${start}에서 갈 수 없는 칸 ${cells.length}칸 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
+  const warning = cells.length && map.props.some(p => p.blockBy) ? gapHint : cells.length ? `${start}에서 갈 수 없는 칸 ${cells.length}칸 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
   const message = !sources.length ? '주인공 시작과 출입구 없음'
     : warning || `${start}에서 모든 칸에 갈 수 있음`
   return { cells, warning, message, start }
@@ -65,7 +66,7 @@ export function blockedGoal(map: RoomPlacement, reach: ReturnType<typeof roomRea
   const prop = map.props[index]
   if (!prop || (prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) !== 'block') return { index: -1 }
   // A painted block, wall or cliff can still close the route after opening the prop.
-  const props = map.props.map((p, i) => i === index ? { ...p, pass: 'walk' as const } : p)
+  const props = map.props.map((p, i) => i === index ? { ...p, pass: 'walk' as const, blockBy: undefined } : p)
   const next = writeMapOutput({ ...map, props }, footprints)
   const after = roomReach(next, next.version === 3 ? heightGrid(next) : null)
   return canArrive(next, after) ? { index, props } : { index: -1 }

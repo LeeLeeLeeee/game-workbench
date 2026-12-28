@@ -495,7 +495,7 @@ function mirroredCuts(layer: RoomPropLayer): RoomPropLayer {
 }
 
 /** A prop placed facing left (W60e): picture, anchor, light and collision guide mirrored as map.gd's negative x scale
- * draws them (the guide only: Godot blocks by pass cells). Its moving layers are left out; the editor shows the still picture. */
+ * draws them. Its moving layers are left out; the editor shows the still picture. */
 function mirroredProp(prop: RoomPropImage): RoomPropImage {
   const width = prop.image.width
   const { layers: _layers, animated: _animated, ...still } = prop

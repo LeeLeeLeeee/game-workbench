@@ -2323,9 +2323,10 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
   const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.box ? faceSet.high : faceSet.low)]] : []
+  const areaProps = new Set(map.props.filter(p => p.blockBy).map(p => p.name))
   const props = [...roomPropNames(map)].map((name) => {
     const prop = room.props[name]
-    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light, ...(prop.exitLayer ? [prop.exitLayer] : [])]
+    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light, ...(areaProps.has(name) ? [prop.collision] : []), ...(prop.exitLayer ? [prop.exitLayer] : [])]
   })
   const actors = [...roomActorNames(map)].map((name) => {
     const actor = room.actors[name]
@@ -2378,6 +2379,9 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkPortraitLoader(join(game, 'addons/workbench_play'), room)
   checkWallLoader(room, loader)
+  if (map.props.some(p => p.blockBy === 'collision') && addonApi(loader, 'PROP_BLOCK_API') < 1) {
+    throw new RoomWallAddonError('소품 그림의 영역으로 막으려면 새 실행 애드온이 필요합니다.')
+  }
   const lit = map.view === 'quarter' &&
     ((map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light))
   if (lit && roomLoaderApi(loader) < ROOM_LIGHT_API) throw new Error(roomLoaderOldMessage)

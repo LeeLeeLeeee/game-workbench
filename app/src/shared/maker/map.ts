@@ -67,7 +67,7 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 }
 
 /** facing 'left': the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
-export interface MapProp { noFootShadow?: true; name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
+export interface MapProp { blockBy?: 'collision'; noFootShadow?: true; name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
 export interface MapPicture extends DisplaySpec {
   /** Source of one independently placed copy. Only layered pictures move as a group. */
   singleBackground?: { slot?: string; libraryId: string; assetId: string; exportVersion: number; name: string }
@@ -510,6 +510,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   }
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
     (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
+    (p.blockBy === undefined || p.blockBy === 'collision' && (p.pass ?? (s.view === 'side' ? undefined : 'block')) === 'block') &&
     (p.noFootShadow === undefined || p.noFootShadow === true) &&
     (p.facing === undefined || p.facing === 'left' || p.facing === 'right') && (p.change === undefined || propChange(p.change)))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
@@ -667,7 +668,7 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
   const rows = map.terrain.map((row) => row.map((id) => marks[terrainPass.get(id) ?? 'walk']))
   for (const prop of output.props) {
     const pass = prop.pass ?? (map.view === 'side' ? undefined : 'block')
-    if (!pass) continue
+    if (!pass || prop.blockBy === 'collision') continue
     const [cols, rowsHigh] = (Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1])
     for (let y = prop.y; y < Math.min(h, prop.y + rowsHigh); y++) {
       for (let x = prop.x; x < Math.min(w, prop.x + cols); x++) rows[y][x] = marks[pass]

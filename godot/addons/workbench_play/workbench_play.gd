@@ -37,6 +37,7 @@ const IDLE_NAMES := Directions.IDLE_NAMES
 ## With terrain_mask 0: an optional (x, y, radius) -> bool test that ends a flying shot, such as a side room's block
 ## cells (side_fight.gd). Pushes and dashes stay free.
 var shot_test: Callable
+var body_test: Callable
 @export var draw_judgment := false
 ## Off for a game that shakes and flashes by itself on combat_event.
 @export var plays_feel := true
@@ -770,13 +771,16 @@ func _terrain_blocked(x: float, y: float, radius: float) -> bool:
 	_terrain.exclude = excluded
 	return not get_world_2d().direct_space_state.intersect_shape(_terrain, 1).is_empty()
 
+func _body_blocked(actor: Node2D, body: Dictionary, x: float, y: float, radius: float) -> bool:
+	return _terrain_blocked(x, y, radius) or (body_test.is_valid() and body_test.call(actor, Vector2(body.x, body.y), Vector2(x, y)))
+
 func move_body(body: Dictionary, dx: float, dy: float, radius: float):
 	var actor: Node2D = _targets[body.id].node if body.has("id") else _attacker
 	if not actor is CharacterBody2D:
 		var steps := maxi(1, ceili(maxf(absf(dx), absf(dy)) / 2.0))
 		for i in steps:
-			if dx and not _terrain_blocked(body.x + dx / steps, body.y, radius): body.x += dx / steps
-			if dy and not _terrain_blocked(body.x, body.y + dy / steps, radius): body.y += dy / steps
+			if dx and not _body_blocked(actor, body, body.x + dx / steps, body.y, radius): body.x += dx / steps
+			if dy and not _body_blocked(actor, body, body.x, body.y + dy / steps, radius): body.y += dy / steps
 		actor.global_position = Vector2(body.x, body.y)
 		_positions[actor] = actor.global_position
 		return

@@ -321,8 +321,18 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	var shadow: bool = settings.get("shadow", false)
 	if data.has("footShadows"):
 		shadow = body == null and data.footShadows and not settings.get("fly", false) and not registration.get("bakedShadow", false)
+	var stand: Sprite2D = sprite if snake == null else snake.stand
+	var shade: CharacterShadow
 	if shadow and not mark.get("noFootShadow", false):
-		CharacterShadow.new().setup(room, sprite if snake == null else snake.stand, data.has("footShadows"))
+		shade = CharacterShadow.new()
+		shade.setup(room, stand, data.has("footShadows"))
+	if not room._prop_blocks.is_empty() and body == null and (mark.tag == "player" or mark.tag in SideFight.ENEMY_TAGS):
+		var radius := Vector2.ZERO
+		if room.view != "side":
+			radius = (shade.radius if shade != null else CharacterShadow.foot_radius(stand)) * stand.scale.abs()
+			actor.set_meta("foot_radius", radius)
+		if mark.tag != "player" and room.prop_stops_body(actor, actor.global_position, actor.global_position):
+			actor.position = room._nearest_standing(actor.position, actor.position, false, radius)
 	var weapon: String = character_settings.get(mark.asset, {}).get("weapon", "")
 	if not weapon.is_empty():
 		_put_in_hand(sprite, texture_path, texture_path.get_base_dir().get_base_dir().path_join(weapon).path_join("item.json"), null if snake == null else snake.front)
@@ -475,6 +485,7 @@ func _ready() -> void:
 		var order := int(mark.order)
 		if mark.tag == "player" and (player == null or order < player_order):
 			player = actor.node
+			room.hero_radius = player.get_meta("foot_radius", Vector2.ZERO)
 			player_order = order
 			player_file = data.actorAssets[mark.asset].file
 			player_picture = actor.sprite
@@ -707,13 +718,13 @@ func _process(delta: float) -> void:
 		if next == player.position:
 			break
 		# Rooms with heights walk by cell edges (cliffs, stairs); version 2 rooms keep the old cell check.
-		stopped = room.blocked_by(player.position, next) if heights else ("" if room.pass_at(room.cell_at(next)) == "walk" else "blocked")
+		stopped = room.blocked_by(player.position, next, room.hero_radius) if heights else ("" if room.pass_at(room.cell_at(next)) == "walk" and not room.hits_prop(player.position, next, room.hero_radius) else "blocked")
 		# Flat rooms sample passability once per pixel. Winding at a different
 		# speed can sample a blocked corner between two legal steps. Stay on
 		# this exact segment and check the next pixel before stopping.
 		if winding and not heights and not stopped.is_empty():
 			next = footpath.back(player.position, step.length() + 1.0)
-			if room.pass_at(room.cell_at(next)) == "walk":
+			if room.pass_at(room.cell_at(next)) == "walk" and not room.hits_prop(player.position, next, room.hero_radius):
 				stopped = ""
 		if not stopped.is_empty():
 			_walk_velocity = Vector2.ZERO

@@ -603,6 +603,8 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	if "shot_test" in play:
 		play.shot_test = func(x: float, y: float, _radius: float) -> bool:
 			return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)) - Vector2(0, 0.001))) == "block"
+	if not room._prop_blocks.is_empty() and "body_test" in play:
+		play.body_test = room.prop_stops_body
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
 			_play_options(fighter, "side")):
 		play.queue_free()

@@ -170,6 +170,7 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool
+                   and ("blockBy" not in p or (p["blockBy"] == "collision" and p.get("pass", None if s["view"] == "side" else "block") == "block"))
                    and p.get("facing", "right") in ("left", "right")):
         return False
     if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
@@ -839,7 +840,7 @@ def pass_rows(layout, footprints):
     for prop in layout["props"]:
         default = None if layout["view"] == "side" or layout.get("version") == 1 else "block"
         value = prop.get("pass", default)
-        if value is None:
+        if value is None or prop.get("blockBy") == "collision":
             continue
         width, height = footprints.get(prop["name"], (1, 1))
         for y in range(prop["y"], min(rows, prop["y"] + height)):
