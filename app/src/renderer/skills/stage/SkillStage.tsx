@@ -644,6 +644,9 @@ export function SkillStage(props: SkillStageProps) {
   const stageTop = (): number => stage.current?.getBoundingClientRect().top ?? 0
   const firstHit = Math.min(...boxes.map(({ from }) => from))
   const bodyBoxes = !side && byBox && !locked ? boxes.filter((entry) => drawnAtBodyHeight(entry.box)) : []
+  const canSuggest = !props.removedMotion && byBox && boxes.length > 0 && !locked && !mode && !open && !props.old && !bodyBoxes.length
+  const fitted = canSuggest && !enemy && !draft && attack?.motion.frameIntents?.some(note => note.intent.includes('타격'))
+    ? edit.fitAttackTiming(skill, durations) : null
   const bodyHurt = !side && hurtBoxes.some((entry) => drawnAtBodyHeight(entry.box))
 
   // ── What was pressed ──
@@ -877,14 +880,18 @@ export function SkillStage(props: SkillStageProps) {
         {ground?.set && <Button variant="text" onClick={() => { change((from) => ({ ...from, anchors: { ...from.anchors, ground: (from.anchors?.ground ?? []).filter(({ frame }) => frame !== mode.frame) } })); setMode(null) }}>지우기</Button>}
         <Button onClick={() => setMode(null)}>다 됐어요</Button></div>}
       {mode?.kind === 'guide' && props.guideTool && <GuideBar tool={props.guideTool} onOther={(node) => press({ kind: 'guide' }, '참고 경로', node, false)} onClose={() => setMode(null)} />}
-      {byBox && boxes.length > 0 && firstHit !== now.hitFrame && !locked && !mode && !open && !props.old && !bodyBoxes.length
+      {canSuggest && firstHit !== now.hitFrame
         ? <div className="ss-ask ss-tip-gap" role="status">
-          <span>타격 {now.hitFrame + 1}번 컷 · 판정 시작 {firstHit + 1}번 컷</span>
+          <span>타격 {now.hitFrame + 1}번 컷 · 판정 시작 {firstHit + 1}번 컷{firstHit < now.hitFrame && ` · ${now.hitFrame - firstHit}컷 빨라요`}</span>
           {boxes.every(({ to }) => to >= now.hitFrame)
             ? <Button onClick={() => change(edit.alignHitStart)}>판정을 타격 컷에 맞추기</Button>
             : <Button onClick={() => change((from) => ({ ...from, ...edit.hitFramePatch(from, firstHit) }))}>타격을 첫 판정에 맞추기</Button>}
         </div>
-        : tips?.warn && !mode && !open && <div className="ss-ask ss-tip-gap">
+        : fitted ? <div className="ss-ask ss-tip-gap" role="status">
+          <span>다시 쓰기 {skill.cooldownMs / 1000}초 → {fitted.cooldownMs / 1000}초{skill.combat?.recoveryMs !== 0 && ' · 회복 0초'}</span>
+          <Button title="동작 길이에 한 번 맞힐 때의 멈춤을 더합니다" onClick={() => change(() => fitted)}>동작에 맞추기</Button>
+        </div>
+        : !props.removedMotion && tips?.warn && !mode && !open && <div className="ss-ask ss-tip-gap">
         <span>{now.hitFrame + 1}번 컷 · {side ? '무기 끝' : '바닥점'}이 상대와 {tips.warn.gap}px 떨어짐</span>
         {tips.suggest !== null && <Button onClick={() => seek(edit.cutStarts(durations)[tips.suggest!])}>{tips.suggest + 1}번 컷 보기</Button>}
       </div>}

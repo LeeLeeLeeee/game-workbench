@@ -258,6 +258,23 @@ describe('the fight on the stage', () => {
     expect([-1, 0, 20, 40, 60, 70].map((ms) => tremorAt(2, ms, 70))).toEqual([0, 2, -2, 2, -2, 0])
     expect(tremorAt(undefined, 0, 70)).toBe(0)
   })
+  it('offers one hit at the motion tempo without changing the saved skill or its contact', () => {
+    const skill = strike(), original = JSON.stringify(skill)
+    for (const cuts of [[20, 20, 25, 20, 20, 20, 20, 35, 25, 25], [100, 120, 120, 120]]) {
+      const fitted = valid(stage.fitAttackTiming(skill, cuts)!)
+      const rules = arenaRules('side', DEFAULT_SCENE)
+      const ready = nextCastMs(fitted, runFight({ skill: fitted, durations: cuts, view: 'side', rules,
+        gap: standing(fitted, 'hit', rules, false), result: 'hit', enemy: false, pointer: null }))
+      expect(ready).toBe(cuts.length === 10 ? 300 : 530)
+      expect(fitted.hitboxes).toEqual(skill.hitboxes)
+      expect(stage.fitAttackTiming(fitted, cuts)).toBeNull()
+    }
+    expect(JSON.stringify(skill)).toBe(original)
+    expect(stage.fitAttackTiming(stage.setCombat(skill, { hitstopTarget: 'target' }), CUTS)?.cooldownMs).toBe(400)
+    for (const other of [dash(), thrown(), { ...skill, cooldownMs: 750 }, stage.setCombat(skill, { recoveryMs: 75 })])
+      expect(stage.fitAttackTiming(other, CUTS)).toBeNull()
+    expect(stage.fitAttackTiming(skill, [200, 200, 200, 180])).toBeNull()
+  })
   it('counts the attacker’s stop once, unless cooldown already lasts longer', () => {
     const rules = arenaRules('side', DEFAULT_SCENE)
     const skill = strike()

@@ -115,6 +115,17 @@ function withBoxes(skill: SkillFile, boxes: AttackBox[]): SkillFile {
   return { ...skill, hitboxes: boxes, hitbox: boxes[0].box, activeStart, activeEnd, ...hitFramePatch(skill, heldIn(skill.hitFrame, activeStart, activeEnd)) }
 }
 
+// Cooldown starts at cast, recovery starts after the animation. Keep a single hit's pause.
+export function fitAttackTiming(skill: SkillFile, cuts: readonly number[]): SkillFile | null {
+  const combat = combatOf(skill)
+  if (deliveryOf(skill)?.kind !== 'melee' || skill.cooldownMs !== 600 || castLead(skill) || !cuts.length) return null
+  if (combat.recoveryMs && combat.recoveryMs !== DEFAULT_COMBAT.recoveryMs) return null
+  if (new Set(attackBoxes(skill).map(box => box.group)).size !== 1) return null
+  const cooldownMs = sum(cuts) + (combat.hitstopTarget === 'target' ? 0 : skill.staging.hitstop)
+  if (cooldownMs >= skill.cooldownMs) return null
+  return setCombat({ ...skill, cooldownMs }, { recoveryMs: 0 })
+}
+
 /** Only move the leading edge. Preserve later hits and the start of a dash. */
 export function alignHitStart(skill: SkillFile): SkillFile {
   const boxes = attackBoxes(skill)
