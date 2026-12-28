@@ -1,7 +1,25 @@
 // The lines of 할 일, the same for every kind of target: a group, a title, what to do next, and the refused commands
 // of the last run. The target adapters (maker, assets, gym) make their lines with these.
 import { agentTargetKey, deniedText, type AgentRunView, type AgentTarget, type QueuePosition } from '../shared/agents'
+import type { ReadyAssetKind } from '../shared/maker/kinds'
+import type { RoomVersionsFile } from '../shared/maker/roomVersions'
 import { stoppedTask, type TodoGroup, type TodoItem } from '../shared/todo'
+
+/** Where one made asset is: on 할 일, a draft whose request is not saved yet, or already in the game. */
+export interface MakeEntry {
+  char: string
+  title: string
+  kind: ReadyAssetKind | null
+  stage: string | null
+  place: 'todo' | 'draft' | 'registered'
+  item: TodoItem | null
+  roomVersions?: RoomVersionsFile
+  pending?: number
+  updatedAt: string
+  registeredRoom?: boolean
+  /** This registered map has an editable design stage. */
+  mapDesign?: true
+}
 
 export type RunOf = (target: AgentTarget) => AgentRunView | null
 

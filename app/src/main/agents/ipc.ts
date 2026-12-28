@@ -1,12 +1,17 @@
-import type { createTodoReader } from '../maker/todoReader'
 import { dirname } from 'node:path'
 import { app } from 'electron'
+import type { WorkbenchApi } from '../../shared/contracts/api'
 import { handle } from '../context'
 import { cachedUsage } from './accounts'
 import type { AgentOrchestrator } from './orchestrator'
 import { sendToTeam, teamRoster } from './teamHandoff'
 
-export function registerAgentIpc(agents: AgentOrchestrator, reader?: ReturnType<typeof createTodoReader>): void {
+interface TodoReader {
+  readTodo: WorkbenchApi['todoList']
+  readOverview: WorkbenchApi['assetOverview']
+}
+
+export function registerAgentIpc(agents: AgentOrchestrator, reader?: TodoReader): void {
   const readTodo = reader?.readTodo ?? agents.todoOf
   const repo = dirname(app.getAppPath())
   handle('agentRunStart', (target, agent) => agents.start(target, agent))

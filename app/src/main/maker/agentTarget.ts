@@ -8,7 +8,6 @@ import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutcome'
 import { CHAR_NAME } from '../../shared/maker/spec'
-import type { RoomVersionsFile } from '../../shared/maker/roomVersions'
 import { roomPendingNote } from '../../shared/overview'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
@@ -20,7 +19,7 @@ import { withRegistrationJournals } from '../assets/registrationState'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
 import { resolveInside } from '../infra/pathGuard'
-import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '../todoItems'
+import { activity, item, messageOf, stopped, type MakeEntry, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
 import { pendingRoomChanges } from './roomEditor'
 import { readRoomVersionsFile } from './roomVersionStore'
@@ -29,21 +28,7 @@ import { makeDisplayName } from './management'
 import { createMakeStore, makeDir } from './store'
 import { getMake, type MakeStore } from './usecases'
 
-/** Where one made asset is: on 할 일, a draft whose request is not saved yet, or already in the game. */
-export interface MakeEntry {
-  char: string
-  title: string
-  kind: ReadyAssetKind | null
-  stage: string | null
-  place: 'todo' | 'draft' | 'registered'
-  item: TodoItem | null
-  roomVersions?: RoomVersionsFile
-  pending?: number
-  updatedAt: string
-  registeredRoom?: boolean
-  /** This registered map has an editable design stage. */
-  mapDesign?: true
-}
+export type { MakeEntry } from '../todoItems'
 
 function latestStepResult(steps: readonly JobStep[]): AgentStepProgress['result'] {
   const latest = steps.filter((step) => step.endedAt &&
