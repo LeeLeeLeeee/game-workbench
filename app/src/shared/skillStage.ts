@@ -133,6 +133,15 @@ export function alignHitStart(skill: SkillFile): SkillFile {
   return withBoxes(skill, boxes.map(box => box.from === first || box.from < skill.hitFrame ? { ...box, from: skill.hitFrame } : box))
 }
 
+/** The skill on another motion: what stood on a cut the motion does not have moves to its last one. */
+export function withMotion(skill: SkillFile, character: string, motion: string, cuts: number): SkillFile {
+  const at = (cut: number): number => clamp(cut, 0, cuts - 1)
+  return { ...skill, character, motion, hitFrame: at(skill.hitFrame), activeStart: at(skill.activeStart), activeEnd: at(skill.activeEnd),
+    ...(skill.hitboxes && { hitboxes: skill.hitboxes.map((box) => ({ ...box, from: at(box.from), to: at(box.to) })) }),
+    effects: skill.effects.map((item) => ({ ...item, frame: at(item.frame) })),
+    ...(skill.sounds && { sounds: skill.sounds.map((item) => ({ ...item, frame: at(item.frame) })) }) }
+}
+
 export const setBox = (skill: SkillFile, id: string, box: CombatBox): SkillFile => {
   const boxes = attackBoxes(skill).map((entry) => entry.id === id ? { ...entry, box } : entry)
   return { ...skill, hitboxes: boxes, hitbox: boxes[0]?.box ?? skill.hitbox }

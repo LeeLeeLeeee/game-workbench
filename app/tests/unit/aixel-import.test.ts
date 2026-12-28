@@ -31,6 +31,7 @@ import { getCharacter, registeredAssets, registeredBasePicture, registeredThumb 
 import { parseMotionLayout } from '../../src/main/assets/layout'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { listPlayAssets, repairSkillMotion } from '../../src/main/assets/playAssets'
 import { newSkill, parseSkill, skillDefinition } from '../../src/shared/playAssets'
 import { proposeSkillBoxes, skillBoxParts } from '../../src/main/gym/skillBoxProposal'
 import { readSettings, writeSettings } from '../../src/main/workbench'
@@ -2239,19 +2240,36 @@ it.each(['keep', 'delete', 'partial'] as const)('asks once for removed attack di
   }
   send(1, 4)
   expect(importAixelBundle(bundle, game).status).toBe('installed')
-  writeFileSync(skillFile(), JSON.stringify({ version: 1, name: '망치 내려치기', character: shortName, motion: 'attack' }))
+  const skill = newSkill('slime-strike', '망치 내려치기', shortName, 'attack', 1, 0, 'melee')
+  writeFileSync(skillFile(), JSON.stringify(skillDefinition(skill)))
+  writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { [shortName]: { keys: { X: skill.id } } } }))
   const kept = pick === 'partial' ? 2 : 0
   send(2, kept)
   const plan = planAixelImport(bundle, game)
-  expect(plan.choices).toMatchObject([{ kind: 'removed-motion', gameName: 'attack', uses: [{ label: '스킬 · 망치 내려치기' }],
+  expect(plan.choices).toMatchObject([{ kind: 'removed-motion', gameName: 'attack', uses: [{ label: '스킬 · 망치 내려치기 · X' }],
     directions: dirs.slice(kept).map((dir, i) => ({ dir, motionId: ids[i + kept] })) }])
-  expect(apply(plan, { [plan.choices[0].id]: { kind: 'removed-motion', pick: pick === 'keep' ? 'keep' : 'delete' } }).status).toBe('updated')
+  const choice = plan.choices[0]
+  expect(choice.kind === 'removed-motion' && choice.uses[0].lostKeys).toEqual(kept ? undefined : ['X'])
+  expect(apply(plan, { [choice.id]: { kind: 'removed-motion', pick: pick === 'keep' ? 'keep' : 'delete' } }).status).toBe('updated')
   const dir = join(game, destination)
   const saved = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+  expect(!!listPlayAssets(game).skills[0].removedMotion).toBe(pick === 'delete')
   for (const [i, name] of ['attack', 'attack-e', 'attack-n', 'attack-w'].entries()) {
     expect(existsSync(join(dir, name + '.png'))).toBe(pick === 'keep' || i < kept)
     expect(Object.hasOwn(saved.motions, name)).toBe(pick === 'keep' || i < kept)
   }
+  if (pick !== 'delete') return
+  const restore = () => repairSkillMotion(game, skill.id, shortName, 'attack', 'restore')
+  const conflict = join(dir, 'attack-w.png')
+  writeFileSync(conflict, '수정한 그림')
+  expect(restore().ok).toBe(false)
+  expect(readFileSync(conflict, 'utf8')).toBe('수정한 그림')
+  expect(existsSync(join(dir, 'attack.png'))).toBe(false)
+  rmSync(conflict)
+  expect(restore()).toEqual({ ok: true })
+  expect(listPlayAssets(game).skills[0].removedMotion).toBeUndefined()
+  for (const name of ['attack', 'attack-e', 'attack-n', 'attack-w'])
+    expect(readFileSync(join(dir, name + '.png'))).toEqual(flatPicture(2, 2, 90))
 })
 
 it('deletes only the directions named in the row, with those kept earlier when their base picture goes', () => {
@@ -2313,6 +2331,101 @@ it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists th
   const path = join(game, destination, 'attack.png')
   expect(existsSync(path)).toBe(pick === 'keep')
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
+})
+
+it('warns only for a deleted motion and unbinds only the chosen skill on request', () => {
+  writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  const skill = newSkill('slime-strike', '센 주먹', shortName, 'attack', 4, 2, 'melee')
+  const original = JSON.stringify(skillDefinition(skill))
+  writeFileSync(skillFile(), original)
+  const shot = newSkill('shot', '발사', shortName, 'shot', 4, 2, 'projectile')
+  mkdirSync(join(game, 'assets/skills/shot'))
+  writeFileSync(join(game, 'assets/skills/shot/skill.json'), JSON.stringify(skillDefinition(shot)))
+  const file = join(game, 'workbench-characters.json')
+  const settings = JSON.stringify({ version: 1, characters: { [shortName]: { keys: { Z: shot.id, X: skill.id } } } })
+  writeFileSync(file, settings)
+  writeManifest({ exportVersion: 2 })
+  copyFileSync(join(fixtureDir, 'asset.json'), join(bundle, 'asset.json'))
+  const missing = () => listPlayAssets(game).skills.filter(entry => entry.removedMotion).map(entry => entry.id)
+  expect(missing()).toEqual([])
+  expect(apply(planAixelImport(bundle, game), { ['removed:' + attackId]: { kind: 'removed-motion', pick: 'delete' } }).status).toBe('updated')
+  expect(missing()).toEqual([skill.id])
+  expect(readFileSync(file, 'utf8')).toBe(settings)
+  expect(repairSkillMotion(game, skill.id, shortName, 'shot', 'unbind').ok).toBe(false)
+  expect(repairSkillMotion(game, shot.id, shortName, 'shot', 'unbind').ok).toBe(false)
+  expect(repairSkillMotion(game, skill.id, shortName, 'attack', 'unbind')).toEqual({ ok: true })
+  expect(JSON.parse(readFileSync(file, 'utf8')).characters[shortName].keys).toEqual({ Z: shot.id })
+  expect(readFileSync(skillFile(), 'utf8')).toBe(original)
+})
+
+it.each([true, false])('leaves Z to the next attack when the first one loses its motion (another attack: %s)', another => {
+  writeMotionEdition(1, 'attack', 4)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.suggested?.role).toBe('player')
+  expect(apply(plan).status).toBe('installed')
+  const add = (id: string, motion: string) => {
+    mkdirSync(join(game, 'assets/skills', id), { recursive: true })
+    writeFileSync(join(game, 'assets/skills', id, 'skill.json'), JSON.stringify(skillDefinition(newSkill(id, id, shortName, motion, 1, 0, 'melee'))))
+  }
+  add('a-first', 'attack')
+  if (another) add('b-next', '기준그림')
+  const keys = () => Object.fromEntries(listPlayAssets(game).skills.map(entry => [entry.id, entry.playerKeys]))
+  expect(keys()['a-first']).toEqual(['Z'])
+  writeManifest({ exportVersion: 2 })
+  copyFileSync(join(fixtureDir, 'asset.json'), join(bundle, 'asset.json'))
+  const next = planAixelImport(bundle, game)
+  const choice = next.choices.find(one => one.kind === 'removed-motion')
+  expect(choice?.kind === 'removed-motion' && choice.uses[0].lostKeys).toEqual(another ? undefined : ['Z'])
+  expect(apply(next, { ['removed:' + attackId]: { kind: 'removed-motion', pick: 'delete' } }).status).toBe('updated')
+  expect(keys()).toEqual(another ? { 'a-first': undefined, 'b-next': ['Z'] } : { 'a-first': undefined })
+  const settings = readFileSync(join(game, 'workbench-characters.json'), 'utf8')
+  expect(repairSkillMotion(game, 'a-first', shortName, 'attack', 'unbind').ok).toBe(false)
+  expect(readFileSync(join(game, 'workbench-characters.json'), 'utf8')).toBe(settings)
+  expect(repairSkillMotion(game, 'a-first', shortName, 'attack', 'restore')).toEqual({ ok: true })
+  expect(keys()['a-first']).toEqual(['Z'])
+})
+
+it('restores a deleted motion after a later import and edits, and later editions neither remove nor replace it unasked', () => {
+  const { picture } = writeMotionEdition(1, 'attack', 4)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const skill = newSkill('slime-strike', '센 주먹', shortName, 'attack', 4, 2, 'melee')
+  writeFileSync(skillFile(), JSON.stringify(skillDefinition(skill)))
+  const dir = join(game, destination), layoutFile = join(dir, 'asset.json')
+  const without = (exportVersion: number) => {
+    copyFileSync(join(fixtureDir, 'asset.json'), join(bundle, 'asset.json'))
+    writeManifest({ exportVersion })
+  }
+  without(2)
+  expect(apply(planAixelImport(bundle, game), { ['removed:' + attackId]: { kind: 'removed-motion', pick: 'delete' } }).status).toBe('updated')
+
+  const punch = flatPicture(2, 2, 40), punchId = randomUUID()
+  writeManifest({ exportVersion: 3, motions: { ...fixture.motions, punch: { motionId: punchId } } })
+  addBundleFiles({ 'punch.png': punch, 'asset.json': JSON.stringify({ ...layout, motions: { ...layout.motions,
+    punch: { frameWidth: 2, frameHeight: 2, frameCount: 1, durations: [75] } } }) })
+  expect(apply(planAixelImport(bundle, game)).status).toBe('updated')
+  const edited = JSON.stringify(skillDefinition({ ...skill, damage: 7 }))
+  writeFileSync(skillFile(), edited)
+  const settings = JSON.stringify({ version: 1, characters: { [shortName]: { keys: { C: skill.id } } } })
+  writeFileSync(join(game, 'workbench-characters.json'), settings)
+  const before = JSON.parse(readFileSync(layoutFile, 'utf8'))
+
+  expect(repairSkillMotion(game, skill.id, shortName, 'attack', 'restore')).toEqual({ ok: true })
+  const { attack, ...others } = JSON.parse(readFileSync(layoutFile, 'utf8')).motions
+  expect(attack).toMatchObject({ frameCount: 4 })
+  expect(others).toEqual(before.motions)
+  expect(readFileSync(join(dir, 'punch.png'))).toEqual(punch)
+  expect(readFileSync(skillFile(), 'utf8')).toBe(edited)
+  expect(readFileSync(join(game, 'workbench-characters.json'), 'utf8')).toBe(settings)
+
+  without(4)
+  const later = planAixelImport(bundle, game)
+  expect(later.choices.map(({ id }) => id)).toEqual(['removed:' + punchId])
+  expect(apply(later, { ['removed:' + punchId]: { kind: 'removed-motion', pick: 'keep' } }).status).toBe('updated')
+  expect(readFileSync(join(dir, 'attack.png'))).toEqual(picture)
+  writeMotionEdition(5, 'attack', 3)
+  expect(planAixelImport(bundle, game).rejoin?.motions).toMatchObject([{ name: 'attack', gameName: 'attack' }])
+  expect(readFileSync(join(dir, 'attack.png'))).toEqual(picture)
 })
 
 it('keeps the last sent sheet through two missing editions and reconnects the same ID to the edited game motion', () => {

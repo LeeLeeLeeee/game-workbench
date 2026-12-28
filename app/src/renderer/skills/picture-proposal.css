@@ -39,6 +39,6 @@
 .sp-actions .sp-cancel { margin-left: auto; }
 .sp-actions .sp-apply { color: #111; background: #fff; border-color: #fff; font-weight: 600; }
 .sp-actions button:disabled { cursor: default; opacity: .45; }
-@media (max-height: 750px) {
+@media (max-height: 900px) {
   .sp-pictures article { max-width: calc((93vh - 345px) * .855); }
 }

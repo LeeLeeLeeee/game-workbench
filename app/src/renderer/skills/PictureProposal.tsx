@@ -8,7 +8,6 @@ import { AgentBoxButton } from './AgentBoxProposal'
 import './picture-proposal.css'
 
 const labels = { e: '오른쪽', w: '왼쪽', s: '앞', n: '뒤', se: '오른앞', sw: '왼앞', ne: '오른뒤', nw: '왼뒤' }
-const fields = [['x', '앞으로'], ['y', '옆으로'], ['width', '길이'], ['height', '폭']] as const
 const range = (box: CombatBox) => box.x + '∼' + (box.x + box.width) + 'px'
 
 function Picture({ art, picture, cut, zoom, current, next, pick, choose }: {
@@ -76,6 +75,8 @@ export function PictureProposal({ art, attack, skill, view, selected, close, age
   const entry = boxes.find(b => b.id === id) ?? initial
   const cut = entry ? Math.max(entry.from, Math.min(entry.to, skill.hitFrame)) : skill.hitFrame
   const top = view === 'top'
+  const heightLabel = top ? '폭' : '높이'
+  const fields = [['x', '앞으로'], ['y', top ? '옆으로' : '아래로'], ['width', '길이'], ['height', heightLabel]] as const
   const pictures = useMemo(() => art && attack ? strikePictures(art.view, attack.motion, cut, cutReader(art), false, !top) : [], [art, attack, cut, top])
   const saved = entry?.box ?? skill.hitbox
   const current = top && drawnAtBodyHeight(saved) ? attackBoxToFeet(saved) : saved
@@ -109,12 +110,12 @@ export function PictureProposal({ art, attack, skill, view, selected, close, age
         <div role="group" aria-label="맞는 범위">{['몸 앞부터', '무기 머리만'].map((label, i) =>
           <button key={label} aria-pressed={head === !!i && !manual} onClick={() => { setManual(undefined); setHead(!!i) }}>{label}</button>)}</div>
         {(pick || manual) && <button onClick={reset}>다시 찾기</button>}
-        <span>{range(current)} · 폭 {current.height}px　→　<strong>{range(next)} · 폭 {next.height}px</strong></span>
+        <span>{range(current)} · {heightLabel} {current.height}px　→　<strong>{range(next)} · {heightLabel} {next.height}px</strong></span>
       </div>
       <div className="sp-hint">{pick && !horizontal(pick.dir) ? head ? '좌우 위치만 맞췄습니다.' : '몸을 중심으로 짚은 곳까지 덮습니다.' : ''}
         {top && pictures.length > 1 && ' 한 상자를 네 방향으로 돌려 씁니다.'}</div>
       <details key={[id, head, pick?.dir, pick?.x, pick?.y].join()}><summary>숫자로 조정</summary>
-        {fields.map(([key, label]) => <label key={key}>{key === 'y' && !top ? '아래로' : label}
+        {fields.map(([key, label]) => <label key={key}>{label}
           <input type="number" min={key === 'x' || key === 'y' ? -MAX_BOX : 1} max={MAX_BOX} defaultValue={proposal[key]}
             onBlur={event => { event.target.value = String((manual ?? proposal)[key]) }}
             onChange={event => { if (event.target.validity.valid && event.target.value) setManual({ ...(manual ?? proposal), [key]: event.target.valueAsNumber }) }} />px</label>)}

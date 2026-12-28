@@ -345,6 +345,7 @@ export interface SkillEntry {
   /** Referenced effect ids without an effect asset. */
   missing: string[]
   missingSounds?: string[]
+  removedMotion?: boolean
   /** Names from workbench-skills.json. Optional until the list reader supplies them. */
   gameNames?: string[]
   playerKeys?: import('../characterSettings').SkillKey[]
