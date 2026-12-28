@@ -4,7 +4,7 @@ import { mapCanvas } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { roomPreview, roomSprites, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { roomImage } from '../../../shared/maker/roomGround'
-import { repaintPrompt, repaintSource, type RepaintState } from '../../../shared/maker/roomRepaint'
+import { repaintPrompt, repaintSource, repaintTooLong, repaintTooLongMessage, type RepaintState } from '../../../shared/maker/roomRepaint'
 import { Button, Spinner } from '../../ui'
 import { RoomBitmap } from './RoomPictures'
 import { RoomRepaintCompare } from './RoomRepaintCompare'
@@ -29,12 +29,15 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
   const [error, setError] = useState('')
   const [dismissed, dismiss] = useState(false)
   const [applied, setApplied] = useState<RoomPlacement>()
-  const [text, setText] = useState('지형의 각진 경계를 자연스럽게 다듬고 바닥의 결을 살려 주세요.')
+  const [text, setText] = useState(map.view === 'side'
+    ? '배경의 각진 경계를 자연스럽게 다듬고 그림의 결을 살려 주세요.'
+    : '지형의 각진 경계를 자연스럽게 다듬고 바닥의 결을 살려 주세요.')
   const [style, setStyle] = useState(true)
   const [hero, setHero] = useState<RoomPictureImage | null>()
   const [revision, setRevision] = useState('')
   const picture = repaintSource(map)
   const source = picture && picture !== 'paint' ? sources[picture.id] : undefined
+  const tooLong = !!source && repaintTooLong(source.image.width, source.image.height)
   const ready = job.status === 'ready'
   const running = job.status === 'running'
   const overlay = useMemo(() => open && ready && roomPreview(roomImage(...mapCanvas(map)),
@@ -60,13 +63,14 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
     const el = dialog.current!
     el.showModal()
     let alive = true
+    setError('')
     setRevision('')
     settle().then(async value => {
       if (!alive) return
       if (!value) throw new Error('방을 먼저 저장해 주세요.')
       setRevision(value)
       if (job.status !== 'idle') return
-      const result = await window.wb.makerRoomRepaintHero(gameId, name)
+      const result = await window.wb.makerRoomRepaintHero(gameId, name).catch(() => null) // the style reference is optional
       if (alive) setHero(result)
     }).catch(e => { if (alive) setError(String(e)) })
     return () => { alive = false; el.close() }
@@ -100,7 +104,7 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
 
   const compare = ready && source && picture && picture !== 'paint' && picture.id === job.picture.id && source.hash === job.hash
   const backdrop = map.backdrop ?? initial.clearColor ?? '#4c4c4c'
-  const recommend = fresh && source && !dismissed
+  const recommend = fresh && source && !tooLong && !dismissed
   return <>
     {applied === map && <div className="room-message" role="status">배경을 바꿨습니다.
       <Button disabled={disabled || busy} onClick={undo}>배경 되돌리기</Button>
@@ -120,7 +124,8 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
         <span>{compare && `${job.size.join('×')} → ${source.image.width}×${source.image.height} · 통행과 배치 유지`}</span>
         <Button disabled={busy} onClick={() => setOpen(false)}>닫기</Button>
       </div>
-      {job.status === 'idle' && source && <>
+      {job.status === 'idle' && tooLong && <p>{repaintTooLongMessage}</p>}
+      {job.status === 'idle' && source && !tooLong && <>
         <div className="repaint-sources">
           <figure><Reference {...source} /><figcaption>보내는 배경 · {source.image.width}×{source.image.height}</figcaption></figure>
           {hero && <figure><div style={{ opacity: style ? 1 : 0.35 }}><Reference {...hero} /></div>
@@ -128,7 +133,7 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
         </div>
         <label>부탁 글<textarea value={text} onChange={e => setText(e.target.value)} rows={4} maxLength={2000} /></label>
         <details><summary>함께 보낼 조건 · 배율과 지형 유지, 새 물건 추가 안 함</summary>
-          <p>{repaintPrompt('', source.image.width, source.image.height, !!hero && style)}</p>
+          <p>{repaintPrompt('', source.image.width, source.image.height, !!hero && style, picture !== 'paint' && !!picture?.repeat)}</p>
         </details>
         <div className="repaint-row"><span>AI 요청 1회 · 결과를 비교한 뒤에 바꿀 수 있어요.</span>
           <Button variant="primary" disabled={busy || disabled || !text.trim() || !revision || hero === undefined}

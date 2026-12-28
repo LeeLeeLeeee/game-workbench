@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
@@ -10,7 +10,7 @@ import { writeMapOutput } from '../../src/shared/maker/map'
 import type { CameraView } from '../../src/shared/maker/kinds'
 import { paintRoomTerrain, type RoomPlacement } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { repaintEdges, repaintSource, replaceRepaint, type RepaintRequest } from '../../src/shared/maker/roomRepaint'
+import { repaintEdges, repaintSource, repaintPrompt, replaceRepaint, type RepaintRequest } from '../../src/shared/maker/roomRepaint'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 vi.mock('../../src/main/agents/executable', () => ({ toolEnv: async () => process.env }))
@@ -155,4 +155,51 @@ it('길처럼 변한 위험 칸만 찾는다', () => {
   after.data.fill(255)
   expect(repaintEdges(map, bg.picture, before, before).cells).toEqual([])
   expect(repaintEdges(map, bg.picture, before, after).cells).toEqual([[1, 0]])
+})
+
+it('그림 전체의 밝기만 바뀌면 위험 칸을 알리지 않고, 밝아진 그림에서도 길이 된 칸은 찾는다', () => {
+  const { placement, bg } = setup('top-down')
+  const map = { ...placement, pass: ['.!!!', '.!!!', '.!!!', '.!!!'] }
+  const paint = (land: number, sea: number, lost = -1) => {
+    const image = roomImage(64, 64)
+    for (let i = 0; i < 4096; i++) {
+      const x = Math.floor(i % 64 / 16), y = Math.floor(i / 1024)
+      const c = !x || (x === 1 && y === lost) ? land : sea
+      image.data.set([c, c, c, 255], i * 4)
+    }
+    return image
+  }
+  const before = paint(140, 60)
+  expect(repaintEdges(map, bg.picture, before, paint(230, 150)).cells).toEqual([])
+  expect(repaintEdges(map, bg.picture, before, paint(230, 150, 2)).cells).toEqual([[1, 2]])
+  expect(repaintEdges(map, bg.picture, before, paint(70, 5, 2)).cells).toEqual([[1, 2]])
+})
+
+it('옆으로 되풀이되는 배경만 양 끝을 이어 달라고 부탁한다', () => {
+  expect(repaintPrompt('밤', 32, 16, false)).not.toContain('왼쪽 끝')
+  expect(repaintPrompt('밤', 32, 16, false, true)).toContain('왼쪽 끝과 오른쪽 끝')
+})
+
+it('동시에 두 번 부탁하면 한 번만 보내고, 끝나지 않는 요청은 시간이 지나면 지울 수 있다', async () => {
+  const { room, request } = setup('quarter')
+  writeFileSync(join(game, 'tools/map/gen.sh'), 'sleep 5')
+  const sent = await Promise.allSettled([run(room, request), run(room, request)])
+  expect(sent.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
+  expect(await run(room, { action: 'status' })).toMatchObject({ status: 'running' })
+  const record = join(game, 'jobs', readdirSync(join(game, 'jobs'))[0], 'job.json')
+  const job = JSON.parse(readFileSync(record, 'utf8'))
+  writeFileSync(record, JSON.stringify({ ...job, at: job.at - 21 * 60_000 }))
+  expect(await run(room, { action: 'status' })).toMatchObject({ status: 'failed' })
+  expect(await run(room, { action: 'discard', token: job.token })).toEqual({ status: 'idle' })
+  const other = setup('quarter')
+  expect(await run(other.room, { action: 'status' })).toEqual({ status: 'idle' })
+})
+
+it('AI가 같은 비율로 그릴 수 없는 긴 배경은 보내기 전에 막는다', async () => {
+  const { room, placement } = setup('side')
+  const long = importRoomPicture(game, room, { bytes: png(128, 16, () => [80, 60, 30, 255]) })
+  if (!long.ok) throw new Error(long.message)
+  const { revision } = save(room, { ...placement, pictures: [long.picture] })
+  await expect(run(room, { action: 'start', hash: long.image.hash, revision, prompt: '밤' })).rejects.toThrow('3배')
+  expect(await run(room, { action: 'status' })).toEqual({ status: 'idle' })
 })

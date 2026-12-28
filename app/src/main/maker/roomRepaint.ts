@@ -6,14 +6,16 @@ import { PNG } from 'pngjs'
 import { isDesignBackground } from '../../shared/maker/map'
 import type { RoomImage } from '../../shared/maker/roomGround'
 import { scaleRoomSprite } from '../../shared/maker/roomLight'
-import { repaintPrompt, repaintSource, type RepaintJob, type RepaintRequest, type RepaintState } from '../../shared/maker/roomRepaint'
+import { repaintPrompt, repaintSource, repaintTooLong, repaintTooLongMessage, type RepaintJob, type RepaintRequest, type RepaintState } from '../../shared/maker/roomRepaint'
 import { toolEnv } from '../agents/executable'
 import { readRoomPicture } from '../assets/mapPictures'
 import { registeredBasePicture } from '../assets/scan'
 import { readJsonOptional, sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { currentRoomVersion, importRoomPicture, repaintRoomInput } from './roomEditor'
 
-type Job = RepaintJob & { pid: number }
+type Job = RepaintJob & { pid: number; at: number }
+// A hung request, or another program given its PID after a restart, must not hold the room forever.
+const LIMIT_MS = 20 * 60_000
 const changed = '방이나 배경이 바뀌었습니다. 최신 방에서 다시 확인하세요.'
 
 function heroBytes(game: string, player?: string) {
@@ -95,8 +97,9 @@ export async function roomRepaint(game: string, room: string, request: RepaintRe
     if (request.heroHash && (!hero || sha256(hero) !== request.heroHash)) throw new Error(changed)
     if (!request.prompt.trim() || request.prompt.length > 2000) throw new Error('부탁 글을 1~2000자로 적어 주세요.')
     const { width, height } = readRoomPicture(source, picture.file).image
+    if (repaintTooLong(width, height)) throw new Error(repaintTooLongMessage)
     const token = randomUUID(), dir = join(folder, token)
-    const prompt = repaintPrompt(request.prompt, width, height, !!hero)
+    const prompt = repaintPrompt(request.prompt, width, height, !!hero, !!picture.repeat)
     mkdirSync(join(dir, '05-repaint'), { recursive: true })
     writeJsonAtomic(join(dir, 'spec.json'), { kind: 'map' })
     writeFileSync(join(dir, 'source.png'), source)
@@ -107,14 +110,14 @@ export async function roomRepaint(game: string, room: string, request: RepaintRe
     child.on('error', () => {})
     child.unref()
     const started = { token, revision, hash: request.hash, picture, prompt }
-    writeJsonAtomic(record, { ...started, pid: child.pid ?? 0 })
+    writeJsonAtomic(record, { ...started, pid: child.pid ?? 0, at: Date.now() })
     return { ...started, status: 'running' }
   }
   if (!job) return { status: 'idle' }
-  const { token, pid, ...details } = job
+  const { token, pid, at, ...details } = job
   if (request.action !== 'status' && request.token !== token) throw new Error(changed)
   const dir = join(folder, token), base = join(dir, '05-repaint/background-v1')
-  if (!existsSync(base + '.json') && pid > 0) {
+  if (!existsSync(base + '.json') && pid > 0 && Date.now() - at < LIMIT_MS) {
     try {
       process.kill(pid, 0)
       return { ...details, token, status: 'running' }
