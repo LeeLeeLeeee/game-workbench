@@ -288,7 +288,7 @@ func _pieces() -> Array[Rect2]:
 	if is_instance_valid(_host.life) and _host.life._hearts.visible:
 		pieces.append(Rect2(from + _host.life._hearts.position * times, _host.life._hearts.size * times))
 	if is_instance_valid(_host.screen_hud):
-		var hud := times if pixel != null else float(PixelScreen.hud_units(_host.get_viewport()))
+		var hud := pixel.ui_units() if pixel != null else float(PixelScreen.hud_units(_host.get_viewport()))
 		for box: Rect2 in _host.screen_hud.placed_boxes():
 			pieces.append(Rect2(from + box.position * hud, box.size * hud))
 	return pieces

@@ -256,6 +256,10 @@ export interface MotionView {
   checks: AutoCheck[]
   /** 자동 검사 cell: 통과 / 실패 n / 기준 없음. */
   autoBadge: BadgeView
+  /** Large illustrations send just the most-used swatches. Totals include all opaque pixels. */
+  colorStats?: { colors: number; pixels: number; offColors: number; offPixels: number; offFrames: number[] }
+  /** Only for game inspection. Fixed-width #rrggbb strings preserve all colours without a record per colour. */
+  checkColors?: { off: string; game?: string }
   /** Colors used, sorted by count desc. */
   colors: ColorUse[]
   offPalette: OffPaletteColor[]
@@ -263,8 +267,8 @@ export interface MotionView {
   offPixels: PixelPos[]
   /** `팔레트 밖 2색 · 3픽셀`, or null when none / no palette. */
   offSummary: string | null
-  /** Comparison only; these differences do not fail production validation. */
-  gamePaletteDifference?: { colors: number; pixels: number }
+  /** Comparison only. Null skips the game palette for a smooth prop. */
+  gamePaletteDifference?: { colors: number; pixels: number } | null
   /** null without a `<motion>_n.png`. `normal` is its data URL, filled by getCharacter only (empty elsewhere). */
   light: { normal: string; normalFile: string } | null
   /** Pixels to outline when the 노멀맵 row fails or says 다시 확인 (like offPixels). */

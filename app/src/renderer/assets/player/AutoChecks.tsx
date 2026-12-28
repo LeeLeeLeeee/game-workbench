@@ -40,6 +40,7 @@ export function AutoChecks({ motion, label, isCharacter, highlight, onHighlight,
     return semiPressed
   }
   const shown = visibleAssetChecks(motion, isCharacter)
+  if (!shown.length) return null
   const failed = shown.filter((check) => check.status === 'fail').length
   return (
     <section aria-label="자동 검사" className="review-section as-checks">

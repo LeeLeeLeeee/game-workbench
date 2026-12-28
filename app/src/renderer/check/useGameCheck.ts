@@ -44,19 +44,23 @@ async function look(gameId: string, alive: () => boolean, onStep: (done: number,
     ...(overview?.sounds ?? []).map(({ id, sound }) => ({ type: 'sound' as const, id, title: sound?.name ?? id, shows: id }))
   ]
   const views: CharacterView[] = []
+  const assets: ReturnType<typeof checkedAsset>[] = []
   const unused: { type: 'asset' | 'effect' | 'sound'; id: string; title: string }[] = []
   const unread = new Set<string>()
   const soFar = (): GameChecked => ({
-    facts: { overview, map, notices, rooms: base?.rooms ?? [], assets: views.map(checkedAsset), unused: [...unused] }, base,
+    facts: { overview, map, notices, rooms: base?.rooms ?? [], assets: [...assets], unused: [...unused] }, base,
     motions: new Map(views.map(({ name, motions }) => [name, motions])), effects: plays?.effects ?? [],
     problems: [...problems, ...unread.size ? [`쓰는 곳을 다 찾지 못했습니다. 읽을 수 없는 파일: ${[...unread].join(', ')}`] : []]
   })
   const total = names.length + placed.length
   let done = 0
   for (const name of names) {
-    const view = await read(name, window.wb.getCharacter(gameId, name))
+    const view = await read(name, window.wb.getCharacter(gameId, name, 'gameCheck'))
     if (!alive()) return null
-    if (view) views.push(view)
+    if (view) {
+      views.push(view)
+      assets.push(checkedAsset(view))
+    }
     onStep(++done, total, soFar())
   }
   for (const { type, id, title, shows } of placed) {

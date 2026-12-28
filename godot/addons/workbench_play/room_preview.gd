@@ -89,7 +89,7 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides.
 func _fit_info() -> void:
 	if pixel_screen != null:
-		var unit := pixel_screen.units()
+		var unit := pixel_screen.ui_units()
 		var margin := PixelScreen.MARGIN * unit
 		var width := pixel_screen.text.size.x - 2.0 * margin
 		# Keep the native text rows below the hearts drawn in the game viewport.
@@ -115,7 +115,7 @@ func _fit_info() -> void:
 func _avoid_hud() -> void:
 	if controls.is_empty():
 		return
-	var units := pixel_screen.units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
+	var units := pixel_screen.ui_units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var screen := (pixel_screen.text.size if pixel_screen != null else get_viewport().get_visible_rect().size) / units
 	var base_top := 26.0 if pixel_screen != null else 24.0
 	if pixel_screen != null:
@@ -132,11 +132,9 @@ func _avoid_hud() -> void:
 		boxes = screen_hud.placed_boxes()
 	var picture := objects.hero_picture
 	if is_instance_valid(picture) and picture.is_visible_in_tree():
-		# The pixel screen already draws the room in game units. A native viewport uses window pixels.
 		var hero := picture.get_global_transform_with_canvas() * picture.get_rect()
-		if pixel_screen == null:
-			hero = Rect2(hero.position / units, hero.size / units)
-		boxes.append(hero)
+		var hud := float(PixelScreen.world_ui_units(pixel_screen.base.y)) if pixel_screen != null else units
+		boxes.append(Rect2(hero.position / hud, hero.size / hud))
 	var top := ScreenLayout.info_top(Rect2(8.0, base_top, width, height), screen.y, boxes)
 	if _info_spacer != null:
 		var gap := (top - base_top) * units

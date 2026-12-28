@@ -11,6 +11,8 @@ export function partRigLabel({ body, hasPartRig }: Pick<CharacterView, 'body' | 
   return `부위 리그 · ${bodyLabels[body]}`
 }
 
+export const SHOWN_COLORS = 1000
+
 const CHECK_BADGES: Record<CheckStatus, BadgeView> = {
   pass: { text: '통과', tier: 'done' },
   fail: { text: '실패', tier: 'attention' },

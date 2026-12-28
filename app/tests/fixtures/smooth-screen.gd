@@ -32,5 +32,11 @@ func _units(smooth: bool) -> float:
 	screen.base = Vector2i(1920, 1080)
 	root.add_child(screen)
 	var units := screen.units()
+	assert(root.min_size == (Vector2i(480, 270) if smooth else screen.base))
+	assert(screen.ui_units() == (2.0 if smooth else 1.0))
+	var label := Label.new()
+	screen.style(label)
+	assert(label.get_theme_font_size("font_size") == (22 if smooth else 11))
+	label.free()
 	screen.free()
 	return units

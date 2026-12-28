@@ -1,6 +1,6 @@
 import { PNG } from 'pngjs'
-import { checkBadge, normalCheck, type NormalFacts } from '../../shared/assetsStatus'
-import type { AutoCheck, CheckId, CheckStatus, ColorUse, OffPaletteColor, PixelPos, SheetLayout } from '../../shared/types'
+import { SHOWN_COLORS, checkBadge, normalCheck, type NormalFacts } from '../../shared/assetsStatus'
+import type { AutoCheck, CheckId, CheckStatus, ColorUse, MotionView, OffPaletteColor, PixelPos, SheetLayout } from '../../shared/types'
 
 // Pure asset checks (spec §3): size, frame count, palette, transparency, colors used, normal map
 // (docs/asset-light-preview.md). No file I/O.
@@ -12,7 +12,7 @@ export interface Rgba {
   data: Uint8Array
 }
 
-export interface SheetAnalysis {
+export interface SheetAnalysis extends Pick<MotionView, 'colorStats' | 'checkColors' | 'gamePaletteDifference'> {
   /** This motion's frame width (or the whole PNG when unknown) × sheet height. */
   frameWidth: number
   frameHeight: number
@@ -96,7 +96,8 @@ export function analyzeSheet(
   palette: string[] | null,
   paletteIssue: string | null,
   layoutIssue: string | null = null,
-  collectPositions = true
+  collectPositions = true,
+  options: { limit?: boolean; inspection?: boolean; gamePalette?: string[] | null } = {}
 ): SheetAnalysis {
   const { width, height, data } = image
   const frameWidth = layout.frameWidth === null || layout.frameWidth > width ? width : layout.frameWidth
@@ -105,9 +106,15 @@ export function analyzeSheet(
   // Columns right of the last whole frame belong to no frame the player can show.
   const framedWidth = Math.max(1, actualFrames) * frameWidth
 
-  const counts = new Map<string, number>()
-  const off = new Map<string, OffColorAcc>()
-  const paletteSet = palette ? new Set(palette) : null
+  const rgb = (hex: string): number => parseInt(hex.slice(1), 16)
+  const hex = (color: number): string => '#' + color.toString(16).padStart(6, '0')
+  const counts = new Map<number, number>()
+  const paletteSet = palette ? new Set(palette.map(rgb)) : null
+  // A single complete frame needs only its frequency table. No sets or coordinate arrays per colour.
+  const simple = !collectPositions && frameWidth === width
+  const off = new Map<number, OffColorAcc>()
+  const frames = new Set<number>()
+  let pixels = 0
   let semiTransparent = 0
   let hasVisibleFrames = false
   const playableWidth = Math.min(expectedFrames ?? actualFrames, actualFrames) * frameWidth
@@ -118,32 +125,42 @@ export function analyzeSheet(
       if (alpha > 0 && x < playableWidth) hasVisibleFrames = true
       if (alpha > 0 && alpha < 255) semiTransparent++
       if (alpha !== 255) continue
-      const hex = toHex(data[i], data[i + 1], data[i + 2])
-      counts.set(hex, (counts.get(hex) ?? 0) + 1)
-      if (!paletteSet || paletteSet.has(hex) || x >= framedWidth) continue
+      const color = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]
+      pixels++
+      counts.set(color, (counts.get(color) ?? 0) + 1)
+      if (simple || !paletteSet || paletteSet.has(color) || x >= framedWidth) continue
       const frame = Math.floor(x / frameWidth) + 1
-      const acc = off.get(hex) ?? { pixels: 0, frames: new Set<number>(), positions: [] }
+      frames.add(frame)
+      const acc = off.get(color) ?? { pixels: 0, frames: new Set<number>(), positions: [] }
       acc.pixels++
       acc.frames.add(frame)
       if (collectPositions) acc.positions.push({ frame, x: x % frameWidth, y })
-      off.set(hex, acc)
+      off.set(color, acc)
     }
   }
 
-  const colors: ColorUse[] = [...counts]
-    .map(([hex, count]) => ({ hex, count }))
-    .sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex))
-
-  const offPalette: OffPaletteColor[] = [...off]
-    .map(([hex, acc]) => {
-      const frames = [...acc.frames].sort((a, b) => a - b)
-      return { hex, pixels: acc.pixels, frames, detail: `${acc.pixels}픽셀 · ${frameList(frames)}`, positions: acc.positions }
-    })
-    .sort((a, b) => b.pixels - a.pixels || a.hex.localeCompare(b.hex))
+  const byCount = ([a, n]: [number, number], [b, m]: [number, number]): number => m - n || a - b
+  const sorted = [...counts].sort(byCount)
+  const limit = options.limit ? SHOWN_COLORS : sorted.length
+  const colors = sorted.slice(0, limit).map(([color, count]) => ({ hex: hex(color), count }))
+  const outside = simple
+    ? paletteSet ? sorted.filter(([color]) => !paletteSet.has(color)) : []
+    : Array.from(off, ([color, acc]): [number, number] => [color, acc.pixels]).sort(byCount)
+  if (simple && outside.length) frames.add(1)
+  const offPalette = outside.slice(0, limit).map(([color, pixels]) => {
+    const acc = off.get(color)
+    const frames = acc ? [...acc.frames].sort((a, b) => a - b) : [1]
+    return { hex: hex(color), pixels, frames, detail: `${pixels}픽셀 · ${frameList(frames)}`, positions: acc?.positions ?? [] }
+  })
   const offPixels = offPalette.flatMap((c) => c.positions)
-  const offFrames = [...new Set(offPalette.flatMap((c) => c.frames))].sort((a, b) => a - b)
-  const offCount = offPalette.reduce((sum, color) => sum + color.pixels, 0)
-  const offSummary = offPalette.length > 0 ? `팔레트 밖 ${offPalette.length}색 · ${offCount}픽셀` : null
+  const offFrames = [...frames].sort((a, b) => a - b)
+  const sum = (entries: [number, number][]): number => entries.reduce((total, [, n]) => total + n, 0)
+  const offCount = sum(outside)
+  const offSummary = outside.length ? `팔레트 밖 ${outside.length}색 · ${offCount}픽셀` : null
+  const game = options.gamePalette ? new Set(options.gamePalette.map(rgb)) : null
+  const different = game ? sorted.filter(([color]) => !game.has(color)) : null
+  const pack = (entries: [number, number][]): string => entries.map(([color]) => hex(color)).join('')
+  const truncated = sorted.length > limit
 
   return {
     frameWidth,
@@ -158,6 +175,9 @@ export function analyzeSheet(
       paletteCheck(paletteSet !== null, paletteIssue, offSummary, offFrames),
       check('transparency', semiTransparent > 0 ? 'fail' : 'pass', `반투명 픽셀 ${semiTransparent}개`)
     ],
+    ...(truncated && { colorStats: { colors: sorted.length, pixels, offColors: outside.length, offPixels: offCount, offFrames } }),
+    ...(truncated && options.inspection && { checkColors: { off: pack(outside), game: different ? pack(different) : undefined } }),
+    gamePaletteDifference: different ? { colors: different.length, pixels: sum(different) } : undefined,
     colors,
     offPalette,
     offPixels,

@@ -279,14 +279,14 @@ func _ink() -> Color:
 func _lay_out() -> void:
 	_area = _screen()
 	var screen: PixelScreen = _host.pixel_screen
-	_units = screen.units() if screen != null else float(PixelScreen.hud_units(get_viewport()))
+	_units = screen.ui_units() if screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var seen := _picture.get_viewport().get_canvas_transform()
 	var speaker := seen * _speaker_rect
 	var feet := maxf((seen * _picture.global_position).y, speaker.end.y)
 	var top := minf((seen * (_picture.global_position + Vector2(0, _hero_top))).y, speaker.position.y)
 	if screen != null:
-		feet = _area.position.y + feet * _units
-		top = _area.position.y + top * _units
+		feet = _area.position.y + feet * screen.units()
+		top = _area.position.y + top * screen.units()
 	var above := top - _area.position.y
 	var below := _area.end.y - feet
 	var margin := MARGIN * _units
@@ -314,7 +314,7 @@ func _lay_out() -> void:
 	if _bubble:
 		speaker = seen * _speaker_body
 		if screen != null:
-			speaker = Rect2(_area.position + speaker.position * _units, speaker.size * _units)
+			speaker = Rect2(_area.position + speaker.position * screen.units(), speaker.size * screen.units())
 		_lay_out_bubble(speaker, row, font_size)
 		return
 	var left := padding + (side + padding if side > 0.0 else 0.0)

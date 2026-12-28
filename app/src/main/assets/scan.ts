@@ -213,7 +213,7 @@ function readKeyPoses(dir: string, layout: SheetLayout): MotionView['keyPoses'] 
 
 /** `normalImage`: fill light.normal with the normal map's data URL (getCharacter only). */
 function readMotion(ctx: AssetContext, character: string, motion: string, normalImage: boolean, layout: SheetLayout, layoutIssue: string | null, production: ProductionPalette | null,
-  collectPositions: boolean, shade: ReturnType<typeof wallShadeSize> = null): MotionView | null {
+  mode: 'illustration' | 'smooth' | 'dot', inspection: boolean, shade: ReturnType<typeof wallShadeSize> = null): MotionView | null {
   const file = motionFile(ctx, character, motion)
   if (file === null) return null
   const png = readPng(file)
@@ -222,12 +222,13 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const nFile = normalFile(ctx, character, motion)
   const normal = nFile === null ? null : readPng(nFile)
   const nImage = normal?.image ?? null
-  const analysis = analyzeSheet(image, layout, production?.palette.colors ?? ctx.palette,
-    production || ctx.paletteIssue === null ? null : paletteLabel(ctx), layoutIssue, collectPositions)
+  const smooth = mode === 'smooth'
+  const analysis = analyzeSheet(image, layout, production?.palette.colors ?? (smooth ? null : ctx.palette),
+    production || ctx.paletteIssue === null ? null : paletteLabel(ctx), layoutIssue, normalImage && mode === 'dot',
+    { limit: mode !== 'dot', inspection, gamePalette: production && !smooth ? ctx.palette : null })
+  if (smooth) analysis.checks = analysis.checks.filter(({ id }) => id !== 'transparency' && (id !== 'palette' || production))
   const paletteCheck = analysis.checks.find((check) => check.id === 'palette')
   if (paletteCheck) paletteCheck.label = production ? '제작 팔레트' : '게임 팔레트'
-  const gameColors = ctx.palette === null ? null : new Set(ctx.palette)
-  const different = production && gameColors ? analysis.colors.filter((color) => !gameColors.has(color.hex)) : null
   // An _n.png that cannot be read or decoded fails the 노멀맵 row; the motion stays.
   const normalResult = nFile === null ? null : nImage === null ? unreadableNormal() : analyzeNormal(image, nImage, analysis.frameWidth)
   const sheetChecks = shade && basename(file).toLowerCase() === WALL_SHADE_FILE ? shadeChecks(analysis.checks, image, shade) : analysis.checks
@@ -270,12 +271,14 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,
     checks,
-    autoBadge: assetAutoBadge(checks.map((c) => c.status)),
+    autoBadge: assetAutoBadge(checks.filter(c => !smooth || !['size', 'frameCount'].includes(c.id) || c.status !== 'pass').map(c => c.status)),
+    ...(analysis.colorStats && { colorStats: analysis.colorStats }),
+    ...(analysis.checkColors && { checkColors: analysis.checkColors }),
     colors: analysis.colors,
     offPalette: analysis.offPalette,
     offPixels: analysis.offPixels,
     offSummary: analysis.offSummary,
-    gamePaletteDifference: different ? { colors: different.length, pixels: different.reduce((sum, color) => sum + color.count, 0) } : undefined,
+    gamePaletteDifference: smooth ? null : analysis.gamePaletteDifference,
     light:
       nFile === null || normal === null || nImage === null
         ? null
@@ -295,20 +298,21 @@ function readSheetMetadata(file: string): unknown {
   }
 }
 
-function readMotions(ctx: AssetContext, character: string, detail?: { kind: ReadyAssetKind; layout: ReturnType<typeof readAssetLayout> }): MotionView[] {
+function readMotions(ctx: AssetContext, character: string, detail?: { kind: ReadyAssetKind; inspection: boolean; layout: ReturnType<typeof readAssetLayout> }): MotionView[] {
   if (ctx.charRoot === null) return []
   const dir = join(ctx.charRoot, character)
   const layout = detail?.layout ?? readAssetLayout(dir)
   const production = readProductionPalette(ctx.gamePath, dir, character)
   const shade = wallShadeSize(readSheetMetadata(join(dir, 'wall.json')))
   // A large room can have millions of off-palette pixels. The viewer finds them on the decoded image when selected.
-  const prop = detail?.kind === 'prop' ? readSheetMetadata(join(dir, 'prop.json')) : null
-  const collectPositions = detail !== undefined && detail.kind !== 'map' && !(isRecord(prop) && prop.display === 'smooth')
+  const kind = detail?.kind ?? readAssetInfo(dir).kind ?? assetKind(ctx.gamePath, character)
+  const prop = kind === 'prop' ? readSheetMetadata(join(dir, 'prop.json')) : null
+  const mode = isRecord(prop) && prop.display === 'smooth' ? 'smooth' : kind === 'map' ? 'illustration' : 'dot'
   const order = Object.keys(layout.motions)
   const registered = order.filter(name => hasMotionPicture(dir, name))
   return [...registered, ...loosePictures(ctx.charRoot, character, layout)].flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
-    return readMotion(ctx, character, motion, detail !== undefined, sheet, layout.issue, production, collectPositions, shade) ?? []
+    return readMotion(ctx, character, motion, detail !== undefined, sheet, layout.issue, production, mode, !!detail?.inspection, shade) ?? []
   })
 }
 
@@ -333,7 +337,7 @@ export function offGamePaletteAssets(gamePath: string): string[] {
   const ctx = loadContext(gamePath)
   if (ctx.palette === null) return []
   return characterNames(gamePath, ctx.charRoot).filter((name) => readMotions(ctx, name).some((motion) =>
-    motion.gamePaletteDifference ? motion.gamePaletteDifference.colors > 0 : motion.offPalette.length > 0))
+    motion.gamePaletteDifference !== null && (motion.gamePaletteDifference ? motion.gamePaletteDifference.colors > 0 : motion.offPalette.length > 0)))
     .map((name) => readAssetInfo(join(ctx.charRoot!, name)).displayName ?? name)
 }
 
@@ -382,7 +386,7 @@ function trailPictures(game: string, dir: string, layout: ReturnType<typeof read
   return { trail: { ...trail, images } }
 }
 
-export function getCharacter(gamePath: string, character: string): CharacterView | null {
+export function getCharacter(gamePath: string, character: string, inspection = false): CharacterView | null {
   if (!isPlainName(character)) return null
   const ctx = loadContext(gamePath, true)
   if (ctx.charRoot === null) return null
@@ -391,7 +395,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   const layout = readAssetLayout(dir)
   const info = readAssetInfo(dir)
   const kind = info.kind ?? assetKind(gamePath, character)
-  const motions = readMotions(ctx, character, { kind, layout })
+  const motions = readMotions(ctx, character, { kind, layout, inspection })
   const production = readProductionPalette(gamePath, dir, character)
   const { palette } = ctx.settings
   const paletteFile = production ? production.palette.file : palette

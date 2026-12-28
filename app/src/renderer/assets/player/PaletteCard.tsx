@@ -1,6 +1,7 @@
 // 쓴 색과 팔레트 on a registered asset, always in its side panel (Asset-Sheet.dc.html; no floating window): the motion's
 // colours (pressing one outlines it), and folds for the palette they are checked against and the game palette.
 import type { CharacterView, MotionView } from '../../../shared/types'
+import { SHOWN_COLORS } from '../../../shared/assetsStatus'
 import { outsideGamePalette } from '../../../shared/gameCheck'
 import { Button } from '../../ui'
 import { PaletteColors } from '../../ui/PaletteColors'
@@ -22,9 +23,6 @@ export function paletteCaption(character: Pick<CharacterView, 'paletteName' | 'p
   return character.paletteSource === 'production' ? `제작 팔레트 ${character.paletteSwatches.length}색` : '팔레트 없음'
 }
 
-/** A painted picture can use hundreds of thousands of colours, and one button for each of them freezes the window. */
-const SHOWN_COLORS = 1000
-
 export function PaletteCard({ character, compareGame, motion, highlight, onHighlight, onOpenSettings }: PaletteCardProps) {
   const offColors = new Map(motion.offPalette.map((c) => [c.hex, c]))
   const selectedColor = highlight?.kind === 'color' ? motion.colors.find((c) => c.hex === highlight.hex) : undefined
@@ -34,9 +32,10 @@ export function PaletteCard({ character, compareGame, motion, highlight, onHighl
   const selectedLine = selectedColor
     ? `${selectedColor.hex} · ${offColors.get(selectedColor.hex)?.detail ?? `${selectedColor.count}픽셀`}${gameOff.includes(selectedColor.hex) ? ' · 게임 팔레트 밖' : offColors.has(selectedColor.hex) ? ' · 팔레트 밖' : ''}`
     : ''
-  const off = motion.offPalette.length
+  const off = motion.colorStats?.offColors ?? motion.offPalette.length
+  const count = motion.colorStats?.colors ?? motion.colors.length
   return <section aria-label="팔레트" className="review-section as-palette">
-      <div className="as-section-head"><h2 className="side-panel-title">쓴 색 {motion.colors.length}</h2>
+      <div className="as-section-head"><h2 className="side-panel-title">쓴 색 {count}</h2>
         <span className="caption">{paletteCaption(character)}{character.paletteIssue && ` (${character.paletteIssue})`}{off > 0 ? ` · 팔레트 밖 ${off}색` : ''}</span></div>
       <div className="swatches">
         {motion.colors.slice(0, SHOWN_COLORS).map((c) => {
@@ -46,7 +45,7 @@ export function PaletteCard({ character, compareGame, motion, highlight, onHighl
             aria-pressed={isColor(c.hex)} title={detail} style={{ background: c.hex }} onClick={() => toggleColor(c.hex)} />
         })}
       </div>
-      {motion.colors.length > SHOWN_COLORS && <p className="caption">많이 쓴 {SHOWN_COLORS.toLocaleString()}색만 표시</p>}
+      {count > SHOWN_COLORS && <p className="caption">많이 쓴 {SHOWN_COLORS.toLocaleString()}색만 표시</p>}
       {off > 0 && <p className="caption as-palette-legend">점선 · 팔레트 밖 색</p>}
       {/* One line of fixed height: picking a colour changes only its words (Asset-Sheet-1100). */}
       <p className="caption as-color-line" aria-live="polite">{selectedLine}</p>
@@ -62,7 +61,7 @@ export function PaletteCard({ character, compareGame, motion, highlight, onHighl
           {character.paletteSource !== 'production' && <div><Button onClick={() => onOpenSettings('palette')}>게임 팔레트 설정</Button></div>}
         </div>
       </details>
-      {character.paletteSource === 'production' && character.gamePalette && <details open={compareGame} className="review-fold as-fold">
+      {motion.gamePaletteDifference !== null && character.paletteSource === 'production' && character.gamePalette && <details open={compareGame} className="review-fold as-fold">
         <summary><span>게임 팔레트와 비교</span><span className="caption">{character.gamePalette.name ?? '미지정'}</span></summary>
         <div className="as-fold-body">
           <p className="caption">{character.gamePalette.issue ?? (motion.gamePaletteDifference

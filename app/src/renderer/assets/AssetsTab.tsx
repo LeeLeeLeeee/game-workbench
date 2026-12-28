@@ -290,7 +290,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   }, [isCharacter, playing, motionKey, fps, count, shown, motion?.durations, motion?.loop])
 
   const bitmap = useSheetBitmap(motion?.sheet.image ?? null, motion?.weaponless)
-  const pixels = useMemo(() => (motion ? highlightPixels(highlight, motion, bitmap) : NONE), [highlight, motion, bitmap])
+  const pixels = useMemo(() => (motion ? highlightPixels(highlight, motion, bitmap, character.paletteSwatches) : NONE), [highlight, motion, bitmap, character.paletteSwatches])
   const frameOutline = useMemo(() => pixels.filter((p) => p.frame === shown + 1), [pixels, shown])
   const hasEquipment = supportsEquipment(character)
   const equipment = useEquipment(gameId, hasEquipment ? character.name : null, weapons, motion, shown,
@@ -346,7 +346,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       setPlaying(false)
       return
     }
-    const positions = highlightPixels(next, motion, bitmap)
+    const positions = highlightPixels(next, motion, bitmap, character.paletteSwatches)
     if (positions.length === 0) return
     if (positions.some((pixel) => pixel.frame === shown + 1)) {
       setPlaying(false)
@@ -525,7 +525,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     live: true }
     : character.aixelManaged ? { word: 'aixel에서 관리' }
     : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만' }
-      : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
+      : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: !checks.length ? undefined : checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const combatMotions = tag && !links?.game.settings.motions && !links?.skills.length ? combatMotionLine(motions) : ''
   const head = (headerStatus = status, primary?: ReactNode): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     notice={importHere && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={importHere} /> : undefined}
