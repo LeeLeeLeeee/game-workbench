@@ -80,7 +80,7 @@ export interface CharacterGame {
 /** A side room's passage as the game walks it: the rows of map.json, and where their first cell's corner is in the picture. */
 export interface CharacterRoomGround { pass: string[]; tile: number; at: [number, number] }
 /** The saved picture of a room of the game, and where in it a character's feet stand. */
-export interface CharacterRoom { display?: 'smooth'; image: string; at: [number, number]; ground?: CharacterRoomGround }
+export interface CharacterRoom { flatShadows?: boolean; display?: 'smooth'; image: string; at: [number, number]; ground?: CharacterRoomGround }
 
 const MAX_ATTACKS = 8
 const MAX_PHASES = 2

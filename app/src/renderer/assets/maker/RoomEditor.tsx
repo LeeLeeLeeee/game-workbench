@@ -8,7 +8,7 @@ import { RoomFilm } from './RoomFilm'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { faintLedges } from '../../../shared/maker/roomLedges'
 import { RoomPaths } from './RoomPathOverlay'
-import { roomFootShadow } from '../../../shared/maker/roomFootShadow'
+import { flattensShadows, roomFootShadow } from '../../../shared/maker/roomFootShadow'
 import { Fragment, type CSSProperties, createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
@@ -907,6 +907,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(map.actors.some(actor => (isFighter(actor.tag) || actor.tag === 'spawn') && (actor.trailCells || actor.lunge?.turnMs)) ? ['follow' as const] : []),
     ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
     ...(map.view !== 'side' && map.terrains.some((item) => (item.pass ?? 'walk') === 'walk' && item.slip) ? ['slip' as const] : []),
+    ...(flattensShadows(map, initial.actors) ? ['flatShadows' as const] : []),
     ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
@@ -3429,6 +3430,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {map.footShadows && toggle('높이에 따라 줄이기', !!map.shadowLift, (next) => updatePlacement({ ...latest.current, shadowLift: next }), locked)}
+          {map.view === 'top-down' && map.footShadows && toggle('매끈한 그림자 납작하게', !!map.flatShadows, (next) => updatePlacement({ ...latest.current, flatShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
           {toggle('길과 폭', paths, setPaths)}

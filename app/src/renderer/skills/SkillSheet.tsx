@@ -50,7 +50,7 @@ import { useCombatView } from '../gym/combatPlayback'
 import { initialRange, RangeView, type RangeState, type RangeTarget } from './RangeEditor'
 import { DELIVERY_WORDS, legacyRepeat, summaryLine, wayOf } from './skillRange'
 import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
-import { AgentBoxButton, AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
+import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
 import type { GuideTool } from './stage/GuideTools'
 import { SkillStage } from './stage/SkillStage'
@@ -206,6 +206,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   /** ⌘Z on the skill stage: the skill and the named statuses as they were before each change, and what was undone. */
   const [history, setHistory] = useState<{ back: Step[]; forth: Step[] }>({ back: [], forth: [] })
   // An experiment just made on the map goes on with the agent.
+  const [findBox, setFindBox] = useState(false)
   const [agentOpen, setAgentOpen] = useState(focus?.justSavedMap === true)
   const [namesOpen, setNamesOpen] = useState(focusGameName)
   const [playhead] = useState(() => new Playhead())
@@ -679,6 +680,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     </div>
     {onStage && (usesEffects || usesAdditions || hasFeel(draft)) && addonNotice}
     <span className="view-gap" />
+    {onStage && view === 'app' && !mcpAttempt && (way === 'melee' || way === 'dash') &&
+      <Button variant="text" disabled={!!locked} onClick={() => setFindBox(true)}>그림에서 상자 찾기</Button>}
     {onStage && gameNamesButton}
     {(!onStage || proposal || (view === 'map' && savedArena)) && compareGroup}
     {onStage && <Button variant="text" aria-pressed={agentOpen} onClick={() => { tabChosen.current = true; setAgentOpen(!agentOpen) }}>에이전트</Button>}
@@ -721,6 +724,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <StageNumber text={`맞고 ${draft.staging.soundOffset / 1000}초 뒤`} value={draft.staging.soundOffset / 1000} label="합성 타격음 시점 초" onValue={(at) => set({ staging: { ...draft.staging, soundOffset: Math.round(Math.max(-60, Math.min(120, at * 1000))) } })} /></span>
   </>
   const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={playable(shown.skill)} locked={locked} old={old} onChange={put}
+    findBox={findBox ? { close: () => setFindBox(false), agent: showAgent } : undefined}
     undo={undo} onWeight={dirty ? undefined : retime}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
@@ -793,7 +797,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const decided = decision ? decisionFrame() : null
   return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={!decision} onlyHead={heads[draft.character] !== undefined}>
     <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? <>{head}<LiveGameLine gameId={gameId} of={{ skill: draft.id }} /></>} view={viewBar} notice={onStage && !agentOpen ? undefined : sideNotice} hideSide={hideSide}
-      side={decided?.side ?? <>{agentCards}{way === 'melee' || way === 'dash' ? <section className="sk-card" aria-label="상자 제안"><div className="sk-card-head"><h2 className="sk-card-title">그림에서 상자 찾기</h2></div><div className="sk-row"><AgentBoxButton outsideAttackSpan={false} /></div></section> : null}{boxCard}</>} foot={decided?.foot} onSideUse={touched} overlay={overlay}
+      side={decided?.side ?? <>{agentCards}{boxCard}</>} foot={decided?.foot} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록 읽기 실패 · {experiment.problem}</p>}
         {mcpReplay}

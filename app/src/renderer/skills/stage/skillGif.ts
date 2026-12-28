@@ -23,14 +23,14 @@ export function gifCamera({ up, down, across, half }: Extent, spots: readonly Ef
   return { width: home + Math.ceil(across), height: high + Math.ceil(down) + (view === 'side' ? 20 : 12), floor: high, zoom: 1, home, origin: HOME }
 }
 
-/** One moment. A room keeps its own colors, not darkened as on the stage: no new ones come in. */
-export function drawGif(ctx: CanvasRenderingContext2D, cast: Cast, time: number, camera: Camera, room: Backdrop | null, targetLeft: boolean): void {
+/** One moment. A room keeps its own colors, not darkened as on the stage: no new ones come in. The shadows are the room's also when it is left out. */
+export function drawGif(ctx: CanvasRenderingContext2D, cast: Cast, time: number, camera: Camera, room: Backdrop | null, targetLeft: boolean, flatShadows?: boolean): void {
   const { width, height, floor, home } = camera
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = room ? `rgb(${room.edge.join(',')})` : PLAIN
   ctx.fillRect(0, 0, width, height)
   if (room) ctx.drawImage(room.bitmap, Math.round(home - room.at[0]), Math.round(floor - room.at[1]))
-  drawFight(ctx, cast, time, camera, { testAt: null, targetLeft, asGame: true })
+  drawFight(ctx, cast, time, camera, { flatShadows, testAt: null, targetLeft, asGame: true })
 }
 
 export interface Span { from: number; to: number }

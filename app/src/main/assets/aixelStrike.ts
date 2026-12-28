@@ -5,6 +5,7 @@ import { MAX_WINDOW_MS, MIN_WINDOW_MS } from '../../shared/combat'
 import { groundAt } from '../../shared/arenaCombat'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { MAX_BOX, type CombatBox, type CombatView } from '../../shared/play/types'
+import { angles, horizontal } from '../../shared/strikePicture'
 import { frameStart } from '../../shared/skillFeedback'
 import { boxForBody, paintedBounds, paintedReach } from '../../shared/skillStage'
 import { isRecord } from '../workbench'
@@ -42,6 +43,42 @@ const WINDOWS = [['safe', '안 맞음'], ['guard', '막음'], ['trail', '잔상'
 const edge = (box: CombatBox) => box.x + box.width
 const sameBox = (a: CombatBox, b: CombatBox) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.turn === b.turn
+
+/** A changed silhouette is a reason to inspect the box, never to move it.
+ * Require both a visible change and a gap to the live box. Front/back pictures
+ * can only tell us that something now sticks out sideways, not how high it is. */
+export function strikeMismatch(raw: Record<string, unknown>, before: Sheet, after: Sheet, dir: DirectionId, scale: number, view: CombatView, follow: FrameAt) {
+  if (view === 'side' && !horizontal(dir)) return false // A side room never shows it.
+  const parsed = parseSkill(raw)
+  if (!parsed.ok) return false
+  const skill = parsed.value
+  const kind = deliveryOf(skill)?.kind ?? 'melee'
+  if (kind !== 'melee' && kind !== 'dash') return false
+  const cut = skill.hitFrame, next = follow(cut)
+  if (cut >= before.ref.frameCount || next === null || next >= after.ref.frameCount) return false
+  const live = attackBoxes(skill).filter(b => b.from <= cut && cut <= b.to && b.box.turn !== false)
+  if (!live.length) return false
+  const bounds = ({ png, ref }: Sheet, frame: number) => {
+    const { x0, x1 } = paintedBounds(png.data, png, ref, frame)
+    return { left: (ref.frameWidth / 2 - x0) * scale, right: (x1 - ref.frameWidth / 2) * scale }
+  }
+  const old = bounds(before, cut), now = bounds(after, next)
+  const changed = (a: number, b: number, saved: number, lateral = false) => {
+    // A box kept apart on purpose is not reported again when the picture comes nearer to it.
+    if ((a - saved) * (b - saved) > 0 && Math.abs(b - saved) <= Math.abs(a - saved)) return false
+    const tolerance = Math.max(8, Math.abs(saved) * 0.2)
+    return Math.abs(a - b) >= tolerance && (lateral ? b - saved : Math.abs(b - saved)) >= tolerance
+  }
+  if (!horizontal(dir)) {
+    const bands = live.map(({ box }) => skill.version === 1 || box.y + box.height <= 0 ? attackBoxToFeet(box) : box)
+    const left = Math.max(...bands.map(b => dir === 's' ? b.y + b.height : -b.y))
+    const right = Math.max(...bands.map(b => dir === 's' ? -b.y : b.y + b.height))
+    return changed(old.left, now.left, left, true) || changed(old.right, now.right, right, true)
+  }
+  const angle = Math.cos(angles[dir] * Math.PI / 180), cos = view === 'side' ? Math.sign(angle) : angle
+  const distance = (extent: typeof old) => cos < 0 ? -extent.left / cos : extent.right / cos
+  return changed(distance(old), distance(now), Math.max(...live.map(b => edge(b.box))))
+}
 
 /**
  * Only a real incoming 타격 note can offer a change. A skill's middle-frame fallback is not one.

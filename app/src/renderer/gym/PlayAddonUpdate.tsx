@@ -75,6 +75,7 @@ const featureAddons = {
   hitMs: { missing: (state: PlayAddonState) => !state.hitMs, subject: '맞는 시간', particle: '을' },
   noLaunch: { missing: (state: PlayAddonState) => !state.noLaunch, subject: '날아가지 않음', particle: '을' },
   slip: { missing: (state: PlayAddonState) => !state.slip, subject: '미끄러운 바닥', particle: '을' },
+  flatShadows: { missing: (state: PlayAddonState) => !state.flatShadows, subject: '납작한 발밑 그림자', particle: '를' },
   shadowLift: { missing: (state: PlayAddonState) => !state.shadowLift, subject: '높이에 따른 그림자 조절', particle: '을' },
   launch: { missing: (state: PlayAddonState) => !state.launch, subject: '맞은 적 날리기', particle: '를' },
   statusEffect: { missing: (state: PlayAddonState) => !state.statusEffect, subject: '이펙트로 만든 상태', particle: '를' },

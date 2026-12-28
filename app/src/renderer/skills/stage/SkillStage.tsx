@@ -1,3 +1,4 @@
+import { PictureProposal } from '../PictureProposal'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { arenaRules, hurtMiddle, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
@@ -72,6 +73,7 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
 export interface SkillStageProps {
+  findBox?: { close: () => void; agent: () => void }
   onWeight?: (next: SkillFile, timing: MotionTiming) => void
   gameId: string; skill: SkillFile
   /** Null while the values may be changed, else why not. */
@@ -277,11 +279,11 @@ export function SkillStage(props: SkillStageProps) {
       ctx.canvas.height = round(size.height * dpr)
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft))
+    if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft, room?.flatShadows))
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
       if (lane && scene) drawLane(ctx, scene, lane, { map: mapBitmap, prop: propBitmap }, camera)
-      drawFight(ctx, cast, playhead.t, camera, { gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
+      drawFight(ctx, cast, playhead.t, camera, { flatShadows: room?.flatShadows, gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
     }
     if (props.guide && !gif) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, guideShift(props.guide))
     playhead.publish()
@@ -776,6 +778,7 @@ export function SkillStage(props: SkillStageProps) {
   // ── Keys ──
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
   keys.current = (event) => {
+    if (props.findBox) return
     if (comparing && event.key === 'Escape') setComparing(false)
     if (comparing && !locked) return
     if (isEditableTarget(event.target) || event.defaultPrevented) return
@@ -810,6 +813,8 @@ export function SkillStage(props: SkillStageProps) {
   }, [now, side, rules, fight, durations, view, stands, result, enemy, pointer, scene])
   const said = movementOnly ? '이동만 함' : fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · 표적이 이만큼 떨어져도 맞음 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}${scene && fight.events.some(({ kind }) => kind === 'wall') ? ' · 벽이나 소품에 막힘' : ''}`
   return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
+    {props.findBox && <PictureProposal {...props.findBox} art={art} attack={attack} skill={skill} view={view} selected={selected}
+      apply={(id, next) => change(from => edit.setBox(from, id, next))} />}
     <div className="ss-preview">
     <div ref={stage} className="ss-stage cs-stage" data-aim={lane ? undefined : now.combat?.aim}
       onPointerDown={(event) => {
@@ -826,7 +831,7 @@ export function SkillStage(props: SkillStageProps) {
           : gif || mode?.kind === 'layers' && status ? null : <>{lane && scene && <LaneHandles lane={lane} scene={scene} at={(x) => X(x - scene.attackerX)} floor={floor} zoom={zoom} tall={art?.tall ?? 40} pull={pullScene}
             onAttacker={(node) => press({ kind: 'lane', what: 'skill' }, '스킬 고르기', node)} onProp={(node) => press({ kind: 'lane', what: 'prop' }, '소품 고르기', node)} onWall={(node) => press({ kind: 'lane', what: 'wall' }, '벽', node)} />}{targetLayer}{!lane && coverLayer()}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
       </div>
-      {gif && cast ? <GifPanel cast={cast} camera={gif.camera} times={gif.times} room={gif.room} targetLeft={props.facesLeft} hasRoom={room !== null}
+      {gif && cast ? <GifPanel cast={cast} camera={gif.camera} times={gif.times} room={gif.room} flatShadows={room?.flatShadows} targetLeft={props.facesLeft} hasRoom={room !== null}
         onRoom={(on) => setMode((was) => was?.kind === 'gif' ? { ...was, room: on } : was)} onClose={() => setMode(null)} /> : <>
       <div className="ss-name">
         <button type="button" className="ss-motion" aria-label={lane ? `스킬 ${now.name}` : `동작 ${now.motion}`} title={lane ? '스킬 고르기' : now.motion} disabled={locked !== null && !lane} onClick={(event) => press(lane ? { kind: 'lane', what: 'skill' } : { kind: 'motion' }, lane ? '스킬 고르기' : '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>

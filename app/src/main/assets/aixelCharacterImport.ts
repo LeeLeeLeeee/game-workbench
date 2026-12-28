@@ -37,7 +37,7 @@ import {
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { trailWay } from '../../shared/characterStage'
 import { usesSmoothHeight } from '../aixel/links'
-import { applyStrike, compareStrikes } from './aixelStrike'
+import { applyStrike, compareStrikes, strikeMismatch } from './aixelStrike'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { motionReferences } from './aixelRoomMotions'
 import { registeredDirectoryForWrite } from './registeredDirectory'
@@ -271,6 +271,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   let trailKinds: ReturnType<typeof compareTrailKinds> = null
   const sendsModel = [...bundle.motions.values()].some(({ motion }) => isModel(motion))
   const trailChoices = new Map<string, Pick<Extract<AixelImportChoice, { kind: 'file' }>, 'trail' | 'keepGameDisabledReason'>>()
+  const mismatches = new Set<string>()
   const skills = prior && !previous?.same ? readAixelSkills(game, gameAsset, read) : []
   // Per motion ID: where the game's frames land and what that does to the skills on the motion.
   const frameMoves = new Map<string, { shift: ReturnType<typeof canvasShift>; mapping: ReturnType<typeof frameMapping>; skills: { path: string; frames: ReturnType<typeof lostSkillFrames> }[] }>()
@@ -364,6 +365,14 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       // A locally retouched sheet still receives new timing and intent if the layout fits.
       const retouched = row.state === 'game-changed' && !shadowChanged
       const incoming = retouched ? gamePicture : nextPicture
+      if (gamePicture && nextPicture && (row.state === 'bundle-changed' || row.state === 'both-changed')) {
+        const direction = next.motion.dir ?? bundle.directions?.base ?? 'e'
+        const base = typeof local?.of === 'string' ? local.of : oldName
+        for (const skill of skills) {
+          if (skill.motion !== base) continue
+          if (strikeMismatch(skill.raw, gamePicture, nextPicture, direction, keptValues.gameScale, readSettings(game).view ?? 'side', mapping.byId ? mapping.at : frame => frame)) mismatches.add(skill.name)
+        }
+      }
       if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
           incoming.ref.frameWidth === next.motion.frameWidth && incoming.ref.frameHeight === next.motion.frameHeight) {
         const keepsCuts = retouched || row.state === 'unchanged' && row.game !== row.bundle
@@ -428,22 +437,45 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
     }
     let pinned: ReturnType<typeof pinnedRoomPictures> | undefined
+    const base = readDirections(current?.directions)?.base
+    const removed = new Map<string, Extract<AixelImportChoice, { kind: 'removed-motion' }>>()
+    const parentOf = (name: string) => {
+      const motion = current?.motions[name]
+      return typeof motion?.of === 'string' && isDirectionId(motion.dir) ? motion.of : name
+    }
+    const drawnAround = new Set(Object.keys(current?.motions ?? {}).filter(name => parentOf(name) !== name).map(parentOf))
+    // Motions this bundle leaves out for the first time. Those kept from an earlier one are not asked about again.
+    const leaving = new Set([...oldMotions].filter(([, id]) => !rejoin.retained.has(id) && !motions.some(pair => pair.motionId === id)).map(([name]) => name))
     for (const [name, id] of oldMotions) {
       if (motions.some(pair => pair.motionId === id)) continue
       const count = frameCount(current?.motions[name])
       file(name + '.png', name + '.png', name, count, null)
       motions.push({ motionId: id, state: 'removed', gameName: name, bundleName: null, gameFrames: count, bundleFrames: null, frameMap: null,
         ...(isModel(current?.motions[name]) && { gameModel: true }) })
-      if (rejoin.retained.has(id)) continue
-      const uses = skills.filter(skill => skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
+      const local = current?.motions[name]
+      const parent = parentOf(name)
+      // A direction kept earlier has no motion to belong to once its base picture goes, so it goes or stays with it.
+      if (!leaving.has(name) && !leaving.has(parent)) continue
+      const facing = isDirectionId(local?.dir) ? local.dir : drawnAround.has(name) ? base : undefined
+      const uses = skills.filter(skill => skill.motion === parent || skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
       if (isRecord(current?.reactions)) {
         for (const [key, motion] of Object.entries(current.reactions)) {
-          if (motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })
+          if (motion === parent || motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })
         }
       }
       pinned ??= pinnedRoomPictures(game, gameAsset, read)
       uses.push(...(pinned.get('res://' + dir + '/' + name + '.png') ?? []))
-      choices.push({ kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: name, uses, ...(isModel(current?.motions[name]) && { model: true }) })
+      let choice = removed.get(parent)
+      if (!choice) {
+        choice = { kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: parent, uses: [], ...(isModel(local) && { model: true }) }
+        removed.set(parent, choice)
+        choices.push(choice)
+      }
+      if (!isModel(local)) delete choice.model
+      if (facing) (choice.directions ??= []).push({ motionId: id, dir: facing })
+      for (const use of uses) {
+        if (!choice.uses.some(old => old.file === use.file && old.label === use.label)) choice.uses.push(use)
+      }
     }
     const oldDirections = readDirections(previous?.oldLayout?.directions)
     for (const direction of oldDirections?.drawn ?? []) {
@@ -614,6 +646,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
   const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
+  for (const name of mismatches) notes.push(name + ' · 그림과 상자가 다릅니다.')
   const viewLabel = (id: string) => CAMERA_VIEWS.find((view) => view.id === id)?.label ?? id
   if (camera && bundle.sourceCamera && bundle.sourceCamera !== camera) {
     notes.push(`캐릭터와 현재 게임의 시점이 다릅니다 (${viewLabel(bundle.sourceCamera)} → ${viewLabel(camera)}).`)
@@ -693,6 +726,12 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   const priorDirections = readDirections(current?.directions)
   const directions = bundle.directions && structuredClone(bundle.directions)
   const removedDirections = plan.choices.filter(choice => choice.kind === 'removed-direction')
+  const removalChoices = new Map<string, string>()
+  for (const choice of plan.choices) {
+    if (choice.kind !== 'removed-motion') continue
+    removalChoices.set(choice.motionId, choice.id)
+    for (const direction of choice.directions ?? []) removalChoices.set(direction.motionId, choice.id)
+  }
 
   const writes = new Map<string, RegistrationWrite>()
   const files: RegistrationV2['files'] = {}
@@ -761,8 +800,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     if (!motionId) continue
     const old = gameName ? current?.motions[gameName] : undefined
     if (!bundleName && gameName) {
-      const answer = answers['removed:' + motionId]
-      if (answer?.pick === 'delete') {
+      const removal = removalChoices.get(motionId)
+      if (removal && answers[removal]?.pick === 'delete') {
         delete layout.motions[gameName]
         add(gameName + '.png', null)
         received.push(gameName + ' 동작을 지웠습니다.')

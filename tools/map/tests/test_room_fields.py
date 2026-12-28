@@ -11,10 +11,11 @@ KEPT = {
     "actors": [{"asset": "hero", "at": [20, 40], "scale": 1, "tag": "player", "order": 1}], "feet": {"hero": [8, 30]},
     "effects": [{"asset": "rain", "at": [40, 40], "order": 3, "front": False, "when": "near", "radius": 32, "repeat": True}],
     "items": [{"asset": "key", "at": [40, 40], "order": 2, "pickup": False, "still": True}],
+    "task": {"seconds": 45, "fell": 40, "end": "win"},
     "goal": {"item": "key", "count": 3, "area": [1, 1, 2, 2], "prop": 4, "sound": "tick", "collectedSound": {"sound": "all-in", "volume": 70}}, "exits": [{"id": "west", "cell": [0, 5]}],
     "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "music": {"sound": "song", "volume": 40},
     "ambience": {"sound": "rain", "volume": 30}, "pickupSound": {"sound": "coin", "volume": 80}, "brightness": 40, "backdrop": "#102030",
-    "lowFrontWalls": True, "brightOutside": True, "footShadows": True, "shadowLift": True, "hazard": {"hero": 1, "enemy": "fall"}, "terrainEdits": [{"x": 3, "y": 3, "terrain": "ground"}], "terrainMigratedFrom": "0" * 64,
+    "lowFrontWalls": True, "brightOutside": True, "footShadows": True, "shadowLift": True, "flatShadows": True, "hazard": {"hero": 1, "enemy": "fall"}, "terrainEdits": [{"x": 3, "y": 3, "terrain": "ground"}], "terrainMigratedFrom": "0" * 64,
     "unusedTilesets": ["old_ground"], "unusedWallSets": ["old_wall"], "nextOrder": 9, "propPassageMigrated": True, "passCheck": "needed",
     "resizeChanges": [{"added": [2, 0], "anchor": [0, 0]}],
     "doodleApplied": {"ref": {"revision": 1}, "manifestSha256": "0" * 64, "pass": [], "exits": []},
@@ -55,6 +56,23 @@ def test_drawing_a_room_again_keeps_its_fields(map_dir):
     fields = map_tool.ROOM_FIELDS
     assert {key: output.get(key) for key in kept if fields[key] == "game"} == {key: kept[key] for key in kept if fields[key] == "game"}
     assert not [key for key in output if fields.get(key) == "editor"]
+
+
+@pytest.mark.parametrize("view", ["top-down", "quarter"])
+def test_only_a_new_top_down_room_starts_with_flat_shadows(map_dir, view):
+    settings(map_dir, {**SETTINGS, "view": view})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    assert read(map_dir / "map.json").get("flatShadows") is (True if view == "top-down" else None)
+    # Drawing again leaves an older room without it, and one where it was turned off, as they are.
+    for value in (None, False):
+        placement = {key: entry for key, entry in read(path).items() if key != "flatShadows"}
+        status.write_json_atomic(path, placement if value is None else {**placement, "flatShadows": value})
+        decide(map_dir, "redo")
+        status.prepare(map_dir)
+        assert map_tool.run(map_dir, no_props=True) == 0
+        assert read(path).get("flatShadows") is value and read(map_dir / "map.json").get("flatShadows") is value
 
 
 @pytest.mark.parametrize("value, ok", [

@@ -130,6 +130,16 @@ function ellipse(rx: number, ry: number, smooth = false) {
   return image
 }
 
+/** Match character_shadow.gd after scaling to game pixels. */
+export function flatShadowHeight(rx: number, ry: number) {
+  return Math.min(ry, Math.max(1, Math.floor(rx * 0.4)))
+}
+
+/** Whether the flat option changes anything here: pixel art keeps its shadow, and needs no newer add-on for it. */
+export const flattensShadows = (map: Pick<RoomPlacement, 'view' | 'footShadows' | 'flatShadows' | 'actors'>, actors: RoomSnapshot['actors']): boolean =>
+  map.view === 'top-down' && !!map.footShadows && !!map.flatShadows &&
+  map.actors.some(({ asset, noFootShadow }) => !noFootShadow && actors[asset]?.display === 'smooth' && !actors[asset].skipShadow)
+
 export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'actors' | 'props'>,
   { kind, index, at, screenAt, scale }: ReturnType<typeof roomSprites>[number], ground: RoomImage) {
   if (kind !== 'actor' && kind !== 'prop') return null
@@ -165,7 +175,8 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
   const radius = shape ?? (smooth ? smoothShadowRadius(person.image, ...roomActorFoot(map, map.actors[index].asset, person.anchor)) : null)
   const rx = actor ? radius?.rx ?? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
   const ry = radius?.ry ?? Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
-  const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
+  const w = Math.max(1, Math.round(rx * scale)), height = Math.max(1, Math.round(ry * scale))
+  const h = smooth && map.view === 'top-down' && map.flatShadows ? flatShadowHeight(w, height) : height
   if (map.view === 'side' && map.footShadows) {
     const left = Math.round(x) - w
     const image = roomImage(2 * w, h)

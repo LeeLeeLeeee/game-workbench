@@ -86,7 +86,7 @@ export function AgentBoxProvider({ gameId, skill, enabled, onlyHead = false, chi
   return <Proposal.Provider value={enabled ? { state: shown, setState, request, weapon: hasAttackBoxes(skill) ? weapon : undefined } : null}>{children}</Proposal.Provider>
 }
 
-export function AgentBoxButton({ outsideAttackSpan }: { outsideAttackSpan: boolean }) {
+export function AgentBoxButton({ outsideAttackSpan, onPick }: { outsideAttackSpan: boolean; onPick?: () => void }) {
   const proposal = useContext(Proposal)
   const reasonId = useId()
   if (!proposal) return null
@@ -94,9 +94,9 @@ export function AgentBoxButton({ outsideAttackSpan }: { outsideAttackSpan: boole
   const disabled = state.busy || outsideAttackSpan
   const describedBy = outsideAttackSpan ? reasonId : undefined
   return <>
-    <Button disabled={disabled} aria-describedby={describedBy} onClick={() => void request()}>부위에서 제안</Button>
+    <Button disabled={disabled} aria-describedby={describedBy} onClick={() => { onPick?.(); void request() }}>부위에서 제안</Button>
     {weapon && <Button disabled={disabled} aria-describedby={describedBy}
-      onClick={() => void request({ item: weapon })}>무기에서 제안</Button>}
+      onClick={() => { onPick?.(); void request({ item: weapon }) }}>무기에서 제안</Button>}
     {outsideAttackSpan && <span id={reasonId} className="caption">판정 구간 밖 · 상자가 있는 프레임까지 늘리기</span>}
   </>
 }

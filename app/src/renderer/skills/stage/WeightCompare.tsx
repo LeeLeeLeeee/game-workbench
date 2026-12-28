@@ -86,7 +86,7 @@ export function WeightCompare({ gameId, cast, tips, plays, options, room, cell, 
         ctx.rect(0, 0, width, height)
         ctx.clip()
         drawGround(ctx, camera, cell, 0, room, home / zoom)
-        drawFight(ctx, scene, Math.min(clock.current, scene.fight.length), camera, { testAt: null, targetLeft, asGame: true })
+        drawFight(ctx, scene, Math.min(clock.current, scene.fight.length), camera, { flatShadows: room?.flatShadows, testAt: null, targetLeft, asGame: true })
         ctx.restore()
       }
       node.parentElement?.style.setProperty('--position', clock.current / duration * 100 + '%')
