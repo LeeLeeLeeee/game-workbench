@@ -279,7 +279,8 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
         if (hit.pass && other.resistance < 100) {
           delete other.knock
           other.flight = { velocity: { x: f.velocity.x * hit.pass / 100, y: f.velocity.y * hit.pass / 100 },
-            left: ms, cast: f.cast, cause: events.length, floor: other.y, seen: f.seen }
+            left: ms, cast: f.cast, cause: events.length, floor: other.y, seen: f.seen,
+            ...(other.flight?.primary && c.launch.again?.returning === 'last' && { primary: true }) }
         }
         if (!other.hp && !other.flight) kill(other, f.cast, events.length)
       }

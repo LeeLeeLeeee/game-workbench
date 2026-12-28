@@ -1113,7 +1113,7 @@ func _hit_bodies(enemy: Dictionary, f: Dictionary) -> void:
 		var gap := _flat(other.node.position - enemy.node.position)
 		if gap.length() > (_apart_width(enemy) + _apart_width(other)) * 0.5 or not _same_floor(enemy, other):
 			continue
-		var next := Combat.transfer(f, other.id)
+		var next := Combat.transfer(f, other.id, other.get("flight", {}))
 		if hit["pass"] > 0:
 			_launch(other, next)
 		if hit.damage > 0:

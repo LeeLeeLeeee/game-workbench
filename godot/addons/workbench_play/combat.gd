@@ -44,14 +44,18 @@ static func flight(launch: Dictionary, velocity: Vector2, id: String, chain := {
 	return {"velocity": velocity, "left": float(launch.ms), "launch": launch, "chain": chain}
 
 ## The whole chain shares its count. Two bodies that travel together cannot keep hitting each other.
-static func transfer(f: Dictionary, id: String) -> Dictionary:
+## old: the flight this one replaces. The last direct hit still returns after another body bumps it.
+static func transfer(f: Dictionary, id: String, old := {}) -> Dictionary:
 	var hit: Dictionary = f.launch.hit
 	f.chain.count += 1
 	f.chain.seen[id] = true
-	return flight(f.launch, f.velocity * (hit["pass"] / 100.0), id, f.chain)
+	var next := flight(f.launch, f.velocity * (hit["pass"] / 100.0), id, f.chain)
+	if old.has("primary") and f.launch.get("again", {}).get("returning") == "last":
+		next.primary = true
+	return next
 
 ## The last direct hit takes over even if the previous one is already on its way back.
-## A transferred flight shares the chain, never the right to return.
+## A transferred flight shares the chain, not the right to return.
 static func select_return(f: Dictionary, targets: Array) -> void:
 	if f.launch.get("wall") != "return" or f.launch.get("again", {}).get("returning") != "last" or f.chain.count > 0:
 		return
@@ -466,7 +470,7 @@ func _step_flight(t: Dictionary, targets: Array) -> void:
 		if f.chain.count >= hit.most: break
 		if other.hp <= 0 or f.chain.seen.has(other.id) or other.defense == "invincible" and runtime.state.time < other.invincibleMs: continue
 		if (other.x - t.x) ** 2 + (other.y - t.y) ** 2 > 256: continue
-		var next := transfer(f, other.id)
+		var next := transfer(f, other.id, other.get("flight", {}))
 		var before: int = other.hp
 		other.hp = maxi(0, before - int(hit.damage))
 		other.hits += 1
