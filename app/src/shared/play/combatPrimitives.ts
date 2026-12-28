@@ -58,7 +58,7 @@ export const shotAngle = (index: number, { count, spreadDeg }: Required<SkillSho
   count < 2 ? 0 : spreadDeg === 360 ? index * 360 / count - 180 : (index / (count - 1) - 0.5) * spreadDeg
 
 const DEFAULT_AREA: ArenaArea = { width: ARENA_W, top: 0 }
-export const blocked = (x: number, y: number, radius: number, boxes: CombatBox[], area: ArenaArea = DEFAULT_AREA): boolean => x < radius || y < area.top + radius || x > area.width - radius || y > ARENA_H - radius || boxes.some((b) => x + radius > b.x && x - radius < b.x + b.width && y + radius > b.y && y - radius < b.y + b.height)
+export const blocked = (x: number, y: number, radius: number, boxes: CombatBox[], area: ArenaArea = DEFAULT_AREA): boolean => x < radius || y < area.top + radius || x > area.width - radius || y > (area.bottom ?? ARENA_H) - radius || boxes.some((b) => x + radius > b.x && x - radius < b.x + b.width && y + radius > b.y && y - radius < b.y + b.height)
 /** Substeps prevent fast movement crossing a thin terrain wall. Sliding is resolved per axis. */
 export function moveArena(p: { x: number; y: number }, dx: number, dy: number, radius: number, boxes: CombatBox[], area: ArenaArea = DEFAULT_AREA): void {
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2))

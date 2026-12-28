@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { otherRoomsToPlay, playRooms } from '../../src/main/maker/playRooms'
-import { createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
+import { changedRoom, createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { startSceneOf } from '../../src/main/maker/roomMainScene'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { tileImage } from '../fixtures/aixel-tiles'
@@ -200,4 +200,14 @@ it('W159 H2, J3: puts a room in whose coming enemies or portrait name a deleted 
   const scene = readFileSync(join(game, `generated/rooms/${a}/published.tscn`), 'utf8')
   const data = JSON.parse(JSON.parse(/^map_json = (".*")$/m.exec(scene)![1]))
   expect(Object.keys(data.actorAssets)).toEqual(['slime_lava'])
+})
+
+it('names the other rooms even when one of them cannot be read', () => {
+  const open = blank('right'), broken = blank('left')
+  blank('left')
+  expect(otherRoomsToPlay(game, open)).toHaveLength(2)
+  const file = Object.keys(files(game)).find((path) => path.includes(`/${broken}/`) && path.endsWith('/placement.json'))!
+  writeFileSync(file, '{')
+  expect(() => changedRoom(game, broken)).toThrow()
+  expect(otherRoomsToPlay(game, open)).toHaveLength(1)
 })

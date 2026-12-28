@@ -137,7 +137,7 @@ function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettin
  * with it is set by dragging on that picture. Its frames, checks and colours are in 「그림 살피기」 (AssetSheet).
  */
 export function CharacterScreen({ newSkill, gameId, character, characters, backLabel, onBack, onCharacter, onReload, onInspect, onShow, onOpenSkill, onRequestMotion, onAixelImport, onMigration, onGym }: {
-  newSkill?: { current: boolean }
+  newSkill?: { current: boolean; unused?: true }
   gameId: string; character: CharacterView; characters: readonly CharacterRow[]; backLabel: string; onBack: () => void
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
@@ -835,9 +835,9 @@ export function CharacterScreen({ newSkill, gameId, character, characters, backL
     </>)
   }
   const skillMotions = motions.filter(({ name }) => name !== basePicture(character.motions)?.name)
-  const pressNew = (node: Element): void => openPop(node, '새 스킬로 쓸 동작', skillMotions.length === 0
-    ? <span className="cs-pop-text cs-pop-long">스킬로 쓸 동작이 없습니다. aixel에서 기준 그림 외에 동작을 추가한 뒤 다시 가져오세요.</span>
-    : skillMotions
+  const pressNew = (node: Element, from = skillMotions): void => openPop(node, '새 스킬로 쓸 동작', from.length === 0
+    ? <span className="cs-pop-text cs-pop-long">{skillMotions.length ? '남은 동작이 없습니다. 이미 만든 스킬을 쓰거나, 「새 스킬」을 눌러 같은 동작으로 하나 더 만드세요.' : '스킬로 쓸 동작이 없습니다. aixel에서 기준 그림 외에 동작을 추가한 뒤 다시 가져오세요.'}</span>
+    : from
     .map(({ name }) => choice(name, () => void (async () => {
       const motion = character.motions.find((entry) => entry.name === name)
       if (!motion) return
@@ -955,7 +955,7 @@ export function CharacterScreen({ newSkill, gameId, character, characters, backL
   useEffect(() => {
     if (!newSkill?.current || !newButton.current || !save.game || !plays || !art) return
     newSkill.current = false
-    pressNew(newButton.current)
+    pressNew(newButton.current, newSkill.unused ? spare : undefined)
   })
   const skillHint = (id: string): string => {
     if (!hero) return '거리 띠에 끌어 놓으세요'

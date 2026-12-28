@@ -118,7 +118,7 @@ export interface ArenaTarget extends ArenaPoint { id: string; hp: number; resist
   /** A boss or the hero: a status stops it for a while only (STATUS_STOP_LIMIT). */
   stopLimited?: boolean }
 export interface ArenaInput { time: number; dx: number; dy: number; fire: boolean; aimX: number; aimY: number }
-export interface ArenaArea { width: number; top: number }
+export interface ArenaArea { width: number; top: number; /** Missing: ARENA_H. */ bottom?: number }
 export interface ArenaScene {
   attacker: { x: number; y: number }; aim: { x: number; y: number }
   targets: ArenaTarget[]; obstacles: (CombatBox & { kind: 'terrain' | 'prop' })[]

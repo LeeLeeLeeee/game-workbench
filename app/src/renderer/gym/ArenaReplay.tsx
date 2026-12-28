@@ -6,7 +6,7 @@ import type { PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
-import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, rehearsalFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
+import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, gameSized, rehearsalFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
 import { fightCamera, seenState, type FightCamera, type FightLook } from './fightCamera'
 import { Playhead, usePlayhead } from './playback'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
@@ -295,8 +295,8 @@ function recordView({ arena, view, attack, victim, scale }: ArenaPicture): typeo
 
 function caseCamera(picture: ArenaPicture, events: CombatEvent[]) {
   const { arena, attack, victim } = picture
-  const above = Math.max(52, attack && picture.view === 'top' && picture.attacker?.directions ? rehearsalFrame(picture, attack, 'attacker').top + 4 : 0,
-    victim && picture.view === 'top' && picture.target?.directions ? rehearsalFrame(picture, victim, 'target').top + 4 : 0)
+  const above = Math.max(52, attack && gameSized(picture) ? rehearsalFrame(picture, attack, 'attacker').top + 4 : 0,
+    victim && gameSized(picture) ? rehearsalFrame(picture, victim, 'target').top + 4 : 0)
   const points = [arena.attacker, ...arena.targets]
   for (const event of events) for (const key of ['attacker', 'target', 'projectile']) {
     const point = event.anchors[key]

@@ -3316,6 +3316,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <Button disabled={locked} onClick={() => setCreatingRoom(true)}>이 방으로 새 방 만들기</Button>}
         <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined}
           disabled={locked || makingScene || !!sceneOpening || (!currentVersion && !!exitHeightProblem)}
+          title="바뀐 방을 모두 게임에 넣고 이 방에서 시작합니다"
           aria-description={!currentVersion ? exitHeightProblem : undefined} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>
         <Button variant="icon" icon={<Icon name="folder" />} aria-label="Godot 장면 폴더 열기"
           title={scene ? 'Godot 장면 폴더 열기' : '장면 없음'} disabled={!scene}

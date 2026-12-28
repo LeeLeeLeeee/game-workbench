@@ -94,11 +94,15 @@ export function timeOfClock(fight: Fight, clock: number): number {
   return Math.min(last.time, (fight.states.find((state) => state.clock === last.clock)?.time ?? last.time) + clock - (last.clock ?? 0))
 }
 
-/** The target's front edge from its middle, on the attacker's side. */
-function frontOf(rules: ArenaRules): number {
+/** Quarter turns clockwise on screen from the right: 1 down, 2 left, 3 up. */
+export type Turn = 0 | 1 | 2 | 3
+const turned = ({ x, y }: ArenaPoint, turn: Turn): ArenaPoint => [{ x, y }, { x: -y, y: x }, { x: -x, y: -y }, { x: y, y: -x }][turn]
+
+/** The target's front edge from its middle, on the attacker's side. A box that does not turn has another edge there each way. */
+function frontOf(rules: ArenaRules, turn: Turn = 0): number {
   const target = createArena({ attacker: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, durationMs: 0, obstacles: [], inputs: [],
     targets: [{ id: 'A', x: 0, y: 0, hp: 1, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0 }] }).targets[0]
-  return Math.max(4, ...activeHurtboxes(target, rules).map(({ box }) => rules.view === 'top' && box.turn === false ? -box.x : box.x + box.width))
+  return Math.max(4, ...activeHurtboxes(target, rules).map(({ box }) => rules.view === 'top' && box.turn === false ? [-box.x, -box.y, box.x + box.width, box.y + box.height][turn] : box.x + box.width))
 }
 
 /** How far this skill reaches from where the attacker stands. */
@@ -140,7 +144,7 @@ function fightOf(states: ArenaState[], length: number, maxHp: number, scene: Are
   return { states, length, events, frames: last.frameEntries ?? [], outcome, hitAt: touch ? stateAt(states, touch.time).clock ?? null : null, maxHp, scene }
 }
 
-export function runFight({ skill: given, durations, view, rules, gap, result, enemy, pointer, status = null, stopLimited = false }: {
+export function runFight({ skill: given, durations, view, rules, gap, result, enemy, pointer, status = null, stopLimited = false, turn = 0 }: {
   skill: SkillFile; durations: number[]; view: CombatView; rules: ArenaRules
   gap: number; result: PreviewResult
   /** An enemy aims at its target, a hero where it looks. */
@@ -151,6 +155,8 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
   status?: SkillStatus | null
   /** The target is a boss or the hero, who stand still only so long. */
   stopLimited?: boolean
+  /** Views from above: the same cast, the same edge to edge, another way. */
+  turn?: Turn
 }): Fight {
   // An enemy has no mouse: the game lets it aim at the hero as before.
   const skill = enemy && given.combat?.aim ? setAim(given, false) : given
@@ -161,15 +167,17 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
   const mouse = mouseOf(skill, view, gap, enemy, pointer)
   // A ground attack of an enemy lands where the hero stood, so the hero has walked on when it misses.
   const ahead = enemy ? delivery?.kind === 'area' && result === 'miss' ? ENEMY_AREA : gap : HERO_AIM
-  const aim = mouse ? { x: HOME + mouse.x, y: COMBAT_FLOOR + mouse.y } : { x: HOME + ahead, y: COMBAT_FLOOR }
+  const from = (local: ArenaPoint): ArenaPoint => { const { x, y } = turned(local, turn); return { x: at.x + x, y: at.y + y } }
+  const aim = from(mouse ?? { x: ahead, y: 0 })
+  const stands = from({ x: turn ? gap - frontOf(rules) + frontOf(rules, turn) : gap, y: 0 })
   const { count, gapMs } = shotsOf(skill)
   const start = cutStarts(durations)[Math.min(skill.activeStart, durations.length)]
   const flying = delivery?.kind === 'projectile' || delivery?.kind === 'area' ? start + (count - 1) * gapMs + delivery.lifetimeMs : 0
   const castMs = Math.min(MOST_MS, lead + Math.max(castLength(skill, durations) + combat.recoveryMs, flying) + skill.staging.hitstop * Math.max(1, groups.length * count) + TAIL_MS)
   // Enough to outlast what the status takes too, or the hit would show as a kill.
   const maxHp = result === 'kill' ? Math.max(1, damageForGroup(skill, groups[0] ?? 1)) : Math.max(5, total + 1) + (status ? status.damagePerSecond * Math.ceil((castMs + status.ms) / 1000) : 0)
-  const sceneOf = (durationMs: number): ArenaScene => ({ attacker: at, aim, area: AREA, durationMs, obstacles: [], inputs: singleCast(aim),
-    targets: [{ id: 'A', x: HOME + gap, y: COMBAT_FLOOR, hp: maxHp, resistance: 0, defense: result === 'block' ? 'block' : 'normal', blockPercent: 75, invincibleMs: 0, ...(stopLimited && { stopLimited }), facing: { x: gap < 0 ? 1 : -1, y: 0 } }] })
+  const sceneOf = (durationMs: number): ArenaScene => ({ attacker: at, aim, area: turn ? { ...AREA, bottom: HOME } : AREA, durationMs, obstacles: [], inputs: singleCast(aim),
+    targets: [{ id: 'A', ...stands, hp: maxHp, resistance: 0, defense: result === 'block' ? 'block' : 'normal', blockPercent: 75, invincibleMs: 0, ...(stopLimited && { stopLimited }), facing: turned({ x: gap < 0 ? 1 : -1, y: 0 }, turn) }] })
   const run = (durationMs: number): ArenaState[] => simulateArena(skill, combat, sceneOf(durationMs), durations, status ? { ...rules, status } : rules, false, true)
   let length = castMs, states = run(length)
   const lastHit = status && (states[states.length - 1].eventsV2 ?? []).findLast(({ kind }) => kind === 'hit')

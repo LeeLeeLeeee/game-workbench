@@ -18,7 +18,7 @@ export function readLibraryInfo(library: string): { libraryId: string; name: str
   } catch {
     raw = undefined
   }
-  if (raw === undefined) return { why: `이 폴더에 aixel 보관함(library.json)가 없습니다: ${library}` }
+  if (raw === undefined) return { why: `이 폴더에 aixel 보관함(library.json)이 없습니다: ${library}` }
   if (!isRecord(raw) || raw.schemaVersion !== 1 || typeof raw.libraryId !== 'string' || !raw.libraryId.trim() || typeof raw.name !== 'string' || !raw.name.trim()) {
     return { why: 'library.json의 형식을 읽을 수 없습니다. aixel에서 보관함을 다시 여세요.' }
   }

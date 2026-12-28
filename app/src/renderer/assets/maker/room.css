@@ -145,6 +145,7 @@
 .room-read-cell { max-width: 260px; }
 .room-publish-dialog ul { margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .room-publish-warning { color: #ffae75; }
+.room-publish-others { max-height: 8lh; margin: 0; overflow-y: auto; overflow-wrap: anywhere; }
 
 .room-stair-directions { display: flex; flex-wrap: wrap; gap: 4px; }
 .room-stair-directions button { white-space: nowrap; }

@@ -45,7 +45,7 @@ import { LaneHandles, drawLane, lanePictures, onLane, type LaneChoice, type Lane
 import { propCollider } from '../../gym/propCollider'
 import { useSheetBitmap } from '../../assets/sprite'
 import { alignPeaks } from './weight'
-import { clockOf, clockPast, farthest, HOME, mouseOf, runFight, runLane, standing, stateAt, timeOfClock } from './skillFight'
+import { clockOf, clockPast, farthest, HOME, mouseOf, runFight, runLane, standing, stateAt, timeOfClock, type Turn } from './skillFight'
 import { NewEvent } from './NewEvent'
 import { SkillTimeline, type UnderTab } from './SkillTimeline'
 import { statusTop } from './drawStatus'
@@ -149,7 +149,7 @@ export function SkillStage(props: SkillStageProps) {
   const lanePicture = lane ? lanePictures(lane) : null, mapBitmap = useSheetBitmap(lanePicture?.map ?? null), propBitmap = useSheetBitmap(lanePicture?.prop ?? null)
   const now = draft ?? skill, side = view === 'side'
   const combat = now.combat ?? DEFAULT_COMBAT, delivery = deliveryOf(now), way = delivery?.kind ?? 'melee'
-  const [previewTurn, setPreviewTurn] = useState(0)
+  const [previewTurn, setPreviewTurn] = useState<Turn>(0)
   const canTurn = !lane && !side && !mode && !!attacker?.directions
   const turn = canTurn ? previewTurn : 0
   const enemy = attacker?.role === 'enemy' || attacker?.role === 'boss'
@@ -187,6 +187,9 @@ export function SkillStage(props: SkillStageProps) {
   const palettes = useMemo(() => ({ game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }), [attacker, target])
   const cast: Cast | null = useMemo(() => art && otherArt && attack && idle && targetIdle ? { skill: now, durations, view, fight, attack, idle, attacker: art, target: otherArt, targetIdle, reactions,
     weapon, effects, sheets: images, palettes } : null, [now, durations, view, fight, attack, idle, art, otherArt, targetIdle, reactions, weapon, effects, images, palettes])
+  // The way looked at is played by the rules too: a body's box does not turn with it. Editing stays on the right.
+  const shown = useMemo(() => cast && turn ? { ...cast, fight: runFight({ skill: now, durations, view, rules, gap: stands, result, enemy, pointer, status, stopLimited: target?.role === 'boss' || target?.role === 'player', turn }) } : cast,
+    [cast, turn, now, durations, view, rules, stands, result, enemy, pointer, status, target])
   const [comparing, setComparing] = useState(false)
   const tips = useMemo(() => cast && !lane ? weaponCuts(cast) : null, [cast, lane])
   const spots = useMemo(() => cast ? effectSpots(cast) : [], [cast])
@@ -303,7 +306,7 @@ export function SkillStage(props: SkillStageProps) {
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
       if (lane && scene) drawLane(ctx, scene, lane, { map: mapBitmap, prop: propBitmap }, camera)
-      drawFight(ctx, cast, playhead.t, camera, { turn, flatShadows: room?.flatShadows, gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
+      drawFight(ctx, shown ?? cast, playhead.t, camera, { flatShadows: room?.flatShadows, gap: !turn && !mode && !open ? tips?.warn : null, testAt: !turn && (now.combat?.safe || now.combat?.guard) ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
     }
     if (props.guide && !gif) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, guideShift(props.guide))
     playhead.publish()
@@ -874,9 +877,9 @@ export function SkillStage(props: SkillStageProps) {
         <div>{lane ? <span className="ss-desc">{now.name}</span> : <Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} />}</div>
       </div>
       {canTurn && <div className="ss-ways ss-directions" role="group" aria-label="공격 방향 미리 보기">
-        {['→', '↓', '←', '↑'].map((arrow, i) => {
+        {(['→', '↓', '←', '↑'] as const).map((arrow, i) => {
           const label = ['오른쪽 · 상자 편집', '아래로 보기', '왼쪽으로 보기', '위로 보기'][i]
-          return <button key={arrow} type="button" title={label} aria-label={label} aria-pressed={turn === i} onClick={() => { close(); setPreviewTurn(i) }}>{arrow}</button>
+          return <button key={arrow} type="button" title={label} aria-label={label} aria-pressed={turn === i} onClick={() => { close(); setPreviewTurn(i as Turn) }}>{arrow}</button>
         })}
         {!!turn && <button type="button" onClick={() => setPreviewTurn(0)}>상자 편집</button>}
       </div>}

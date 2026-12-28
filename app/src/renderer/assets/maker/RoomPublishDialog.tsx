@@ -50,7 +50,7 @@ export function RoomPublishDialog({ game, gameId, name, title, room, map, disabl
       {!publishTried && <>
         {otherRooms === undefined && <p role="status">함께 넣을 방 확인 중…</p>}
         {otherRooms === null && <p role="alert">함께 넣을 방을 확인할 수 없습니다. 창을 닫고 다시 열어 주세요.</p>}
-        {!!otherRooms?.length && <p>Godot에서 해 보면 다음 방도 게임에 함께 넣습니다. {otherRooms.map(room => `「${room}」`).join(', ')}</p>}
+        {!!otherRooms?.length && <p className="room-publish-others">Godot에서 해 보면 다음 방도 게임에 함께 넣습니다. {otherRooms.map(room => `「${room}」`).join(', ')}</p>}
         <Button type="button" disabled={!otherRooms} onClick={() => {
           publishDialog.current?.close()
           void tryInGodot()

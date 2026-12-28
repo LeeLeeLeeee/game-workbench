@@ -75,9 +75,11 @@ export function bodyFrame({ sheet, groundY }: MotionView, scale: number, game: b
   return game ? { scale, left: sheet.frameWidth * scale / 2, top: (groundY ?? sheet.frameHeight) * scale } : { scale: 0.5, left: sheet.frameWidth / 4, top: sheet.frameHeight / 2 }
 }
 
-/** Directional top-down sheets use game coordinates. Keep the old side and single-picture previews intact. */
+/** From above, both are as large as in the game once either has directional sheets. The old side and single-picture previews stay. */
+export const gameSized = ({ view, attacker, target }: ArenaPicture): boolean => view === 'top' && !!(attacker?.directions || target?.directions)
+
 export function rehearsalFrame(picture: ArenaPicture, motion: MotionView, who: 'attacker' | 'target', game = false) {
-  return bodyFrame(motion, picture.scale[who], game || picture.view === 'top' && !!picture[who]?.directions)
+  return bodyFrame(motion, picture.scale[who], game || gameSized(picture))
 }
 
 export function sampleArena<T extends { time: number }>(replay: readonly T[], time: number, duration: number): T {
@@ -212,8 +214,11 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   }
   const endOfCast = (start: number, fallback: number) => motionEnds.get(start) ?? fallback
   const weaponEndAt = (event: CombatEvent) => endOfCast(castLog.find((fact) => fact.kind === 'cast' && fact.castId === event.castId)?.time ?? poseAt(event.time).castAt, event.time)
-  const idleDurations = idle ? motionDurations(idle) : [100]
-  const idleDuration = idleDurations.reduce((a, b) => a + b, 0)
+  /** A swing keeps the skill's own times whichever way it is drawn, as the game does. */
+  const cutAt = (motion: MotionView, casting: boolean, clock: number, time: number): number => {
+    const own = motionDurations(motion)
+    return casting ? Math.min(own.length - 1, frameAt(clock, durations)) : frameAt(time % own.reduce((a, b) => a + b, 0), own)
+  }
   const attackerArt = (casting: boolean, facing: { x: number; y: number }) => {
     const base = casting ? attack : idle, image = casting ? attackImage : idleImage
     if (!base) return { motion: null, bitmap: null, flip: false }
@@ -227,7 +232,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const { motion, bitmap, flip } = attackerArt(casting, poseFacing(pose))
     if (!motion || !bitmap) return null
     const actor = actorSprite(bitmap, motion, weapon), body = rehearsalFrame(picture, motion, 'attacker', game)
-    return { actor, frame: casting ? frameAt(clock, durations) : frameAt(pose.time % idleDuration, idleDurations),
+    return { actor, frame: cutAt(motion, casting, clock, pose.time),
       x: Math.round(pose.x) - body.left, y: Math.round(pose.y) - body.top,
       flip, scale: body.scale }
   }
@@ -354,8 +359,8 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   const picturedFrame = selected?.animFrame ?? undefined
   const showAttack = casting || picturedFrame !== undefined
   const art = attackerArt(showAttack, selected?.direction ?? poseFacing(state))
-  actor(art.bitmap, art.motion, source.x, source.y, casting ? castClock : state.time % idleDuration, art.flip,
-    feedbackFlash(log, state.time, null, 0, 0, c.flashColor), 1, picturedFrame, true)
+  actor(art.bitmap, art.motion, source.x, source.y, 0, art.flip,
+    feedbackFlash(log, state.time, null, 0, 0, c.flashColor), 1, picturedFrame ?? (art.motion ? cutAt(art.motion, casting, castClock, state.time) : undefined), true)
   if (annotations) {
     drawCombatCross(annotations, source, '', overlay)
   }

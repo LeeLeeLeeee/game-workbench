@@ -55,7 +55,7 @@ interface AssetsTabProps {
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
-  newSkill?: { current: boolean }
+  newSkill?: { current: boolean; unused?: true }
   rememberSelection?: boolean
   onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void

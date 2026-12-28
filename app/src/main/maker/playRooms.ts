@@ -29,8 +29,10 @@ function madeRooms(game: string): string[] {
 export function otherRoomsToPlay(game: string, open: string): string[] {
   return madeRooms(game).flatMap((room) => {
     if (room === open) return []
-    const state = changedRoom(game, room)
-    return state?.changed && !state.noRecord ? [roomTitle(game, room)] : []
+    try {
+      const state = changedRoom(game, room)
+      return state?.changed && !state.noRecord ? [roomTitle(game, room)] : []
+    } catch { return [] } // playRooms asks about it before anything goes in.
   })
 }
 

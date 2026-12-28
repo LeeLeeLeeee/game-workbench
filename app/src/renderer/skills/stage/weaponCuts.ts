@@ -22,7 +22,7 @@ export function weaponCuts(cast: Cast) {
   let previous: ArenaPoint | null = null
   const cuts = durations.map((_, frame) => {
     const time = timeOfClock(fight, starts[frame]), state = stateAt(fight.states, time)
-    const tip = weaponAt(cast, state, frame, (state.facing?.x ?? 1) < 0)
+    const tip = weaponAt(cast, state, frame, state.facing ?? { x: 1, y: 0 })
     const travel = tip && previous ? Math.round(distance(previous, tip)) : 0
     previous = tip
     if (!tip) return null
