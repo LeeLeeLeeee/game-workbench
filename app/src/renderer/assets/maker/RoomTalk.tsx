@@ -41,7 +41,9 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const [width, height] = room.viewport
   const large = !!info && (talk?.portrait ? talk.portrait === 'large' : width >= 480 && height >= 270)
   const hero = map.actors.find(a => a.tag === 'player')
-  const [x, y] = bubble ? actor.at : hero?.at ?? actor.at
+  // Where the picture shows the speaker: raised on a high floor and moved in a turned room. Its hands come after it.
+  const body = frame.sprites.find(sprite => sprite.kind === 'actor' && sprite.index === map.actors.indexOf(actor))
+  const [x, y] = bubble ? body?.screenAt ?? actor.at : hero?.at ?? actor.at
   const speakerHeight = (room.actors[asset]?.visibleBounds?.height ?? room.actors[asset]?.image.height ?? 0) * actor.scale
   const heroHeight = hero ? (room.actors[hero.asset]?.visibleBounds?.height ?? 0) * hero.scale : 0
   const offset = (pos: number, size: number, total: number) => Math.round(total < size ? (total - size) / 2 : Math.max(0, Math.min(pos - size / 2, total - size)))

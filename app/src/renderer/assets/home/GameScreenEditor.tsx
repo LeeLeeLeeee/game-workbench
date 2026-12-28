@@ -674,7 +674,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     {play.dialog}
     {(layout?.pause || layout?.hidden || layout?.ui?.pointer || layout?.ui?.bubble) && <PlayAddonUpdate gameId={gameId}
       features={[...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : []),
-        ...(layout.ui?.pointer || layout.ui?.bubble ? ['bubbles' as const] : [])]} />}
+        ...(layout.ui?.pointer || layout.ui?.bubble ? ['uiExtras' as const] : [])]} />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
       「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
     </p>}

@@ -488,3 +488,75 @@ test('snaps a free stroke to one floor axis and erases a raised line from its or
   await expect.poll(heights).toBe('000000003300')
   await list()
 })
+
+/** A character of one colour that says a line in a bubble. */
+function talkingNpc(name: string, at: Point, size: Point) {
+  const folder = registeredRoomPath(game, 'npc')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'idle.png'), fixturePng(24, 32, (data) => { for (let i = 0; i < data.length; i += 4) data.set([240, 90, 40, 255], i) }))
+  writeFileSync(join(folder, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', motions: { idle: { frameWidth: 24, frameHeight: 32, frameCount: 1 } } }))
+  const map = readPlacement(game, name)
+  const [left, top] = mapCellPosition({ size, tileSize: T, view: 'quarter' }, ...at)
+  const line = '저 별까지 이어 볼래?'
+  map.actors = [{ asset: 'npc', at: [left + T / 2, top + T / 4], scale: 1, tag: 'npc', order: 0, talk: { lines: [line], lineMotions: [{ line, motion: null, bubble: true }] } }]
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+}
+/** The bubble stands right over the speaker the talk screen shows. */
+async function expectBubbleOverNpc() {
+  await room().getByRole('region', { name: '고른 것' }).getByRole('button', { name: '말하기', exact: true }).click()
+  await expect(page.locator('.pt-bubble')).toBeVisible()
+  const place = () => page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.pt-screen canvas')!
+    const { data, width } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    let [left, top, right] = [Infinity, Infinity, -1]
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 240 && data[i + 1] === 90 && data[i + 2] === 40) {
+      left = Math.min(left, i / 4 % width)
+      right = Math.max(right, i / 4 % width + 1)
+      top = Math.min(top, Math.floor(i / 4 / width))
+    }
+    const bubble = document.querySelector<HTMLElement>('.pt-bubble')!
+    return { gap: top - bubble.offsetTop - bubble.offsetHeight, aside: (left + right) / 2 - bubble.offsetLeft - bubble.offsetWidth / 2 }
+  })
+  await expect.poll(place).toEqual({ gap: 11, aside: 0 })
+  await page.locator('.pt-dialog').getByRole('button', { name: '닫기', exact: true }).click()
+}
+
+test('W284: 말풍선이 높은 단에 선 인물을 덮지 않는다', async () => {
+  const size: Point = [14, 12]
+  registerSource(size)
+  current = 'q_talk'
+  expect(createRoom(game, 'quarter_source', current, size)).toEqual({ ok: true })
+  talkingNpc(current, [6, 6], size)
+  await launch()
+  await openRoom(current)
+  const [x, y] = await cell(size, [6, 6])
+  await roomButton('놓기').click()
+  await page.mouse.click(x, y - 12)
+  await expectBubbleOverNpc()
+  await roomButton('높이').click()
+  await roomButton('3층').click()
+  await page.mouse.move(...await cell(size, [5, 5]))
+  await page.mouse.down()
+  await page.mouse.move(...await cell(size, [7, 7]), { steps: 12 })
+  await page.mouse.up()
+  await expect.poll(() => { const map = readPlacement(game, current); return map.version === 3 && map.heights[6][6] }).toBe('3')
+  await roomButton('놓기').click()
+  await page.mouse.click(x, y - 3 * T / 2 - 12)
+  await expectBubbleOverNpc()
+})
+
+test('W284: 돌려 본 방에서도 말풍선이 말하는 인물을 가리킨다', async () => {
+  test.setTimeout(180_000)
+  registerSource([15, 9])
+  current = 'q_talk'
+  const size = caseRoom(current, ['##########', ...Array<string>(6).fill('#........#'), '##########'])
+  talkingNpc(current, [2, 2], size)
+  await launch()
+  await importAll()
+  await openRoom(current)
+  await setTurn(1)
+  await roomButton('놓기').click()
+  const [x, y] = await cell(size, [2, 2], 1)
+  await page.mouse.click(x, y - 12)
+  await expectBubbleOverNpc()
+})

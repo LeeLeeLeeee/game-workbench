@@ -36,6 +36,7 @@ const featureAddons = {
   effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' },
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
   bubbles: { missing: (state: PlayAddonState) => !state.bubbles, subject: '말풍선과 고른 단추 표시', particle: '를' },
+  uiExtras: { missing: (state: PlayAddonState) => !state.screenApis?.includes('UI_EXTRAS_API'), subject: '말풍선과 고른 단추 표시 그림', particle: '을' },
   portraits: { missing: (state: PlayAddonState) => !state.portraits, subject: '대화 초상과 표정', particle: '을' },
   roomSound: { missing: (state: PlayAddonState) => !state.roomSound, subject: '환경음과 아이템 소리', particle: '를' },
   roomEffects: { missing: (state: PlayAddonState) => !state.roomEffects, subject: '방 이펙트', particle: '를' },
@@ -64,6 +65,8 @@ const featureAddons = {
 }
 
 type AddonFeature = keyof typeof featureAddons
+/** An add-on whose screen_layout.gd does not know one of these leaves out the whole workbench-screen.json. */
+const layoutApis: Partial<Record<AddonFeature, string>> = { pause: 'PAUSE_API', hiddenCounters: 'HIDDEN_COUNTERS_API', uiExtras: 'UI_EXTRAS_API' }
 type AddonSubject = { subject: string; particle: string }
 
 function featureNote(subjects: readonly AddonSubject[], update = false): string {
@@ -79,7 +82,8 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
     .map((key) => { const { subject, particle } = featureAddons[key]; return { subject, particle } })
   subjects.push(...wallReasons)
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
-  const note = featureNote(subjects, true)
+  const loses = features.some((key) => layoutApis[key] && !state.screenApis?.includes(layoutApis[key]))
+  const note = [featureNote(subjects, true), loses && '앱 것으로 바꾸기 전에는 게임에서 화면 배치와 UI 그림이 모두 기본으로 나옵니다.'].filter(Boolean).join('\n')
   if (state.old.includes('top_fight.gd')) {
     return [note, '탑다운과 쿼터뷰에서 적이 덮친 뒤 서로 비키고, 벽과 절벽 너머로 덮치지 않습니다.'].filter(Boolean).join('\n')
   }

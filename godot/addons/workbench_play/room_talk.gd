@@ -28,6 +28,8 @@ var _host: Node2D
 var _picture: Sprite2D
 var _hero_top := 0.0
 var _speaker_rect: Rect2
+## The same without the empty rows of its picture, for the bubble.
+var _speaker_body: Rect2
 var _speakers: Array[Dictionary] = []
 var _faces := {}
 var _portraits := {}
@@ -183,6 +185,7 @@ func _start() -> void:
 		return a.sprite.global_position.distance_squared_to(_picture.global_position) < b.sprite.global_position.distance_squared_to(_picture.global_position))
 	_talk = near[0].talk
 	_speaker_rect = _rect(near[0].sprite)
+	_speaker_body = _body(near[0].sprite)
 	_index = 0
 	_texture = null
 	_actor = _portraits.get(_talk.get("face", ""), {})
@@ -206,6 +209,13 @@ func _show_hints(seen: bool) -> void:
 
 static func _rect(sprite: Sprite2D) -> Rect2:
 	return sprite.get_global_transform() * sprite.get_rect()
+
+static func _body(sprite: Sprite2D) -> Rect2:
+	var rect := sprite.get_rect()
+	var painted := CharacterShadow.image_of(sprite).get_used_rect()
+	if painted.has_area():
+		rect = Rect2(rect.position.x, rect.position.y + painted.position.y, rect.size.x, painted.size.y)
+	return sprite.get_global_transform() * rect
 
 func _show_line() -> void:
 	line = _talk.lines[_index]
@@ -299,6 +309,7 @@ func _lay_out() -> void:
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if _bubble else VERTICAL_ALIGNMENT_TOP
 	_label.add_theme_color_override("font_color", _bubble_ink() if _bubble else _ink())
 	if _bubble:
+		speaker = seen * _speaker_body
 		if screen != null:
 			speaker = Rect2(_area.position + speaker.position * _units, speaker.size * _units)
 		_lay_out_bubble(speaker, row, font_size)
@@ -364,13 +375,15 @@ func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 	if UiLook.font != null:
 		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
 	# Keep the wrap width fixed. Only the paper shrinks to the lines on this page.
-	var paragraph := TextParagraph.new()
-	paragraph.width = _label.size.x
-	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE | TextServer.BREAK_TRIM_EDGE_SPACES
-	paragraph.add_string(_label.text, _label.get_theme_font("font"), font_size)
 	var longest := 0.0
-	for i in range(_label.lines_skipped, mini(_label.lines_skipped + 2, paragraph.get_line_count())):
-		longest = maxf(longest, paragraph.get_line_size(i).x)
+	var spans := {}
+	for i in _label.text.length():
+		var at := _label.get_character_bounds(i) # Empty on the other pages.
+		if at.has_area() and _label.text[i] != " ":
+			var span: Vector2 = spans.get(at.position.y, Vector2(at.position.x, at.end.x))
+			span = Vector2(minf(span.x, at.position.x), maxf(span.y, at.end.x))
+			spans[at.position.y] = span
+			longest = maxf(longest, span.y - span.x)
 	width = minf(width, maxf(64.0 * _units, ceilf(longest / _units) * _units + sides))
 	_label.position = Vector2((width - _label.size.x) / 2.0, padding)
 	_label.size.y = clampi(_label.get_line_count(), 1, 2) * row

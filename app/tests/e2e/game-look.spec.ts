@@ -261,3 +261,20 @@ test('기존 게임의 일시정지는 직접 켜고 한 번에 되돌린다. �
   await expect.poll(() => existsSync(join(game, 'addons/workbench_play/screen_menu.gd'))).toBe(true)
   await expect(button('앱 것으로 바꾸기')).toHaveCount(0)
 })
+
+test('W284: 옛 애드온이 화면 배치를 통째로 버릴 때만 그렇다고 알린다', async () => {
+  const lost = '화면 배치와 UI 그림이 모두 기본으로 나옵니다'
+  await launch([480, 270], { version: 1, pause: true })
+  const file = join(game, 'addons/workbench_play/screen_layout.gd')
+  const script = readFileSync(file, 'utf8')
+  const without = async (mark: string) => {
+    writeFileSync(file, script.replace(`const ${mark} := 1\n`, ''))
+    rmSync(join(game, 'addons/workbench_play/screen_menu.gd'), { force: true })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  }
+  await without('UI_EXTRAS_API')
+  await expect(editor().locator('.play-addon-update')).toContainText('일시정지 메뉴')
+  await expect(editor().locator('.play-addon-update')).not.toContainText(lost)
+  await without('PAUSE_API')
+  await expect(editor().locator('.play-addon-update')).toContainText(lost)
+})
