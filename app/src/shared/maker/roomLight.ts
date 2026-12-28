@@ -129,7 +129,7 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
  * quarter rooms lie on the floor (rules.lightFlatten), side rooms face the camera (1, a circle), as map.gd's PointLight2D.
  */
 export interface RoomLight { x: number; y: number; color: [number, number, number]; radius: number; flatten: number }
-type LitSprite = { kind: string; x: number; y: number; width: number; prop: { image: RoomImage; light?: PropLight; display?: 'smooth' } }
+type LitSprite = { switchedLight?: boolean; kind: string; x: number; y: number; width: number; prop: { image: RoomImage; light?: PropLight; display?: 'smooth' } }
 
 /** map.gd darkens and lights quarter and side rooms, and top-down rooms that have a backdrop. */
 export function roomLit({ view, backdrop }: { view: string; backdrop?: string }): boolean {
@@ -137,9 +137,11 @@ export function roomLit({ view, backdrop }: { view: string; backdrop?: string })
 }
 
 /** Lights of the placed light props and the door frames on show, at the same spot map.gd puts its PointLight2D. */
-export function roomLights(sprites: readonly LitSprite[], view = 'quarter'): RoomLight[] {
+export function roomLights(sprites: readonly LitSprite[], view = 'quarter', lit = true): RoomLight[] {
   const flatten = view === 'quarter' ? rules.lightFlatten : 1
-  return sprites.flatMap(({ kind, x, y, width, prop: { image, light } }) => {
+  return sprites.flatMap(({ kind, x, y, width, prop: { image, light }, switchedLight }) => {
+    // A top-down room without a backdrop keeps legacy lamps dark unless explicitly switched.
+    if (!lit && !switchedLight) return []
     if ((kind !== 'prop' && kind !== 'exit') || !light) return []
     const scale = width / image.width
     const hex = Number.parseInt(light.color.slice(1), 16)
@@ -297,7 +299,7 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
   const height = Math.max(shaded.height, ...sprites.map((p) => p.y + p.height)) - top
   const quarter = map.view === 'quarter'
   const lit = roomLit(map)
-  const lights = lit ? roomLights(sprites, map.view) : []
+  const lights = roomLights(sprites, map.view, lit)
   const brightness = lit ? map.brightness ?? 100 : 100
   const pictures = roomPictureOrder(map.pictures ?? [])
   const back = pictures.some(({ layer, id }) => layer === 'back' && sources && Object.hasOwn(sources, id))

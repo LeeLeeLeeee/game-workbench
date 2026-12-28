@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeBy, changedBy, changeTo, putInto, withHits, withPropChange } from '../../src/renderer/assets/maker/propChangeEdit'
+import { changeBy, changedBy, changeTo, putInto, withChangeLight, withHits, withPropChange } from '../../src/renderer/assets/maker/propChangeEdit'
 
 const chest = { name: 'chest', x: 1, y: 2 }
 
@@ -20,6 +20,15 @@ describe('what comes out of a chest or a jar', () => {
     expect(withHits({ to: 'broken', hp: 3 }, 1)).toEqual({ to: 'broken' })
     expect(withHits({ to: 'broken' }, 500)).toEqual({ to: 'broken', hp: 99 })
     expect(changeTo({ to: 'open', by: 'hit', hp: 3, drop: { asset: 'potion' } }, 'broken')).toEqual({ to: 'broken', drop: { asset: 'potion' } })
+  })
+  it('changes only this light, and going back to 그대로 leaves the original bytes', () => {
+    const change = { to: 'open' as const, by: 'hit' as const, hp: 2, drop: { asset: 'gem' } }
+    const lamp = { ...chest, change, order: 2 }
+    const room = { props: [lamp, { ...lamp, order: 3 }] }
+    const switched = withPropChange(room, 0, withChangeLight(change, 'on'))
+    expect(switched.props[1]).toBe(room.props[1])
+    expect(changeTo(switched.props[0].change, 'broken')).toEqual({ to: 'broken', light: 'on', drop: change.drop })
+    expect(JSON.stringify(withPropChange(switched, 0, withChangeLight(switched.props[0].change, undefined)))).toBe(JSON.stringify(room))
   })
   it('takes the change off without a trace', () => {
     expect(withPropChange({ props: [{ ...chest, change: { to: 'open' } }] }, 0, undefined).props[0]).toEqual(chest)

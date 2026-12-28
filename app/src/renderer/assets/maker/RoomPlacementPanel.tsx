@@ -9,7 +9,7 @@ import { RoomTalk } from './RoomTalk'
 import { RoomSpawnLine } from './RoomSpawnLine'
 import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
 import { newSpawn, withActorTag, withSpawn } from './spawnEdit'
-import { changeBy, changedBy, changeTo, withHits, withPropChange } from './propChangeEdit'
+import { changeBy, changedBy, changeTo, withChangeLight, withHits, withPropChange } from './propChangeEdit'
 import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -106,7 +106,10 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
 
 /** What a chest or a jar turns into, by what, and what comes out of it. */
 /** What a chest or a jar changes to, and what is in it: the part changed often, in the bar. */
-function PropChangeBar({ now, states, room, disabled, change }: {
+type ChangePreview = { showing: boolean; toggle: () => void }
+
+function PropChangeBar({ now, states, room, disabled, change, preview }: {
+  preview?: ChangePreview
   now: PropChange | undefined; states: readonly PropState[]; room: RoomSnapshot; disabled: boolean; change: (next: PropChange | undefined) => void
 }) {
   const held = now?.drop && room.items?.[now.drop.asset], name = now?.drop && roomAssetName(room, { kind: 'item', name: now.drop.asset })
@@ -116,6 +119,17 @@ function PropChangeBar({ now, states, room, disabled, change }: {
       {states.map((state) => <button key={state} type="button" disabled={disabled} aria-pressed={now?.to === state}
         onClick={() => { if (now?.to !== state) change(changeTo(now, state)) }}>{PROP_STATE_NAMES[state]}</button>)}
     </span>
+    {now && preview && states.includes(now.to) && <>
+      <label>빛 <select aria-label="바뀌는 빛" disabled={disabled} value={now.light ?? ''} onChange={event => {
+        const value = event.currentTarget.value
+        change(withChangeLight(now, value === 'on' || value === 'off' ? value : undefined))
+      }}>
+        <option value="">그대로</option>
+        <option value="off">바뀌면 꺼짐</option>
+        <option value="on">바뀌면 켜짐</option>
+      </select></label>
+      <Button aria-pressed={preview.showing} disabled={disabled} onClick={preview.toggle}>{preview.showing ? '원래 모습 보기' : '바뀐 모습 보기'}</Button>
+    </>}
     {now && (now.drop ? <span className="room-held" role="group" aria-label="안에 든 것" title={`안에 든 것 · ${name}`}>
       {held?.image ? <RoomThumb image={held.image} display={held.display} size={22} /> : name}
       <Button disabled={disabled} onClick={() => { const { drop: _, ...rest } = now; change(rest) }}>꺼내기</Button>
@@ -267,7 +281,8 @@ export function EffectZone({ x, y, view, radius, zoom, disabled, change }: {
   </div>
 }
 
-export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+  changePreview?: ChangePreview
   onTalk: (open: boolean) => void
   pickupEffect: ReactNode
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
@@ -440,7 +455,7 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
         disabled={disabled} onPick={asset => change(replaceStandinItem(map, asset))} /></>}
       {pickup && <RoomItemUse map={map} room={room} indexes={[item.index]} disabled={disabled} change={change} />}
       {!full && common}
-      {prop && !!states?.length && <PropChangeBar now={prop.change} states={states} room={room} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
+      {prop && !!states?.length && <PropChangeBar preview={room.props[prop.name]?.light ? changePreview : undefined} now={prop.change} states={states} room={room} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
       {actor?.tag === 'spawn' && (actor.spawn
         ? <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />
         : <Button disabled={disabled} onClick={() => setActor(withSpawn(actor, newSpawn(actor.asset)))}>이 적부터 차례로 나오게</Button>)}

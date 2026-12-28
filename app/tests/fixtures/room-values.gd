@@ -84,24 +84,27 @@ func _again(name: String, run: Dictionary) -> void:
 	set_meta(&"workbench_room_arrival", {"path": "res://%s/room.tscn" % name, "run": run, "mark": {}, "asset": {}})
 	await _open(name)
 
+func _lights() -> Array:
+	return [scene.room.placed_prop(0).light.enabled, scene.room.placed_prop(1).light.enabled]
+
 func _change() -> Dictionary:
 	var result := {}
 	for view: String in ["side", "top-down", "quarter"]:
 		var name := "change-" + view
 		await _open(name)
-		var seen := {"before": {"chest": _colour(0), "chestPass": _pass(5), "jar": _colour(1), "gate": _pass(19)}}
+		var seen := {"before": {"lights": _lights(), "chest": _colour(0), "chestPass": _pass(5), "jar": _colour(1), "gate": _pass(19)}}
 		await _use(4)
-		seen.opened = {"chest": _colour(0), "chestPass": _pass(5), "gate": _pass(19), "drop": _drop_cell(), "swung": scene.fight.player_play.state.serial > 0,
+		seen.opened = {"lights": _lights(), "chest": _colour(0), "chestPass": _pass(5), "gate": _pass(19), "drop": _drop_cell(), "swung": scene.fight.player_play.state.serial > 0,
 			"waiting": _drops().size()}
 		await _frames(40)
 		seen.gem = int(scene.links._run.get("counts", {}).get("gem", 0))
 		await _use(11)
 		await _frames(50)
-		seen.hit = {"jar": _colour(1), "pass": _pass(12)}
+		seen.hit = {"lights": _lights(), "jar": _colour(1), "pass": _pass(12)}
 		await _use(11)
 		await _frames(50)
 		var layer: TileMapLayer = scene.room.get_node("Collision")
-		seen.broken = {"jar": _colour(1), "pass": _pass(12), "solid": layer.get_cell_source_id(Vector2i(12, 8)) >= 0,
+		seen.broken = {"lights": _lights(), "jar": _colour(1), "pass": _pass(12), "solid": layer.get_cell_source_id(Vector2i(12, 8)) >= 0,
 			"drop": _drop_cell() if not _drops().is_empty() else null}
 		scene.player.position = _drops()[0].node.position if not _drops().is_empty() else Vector2.ZERO
 		await _frames(30)
@@ -111,13 +114,15 @@ func _change() -> Dictionary:
 		seen.bare = {"picture": _colour(2), "pass": _pass(16)}
 		var run: Dictionary = scene.links._run
 		await _again(name, run)
-		seen.again = {"chest": _colour(0), "jar": _colour(1), "jarPass": _pass(12), "gate": _pass(19), "waiting": _drops().size()}
+		seen.again = {"lights": _lights(), "chest": _colour(0), "jar": _colour(1), "jarPass": _pass(12), "gate": _pass(19), "waiting": _drops().size()}
 		var chests: Dictionary = run.chests.values()[0]
 		for id: String in chests.keys():
 			if id.ends_with("/drop"):
 				chests.erase(id)
 		await _again(name, run)
 		seen.left = _drops().size()
+		await _open(name)
+		seen.fresh = _lights()
 		result[view] = seen
 	return result
 

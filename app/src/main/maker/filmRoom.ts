@@ -29,7 +29,7 @@ export function filmRoom(game: { id: string; path: string; name: string; display
     files[file] = digest
     layers.push({ file, at: [x + ox, y + oy], plane, speed, repeat, durations })
   }
-  const lights = roomLit(map) ? roomLights(frame.sprites, map.view) : []
+  const lights = roomLights(frame.sprites, map.view, roomLit(map))
   const brightness = roomLit(map) ? map.brightness ?? 100 : 100
   const ordered = roomPictureOrder(map.pictures ?? [])
   const back = ordered.some(p => p.layer === 'back')

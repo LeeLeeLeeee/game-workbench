@@ -406,7 +406,7 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
   return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
-const sprite = (prop: Pick<RoomPropImage, 'image' | 'display' | 'collision' | 'layers' | 'goalMotion' | 'stateImages'>, at: Point, anchor: Point, scale: number,
+const sprite = (prop: Pick<RoomPropImage, 'image' | 'display' | 'collision' | 'layers' | 'goalMotion' | 'stateImages' | 'light'>, at: Point, anchor: Point, scale: number,
   order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall' | 'height', index: number, rise = 0) => ({
   x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - rise - anchor[1] * scale),
   sortY: heightSortY(at[1], rise), at, screenAt: [at[0], at[1] - rise] as Point, order, layer, prop, scale, kind, index,
@@ -512,8 +512,8 @@ function mirroredProp(prop: RoomPropImage): RoomPropImage {
 
 /** Props drawn the same: names, places, cells, size, order, front and facing (pass and roles left out). */
 export function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
-  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right', swapFootprint }, index) =>
-    [name, x, y, offset, scale, order ?? index, front, facing, swapFootprint === true])
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right', swapFootprint, change }, index) =>
+    [name, x, y, offset, scale, order ?? index, front, facing, swapFootprint === true, change?.light])
   return JSON.stringify(drawn(a)) === JSON.stringify(drawn(b))
 }
 
@@ -659,7 +659,7 @@ function quarterDepth(map: RoomPlacement, props: RoomSnapshot['props'], placed: 
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {},
-  effects: RoomSnapshot['effects'] = {}) {
+  effects: RoomSnapshot['effects'] = {}, show?: { index: number; state: PropState }) {
   const side = map.view === 'side'
   const height = map.version === 3 ? heightGrid(map) : null
   const orderDepth = map.view === 'quarter' && map.version >= 2 && map.props.length > 0
@@ -667,11 +667,17 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
   const placed = [...fixedWalls, ...map.props.flatMap((entry, index) => {
     const placedProp = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
     if (!placedProp) return []
-    const prop = entry.facing === 'left' ? mirroredProp(placedProp) : placedProp
+    const state = show?.index === index ? show.state : undefined
+    const picture = state && placedProp.stateImages?.[state]
+    const changed = picture && state === entry.change?.to
+    const shown = picture ? { ...placedProp, image: picture, layers: undefined } : placedProp
+    const source = entry.change?.light === (changed ? 'off' : 'on') ? { ...shown, light: undefined } : shown
+    const prop = entry.facing === 'left' ? mirroredProp(source) : source
     const [x, y] = roomPropFoot(map, [entry.x, entry.y], placedFootprint(entry, prop.footprint))
     const [dx, dy] = entry.offset ?? [0, 0]
-    return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
-      side ? (entry.front ? 1 : -2) : 0, 'prop', index, map.version === 3 ? heightLevel(map, entry.x, entry.y) * map.heightStep : 0)]
+    const body = sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
+      side ? (entry.front ? 1 : -2) : 0, 'prop', index, map.version === 3 ? heightLevel(map, entry.x, entry.y) * map.heightStep : 0)
+    return [entry.change?.light ? { ...body, switchedLight: true } : body]
   })]
   map.actors.forEach((entry, index) => {
     const actor = Object.hasOwn(actors, entry.asset) ? actors[entry.asset] : undefined

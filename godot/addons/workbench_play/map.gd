@@ -24,6 +24,7 @@ const BRIGHT_OUTSIDE_FADE: Array[float] = [0.68, 0.6176, 0.573, 0.5409, 0.518, 0
 const OUTSIDE_HASH := Vector2i(92821, 68917)
 # The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
 const LIGHT_API := 1
+const PROP_LIGHT_API := 1
 const LIGHT_ENERGY := 1.1
 const LIGHT_FLATTEN := 0.6
 # Raised floors and stairs (map version 3, design.md 7). Kept in sync with app/src/shared/maker/heightRules.json.
@@ -370,10 +371,14 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		if view == "quarter":
 			boxes.append(_depth_box(placed, cell, Vector2i(footprint), height))
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
-		if _lit and sprite.texture != null:
+		var switch_light = prop.get("change", {}).get("light")
+		if (_lit or switch_light != null) and sprite.texture != null:
 			var light := _add_light(sprite, meta.get("light"))
 			if light != null:
 				light.position.y -= height
+				if switch_light != null:
+					placed.light = light
+					light.enabled = switch_light == "off"
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
 	if not boxes.is_empty():
@@ -847,6 +852,9 @@ func show_prop_state(index: int, state: String) -> void:
 		var picture := _prop_texture(folder.path_join("states/%s.png" % state), meta.get("display") == "smooth")
 		if picture != null:
 			sprite.texture = picture
+			var light: PointLight2D = _placed_props[index].get("light")
+			if light != null and prop.change.to == state:
+				light.enabled = prop.change.light == "on"
 			var shade := sprite.get_node_or_null("FootShadow") as Sprite2D
 			if shade != null:
 				var pictures := _foot_shadow(meta, sprite)

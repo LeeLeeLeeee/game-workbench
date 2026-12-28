@@ -85,7 +85,7 @@ it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold an
     png(`assets/${name}/${name}.png`, width, 16, red)
     if (name !== 'bare') png(`assets/${name}/states/${state}.png`, width, 16, green)
     write(`assets/${name}/prop.json`, JSON.stringify({ footprint: [width / 16, 1], tileSize: 16, anchor: [width / 2, 16],
-      collision: { x: 0, y: 0, width, height: 16 }, ...(name !== 'bare' && { states: { [state]: { file: `states/${state}.png` } } }) }))
+      collision: { x: 0, y: 0, width, height: 16 }, ...(name !== 'bare' && { light: { at: [8, 4], color: '#ffbb55', radius: 48 }, states: { [state]: { file: `states/${state}.png` } } }) }))
   }
   for (const name of ['gem', 'key']) png(`assets/${name}/${name}.png`, 8, 8)
   const blocked = `${'.'.repeat(5)}##${'.'.repeat(5)}#...#...`
@@ -102,8 +102,8 @@ it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold an
       actorAssets: { knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] } },
       itemAssets: Object.fromEntries(['gem', 'key'].map((name) => [name, { file: `res://assets/${name}/${name}.png`, anchor: [4, 8] }])),
       props: [
-        { name: 'chest', x: 5, y: 8, order: 3, pass: 'block', change: { to: 'open', drop: { asset: 'gem' } } },
-        { name: 'jar', x: 12, y: 8, order: 4, pass: 'block', change: { to: 'broken', hp: 2, drop: { asset: 'key', role: 'key' } } },
+        { name: 'chest', x: 5, y: 8, order: 3, pass: 'block', change: { to: 'open', light: 'on', drop: { asset: 'gem' } } },
+        { name: 'jar', x: 12, y: 8, order: 4, pass: 'block', change: { to: 'broken', light: 'off', hp: 2, drop: { asset: 'key', role: 'key' } } },
         { name: 'bare', x: 16, y: 8, order: 5, pass: 'block', change: { to: 'broken' } }
       ],
       exits: [{ id: 'gate', cell: [19, 8], opens: 'switch', switch: 3 }]
@@ -112,11 +112,11 @@ it('W159 H1: opens a chest and breaks a jar for good, lets out what they hold an
   }
   const seen = run('change')
   const expected = {
-    before: { chest: 'red', chestPass: 'block', jar: 'red', gate: 'block' },
-    opened: { chest: 'green', chestPass: 'block', gate: 'walk', drop: [4, 8], swung: false, waiting: 1 },
-    gem: 1, hit: { jar: 'red', pass: 'block' }, broken: { jar: 'green', pass: 'walk', solid: false, drop: [12, 8] }, keys: 1,
+    before: { lights: [false, true], chest: 'red', chestPass: 'block', jar: 'red', gate: 'block' },
+    opened: { lights: [true, true], chest: 'green', chestPass: 'block', gate: 'walk', drop: [4, 8], swung: false, waiting: 1 },
+    gem: 1, hit: { lights: [true, true], jar: 'red', pass: 'block' }, broken: { lights: [true, false], jar: 'green', pass: 'walk', solid: false, drop: [12, 8] }, keys: 1,
     bare: { picture: 'red', pass: 'walk' },
-    again: { chest: 'green', jar: 'green', jarPass: 'walk', gate: 'walk', waiting: 0 }, left: 2
+    again: { lights: [true, false], chest: 'green', jar: 'green', jarPass: 'walk', gate: 'walk', waiting: 0 }, left: 2, fresh: [false, true]
   }
   for (const view of ['side', 'top-down', 'quarter']) expect.soft(seen[view], view).toEqual(expected)
 })

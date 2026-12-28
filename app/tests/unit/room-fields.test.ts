@@ -7,7 +7,9 @@ import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { createBlankRoom, openRoom, sameRegisteredRoom } from '../../src/main/maker/roomEditor'
 import { readMapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { emptyRoom, sameRoomPlacementIgnoringTerrainLabels, type RoomPlacement } from '../../src/shared/maker/room'
-import { roomFrame, roomSceneLayout, roomSprites } from '../../src/shared/maker/room'
+import { roomImage } from '../../src/shared/maker/roomGround'
+import { roomLights } from '../../src/shared/maker/roomLight'
+import { samePreviewProps, roomFrame, roomSceneLayout, roomSprites } from '../../src/shared/maker/room'
 import { resizeRoom } from '../../src/shared/maker/roomResize'
 import { turnedRoom, turnRoomPixel } from '../../src/shared/maker/roomTurn'
 import { roomChangeSummary } from '../../src/shared/maker/roomVersions'
@@ -203,4 +205,27 @@ it('draws both versions at their own anchors and restarts delayed layers togethe
   const timing = { delay: 40, cycle: 200, resolution: 1, still: 0 }
   expect([0, 40, 99, 100, 140, 240].map(ms => propLayerFrame([60, 100], ms, false, timing))).toEqual([-1, 0, 0, 1, -1, 0])
   expect(propLayerFrame([60, 100], 240, true, timing)).toBe(-1)
+})
+
+it('previews both lamp states per placement, including mirrored props and top-down rooms without a backdrop', () => {
+  const image = roomImage(16, 16), flipped = roomImage(16, 16)
+  flipped.data[0] = 99
+  const props = { lamp: { image, footprint: [1, 1], anchor: [8, 16], stateImages: { flipped },
+    light: { at: [3, 4], color: '#ffbb55', radius: 48 } } } satisfies import('../../src/shared/maker/room').RoomSnapshot['props']
+  const lamp = { name: 'lamp', x: 2, y: 3, change: { to: 'flipped' as const } }
+  const map: RoomPlacement = { ...flat, view: 'top-down', backdrop: undefined, props: [
+    { ...lamp, facing: 'left', change: { ...lamp.change, light: 'on' } },
+    { ...lamp, x: 4, change: { ...lamp.change, light: 'off' } }, { ...lamp, x: 6 }
+  ] }
+  const draw = (index: number) => roomSprites(map, props, {}, undefined, [], {}, {}, { index, state: 'flipped' })
+  const original = roomSprites(map, props), on = draw(0), off = draw(1)
+  expect(roomLights(original, map.view)).toHaveLength(2)
+  expect(roomLights(on, map.view)).toHaveLength(3)
+  expect(roomLights(off, map.view)).toHaveLength(1)
+  expect(roomLights(draw(2), map.view)).toHaveLength(2)
+  expect(roomLights(on, map.view, false)).toHaveLength(2)
+  expect(roomLights(off, map.view, false)).toHaveLength(0)
+  expect(on[0].prop.image.data[15 * 4]).toBe(99)
+  expect(on[0].prop.light?.at).toEqual([13, 4])
+  expect(samePreviewProps(map.props, map.props.map(p => ({ ...p, change: lamp.change })))).toBe(false)
 })

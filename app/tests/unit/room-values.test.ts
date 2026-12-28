@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets/mapPictures'
+import { propLightOldMessage, roomValuesProblem, valuesLoaderOldMessage } from '../../src/main/assets/mapPictures'
 import { newPropChange } from '../../src/shared/maker/prop'
 import { readMapOutput, readMapPictures, roomActorNames, roomItemNames, writeMapOutput, type EditableMap, type MapOutput, type MapPicture, type MapSettings } from '../../src/shared/maker/map'
 import { roomPropNames } from '../../src/main/maker/roomMaterialRevisions'
@@ -53,11 +53,11 @@ it('W159: reads how a picture repeats, is cut, flows and passes', () => {
 
 it('W159 H1: reads what makes a prop change and what it leaves, and refuses other values', () => {
   const withChange = (change: unknown) => room({ props: [{ name: 'chest', x: 1, y: 1, change }] })
-  for (const change of [{ to: 'open' }, { to: 'broken', by: 'hit', hp: 99, pass: 'walk' }, { to: 'flipped', by: 'use', pass: 'platform', drop: { asset: 'gem' } },
+  for (const change of [{ to: 'open', light: 'on' }, { to: 'broken', light: 'off' }, { to: 'open' }, { to: 'broken', by: 'hit', hp: 99, pass: 'walk' }, { to: 'flipped', by: 'use', pass: 'platform', drop: { asset: 'gem' } },
     { to: 'open', drop: { asset: 'gold', role: 'key' } }]) {
     expect(withChange(change)?.props[0], JSON.stringify(change)).toEqual({ name: 'chest', x: 1, y: 1, change })
   }
-  for (const change of [{}, null, 'open', { to: 'closed' }, { to: 'open', by: 'touch' }, { to: 'broken', hp: 0 }, { to: 'broken', hp: 100 }, { to: 'broken', hp: 1.5 },
+  for (const change of [{ to: 'open', light: true }, { to: 'open', light: 'dim' }, {}, null, 'open', { to: 'closed' }, { to: 'open', by: 'touch' }, { to: 'broken', hp: 0 }, { to: 'broken', hp: 100 }, { to: 'broken', hp: 1.5 },
     { to: 'open', pass: 'fly' }, { to: 'open', drop: 'gem' }, { to: 'open', drop: { asset: '' } }, { to: 'open', drop: { asset: 'gem', role: 'treasure' } }]) {
     expect(withChange(change), JSON.stringify(change)).toBeNull()
   }
@@ -113,6 +113,10 @@ it('W159: asks for the app add-on only when a room holds a new value', () => {
     }
     loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 1\n')
     expect(roomValuesProblem(game, map({ backdrop: '#102030' }))).toBeUndefined()
+    const lamp = map({ props: [{ name: 'lamp', x: 1, y: 1, change: { to: 'flipped', light: 'off' } }] })
+    expect(roomValuesProblem(game, lamp)).toBe(propLightOldMessage)
+    loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 1\nconst PROP_LIGHT_API := 1\n')
+    expect(roomValuesProblem(game, lamp)).toBeUndefined()
     const dim = map({ pictures: [{ ...picture, brightness: 50 }] })
     expect(roomValuesProblem(game, dim)).toBe(valuesLoaderOldMessage)
     loader('const PICTURE_API := 1\nconst ROOM_VALUES_API := 2\n')

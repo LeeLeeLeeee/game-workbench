@@ -19,7 +19,7 @@ import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { stitchGround } from '../../../shared/maker/roomStitch'
-import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomPreview, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkAfter, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { paintRoomTerrain, pinPropOrders, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomPreview, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkAfter, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { areaCorners, canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
@@ -636,6 +636,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const directionChoices = stair && map.version === 3 ? stairChoices(map, stair.cell) : []
   const [wallSkipped, setWallSkipped] = useState<string[]>([])
   const [item, setItem] = useState<RoomItem | null>(null)
+  const [showChange, setShowChange] = useState(false)
+  const pickedState = item?.kind === 'prop' ? map.props[item.index]?.change?.to : undefined
+  useEffect(() => setShowChange(false), [item, tool, pickedState])
   const [hoverItem, setHoverItem] = useState<RoomItem | null>(null)
   /** Two or more props or items picked together with Shift; `item` is empty then. */
   const [group, setGroup] = useState<RoomItem[]>([])
@@ -857,6 +860,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }, [motionPending, motionRequest])
   const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && missingLoaderFeature('groundMotion')
+  const needsPropLightAddon = missingLoaderFeature('propLight') && map.props.some(prop => prop.change?.light)
   const needsRoomEffectsAddon = !!map.effects?.length && missingLoaderFeature('roomEffects')
   const needsArrivalAddon = missingLoaderFeature('roomArrival') && (map.goal?.item === null || map.goal?.state || map.goal?.effect || map.goal?.hide || map.exits.some(exit => exit.arrival || exit.markerEffect))
   const needsRoomGoalAddon = missingLoaderFeature('roomGoal') && (!!map.goal || !!map.items?.some((item) => item.pickup === false || item.still))
@@ -869,6 +873,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(tool === 'picture' ? ['pictures' as const] : []),
     ...(needsPropLayerAddon ? ['propLayers' as const] : []),
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
+    ...(needsPropLightAddon ? ['propLight' as const] : []),
     ...(needsRoomEffectsAddon ? ['roomEffects' as const] : []),
     ...(map.goal?.showMs && missingLoaderFeature('goalTime') ? ['goalTime' as const] : []),
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
@@ -890,6 +895,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     !!ownRoomLoader && tool === 'picture' && missingLoaderFeature('pictures') && '게임의 방 로더가 방 그림을 지원하는지 확인할 수 없습니다.',
     needsPropLayerAddon && 'Godot에서는 지금 정지 그림',
     needsGroundMotionAddon && '게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)',
+    needsPropLightAddon && (ownRoomLoader ? '게임의 방 로더가 소품의 빛 전환을 지원하는지 확인할 수 없습니다.' : '소품이 바뀔 때 빛을 켜거나 끄려면 애드온을 올려 주세요'),
     needsRoomEffectsAddon && (ownRoomLoader ? '게임의 방 로더가 이펙트를 지원하는지 확인할 수 없습니다.' : '게임에서 방 이펙트가 보이지 않음'),
     needsArrivalAddon && (ownRoomLoader ? '게임의 방 로더가 도착 연출을 지원하는지 확인할 수 없습니다.' : '게임에서 도착 목표와 연출을 쓰려면 애드온을 올려 주세요'),
     needsRoomGoalAddon && (ownRoomLoader ? '게임의 방 로더가 방 목표와 장식 아이템을 지원하는지 확인할 수 없습니다.' : '게임에서는 지금 방 목표가 없고 장식 아이템도 주워짐'),
@@ -2273,8 +2279,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? draggedPickup?.at ?? pictureMove?.at
   const visual = useMemo(() => transient === map ? stageMap : r ? turnView(transient)
     : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient, [transient, map, stageMap, flatView, r, turnView])
-  const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, preview, wallSprites, initial.items, initial.effects),
-    [visual, stageMap, sprites, initial.props, initial.actors, initial.items, initial.effects, preview, wallSprites])
+  const goal = map.goal ?? goalDraft ?? undefined
+  const arrival = tool === 'goal' ? goal : tool === 'exit' ? exit?.arrival : undefined
+  const goalProp = goalPropIndex(map.props, arrival?.prop)
+  const showingProp = tool === 'place' && item?.kind === 'prop' && showChange
+  const showIndex = showingProp ? item.index : goalProp
+  const showState = showingProp ? pickedState : goalShow.showing ? arrival?.state : undefined
+  const displayed = useMemo(() => visual === stageMap && !showState ? sprites
+    : roomSprites(visual, initial.props, initial.actors, preview, wallSprites, initial.items, initial.effects, showState ? { index: showIndex, state: showState } : undefined),
+    [visual, stageMap, sprites, initial.props, initial.actors, initial.items, initial.effects, preview, wallSprites, showIndex, showState])
   const routeMap = useMemo(() => paths && transient !== map ? withPropBlocks(transient, initial.props) : checked,
     [paths, transient, map, initial.props, checked])
   const unreachable = useMemo((): Point[] | undefined => r ? reachability?.cells.map(viewCell) : reachability?.cells, [r, reachability, viewCell])
@@ -2298,7 +2311,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const lit = roomLit(map) || sunPull !== null
   const savedBrightness = roomLit(map) ? map.brightness ?? 100 : 100
   const brightness = sunPull ?? savedBrightness
-  const stageLights = useMemo(() => lit ? roomLights(floorSprites, map.view) : noLights, [lit, map.view, floorSprites])
+  const stageLights = useMemo(() => roomLights(floorSprites, map.view, lit), [lit, map.view, floorSprites])
   const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : roomOrigin
   const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width, height]
   const emptySpace = useMemo(() => {
@@ -2492,9 +2505,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const [x, y] = dropPicture(pictureDrop, size, [width, height])
     return <img className="room-picture-ghost" alt="" src={image} style={{ left: x * zoom, top: y * zoom, width: size[0] * zoom, height: size[1] * zoom }} />
   })()
-  const goal = map.goal ?? goalDraft ?? undefined
-  const arrival = tool === 'goal' ? goal : tool === 'exit' ? exit?.arrival : undefined
-  const goalProp = goalPropIndex(map.props, arrival?.prop)
   const destination = !goalShow.showing || !arrival ? undefined : tool === 'exit' ? exit?.cell : goal?.area
   const toCell = destination && viewCell([destination[0] + Math.floor((destination[2] ?? 1) / 2), destination[1] + Math.floor((destination[3] ?? 1) / 2)])
   const spot = toCell && roomCellFoot(stageMap, toCell)
@@ -2551,10 +2561,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         const shadow = roomFootShadow(visual, initial, frame.sprites[i], floor.ground)
         if (goalShow.showing && arrival?.hide && center && kind === 'actor' && map.actors[index]?.tag === 'player') return null
         const animate = goalShow.showing && kind === 'prop' && index === goalProp
-        const changed = animate && arrival?.state ? prop.stateImages?.[arrival.state] : undefined
-        const picture = changed ? <RoomBitmap display={prop.display} key={key} image={map.props[index].facing === 'left' ? mirroredRoomImage(changed) : changed}
-          zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
-        : animate && !arrival?.state && prop.goalMotion ? <RoomLayeredProp display={prop.display} key={`${key}:goal`} layers={[prop.goalMotion]}
+        const picture = animate && !arrival?.state && prop.goalMotion ? <RoomLayeredProp display={prop.display} key={`${key}:goal`} layers={[prop.goalMotion]}
           fallback={spriteImages[i]} sourceWidth={prop.image.width} sourceHeight={prop.image.height} clock={goalShow.clock} playing x={x} y={y} at={at} zoom={zoom}
           opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
         : layers
@@ -3675,7 +3682,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
-              {tool === 'place' && item ? <RoomItemFields onTalk={setTalkOpen} key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
+              {tool === 'place' && item ? <RoomItemFields changePreview={{ showing: showChange, toggle: () => setShowChange(value => !value) }}
+                onTalk={setTalkOpen} key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
             pickupEffect={item.kind === 'item' && <PickupEffect query={pickups} room={initial} gameId={gameId} asset={map.items?.[item.index]?.asset}
               disabled={locked} onNotice={setNotice} preview={id => setFlash(id && selectedSprite ? {
                 id, start: performance.now(), index: item.index, at: pickupCenter(selectedSprite, showMotion ? motionClock.time() : undefined)

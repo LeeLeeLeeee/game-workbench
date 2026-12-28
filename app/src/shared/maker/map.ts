@@ -516,6 +516,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const reward = (value: unknown) => isRecord(value) && itemName(value.asset) && (value.role === undefined || value.role === 'key')
   const propChange = (value: unknown) => isRecord(value) && PROP_STATES.some((state) => state === value.to) &&
     (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
+    (value.light === undefined || value.light === 'on' || value.light === 'off') &&
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
   const spawnList = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
     integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0

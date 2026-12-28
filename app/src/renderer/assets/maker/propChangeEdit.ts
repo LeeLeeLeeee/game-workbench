@@ -9,13 +9,18 @@ export const changeBy = (change: PropChange): 'use' | 'hit' => change.by ?? (cha
 export function withPropChange<T extends Placement>(room: T, index: number, change: PropChange | undefined): T {
   return { ...room, props: room.props.map((prop, at) => {
     if (at !== index) return prop
+    if (change) return { ...prop, change }
     const { change: _, ...rest } = prop
-    return change ? { ...rest, change } : rest
+    return rest
   }) }
 }
 
 /** Another look to change to: what it holds stays, how it changes starts over. */
-export const changeTo = (change: PropChange | undefined, to: PropState): PropChange => ({ to, ...(change?.drop && { drop: change.drop }) })
+export const changeTo = (change: PropChange | undefined, to: PropState): PropChange => ({ to, ...(change?.light && { light: change.light }), ...(change?.drop && { drop: change.drop }) })
+
+export function withChangeLight({ light: _, ...change }: PropChange, light: PropChange['light']): PropChange {
+  return light ? { ...change, light } : change
+}
 
 /** 'use' or 'hit', written only when it differs from what the look does by itself. */
 export function changedBy({ by: _, hp, ...change }: PropChange, by: 'use' | 'hit'): PropChange {

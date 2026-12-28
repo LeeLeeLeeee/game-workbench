@@ -35,6 +35,8 @@ export const isPropAnimation = (value: unknown): value is PropAnimation => isIte
 /** What makes a placed prop change in play, and what comes of it (map.json `props[].change`). It never changes back. */
 export interface PropChange {
   to: PropState
+  /** Light after the change. Starts opposite. Missing keeps the original light. */
+  light?: 'on' | 'off'
   /** 'use': ↑ or Z in front of it. 'hit': an attack. Missing: 'hit' to break it, else 'use'. */
   by?: 'use' | 'hit'
   /** What it withstands when hit, 1–99. Missing: 1. */
