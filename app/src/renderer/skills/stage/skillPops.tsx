@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { damageForGroup } from '../../../shared/arenaCombat'
 import { attackBoxes } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, type CombatSettings } from '../../../shared/play/types'
-import { allowedAttach, ATTACH_LABEL, defaultAttach, effectLayers, effectNeedsContact, type EffectAttach, type EffectFile, type SkillEffect, type SkillFile, type SkillSound, type SkillStaging } from '../../../shared/playAssets'
+import { allowedAttach, ATTACH_LABEL, defaultAttach, effectLayers, effectNeedsContact, sheetLoops, type EffectAttach, type EffectFile, type SkillEffect, type SkillFile, type SkillSound, type SkillStaging } from '../../../shared/playAssets'
 import { FEEDBACK_KINDS, FEEDBACK_LABEL, newFeedback, nextPieceId, replacedDefaults, RESULT_LABEL, type FeedbackKind, type FeedbackTrigger, type PreviewResult } from '../../../shared/skillFeedback'
 import * as edit from '../../../shared/skillStage'
 import type { FrameIntent, MotionView, PlayAssetList } from '../../../shared/types'
@@ -11,6 +11,9 @@ import { weaponTip } from '../../../shared/weapon'
 import { StageNumber } from '../../assets/character/pointer'
 import { useSoundAudio } from '../../assets/sound/useSoundAudio'
 import { CONTACT_TRIGGER } from '../SkillTrack'
+import { effectSheetKey } from '../../gym/playDraw'
+import { suggested } from './EffectCuts'
+import { swingEffect, type Fight } from './skillFight'
 import { PicturePop } from './PicturePop'
 import { PictureSetPop } from './PictureSetPop'
 import { editPiece, EventPop, PiecePop, soundOf } from './piecePops'
@@ -98,6 +101,7 @@ export function HitPop({ skill, change, children }: { skill: SkillFile; change: 
 }
 
 export interface PopContext {
+  fight: Fight; sheets: ReadonlyMap<string, ImageBitmap>; seek: (clock: number) => void
   skill: SkillFile; change: Change; close: () => void; result: PreviewResult
   durations: readonly number[]; hitAt: number | null
   plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; gameId: string
@@ -143,14 +147,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
       </HitPop>
     }
     case 'add': {
-      if (what.what === 'effect') return <PicturePop title="붙일 이펙트" plays={plays} none={false} onPick={(id) => {
-        const effect = id && effects.get(id)
-        close()
-        if (!effect || skill.effects.length >= 16) return
-        const trail = effect.style === 'trail'
-        const made: SkillEffect = { effect: effect.id, at: trail ? 'start' : 'hit', frame: skill.hitFrame, when: trail ? 'always' : 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }
-        change((now) => ({ ...now, effects: [...now.effects, what.at === null ? made : edit.moveEffect(made, what.at, durations, hitAt, now.hitFrame)] }))
-      }} />
+      if (what.what === 'effect') return <AddEffect key={what.at} context={context} at={what.at} />
       return <SoundList gameId={context.gameId} sounds={sounds} onPick={(sound) => {
         close()
         const made: SkillSound = { sound, at: 'hit', frame: skill.hitFrame, when: 'hit', volume: 100 }
@@ -174,6 +171,36 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
     case 'set': return <PictureSetPop skill={skill} plays={plays} effects={effects} onPut={(next) => { close(); change(() => next) }} />
     default: return null
   }
+}
+
+function AddEffect({ context, at }: { context: PopContext; at: number | null }) {
+  const { skill, effects, plays, durations, hitAt, close, change, seek, sheets, fight } = context
+  const [picked, pick] = useState<string>()
+  const effect = picked && effects.get(picked)
+  const add = (ref: SkillEffect) => {
+    close()
+    change(now => now.effects.length >= 16 ? now : { ...now, effects: [...now.effects, ref] })
+    seek(hitAt ?? edit.cutStarts(durations)[skill.hitFrame])
+  }
+  if (!effect) return <PicturePop title="붙일 이펙트" plays={plays} none={false} onPick={pick} />
+  const hit: SkillEffect = { effect: effect.id, at: 'hit', frame: skill.hitFrame, when: 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }
+  const swing = () => {
+    const layers = effectLayers(effect).filter(one => !one.hidden)
+    const layer = layers[0]
+    const sheet = layers.length === 1 && layer.style === 'sheet' && !sheetLoops(layer.sheet, layer.lasts) ? layer.sheet : null
+    const image = sheet && sheets.get(effectSheetKey(effect.id, sheet.file))
+    add(swingEffect(skill, effect, fight, durations.length, sheet && image ? suggested(image, sheet) : null))
+  }
+  return <div className="ss-pop-column">
+    <span className="cs-pop-text">{effect.name} · 언제 보일까요?</span>
+    <div className="ss-pop-row">
+      {attackBoxes(skill).length > 0 && word('휘두를 때', swing)}
+      {word('맞았을 때', () => add(hit))}
+      {at !== null && word('놓은 시점', () => add(edit.moveEffect(hit, at, durations, hitAt, skill.hitFrame)))}
+      {effect.style === 'trail' && word('동작 시작', () => add({ ...hit, at: 'start', when: 'always' }))}
+      {word('다시 고르기', () => pick(undefined))}
+    </div>
+  </div>
 }
 
 /** The list reads its own sounds while it is open: the stage only has the ones the skill already plays. */

@@ -4,7 +4,7 @@ import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/are
 import { attackBoxes, castLead, castLength, directReach, shotsOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatBox, type CombatScene, type CombatView, type SkillFile } from '../../../shared/play/types'
 import { effectLayers, effectNeedsContact, type EffectFile, type EffectLayer, type SheetSpec, type SkillEffect } from '../../../shared/playAssets'
-import { cutStarts, moveEffect, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
+import { cutStarts, EFFECT_OFFSET, moveEffect, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
 import type { PreviewResult } from '../../../shared/skillFeedback'
 import { STATUS_END_MS, type SkillStatus } from '../../../shared/status/status'
 import { combatEffectEvents } from '../../gym/combatPlayback'
@@ -56,6 +56,19 @@ export function effectPeak(skill: SkillFile, ref: SkillEffect, fight: Fight, lay
     : when === 'hit' && ref.at === 'hit' ? { delayMs: match.delayMs || undefined }
     : { at: 'frame', frame: match.frame, when, delayMs: match.delayMs || undefined }
   return { hit, picked, delay, match, move } as const
+}
+
+/** A swing starts even on a miss. Align a single sheet just like the manual peak button. */
+export function swingEffect(skill: SkillFile, effect: EffectFile, fight: Fight, cuts: number, peak: number | null): SkillEffect {
+  const boxes = attackBoxes(skill)
+  const { x, y, width, height } = (boxes.find(b => b.from <= skill.hitFrame && skill.hitFrame <= b.to) ?? boxes[0])?.box ?? skill.hitbox
+  const offset = (value: number) => Math.max(-EFFECT_OFFSET, Math.min(EFFECT_OFFSET, Math.round(value)))
+  const ref: SkillEffect = { effect: effect.id, at: 'frame', frame: skill.hitFrame, when: 'always', attach: 'attacker',
+    offsetX: offset(x + width / 2), offsetY: offset(y + height / 2), scale: 1, flip: true }
+  const layer = effectLayers(effect).find(one => !one.hidden)
+  if (peak === null || layer?.style !== 'sheet' || layer.trigger !== 'inherit') return ref
+  const { move } = effectPeak(skill, ref, fight.forPeaks?.() ?? fight, layer, peak, cuts)
+  return { ...ref, ...move, peak: { layer: layer.id, frame: peak } }
 }
 
 /** Only a deliberate drag changes the distance to preserve on later timing edits. */

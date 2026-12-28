@@ -20,7 +20,7 @@ export function EffectCuts(props: Props) {
   })
 }
 
-function suggested(image: ImageBitmap, sheet: SheetSpec) {
+export function suggested(image: ImageBitmap, sheet: SheetSpec) {
   const { frameWidth: w, frameHeight: h } = sheet
   const canvas = document.createElement('canvas')
   canvas.width = w
