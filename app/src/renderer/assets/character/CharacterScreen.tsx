@@ -242,7 +242,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     return own.some((skill) => skill.id === id) ? id : undefined
   }
   const armed = hero ? armedSkill(settings, skills) : undefined
-  const plainAttacks = rules.plainDistances(skills, tag, cell)
+  const plainAttacks = rules.plainDistances(skills, tag, cell, character.motions)
   const phases = tag === 'boss' ? settings.phases ?? [] : []
   const shownPhase = Math.min(phase, phases.length)
   const attacks = rules.distancesOf(settings, shownPhase, plainAttacks)
@@ -696,7 +696,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     if (place !== 'band') return
     const index = Number(at)
     const skill = skillOf(id) ?? (await window.wb.listPlayAssets(gameId).catch(() => null))?.skills.find((entry) => entry.id === id)?.skill
-    const near = skill ? rules.closeReach(skill, cell) : undefined
+    const near = skill ? rules.closeReach(skill, cell, character.motions) : undefined
     save.commit((current) => {
       const before = rules.distancesOf(current, shownPhase, bands), next = rules.putAtDistance(before, index, id, reach, near)
       const wanted = before[index]?.to ?? reach

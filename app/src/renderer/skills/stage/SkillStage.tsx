@@ -676,7 +676,7 @@ export function SkillStage(props: SkillStageProps) {
           {before && keep('한 번 더 맞기', () => change((from) => ({ ...from, hitboxes: attackBoxes(from).map((one) => one.id !== entry.id ? one : { ...one, group: joined ? Math.max(...boxes.map(({ group }) => group)) + 1 : before.group }) })), !joined)}
           {act('상자 하나 더', () => change((from) => edit.addBox(from, beside, Math.min(entry.to + 1, durations.length - 1))))}
           {act('같은 공격에 하나 더', () => change((from) => edit.addBox(from, beside, entry.from, entry.group)))}
-          {entry.from !== entry.to && entry.from <= cut && cut <= entry.to && act(`${cut + 1}번 컷만 따로`, () => change((from) => ({ ...from, hitboxes: splitBox(attackBoxes(from), entry.id, cut) })))}
+          {entry.from !== entry.to && entry.from <= cut && cut <= edit.cutAt(durations, end - 1) && act(`${cut + 1}번 컷만 따로`, () => change((from) => ({ ...from, hitboxes: splitBox(attackBoxes(from), entry.id, cut, durations) })))}
           {(many || way === 'dash') && act('빼기', () => cutBox(entry.id))}
         </>
       }

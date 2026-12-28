@@ -32,6 +32,33 @@ describe('the bands of the timeline', () => {
     expect(boxEnd(short.hitboxes![0], stage.cutStarts([60, 320, 70, 100]))).toBe(450)
     expect(boxEnd(short.hitboxes![0], stage.cutStarts(cuts))).toBe(480)
   })
+  it('takes cuts shorter than the least time whole', () => {
+    const cuts = [20, 20, 20, 20], skill = strike(), id = skill.hitboxes![0].id
+    for (const by of [-10, -1, 1, 5]) expect(stage.dragHitEnd(skill, id, cuts, by, 6)).toBe(skill)
+    const two = stage.setBoxCuts(skill, id, 2, 3, 4)
+    expect(stage.dragHitEnd(two, id, cuts, -20, 6).hitboxes).toEqual(skill.hitboxes)
+    expect(stage.dragHitEnd(skill, id, [60, 320, 20, 240], 30, 6).hitboxes![0]).toMatchObject({ from: 2, to: 3, hitMs: 50 })
+  })
+  it('keeps the end when the start moves, and steps the end from where it is', () => {
+    const cuts = [60, 320, 240, 100], skill = strike(), id = skill.hitboxes![0].id, short = stage.setHitMs(skill, id, 100)
+    const earlier = valid(stage.setHitStart(short, id, 1, cuts))
+    expect(earlier.hitboxes![0]).toMatchObject({ from: 1, to: 2, hitMs: 420 })
+    expect(stage.setHitStart(earlier, id, 2, cuts).hitboxes).toEqual(short.hitboxes)
+    expect(stage.setHitStart(stage.setHitMs(earlier, id, 100), id, 2, cuts).hitboxes![0]).toMatchObject({ from: 1, hitMs: 100 })
+    expect(stage.setHitStart(skill, id, 1, cuts).hitboxes).toEqual(stage.setBoxCuts(skill, id, 1, 2, 4).hitboxes)
+    expect(stage.stepHitEnd(short, id, cuts, -1)).toBe(short)
+    expect(stage.stepHitEnd(short, id, cuts, 1).hitboxes).toEqual(skill.hitboxes)
+    expect(stage.stepHitEnd(skill, id, cuts, 1).hitboxes![0].to).toBe(3)
+    expect(stage.stepHitEnd(earlier, id, cuts, -1).hitboxes![0]).toEqual({ ...skill.hitboxes![0], from: 1, to: 1 })
+  })
+  it.each([1, 2, 3])('finds the hit of a shortened dash from a miss, with the marked cut at %i', hitFrame => {
+    const cuts = [100, 100, 100, 200], rush = dash(), rules = arenaRules('side', DEFAULT_SCENE)
+    const skill = valid({ ...rush, activeStart: 1, activeEnd: 3, hitFrame, hitboxes: [{ ...rush.hitboxes![0], from: 1, to: 3, hitMs: 60 }],
+      combat: { ...rush.combat!, dashDistance: 120, dashMs: 300 } })
+    const fight = (result: 'hit' | 'miss') => runFight({ skill, durations: cuts, view: 'side', rules, gap: standing(skill, result, rules, false, cuts), result, enemy: false, pointer: null })
+    expect(fight('hit').outcome).toBe('hit')
+    expect(fight('miss').forPeaks!().hitAt).toBe(fight('hit').hitAt)
+  })
   it('ends damage on the exact millisecond without shortening a dash', () => {
     const trial = (skill: SkillFile, ms: number | null, arrival: number) => {
       const attack = valid(stage.setHitMs(skill, skill.hitboxes![0].id, ms))

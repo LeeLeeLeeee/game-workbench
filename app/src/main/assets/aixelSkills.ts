@@ -32,12 +32,13 @@ export function movedSkillTimes(skill: Skill, at: FrameAt, before: readonly numb
   return [
     { label: '맞는 컷', from: raw.hitFrame, to: raw.hitFrame },
     { label: '발동 구간', from: raw.activeStart, to: raw.activeEnd },
-    ...boxes.map((box, index) => ({ label: '타격 영역 ' + (index + 1), from: box.from, to: box.to }))
-  ].flatMap(({ label, from, to }) => {
+    ...boxes.map((box, index) => ({ label: '타격 영역 ' + (index + 1), from: box.from, to: box.to, hitMs: box.hitMs }))
+  ].flatMap(({ label, from, to, hitMs }: { label: string; from: unknown; to: unknown; hitMs?: unknown }) => {
     const moved = typeof from === 'number' && typeof to === 'number' ? moveRange(at, from, to) : null
     if (!moved || typeof from !== 'number' || typeof to !== 'number') return []
-    const game: [number, number] = [sum(before, from), sum(before, to + 1)]
-    const bundle: [number, number] = [sum(after, moved.from), sum(after, moved.to + 1)]
+    const span = (ms: readonly number[], first: number, last: number): [number, number] =>
+      [sum(ms, first), Math.min(sum(ms, last + 1), sum(ms, first) + (typeof hitMs === 'number' ? hitMs : Infinity))]
+    const game = span(before, from, to), bundle = span(after, moved.from, moved.to)
     return game[0] === bundle[0] && game[1] === bundle[1] ? [] : [{ label: label + ' · ' + skill.name, game, bundle }]
   })
 }

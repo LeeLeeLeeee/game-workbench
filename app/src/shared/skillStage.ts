@@ -134,12 +134,12 @@ export function setBoxCuts(skill: SkillFile, id: string, from: number, to: numbe
 
 /** A blank value follows the cuts, including later changes made by Paint. */
 export function setHitMs(skill: SkillFile, id: string, ms: number | null): SkillFile {
+  const hitMs = ms === null ? undefined : Math.max(MIN_HIT_MS, Math.round(ms))
+  if (attackBoxes(skill).find((entry) => entry.id === id)?.hitMs === hitMs) return skill
   return { ...skill, hitboxes: attackBoxes(skill).map((entry) => {
     if (entry.id !== id) return entry
-    const next = { ...entry }
-    if (ms === null) delete next.hitMs
-    else next.hitMs = Math.max(MIN_HIT_MS, Math.round(ms))
-    return next
+    const { hitMs: _old, ...next } = entry
+    return hitMs === undefined ? next : { ...next, hitMs }
   }) }
 }
 
@@ -147,12 +147,32 @@ export function dragHitEnd(skill: SkillFile, id: string, cuts: number[], by: num
   const entry = attackBoxes(skill).find(box => box.id === id)
   if (!entry) return skill
   const starts = cutStarts(cuts), start = starts[entry.from]
-  const at = clamp(Math.round(boxEnd(entry, starts) + by), start + MIN_HIT_MS, starts[cuts.length])
+  const at = clamp(Math.round(boxEnd(entry, starts) + by), start, starts[cuts.length])
   const edge = Math.max(entry.from + 1, nearestEdge(cuts, at))
-  const whole = Math.abs(starts[edge] - at) <= snapMs || at >= starts[cuts.length]
-  const to = whole ? edge - 1 : cutAt(cuts, at - 1)
+  // Cuts shorter than the least time can only be taken whole.
+  const whole = Math.abs(starts[edge] - at) <= snapMs || at >= starts[cuts.length] || (at < start + MIN_HIT_MS && starts[edge] <= start + MIN_HIT_MS)
+  const ms = Math.max(MIN_HIT_MS, at - start), to = whole ? edge - 1 : cutAt(cuts, start + ms - 1)
   const next = to === entry.to ? skill : setBoxCuts(skill, id, entry.from, to, cuts.length)
-  return setHitMs(next, id, whole ? null : at - start)
+  return setHitMs(next, id, whole ? null : ms)
+}
+
+/** An arrow key takes the end to the next cut edge from where it is, never the other way. */
+export function stepHitEnd(skill: SkillFile, id: string, cuts: number[], by: number): SkillFile {
+  const entry = attackBoxes(skill).find(box => box.id === id)
+  if (!entry) return skill
+  const starts = cutStarts(cuts), end = boxEnd(entry, starts)
+  const edge = by > 0 ? starts.findIndex(start => start > end) : starts.findLastIndex(start => start < end)
+  return edge <= entry.from ? skill : setHitMs(setBoxCuts(skill, id, entry.from, edge - 1, cuts.length), id, null)
+}
+
+/** Moving the start leaves the end where it is. */
+export function setHitStart(skill: SkillFile, id: string, from: number, cuts: number[]): SkillFile {
+  const entry = attackBoxes(skill).find(box => box.id === id)
+  if (!entry) return skill
+  const starts = cutStarts(cuts), first = clamp(from, 0, cutAt(cuts, boxEnd(entry, starts) - 1))
+  if (first === entry.from) return skill
+  const next = setBoxCuts(skill, id, first, entry.to, cuts.length)
+  return entry.hitMs === undefined ? next : setHitMs(next, id, starts[entry.from] + entry.hitMs - starts[first])
 }
 
 export const nextId = (used: readonly { id: string }[], stem: string): string => {

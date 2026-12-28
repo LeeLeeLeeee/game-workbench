@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { movedSkillTimes } from '../../src/main/assets/aixelSkills'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import {
   createBlankRoom, findAixelRooms, keepRoomDraft, openRoom, publishRoom, refreshAixelRoom, saveRoom
@@ -991,6 +992,13 @@ it('preserves a box time when Paint shortens its cut below the saved limit and l
     expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} }).status).toBe('updated')
     expect(readFileSync(path, 'utf8')).toBe(bytes)
   }
+})
+
+it('tells the time a shortened box really hits when a cut changes', () => {
+  const raw = { hitFrame: 1, activeStart: 1, activeEnd: 1, hitboxes: [{ from: 1, to: 1, hitMs: 100 }] }
+  const boxes = (after: number[]) => movedSkillTimes({ path: '', id: 's', raw, motion: 'm', name: '별' }, frame => frame, [60, 240, 60], after).filter(({ label }) => label.startsWith('타격 영역'))
+  expect(boxes([60, 180, 60])).toEqual([])
+  expect(boxes([60, 70, 60])).toEqual([{ label: '타격 영역 1 · 별', game: [60, 160], bundle: [60, 130] }])
 })
 
 it('keeps the original skill bytes without a pick and ignores a sheet with no strike', () => {

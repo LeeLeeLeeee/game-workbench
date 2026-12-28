@@ -1,7 +1,7 @@
 import { laneFight } from '../../../shared/combat'
 import { createArena, deliveryOf, simulateArena, type ArenaRules, type ArenaScene, type ArenaState, type CombatEvent } from '../../../shared/arena'
 import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/arenaCombat'
-import { attackBoxes, boxEnd, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
+import { attackBoxes, castLead, castLength, directReach, shotsOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatBox, type CombatScene, type CombatView, type SkillFile } from '../../../shared/play/types'
 import { effectLayers, effectNeedsContact, type EffectFile, type EffectLayer, type SheetSpec, type SkillEffect } from '../../../shared/playAssets'
 import { cutStarts, moveEffect, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
@@ -103,19 +103,10 @@ function frontOf(rules: ArenaRules): number {
 
 /** How far this skill reaches from where the attacker stands. */
 export function farthest(skill: SkillFile, enemy: boolean, durations?: number[]): number {
-  const delivery = deliveryOf(skill), combat = skill.combat ?? DEFAULT_COMBAT
+  const delivery = deliveryOf(skill)
   if (delivery?.kind === 'projectile') return muzzleOf(skill).x + delivery.speed * delivery.lifetimeMs / 1000 + delivery.radius
   if (delivery?.kind === 'area') return (delivery.origin ? muzzleOf(skill).x : enemy ? ENEMY_AREA : HERO_AIM) + delivery.radius
-  const entries = attackBoxes(skill)
-  if (delivery?.kind === 'dash' && durations && entries.some(box => box.hitMs !== undefined)) {
-    const starts = cutStarts(durations)
-    return Math.max(0, ...entries.map(entry => {
-      const elapsed = boxEnd(entry, starts) - 1 - starts[skill.activeStart]
-      return entry.box.x + entry.box.width + combat.dashDistance * Math.min(1, elapsed / combat.dashMs)
-    }))
-  }
-  const boxes = Math.max(0, ...entries.map(({ box }) => box.x + box.width))
-  return boxes + (delivery?.kind === 'dash' ? combat.dashDistance : 0)
+  return directReach(skill, durations)
 }
 
 /** Where the target stands so that the picked result happens. */
@@ -190,8 +181,9 @@ export function runFight({ skill: given, durations, view, rules, gap, result, en
   if (result === 'hit' && fight.hitAt !== null) return fight
   // Simulate only on edit. A miss puts the target out of reach, so changing its defense alone is insufficient.
   // A shortened dash may reach the hit frame before it has covered the whole distance.
-  const left = delivery?.kind === 'dash' ? combat.dashDistance * Math.max(0, 1 - (cutStarts(durations)[skill.hitFrame] - start) / combat.dashMs) : 0
-  const distance = fight.hitAt === null ? standing(skill, 'hit', rules, enemy) - left : gap
+  // With a box time set, `standing` counts that itself.
+  const left = delivery?.kind === 'dash' && !attackBoxes(skill).some(({ hitMs }) => hitMs !== undefined) ? combat.dashDistance * Math.max(0, 1 - (cutStarts(durations)[skill.hitFrame] - start) / combat.dashMs) : 0
+  const distance = fight.hitAt === null ? standing(skill, 'hit', rules, enemy, durations) - left : gap
   let hit: Fight | undefined
   fight.forPeaks = () => hit ??= runFight({ skill, durations, view, rules, gap: distance, result: 'hit', enemy, pointer, status, stopLimited })
   return fight

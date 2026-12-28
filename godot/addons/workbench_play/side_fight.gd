@@ -129,7 +129,7 @@ func _configured_attacks(fighter: Dictionary, skills: Array, used: Dictionary, b
 		var play := _play(fighter, skill.id)
 		if play == null:
 			continue
-		attacks.append({"id": skill.id, "play": play, "reach": _reach(skill), "thrown": thrown})
+		attacks.append({"id": skill.id, "play": play, "reach": _reach(play.skill, play.durations), "thrown": thrown})
 		if not boss or attacks.size() == 2:
 			break
 	return attacks
@@ -230,7 +230,7 @@ func _arm_enemy(enemy: Dictionary, skills: Dictionary, used: Dictionary) -> Arra
 				continue
 			var play := _chosen_play(enemy, skills, one.skill, plays)
 			if play != null:
-				attacks.append({"id": one.skill, "play": play, "reach": _reach(play.skill), "thrown": _kind(play.skill) == "projectile"})
+				attacks.append({"id": one.skill, "play": play, "reach": _reach(play.skill, play.durations), "thrown": _kind(play.skill) == "projectile"})
 	for attack in attacks:
 		attack.play.combat.erase("aim") # The mouse is the player's: an enemy aims at the hero as before.
 	return attacks
@@ -717,15 +717,23 @@ func _box_delta_y(fighter: Dictionary, box: Dictionary, picture_ground: float) -
 	return (float(ground) - picture_ground) * fighter.sprite.global_transform.y.length()
 
 ## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
-func _reach(skill: Dictionary) -> float:
+func _reach(skill: Dictionary, durations: Array) -> float:
 	if _kind(skill) in ["projectile", "area"]:
 		return CharacterSettings.THROWN_SIGHT * room.tile_size
 	var far := 0.0
-	for box: Variant in skill.get("hitboxes", []):
-		if box is Dictionary and box.get("box") is Dictionary:
-			far = maxf(far, float(box.box.get("x", 0)) + float(box.box.get("width", 0)))
-	if _kind(skill) == "dash":
-		far += float(skill.combat.get("dashDistance", 0))
+	var boxes: Array = skill.get("hitboxes", []).filter(func(box: Variant) -> bool: return box is Dictionary and box.get("box") is Dictionary)
+	var dash: float = skill.combat.get("dashDistance", 0) if _kind(skill) == "dash" else 0.0
+	var until := func(frame: int) -> int: return durations.slice(0, frame).reduce(func(sum, ms): return sum + int(ms), 0)
+	# With a box time set, a dash counts only what it covers by then (directReach in combatPrimitives.ts).
+	var timed := dash > 0.0 and boxes.any(func(box: Dictionary) -> bool: return box.has("hitMs"))
+	for box: Dictionary in boxes:
+		var moved := dash
+		if timed:
+			var end: int = until.call(int(box.to) + 1)
+			if box.has("hitMs"):
+				end = mini(end, until.call(int(box.from)) + int(box.hitMs))
+			moved = dash * clampf((end - 1 - until.call(int(skill.activeStart))) / float(skill.combat.dashMs), 0.0, 1.0)
+		far = maxf(far, float(box.box.get("x", 0)) + float(box.box.get("width", 0)) + moved)
 	return far if far > 0.0 else float(room.tile_size)
 
 func enemy_hp(node: Node2D) -> int:

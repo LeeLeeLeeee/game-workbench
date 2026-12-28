@@ -62,6 +62,9 @@ describe('values added to a skill', () => {
     const saved = TOOL_ARGS.save_skill.parse({ gameId: 'game', skill: raw })
     expect(saved.skill.combat).toMatchObject(additions)
     expect(saved.skill.effects[0].peak).toEqual(peak)
+    const { id: _strike, ...strike } = file(make('melee'))
+    strike.hitboxes[0].hitMs = 100
+    expect(TOOL_ARGS.save_skill.parse({ gameId: 'game', skill: strike }).skill.hitboxes[0].hitMs).toBe(100)
   })
 })
 

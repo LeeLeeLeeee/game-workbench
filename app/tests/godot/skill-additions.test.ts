@@ -7,6 +7,8 @@ import { DEFAULT_ARENA, type ArenaScene, type CombatEvent } from '../../src/shar
 import { singleCast } from '../../src/shared/arenaCombat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type CaseActual, type SkillCase } from '../../src/shared/combat'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
+import { directReach } from '../../src/shared/play/combatPrimitives'
+import { playTestGame, testSkill, type TestRoom } from '../fixtures/character-game'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 // W158: the values storage.md adds to a skill (warn, shots, aim). The preview and the game run the same input.
@@ -53,6 +55,27 @@ it('limits each dash box separately, including a second hit on the same target',
   expect(await hits(rush)).toEqual(['near'])
   const second = { ...first, id: 'two', group: 2, hitMs: 160 }
   expect(await hits({ ...rush, hitboxes: [first, second] })).toEqual(['near', 'near', 'late'])
+})
+
+it.each(['side', 'top'] as const)('keeps box times through hitstop and a launched target that is hit again, seen from the %s', async (view) => {
+  const [box] = base.hitboxes!
+  const skill: SkillFile = { ...base, staging: { ...base.staging, hitstop: 90, knockback: 10 },
+    hitboxes: [{ ...box, hitMs: 40 }, { ...box, id: 'near', box: { ...box.box, width: 30 }, hitMs: 120 }, { ...box, id: 'two', group: 2, from: 2, hitMs: 34, box: { ...box.box, width: 90 } }],
+    combat: { ...base.combat!, launch: { to: 'away', speed: 300, ms: 300, hit: { damage: 1, most: 3, pass: 50 }, wall: 'bounce', again: {} } } }
+  const at = scene([target('A', 130, 146), target('B', 165, 146), target('C', 240, 146)])
+  const timed = only(await run(skill, view, at), 'hit')
+  expect(new Set(timed.map(({ group }) => group))).toEqual(new Set([1, 2, null])) // null: the launched body runs into another.
+})
+
+it('an enemy comes near enough for a dash that stops hitting early', async () => {
+  const rush = testSkill('rush', 'rusher', { kind: 'dash', cooldownMs: 3000, combat: { dashDistance: 96, dashMs: 100 },
+    hitboxes: [{ id: 'front', from: 1, to: 1, group: 1, box: { x: 0, y: -12, width: 34, height: 24 }, hitMs: 34 }] })
+  const room = (view: TestRoom['view'], y: number): TestRoom => ({ view, actors: [{ asset: 'hero', at: [100, y], tag: 'player' }, { asset: 'rusher', at: [190, y], tag: 'enemy' }],
+    pass: [...Array(8).fill('.'.repeat(40)), ...Array(2).fill((view === 'side' ? '#' : '.').repeat(40))] })
+  const said = await playTestGame(godot, { characters: { hero: ['기준그림', '공격'], rusher: ['기준그림', '공격'] }, skills: [rush],
+    settings: {}, rooms: { side: room('side', 128), top: room('top-down', 100) } }, 'enemy-hit-time.gd', 'HIT_TIME_OK')
+  const app = directReach(rush as SkillFile, [100, 100, 100]).toFixed(3)
+  expect([...said.matchAll(/REACH \w+ ([\d.]+)/g)].map(([, reach]) => reach)).toEqual([app, app])
 })
 
 it('a wait before the motion moves every cut later, and the cooldown still counts from the key', async () => {

@@ -289,7 +289,7 @@ export function enemyPlan(fighter: StageFighter, hp: number, distance: number, t
   const thrown = plain.findLast((skill) => deliveryOf(skill)?.kind === 'projectile')
   const near = plain[0]
   if (near && near !== thrown && distance <= stats.sight * tile) {
-    return distance > skillReach(near, tile) ? { act: 'come' } : { act: 'strike', skill: near.id }
+    return distance > skillReach(near, tile, fighter.motions) ? { act: 'come' } : { act: 'strike', skill: near.id }
   }
   return thrown && distance <= stats.thrownSight * tile ? { act: 'strike', skill: thrown.id } : { act: 'patrol' }
 }

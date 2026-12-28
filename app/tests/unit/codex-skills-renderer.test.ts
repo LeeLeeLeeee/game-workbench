@@ -406,7 +406,7 @@ describe('independent bundle difference coverage', () => {
   it('shows ms/px units and one-based animation frames', () => {
     const next = structuredClone(base); next.skill.staging.hitstop++; next.skill.staging.knockback++; next.skill.hitFrame++
     const lines = bundleDiff(base, next).join('|')
-    expect(lines).toContain('ms'); expect(lines).toContain('px'); expect(lines).toContain(`맞는 컷 ${base.skill.hitFrame + 1}→${next.skill.hitFrame + 1}`)
+    expect(lines).toContain('ms'); expect(lines).toContain('px'); expect(lines).toContain(`대표 컷 ${base.skill.hitFrame + 1}→${next.skill.hitFrame + 1}`)
   })
   it('compares the current values, even when they differ from the proposal input', async () => {
     plays.skills[0].skill = { ...base.skill, damage: 7 }; await sheet()

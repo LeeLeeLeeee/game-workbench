@@ -160,12 +160,11 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
     const entry = (now: SkillFile): { from: number; to: number } => attackBoxes(now).find((one) => one.id === id) ?? boxes[index]
     const { from, to, hitMs } = boxes[index], name = boxes.length > 1 ? `맞는 시간 ${index + 1}` : '맞는 시간'
     const slide = (now: SkillFile, cut: number): SkillFile => { const at = entry(now), long = at.to - at.from, first = clamp(cut, 0, cuts - 1 - long); return edit.setBoxCuts(now, id, first, first + long, cuts) }
-    const open = (now: SkillFile, cut: number): SkillFile => { const at = entry(now); return edit.setBoxCuts(now, id, clamp(cut, 0, at.to), at.to, cuts) }
-    const shut = (now: SkillFile, edge: number): SkillFile => { const at = entry(now); return edit.setHitMs(edit.setBoxCuts(now, id, at.from, clamp(edge - 1, at.from, cuts - 1), cuts), id, null) }
+    const open = (now: SkillFile, cut: number): SkillFile => edit.setHitStart(now, id, cut, durations)
     return lane(`box-${id}`, name, COLOR.hit, band({ key: `box-${index}`, what: { kind: 'box', id }, label: name, from: starts[from], to: boxEnd(boxes[index], starts), color: COLOR.hit,
       limited: hitMs && hitMs > starts[to + 1] - starts[from] ? hitMs : undefined,
       move: (now, by) => slide(now, snap(entry(now).from, by)), start: (now, by) => open(now, snap(entry(now).from, by)), stop: (now, by) => edit.dragHitEnd(now, id, durations, by, 6 / scale),
-      step: (now, by) => slide(now, entry(now).from + by), stepStart: (now, by) => open(now, entry(now).from + by), stepStop: (now, by) => shut(now, entry(now).to + 1 + by),
+      step: (now, by) => slide(now, entry(now).from + by), stepStart: (now, by) => open(now, entry(now).from + by), stepStop: (now, by) => edit.stepHitEnd(now, id, durations, by),
       drop: boxes.length > 1 || way === 'dash' ? (now) => edit.removeBox(now, id) : undefined }))
   })
   const goAt = (now: SkillFile, by: number): SkillFile => edit.setStart(now, Math.min(cuts - 1, snap(now.activeStart, by)), cuts)
