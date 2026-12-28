@@ -10,8 +10,9 @@ export const withSpawn = ({ end: _, ...actor }: Actor, spawn: MapSpawn): Actor =
 export const newSpawn = (asset: string): MapSpawn => ({ list: [asset], gapMs: 2000 })
 
 /** Another role: enemies come one after another at a 등장 위치 only, who fights does not talk, and only who fights ends the game. */
-export function withActorTag({ spawn, talk, idleMotion, end, noLaunch, ...actor }: Actor, tag: string): Actor {
+export function withActorTag({ spawn, talk, idleMotion, end, noLaunch, trailCells, lunge, ...actor }: Actor, tag: string): Actor {
   const next = { ...actor, tag, ...(idleMotion && canTalk(tag) && { idleMotion }), ...(talk && canTalk(tag) && { talk }), ...(end && canEndGame(tag) && { end }),
+    ...((tag === 'enemy' || tag === 'boss' || tag === 'spawn') && { ...(trailCells && { trailCells }), ...(lunge && { lunge }) }),
     ...(noLaunch && (tag === 'enemy' || tag === 'boss') && { noLaunch }) }
   return tag === 'spawn' ? withSpawn(next, spawn ?? newSpawn(actor.asset)) : next
 }

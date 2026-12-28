@@ -900,6 +900,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
+    ...(map.actors.some(actor => actor.trailCells || actor.lunge?.turnMs) ? ['follow' as const] : []),
     ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
     ...(map.view !== 'side' && map.terrains.some((item) => (item.pass ?? 'walk') === 'walk' && item.slip) ? ['slip' as const] : []),
     ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),

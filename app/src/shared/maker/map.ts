@@ -235,7 +235,7 @@ export interface MapV2 extends MapLayout {
    * `talk`, not for the hero, enemies and bosses: what this character says.
    * `end`, only for an enemy or a boss: the game is won when this one falls.
    */
-  actors: { noFootShadow?: true; noLaunch?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; lunge?: { warnMs: number; cells: number; stopPx?: number; motion?: string }; spawn?: MapSpawn; talk?: MapTalk; idleMotion?: string; end?: true }[]
+  actors: { noFootShadow?: true; noLaunch?: true; asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing; override?: FighterValues; trailCells?: number; lunge?: { turnMs?: number; warnMs: number; cells: number; stopPx?: number; motion?: string }; spawn?: MapSpawn; talk?: MapTalk; idleMotion?: string; end?: true }[]
   /** `pickup` false: a decoration, walked past and not counted. `still`: its picture without its own cuts. */
   effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
@@ -608,8 +608,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (a.noLaunch === undefined || a.noLaunch === true) && // An app from before it leaves it on through a change of role.
     (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
+    (a.trailCells === undefined || (typeof a.trailCells === 'number' && a.trailCells >= 0.25 && a.trailCells <= 12)) &&
     (a.lunge === undefined || (isRecord(a.lunge) && integer(a.lunge.warnMs) && a.lunge.warnMs >= 100 && a.lunge.warnMs <= 3000 &&
       integer(a.lunge.cells) && a.lunge.cells >= 1 && a.lunge.cells <= 12 &&
+      (a.lunge.turnMs === undefined || (integer(a.lunge.turnMs) && a.lunge.turnMs >= 100 && a.lunge.turnMs <= 60000)) &&
       (a.lunge.stopPx === undefined || (integer(a.lunge.stopPx) && a.lunge.stopPx >= 0)) &&
       (a.lunge.motion === undefined || (typeof a.lunge.motion === 'string' && !!a.lunge.motion.trim())))) &&
     (a.spawn === undefined || (a.tag === 'spawn' && spawnList(a.spawn))) &&

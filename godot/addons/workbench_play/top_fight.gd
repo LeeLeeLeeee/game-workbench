@@ -8,6 +8,7 @@ extends "side_fight.gd"
 ## How far down the facing line the hero aims a shot. combat.gd sends a shot from where it starts toward the
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
+const TOP_FOLLOW_API := 1
 const TOP_LAUNCH_API := 1
 const SHOT_AIM := 100000.0
 ## How near a wall a dash comes (combat.gd).
@@ -51,6 +52,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 
 ## Makes one enemy ready to fight.
 func _enter(enemy: Dictionary) -> void:
+	if _pursuit == null and (enemy.mark.has("trailCells") or enemy.mark.get("lunge", {}).has("turnMs")):
+		_pursuit = Pursuit.new()
 	enemy.id = "enemy-%d" % _enemy_count
 	_enemy_count += 1
 	enemy.role = enemy.mark.tag
@@ -137,6 +140,8 @@ func _physics_process(delta: float) -> void:
 	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()
+	if _pursuit != null:
+		_pursuit.step(self)
 	for enemy in enemies:
 		_settle_enemy(enemy)
 		_follow_skills(enemy)
@@ -212,6 +217,16 @@ func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
 			at.y += step.y
 	return at.distance_to(target) <= maxf(LUNGE_RADIUS * 1.5, room.tile_size / 2.0)
 
+## A clear shortcut needs no search. With an obstacle, join the hero's shared route
+## until a footprint is visible again. Never rebuild a flow field for every place in line.
+func _chase_step(enemy: Dictionary, at: Vector2, target: Vector2, stop: bool, radius: Vector2) -> Vector2:
+	if _pursuit != null and _pursuit.targets.has(enemy.id):
+		var point: Vector2 = _pursuit.targets[enemy.id]
+		if room.blocked_by(at, point, radius, true).is_empty():
+			return point
+		stop = true
+	return room.next_step(at, target, stop, radius)
+
 func _think_top(enemy: Dictionary, delta: float) -> void:
 	if _busy(enemy) or _clock < enemy.rest_until:
 		return
@@ -225,8 +240,8 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		_face_toward(enemy, target - at)
 		if _try_lunge(enemy, cells_between(at, target), at.distance_to(target)):
 			return
-		if at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target, true, radius), enemy.stats.speed * delta)
+		if at.distance_to(target) > 1.0 or _pursuit != null and _pursuit.targets.has(enemy.id):
+			_walk_to(enemy, _chase_step(enemy, at, target, true, radius), enemy.stats.speed * delta)
 		return
 	var cells := cells_between(at, target)
 	_in_mind(enemy, cells)
@@ -234,7 +249,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 	if way in ["near", "strike"]:
 		_face_toward(enemy, target - at)
 		if way == "near" and at.distance_to(target) > 1.0:
-			_walk_to(enemy, room.next_step(at, target, false, radius), enemy.stats.speed * delta)
+			_walk_to(enemy, _chase_step(enemy, at, target, false, radius), enemy.stats.speed * delta)
 		return
 	if way == "" and not enemy.usual.is_empty():
 		var near: Dictionary = enemy.usual[0]
@@ -245,7 +260,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if cells <= enemy.stats.sight and not near.thrown:
 			_face_toward(enemy, target - at)
 			if at.distance_to(target) > near.reach:
-				_walk_to(enemy, room.next_step(at, target, false, radius), enemy.stats.speed * delta)
+				_walk_to(enemy, _chase_step(enemy, at, target, false, radius), enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
 			return
@@ -255,7 +270,7 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 			return
 	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
 		_face_toward(enemy, target - at)
-		_walk_to(enemy, room.next_step(at, target, false, radius), enemy.stats.speed * delta)
+		_walk_to(enemy, _chase_step(enemy, at, target, false, radius), enemy.stats.speed * delta)
 		return
 	_wander(enemy, delta)
 

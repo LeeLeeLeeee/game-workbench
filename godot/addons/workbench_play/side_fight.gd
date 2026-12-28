@@ -75,6 +75,9 @@ var _fallen: Array[Dictionary] = []
 ## Defeated enemies whose status still comes apart.
 var _leaving: Array[Dictionary] = []
 var _status_ms := 0.0
+const FOLLOW_API := 1
+const Pursuit = preload("pursuit.gd")
+var _pursuit: Pursuit
 var _clock := 0.0
 var _keys_down := {}
 var _early_key := ""
@@ -278,11 +281,19 @@ func _lunge_attack(enemy: Dictionary) -> Array[Dictionary]:
 	_bind_fighter(play, enemy)
 	return [{"id": skill.id, "play": play, "thrown": false}]
 
+func _in_lunge_range(enemy: Dictionary, offset: Vector2) -> bool:
+	if room.view == "side":
+		return absf(offset.y) <= SAME_HEIGHT_TILES * room.tile_size and absf(offset.x) <= enemy.mark.lunge.cells * room.tile_size and enemy.body.on_floor
+	return cells_between(enemy.node.position, player.node.position) <= enemy.mark.lunge.cells
+
 func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
 	if not enemy.mark.has("lunge") or cells > enemy.mark.lunge.cells or enemy.plays.is_empty():
 		return false
 	var play: Node2D = enemy.plays[0].play
-	if not _lunge_open(enemy, play):
+	var ordered: bool = enemy.mark.lunge.has("turnMs")
+	if ordered and _pursuit.turn != enemy.id:
+		return false
+	if not ordered and not _lunge_open(enemy, play):
 		return false
 	var gap := minf(distance, enemy.mark.lunge.get("stopPx", 0))
 	play.combat.dashDistance = distance - gap
@@ -293,6 +304,8 @@ func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
 		# Raised floors draw at 0 and would hide the warning.
 		play.z_index = 0 if room.height_at(enemy.node.position) > 0 or room.height_at(player.node.position) > 0 else -1
 	_strike(enemy, play)
+	if ordered:
+		_pursuit.started(enemy, _clock)
 	return true
 
 ## Whether a lunge at the hero gets there: no wall and no gap in the floor on the way, as _walk moves.
@@ -451,6 +464,8 @@ func add_enemy(actor: Dictionary, data: Dictionary) -> void:
 
 ## Makes one enemy ready to fight.
 func _enter(enemy: Dictionary) -> void:
+	if _pursuit == null and (enemy.mark.has("trailCells") or enemy.mark.get("lunge", {}).has("turnMs")):
+		_pursuit = Pursuit.new()
 	enemy.id = "enemy-%d" % _enemy_count
 	_enemy_count += 1
 	enemy.role = enemy.mark.tag
@@ -892,6 +907,8 @@ func _physics_process(delta: float) -> void:
 	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()
+	if _pursuit != null:
+		_pursuit.step(self)
 	for enemy in enemies:
 		_settle_enemy(enemy)
 		_follow_skills(enemy)
@@ -1262,6 +1279,15 @@ func _show_travel(enemy: Dictionary, moved: bool, way: Vector2, airborne := fals
 	var step: Vector2 = enemy.node.position - enemy.before
 	enemy.pictures_node.walked(-step.length() if step.dot(way) < 0.0 else step.length())
 
+func _follow_side(enemy: Dictionary, delta: float) -> bool:
+	if _pursuit == null or not _pursuit.targets.has(enemy.id):
+		return false
+	var dx: float = _pursuit.targets[enemy.id].x - enemy.node.position.x
+	if absf(dx) > 1.0:
+		_face(enemy, dx < 0)
+		_walk(enemy, signf(dx) * minf(absf(dx), enemy.stats.speed * delta))
+	return true
+
 func _think(enemy: Dictionary, delta: float) -> void:
 	if _busy(enemy) or _clock < enemy.rest_until:
 		return
@@ -1276,6 +1302,8 @@ func _think(enemy: Dictionary, delta: float) -> void:
 		_face(enemy, toward < 0)
 		if absf(to.y) <= SAME_HEIGHT_TILES * tile and _try_lunge(enemy, distance / tile, distance):
 			return
+		if _follow_side(enemy, delta):
+			return
 		_walk(enemy, toward * minf(distance, enemy.stats.speed * delta))
 		return
 	var same_height := absf(to.y) <= SAME_HEIGHT_TILES * tile
@@ -1283,7 +1311,7 @@ func _think(enemy: Dictionary, delta: float) -> void:
 	var way := _set_attack(enemy, distance / tile) if same_height else ""
 	if way in ["near", "strike"]:
 		_face(enemy, toward < 0)
-		if way == "near" and distance > 1.0:
+		if way == "near" and distance > 1.0 and not _follow_side(enemy, delta):
 			_walk(enemy, toward * enemy.stats.speed * delta)
 		return
 	if way == "" and same_height and not enemy.usual.is_empty():
@@ -1295,6 +1323,8 @@ func _think(enemy: Dictionary, delta: float) -> void:
 		if distance <= enemy.stats.sight * tile and not near.thrown:
 			_face(enemy, toward < 0)
 			if distance > near.reach:
+				if _follow_side(enemy, delta):
+					return
 				_walk(enemy, toward * enemy.stats.speed * delta)
 			else:
 				_strike(enemy, near.play)
@@ -1305,7 +1335,7 @@ func _think(enemy: Dictionary, delta: float) -> void:
 			return
 	if way != "away" and not enemy.plays.is_empty() and _clock < enemy.roused_until:
 		_face(enemy, toward < 0)
-		if distance > tile:
+		if distance > tile and not _follow_side(enemy, delta):
 			_walk(enemy, toward * enemy.stats.speed * delta)
 		return
 	_patrol(enemy, delta)

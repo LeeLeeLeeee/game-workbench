@@ -215,6 +215,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     actor.tag !== other?.tag && `꼬리표 ${actor.tag || '없음'}`,
     actor.noLaunch !== other?.noLaunch && (actor.noLaunch ? '날아가지 않음' : '날아감'),
     actor.end !== other?.end && (actor.end ? '쓰러뜨리면 게임 끝' : '게임 끝 아님'),
+    actor.trailCells !== other?.trailCells && (actor.trailCells ? `지나온 길 따라 ${actor.trailCells}칸 간격` : '바로 쫓아오기'),
+    actor.lunge?.turnMs !== other?.lunge?.turnMs && (actor.lunge?.turnMs ? `한 마리씩 돌진 ${actor.lunge.turnMs}ms` : '각자 돌진'),
     !equal(actor.lunge, other?.lunge) && (actor.lunge ? `덮치기 예고 ${actor.lunge.warnMs}ms, ${actor.lunge.cells}칸` : '덮치기 끔')
   ].filter(Boolean).join(' · ')
   const removedActors = new Set<number>()

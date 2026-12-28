@@ -32,3 +32,10 @@ it('only a placed enemy or boss keeps ending the game', () => {
   expect(withActorTag(boss, 'spawn')).not.toHaveProperty('end')
   expect(joinSpawn({ actors: [withActorTag(actor('bat', 'enemy'), 'spawn'), boss] }, 0, 'golem', 1)?.room.actors[0]).not.toHaveProperty('end')
 })
+it('a spawn keeps the chase and turn rules of the enemy, a bystander does not', () => {
+  const rules = { trailCells: 1, lunge: { cells: 4, warnMs: 630, turnMs: 1140 } }
+  const spawn = withActorTag({ ...actor('crab', 'enemy'), ...rules }, 'spawn')
+  expect(spawn).toMatchObject(rules)
+  expect(withActorTag(spawn, 'enemy')).toMatchObject(rules)
+  expect(withActorTag(spawn, 'npc')).toEqual(actor('crab', 'npc'))
+})

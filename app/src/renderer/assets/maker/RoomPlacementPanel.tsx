@@ -519,7 +519,29 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
     <input type="checkbox" checked={!!actor.noLaunch} disabled={disabled}
       onChange={event => setActor({ noLaunch: event.currentTarget.checked ? true : undefined })} />날아가지 않음
   </label>
+  const chase = actor && !flies && (isFighter(actor.tag) || actor.tag === 'spawn') && <>
+    <label>쫓아오기 <select disabled={disabled} value={actor.trailCells ? 'trail' : 'direct'}
+      onChange={event => setActor({ trailCells: event.target.value === 'trail' ? 1 : undefined })}>
+      <option value="direct">주인공에게 바로</option>
+      <option value="trail">지나온 길 따라</option>
+    </select></label>
+    {actor.trailCells && <>
+      <StageValue label="줄 간격" value={actor.trailCells} text={`줄 간격 ${actor.trailCells}칸 · ${actor.trailCells * map.tileSize}px`} disabled={disabled}
+        onChange={value => setActor({ trailCells: Math.max(0.25, Math.min(12, Math.round(value * 4) / 4)) })} />
+      <span className="room-reason">{map.view === 'side' ? '멈추면 양쪽에서 다가옴' : '멈추면 에워쌈'}</span>
+    </>}
+  </>
   const attackValues = lunge && <>
+    <label>돌진 순서 <select disabled={disabled} value={lunge.turnMs ? 'turn' : 'each'}
+      onChange={event => setActor({ lunge: { ...lunge, turnMs: event.target.value === 'turn' ? 1140 : undefined } })}>
+      <option value="each">각자 돌진</option>
+      <option value="turn">가까운 한 마리씩</option>
+    </select></label>
+    {lunge.turnMs && <>
+      <StageValue label="돌진 간격" value={lunge.turnMs} text={`다음 예고까지 ${lunge.turnMs}ms`} disabled={disabled}
+        onChange={value => setActor({ lunge: { ...lunge, turnMs: Math.max(100, Math.min(60000, Math.round(value))) } })} />
+      <span className="room-reason">같이 켠 적끼리 순서를 지킴 · 돌진이 끝난 뒤 다음 예고</span>
+    </>}
     <StageValue label="예고 시간" value={lunge.warnMs} text={`예고 ${lunge.warnMs}ms`} disabled={disabled}
       onChange={value => setActor({ lunge: { ...lunge, warnMs: Math.max(100, Math.min(3000, Math.round(value))) } })} />
     <StageValue label="닿는 거리" value={lunge.cells} text={`닿는 거리 ${lunge.cells}칸`} disabled={disabled}
@@ -558,7 +580,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
         <Button disabled={disabled} onClick={remove}>빼기</Button>
       </div>
       {talkRequested && <span role="status">임시 인물은 캐릭터로 바꾼 뒤에 말할 수 있습니다.</span>}
-      {!hero && <div className="room-popup-row">{attack}{attackValues}{noLaunch}</div>}
+      {!hero && <div className="room-popup-row">{attack}{chase}{attackValues}{noLaunch}</div>}
     </>
   }
   const titleText = roomAssetName(room, { kind: item.kind, name })
@@ -567,7 +589,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
   const actions = <>{another}<Button disabled={disabled} onClick={remove}>빼기</Button></>
   const own = actor && (isFighter(actor.tag) || actor.tag === 'spawn') ? actor.override : undefined
   const changed = [own?.hp !== undefined && '체력', own?.speed !== undefined && '빠르기', own?.sight !== undefined && '알아채는 거리'].filter(Boolean).join('·')
-  const fights = !!lunge || actor?.tag === 'enemy' || actor?.tag === 'boss'
+  const fights = actor?.tag === 'spawn' || !!lunge || actor?.tag === 'enemy' || actor?.tag === 'boss'
   return <>
     {pickup ? <div className="room-popup-row">
       {heading}
@@ -646,6 +668,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
           change({ ...map, actors: map.actors.map((value, index) => index === item.index ? rest : value) })
         }}>{changed} 되돌리기</Button>
       </div>}
+      {chase && <div className="room-popup-row">{chase}</div>}
       {lunge && <><h4>덮치기</h4><div className="room-popup-row">{attackValues}</div></>}
       {prop && <>
         {(blocking(map, prop) || !!states?.length || action) && <h4>통행과 모습</h4>}

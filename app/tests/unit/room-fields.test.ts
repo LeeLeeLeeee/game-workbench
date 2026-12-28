@@ -288,3 +288,18 @@ it('merges a prop moved in one window with its time set in the other, and tells 
   const { conflicts } = mergeRoomDraft(base, timed(8), timed(22), [], () => undefined)
   expect(conflicts).toMatchObject([{ saved: 'ice · 칸 2, 2 · 부서진 그림 8초 뒤 바뀐 뒤 위험', mine: 'ice · 칸 2, 2 · 부서진 그림 22초 뒤 바뀐 뒤 위험' }])
 })
+
+it('exports independent trail spacing and lunge turns and describes conflicting choices', () => {
+  const enemy = { ...change(flat, 'actors').actors[0], tag: 'enemy' }
+  const lunge = { warnMs: 630, cells: 4, turnMs: 1140 }
+  const base = { ...flat, actors: [enemy] }
+  const saved = { ...flat, actors: [{ ...enemy, lunge }] }
+  const draft = { ...flat, actors: [{ ...enemy, trailCells: 1.25 }] }
+  const { conflicts } = mergeRoomDraft(base, saved, draft, [], () => undefined)
+  expect(JSON.stringify(conflicts)).toContain('지나온 길 따라 1.25칸')
+  expect(JSON.stringify(conflicts)).toContain('한 마리씩 돌진 1140ms')
+  const output = JSON.parse(JSON.stringify(gameRoom({ ...flat, actors: [{ ...enemy, lunge, trailCells: 1.25 }] })))
+  expect(readMapOutput(output, settings)).toMatchObject({ actors: [{ ...enemy, lunge, trailCells: 1.25 }] })
+  for (const trailCells of [0, 13]) expect(readMapOutput({ ...output, actors: [{ ...enemy, trailCells }] }, settings)).toBeNull()
+  for (const turnMs of [99, 1140.5, 60001]) expect(readMapOutput({ ...output, actors: [{ ...enemy, lunge: { ...lunge, turnMs } }] }, settings)).toBeNull()
+})
