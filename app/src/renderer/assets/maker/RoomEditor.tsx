@@ -885,6 +885,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
     ...(map.actors.some(actor => actor.noLaunch) ? ['noLaunch' as const] : []),
+    ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
     ...(roomUsesTalkBodies(map) ? ['talkBodies' as const] : []),
@@ -3318,6 +3319,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }}>기본값</Button>
           </div>
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
+          {map.footShadows && toggle('높이에 따라 줄이기', !!map.shadowLift, (next) => updatePlacement({ ...latest.current, shadowLift: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
           {toggle('길과 폭', paths, setPaths)}

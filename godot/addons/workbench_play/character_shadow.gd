@@ -12,14 +12,19 @@ var _clip := false
 var _surface: Texture2D
 var _smooth: Image
 var _last_foot := Vector2.INF
+var _body_height := 0.0
+var _factor := 1.0
 
-func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false) -> void:
+func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false, lift := false) -> void:
 	_clip = clip and room.view == "side"
 	name = "Shadow"
 	show_behind_parent = true
 	_room = room
 	var image := image_of(picture)
 	var body := image.get_used_rect()
+	if lift:
+		_body_height = maxf(1.0, body.size.y * absf(picture.scale.y))
+		process_priority = 1 # Read the same cut character_motion just displayed.
 	collision_radius = _lower_quarter(image, body)
 	radius = collision_radius
 	if smooth:
@@ -98,8 +103,22 @@ static func image_of(picture: Sprite2D) -> Image:
 		image.decompress()
 	return image.get_region(Rect2i(picture.region_rect))
 
+# Both sources are in body heights. Half a body above the floor reaches the limit.
+func _lift(gap: float) -> void:
+	var cut: float = get_parent().get_meta(&"workbench_lift", 0.0)
+	var amount := clampf(2.0 * (cut + gap / _body_height), 0.0, 1.0)
+	var factor := 1.0 - amount * 0.4
+	if _factor == factor:
+		return
+	_factor = factor
+	self_modulate.a = 1.0 - amount * 0.5
+	_last_foot = Vector2.INF
+	queue_redraw()
+
 func _process(_delta: float) -> void:
 	if _room.view != "side":
+		if _body_height > 0.0:
+			_lift(0.0)
 		global_rotation = 0.0 # It lies on the floor, also under a hand that turns (side_fight.gd).
 		return
 	var feet: Vector2 = get_parent().global_position
@@ -107,6 +126,8 @@ func _process(_delta: float) -> void:
 	visible = floor_y != INF
 	if not visible:
 		return
+	if _body_height > 0.0:
+		_lift(maxf(0.0, floor_y - feet.y))
 	var foot := Vector2(feet.x, floor_y)
 	if not _clip:
 		global_position = foot
@@ -115,7 +136,14 @@ func _process(_delta: float) -> void:
 	_last_foot = foot.round()
 	global_position = foot.round()
 	if moved or _surface == null:
-		_surface = _room.surface_shadow(global_position, radius * global_scale.abs(), _smooth)
+		# Shrink before clipping so the mask still matches the platform edge.
+		var r := radius * global_scale.abs()
+		var mask := _smooth
+		if _factor < 1.0:
+			r = (r.round() * _factor).ceil().maxf(1.0)
+			if mask != null:
+				mask = _ellipse(Vector2i(r), true)
+		_surface = _room.surface_shadow(global_position, r, mask)
 		queue_redraw()
 
 func _floor_under(feet: Vector2) -> float:
@@ -128,9 +156,11 @@ func _floor_under(feet: Vector2) -> float:
 func _draw() -> void:
 	if _clip or _smooth != null:
 		if _surface != null:
-			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE / global_scale)
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * (1.0 if _clip else _factor) / global_scale)
 			draw_texture(_surface, Vector2(-_surface.get_width() * 0.5, 0 if _clip else -_surface.get_height() * 0.5))
 		return
+	if _factor < 1.0:
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * _factor)
 	for row in int(radius.y) * 2:
 		var half := roundf(radius.x * sqrt(1.0 - pow((row + 0.5) / radius.y - 1.0, 2.0)))
 		draw_rect(Rect2(-half, row - radius.y, half * 2.0, 1.0), COLOR)

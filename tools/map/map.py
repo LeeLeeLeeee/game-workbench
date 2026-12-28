@@ -1107,6 +1107,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             if first_layout:
                 layout["footShadows"] = True
+                layout["shadowLift"] = True
             if not valid_terrain_order(layout):
                 raise ValueError("지형 순서에 방의 지형을 한 번씩 넣고 숨김 지형은 맨 아래로 옮겨 주세요.")
             if saved_terrains := saved_room_terrains(layout):
@@ -1365,6 +1366,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 output["hazard"] = layout["hazard"]
             if "footShadows" in layout:
                 output["footShadows"] = layout["footShadows"]
+            if "shadowLift" in layout:
+                output["shadowLift"] = layout["shadowLift"]
             if "brightOutside" in layout:
                 output["brightOutside"] = layout["brightOutside"]
             if "lowFrontWalls" in layout:

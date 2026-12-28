@@ -31,7 +31,7 @@ export function blankRoom(settings: Pick<MapSettings, 'size' | 'tileSize' | 'vie
   if (side) for (let y = rows - GROUND_ROWS; y < rows; y++) terrain[y].fill(ground)
   const used = new Set([open, ground, ...room.tilesets.flatMap(({ upper, lower }) => lower === null ? [upper] : [upper, lower])])
   return writeMapOutput({
-    ...room, terrain, footShadows: true, ...(view === 'quarter' && { lowFrontWalls: true, brightOutside: true }),
+    ...room, terrain, footShadows: true, shadowLift: true, ...(view === 'quarter' && { lowFrontWalls: true, brightOutside: true }),
     terrains: room.terrains.filter(({ id }) => used.has(id))
       .map((entry) => ({ ...entry, pass: side && entry.id === ground ? 'block' as const : 'walk' as const })),
     exits: door === null ? [] : [{ id: 'exit_1', cell: [door === 'left' ? 0 : cols - 1, side ? rows - GROUND_ROWS - 1 : Math.floor(rows / 2)], ...(side && { tall: true as const }) }]

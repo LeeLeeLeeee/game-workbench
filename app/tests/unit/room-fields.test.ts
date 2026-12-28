@@ -45,7 +45,7 @@ beforeAll(() => {
     terrain: put(flat.terrain, 'sand'), terrains: [{ ...ground, pass: 'block' }, flat.terrains[1]], terrainOrder: ['sand', ground.id],
     terrainDetailEdits: { hidden: [{ tileset: 'grass', terrain: ground.id, place: 'inside', at: [14, 9] }] },
     tilesets: [{ name: 'grass', upper: 'sand', lower: ground.id }],
-    walls: put(flat.walls, 'brick'), wallPieces: put(flat.wallPieces, 3), wallSets: [{ name: 'brick', height: 32, lowHeight: 8 }], lowFrontWalls: undefined, brightOutside: undefined, footShadows: false, hazard: { hero: 1, enemy: 'fall' },
+    walls: put(flat.walls, 'brick'), wallPieces: put(flat.wallPieces, 3), wallSets: [{ name: 'brick', height: 32, lowHeight: 8 }], lowFrontWalls: undefined, brightOutside: undefined, footShadows: false, shadowLift: false, hazard: { hero: 1, enemy: 'fall' },
     props: [{ name: 'barrel', x: at[0], y: at[1], order: 0 }], actors: [{ asset: 'hero', at: [200, 100], scale: 1, tag: 'player', order: 0 }],
     effects: [{ asset: 'rain', at: [100, 50], order: 0, front: false, when: 'always', repeat: true }],
     feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0, pickup: false, still: true }],
@@ -114,6 +114,15 @@ it('makes a smaller room of one that has everything, which opens and has nothing
   for (const field of ['props', 'actors', 'items', 'effects', 'exits', 'pictures', 'rest', 'goal', 'terrainDetailEdits', 'passEdits'] as const) {
     expect(made[field] ?? [], field).toEqual([])
   }
+})
+
+it('shrinks shadows by default only for new rooms', () => {
+  expect(flat.shadowLift).toBe(true)
+  const old = { ...flat }
+  delete old.shadowLift
+  expect(readMapOutput(old, settings)).not.toHaveProperty('shadowLift')
+  expect(readMapOutput({ ...old, shadowLift: 1 }, settings)).toBeNull()
+  expect(emptyRoom({ ...old, shadowLift: false }, [20, 12]).shadowLift).toBe(true)
 })
 
 it('exports noLaunch only on a checked enemy or boss', () => {

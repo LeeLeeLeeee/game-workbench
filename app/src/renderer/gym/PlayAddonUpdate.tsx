@@ -70,6 +70,7 @@ const featureAddons = {
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },
   status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' },
   noLaunch: { missing: (state: PlayAddonState) => !state.noLaunch, subject: '날아가지 않음', particle: '을' },
+  shadowLift: { missing: (state: PlayAddonState) => !state.shadowLift, subject: '높이에 따른 그림자 조절', particle: '을' },
   launch: { missing: (state: PlayAddonState) => !state.launch, subject: '맞은 적 날리기', particle: '를' },
   statusEffect: { missing: (state: PlayAddonState) => !state.statusEffect, subject: '이펙트로 만든 상태', particle: '를' },
   screenFeel: { missing: (state: PlayAddonState) => !state.screenFeel, subject: '흔들림과 번쩍임', particle: '을' },

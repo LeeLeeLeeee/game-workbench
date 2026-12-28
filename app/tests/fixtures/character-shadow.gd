@@ -50,15 +50,31 @@ func _run() -> void:
 	await _frames(12)
 	_key(KEY_SPACE, false)
 	_check(hero.position.y < 110 and is_equal_approx(shadow.global_position.y, 128), "stays on the floor in a jump: %s %s" % [hero.position, shadow.global_position])
+	_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, "old jump stays full size")
+	scene.free()
+
+	scene = load("res://rooms/jump/room.tscn").instantiate()
+	root.add_child(scene)
+	await _frames(4)
+	hero = scene.get("player")
+	shadow = _shadow(hero)
+	_key(KEY_SPACE, true)
+	await _frames(12)
+	_key(KEY_SPACE, false)
+	_check(hero.position.y < 110 and is_equal_approx(shadow.global_position.y, 128), "shadow stays on floor")
+	_check(is_equal_approx(shadow._factor, 0.6) and shadow.self_modulate.a == 0.5, "limits even on a high jump")
+	await _frames(75)
+	_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, "full shadow after landing")
 	scene.free()
 
 	const FILE := "res://assets/characters/hero/asset.json"
 	var asset: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 	asset.display = "smooth"
+	asset.motions["걷기"].lifts = [0.25, 0.25, 0.25]
 	var file := FileAccess.open(FILE, FileAccess.WRITE)
 	file.store_string(JSON.stringify(asset))
 	file.close()
-	for name: String in ["top", "small", "quarter"]:
+	for name: String in ["top", "small", "quarter", "hop"]:
 		scene = load("res://rooms/%s/room.tscn" % name).instantiate()
 		root.add_child(scene)
 		await _frames(4)
@@ -79,6 +95,16 @@ func _run() -> void:
 		var head: Vector2 = root.get_canvas_transform() * (hero.global_position - Vector2(0, 16))
 		_check(head.y >= 0.0, "%s the head is seen at the top: %s (feet %s, before %s)" % [name, head, hero.global_position, top])
 		_check(head.y < 3.0, "%s and the camera goes no further than that: %s" % [name, head])
+		if name in ["top", "hop"]:
+			hero.position = Vector2(300, 300)
+			shadow = _shadow(hero)
+			_key(KEY_RIGHT, true)
+			await _frames(5)
+			_check(is_equal_approx(shadow._factor, 0.8 if name == "hop" else 1.0), name + " cut height")
+			_check(is_equal_approx(shadow.self_modulate.a, 0.75 if name == "hop" else 1.0), name + " cut opacity")
+			_key(KEY_RIGHT, false)
+			await _frames(12)
+			_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, name + " full shadow on idle")
 		scene.free()
 	print("SHADOW_OK")
 	quit()

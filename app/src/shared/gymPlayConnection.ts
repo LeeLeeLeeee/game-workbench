@@ -43,6 +43,7 @@ export interface PlayAddonState {
   status: boolean
   /** It also plays a status made from an effect (status.effect). */
   noLaunch: boolean
+  shadowLift: boolean
   launch: boolean
   statusEffect: boolean
   /** workbench_play.gd shakes and flashes as a skill says. */

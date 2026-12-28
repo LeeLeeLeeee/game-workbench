@@ -10,13 +10,16 @@ it('puts a shadow under the characters that have one and shows a hero at the top
   const from = (view: 'top-down' | 'quarter', rows: number, at: [number, number], hero = 'hero'): TestRoom =>
     ({ view, actors: [{ asset: hero, at, tag: 'player' }], pass: Array(rows).fill('.'.repeat(rows === 22 ? 40 : 60)) })
   await playTestGame(godot, {
-    characters: { hero: ['기준그림'], bat: ['기준그림'], plain: ['기준그림'] },
+    characters: { hero: ['기준그림', '걷기'], bat: ['기준그림'], plain: ['기준그림'] },
     settings: { hero: { shadow: true }, bat: { shadow: true, fly: true } },
     rooms: {
       side: {
         view: 'side', pass: [...Array(8).fill(wide), floor, floor],
         actors: [{ asset: 'hero', at: [100, 128], tag: 'player' }, { asset: 'bat', at: [200, 72], tag: 'enemy' }, { asset: 'plain', at: [300, 128], tag: 'enemy' }]
       },
+      jump: { view: 'side', pass: [...Array(8).fill(wide), floor, floor],
+        actors: [{ asset: 'hero', at: [100, 128], tag: 'player' }], more: { footShadows: true, shadowLift: true } },
+      hop: { ...from('top-down', 40, [300, 300]), more: { footShadows: true, shadowLift: true } },
       top: from('top-down', 40, [300, 300]), small: from('top-down', 22, [100, 100]), quarter: from('quarter', 40, [400, 200])
     }
   }, 'character-shadow.gd', 'SHADOW_OK')

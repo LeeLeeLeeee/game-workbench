@@ -13,6 +13,7 @@
   "wallSets": "game",
   "hazard": "game",
   "footShadows": "game",
+  "shadowLift": "game",
   "lowFrontWalls": "game",
   "brightOutside": "game",
   "props": "game",
