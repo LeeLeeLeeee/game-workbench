@@ -58,7 +58,8 @@ static func _read_font(chosen: Dictionary) -> void:
 	if file == null:
 		push_warning("도트 글꼴을 읽을 수 없습니다: " + path)
 		return
-	file.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	# A screen that fits any window also draws the letters at sizes between whole steps, where bare pixels break up.
+	file.antialiasing = TextServer.FONT_ANTIALIASING_GRAY if ProjectSettings.get_setting("workbench_pixel_screen/smooth", false) else TextServer.FONT_ANTIALIASING_NONE
 	file.hinting = TextServer.HINTING_NONE
 	file.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	font = file

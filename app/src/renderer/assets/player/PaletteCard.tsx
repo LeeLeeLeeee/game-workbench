@@ -22,6 +22,9 @@ export function paletteCaption(character: Pick<CharacterView, 'paletteName' | 'p
   return character.paletteSource === 'production' ? `제작 팔레트 ${character.paletteSwatches.length}색` : '팔레트 없음'
 }
 
+/** A painted picture can use hundreds of thousands of colours, and one button for each of them freezes the window. */
+const SHOWN_COLORS = 1000
+
 export function PaletteCard({ character, compareGame, motion, highlight, onHighlight, onOpenSettings }: PaletteCardProps) {
   const offColors = new Map(motion.offPalette.map((c) => [c.hex, c]))
   const selectedColor = highlight?.kind === 'color' ? motion.colors.find((c) => c.hex === highlight.hex) : undefined
@@ -36,13 +39,14 @@ export function PaletteCard({ character, compareGame, motion, highlight, onHighl
       <div className="as-section-head"><h2 className="side-panel-title">쓴 색 {motion.colors.length}</h2>
         <span className="caption">{paletteCaption(character)}{character.paletteIssue && ` (${character.paletteIssue})`}{off > 0 ? ` · 팔레트 밖 ${off}색` : ''}</span></div>
       <div className="swatches">
-        {motion.colors.map((c) => {
+        {motion.colors.slice(0, SHOWN_COLORS).map((c) => {
           const outside = offColors.get(c.hex)
           const detail = `${c.hex} · ${outside?.detail ?? `${c.count}픽셀`}${outside ? ' · 팔레트 밖' : ''}`
           return <button key={c.hex} type="button" className={`swatch${outside ? ' swatch-off' : ''}`} aria-label={c.hex} aria-description={detail}
             aria-pressed={isColor(c.hex)} title={detail} style={{ background: c.hex }} onClick={() => toggleColor(c.hex)} />
         })}
       </div>
+      {motion.colors.length > SHOWN_COLORS && <p className="caption">많이 쓴 {SHOWN_COLORS.toLocaleString()}색만 표시</p>}
       {off > 0 && <p className="caption as-palette-legend">점선 · 팔레트 밖 색</p>}
       {/* One line of fixed height: picking a colour changes only its words (Asset-Sheet-1100). */}
       <p className="caption as-color-line" aria-live="polite">{selectedLine}</p>
@@ -65,7 +69,7 @@ export function PaletteCard({ character, compareGame, motion, highlight, onHighl
             ? `게임 팔레트 밖 색 ${motion.gamePaletteDifference.colors}개 · ${motion.gamePaletteDifference.pixels}픽셀`
             : '게임 팔레트 미지정')}</p>
           {gameOff.length > 0 && <div className="swatches">
-            {gameOff.map((hex) => <button key={hex} type="button" className="swatch" aria-label={`게임 팔레트 밖 ${hex}`}
+            {gameOff.slice(0, SHOWN_COLORS).map((hex) => <button key={hex} type="button" className="swatch" aria-label={`게임 팔레트 밖 ${hex}`}
               aria-pressed={isColor(hex)} title={hex} style={{ background: hex }} onClick={() => toggleColor(hex)} />)}
           </div>}
           <PaletteColors colors={character.gamePalette.swatches} />

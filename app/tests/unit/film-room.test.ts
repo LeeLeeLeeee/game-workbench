@@ -19,11 +19,12 @@ vi.mock('../../src/main/maker/roomEditor', () => ({ installedFilmRoom: (_: strin
     return { title: '노을', edition: 1, placement, pictures: { sky: { image } }, frame: { ground, sprites: [] },
       geometry: { size: [400, 180], origin: [0, 0] }, image: ground, ground }
   }
-  if (name === 'post') {
+  if (name === 'post' || name === 'smooth') {
     const post = roomImage(8, 24)
     post.data.fill(255)
-    const props = { post: { image: post, anchor: [4, 24], footprint: [1, 1] } }
-    const placement = { view: 'top-down', version: 2, tileSize: 16, size: [4, 4], footShadows: true, props: [{ name: 'post', x: 1, y: 1 }], actors: [], exits: [] }
+    if (name === 'smooth') for (let i = 0; i < post.data.length; i += 8) post.data.set([0, 0, 0, 255], i)
+    const props = { post: { image: post, anchor: [4, 24], footprint: [1, 1], ...(name === 'smooth' && { display: 'smooth' }) } }
+    const placement = { view: 'top-down', version: 2, tileSize: 16, size: [4, 4], footShadows: true, props: [{ name: 'post', x: 1, y: 1, ...(name === 'smooth' && { scale: 0.5 }) }], actors: [], exits: [] }
     return { title: '기둥', edition: 1, placement, props, ground, image: ground, geometry: { size: [400, 180], origin: [0, 0] },
       frame: { ground, sprites: roomSprites(placement as never, props as never) } }
   }
@@ -71,4 +72,19 @@ it('소품의 발밑 그림자를 소품 바로 뒤에 같은 발 높이로 보�
   const { data, width, height } = PNG.sync.read(Buffer.from(pictures[shadow.file].split(',')[1], 'base64'))
   expect([width, height]).toEqual([10, 2])
   expect([...data.subarray(16, 20)]).toEqual([0, 0, 0, 102])
+})
+
+it('매끄러운 소품은 방 화면처럼 줄여 보낸다', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-film-'))
+  vi.stubEnv('FILM_ROOMS', root)
+  onTestFinished(() => { vi.unstubAllEnvs(); rmSync(root, { recursive: true, force: true }) })
+  const game = { id: 'one', name: '시내', path: '/private/game' }
+  filmRoom(game, 'smooth', { revision: filmRoom(game, 'smooth').revision, first: [0, 0] })
+  const dir = join(root, readdirSync(root)[0])
+  const { layers } = JSON.parse(readFileSync(join(dir, 'room.json'), 'utf8'))
+  const { width, height, data } = PNG.sync.read(readFileSync(join(dir, layers.at(-1).file)))
+  expect([width, height]).toEqual([4, 12])
+  // Black and white columns average; picking single pixels would leave only one of them.
+  expect(data[0]).toBeGreaterThan(100)
+  expect(data[0]).toBeLessThan(200)
 })

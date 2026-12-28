@@ -16,6 +16,12 @@ func _check() -> void:
 	assert(not dot.texture.get_image().has_mipmaps())
 	assert(smooth.texture.get_image().has_mipmaps())
 	assert(smooth.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+	var cuts := []
+	for index in [2, 3]:
+		var flow: AnimatedSprite2D = room.get_node("Prop%d" % index).find_children("*", "AnimatedSprite2D", true, false)[0]
+		cuts.append(flow.sprite_frames.get_frame_texture(&"default", 1))
+	assert(cuts[0].get_image().has_mipmaps())
+	print("shared cuts:", cuts[0] == cuts[1])
 	print("smooth:", _units(true), " dot:", _units(false))
 	quit()
 

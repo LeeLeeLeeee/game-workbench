@@ -2027,7 +2027,13 @@ func _set_prop(sprite: Sprite2D, asset: String, picture_offset := Vector2.ZERO) 
 	return meta
 
 func _prop_layers(sprite: Sprite2D, folder: String, smooth: bool) -> Node2D:
-	var layers := _prop_layer_rows(folder, sprite.texture.get_size())
+	var layers: Array[Dictionary]
+	if smooth and _smooth_props.has(folder):
+		layers = _smooth_props[folder]
+	else:
+		layers = _prop_layer_rows(folder, sprite.texture.get_size())
+	if smooth:
+		_smooth_props[folder] = layers
 	if layers.is_empty():
 		return null
 	var raise := Node2D.new()
@@ -2097,7 +2103,16 @@ func _layer_int(value: Variant, low: int, high: int) -> bool:
 
 func _sprite_cut(sheet: Texture2D, region: Rect2, smooth: bool) -> Texture2D:
 	if smooth:
-		return _display_texture(_cut_texture(sheet, Rect2i(region)), true)
+		# Reading a sheet back is slow, and every copy of a prop shows the same cuts.
+		if not _smooth_props.has(sheet):
+			var image := sheet.get_image()
+			if image.is_compressed():
+				image.decompress()
+			_smooth_props[sheet] = image
+		var key := [sheet, region]
+		if not _smooth_props.has(key):
+			_smooth_props[key] = _display_texture(ImageTexture.create_from_image(_smooth_props[sheet].get_region(Rect2i(region))), true)
+		return _smooth_props[key]
 	var texture := AtlasTexture.new()
 	texture.atlas = sheet
 	texture.region = region

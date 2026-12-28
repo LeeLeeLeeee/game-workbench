@@ -470,6 +470,10 @@ it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])(
   expect(readFileSync(project, 'utf8')).toBe(smooth)
   await invoke('setSmoothScreen', game.id, game.path, false)
   expect(readFileSync(project, 'utf8')).toBe(smooth.replace('smooth=true', 'smooth=false'))
+  const mixed = smooth.replace('config_version=5\r\n', 'config_version=5\n').replace('smooth=true', 'smooth = false ; 메모')
+  writeFileSync(project, mixed)
+  await invoke('setSmoothScreen', game.id, game.path, true)
+  expect(readFileSync(project, 'utf8')).toBe(mixed.replace('smooth = false', 'smooth =true'))
 })
 
 it.each([
