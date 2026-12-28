@@ -174,7 +174,7 @@ func _track_hero() -> void:
 		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
 		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
 	# On ice a turn aims immediately, even while momentum still carries the hero the other way.
-	if keys != Vector2.ZERO and room.slip_at(room.cell_at(_last)) > 0:
+	if keys != Vector2.ZERO and hero_rate() > 0.0 and room.slip_at(room.cell_at(_last)) > 0:
 		moved = _host.walk_direction()
 	if moved.length_squared() < 0.0001 or keys == Vector2.ZERO:
 		return

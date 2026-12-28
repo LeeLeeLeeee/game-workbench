@@ -77,6 +77,8 @@ func hit(damage: int) -> bool:
 	if damage <= 0 or not open():
 		return false
 	_lose(damage)
+	if _host.has_method("_stop_slide"):
+		_host._stop_slide()
 	if hp > 0:
 		_safe_left = SAFE_SECONDS
 		reaction_picture = _state_motion != null and _state_motion.report_state("hit")
@@ -124,6 +126,7 @@ func sink(direction: Vector2) -> void:
 		hero.scale = scale_before
 		hero.modulate.a = alpha
 		_picture.material = material
+		_picture.remove_meta(&"sinking")
 		if shadow != null:
 			shadow.set_process(true)
 			shadow.show()

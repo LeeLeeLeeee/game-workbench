@@ -80,7 +80,11 @@ export function RoomTerrainBar({ entry, tileSize, onSlip, view, passes, disabled
           if (Number.isFinite(value)) onSlip(value, false)
         }} /></label>
       <button type="button" className="btn btn-ghost" disabled={disabled}
-        onClick={() => onSlip(entry.slip ?? 0, true)}>걸을 수 있는 지형 전체에 적용</button>
+        onMouseDown={(event) => event.preventDefault() /* Keep the typed value unsaved, so one undo takes back the whole press. */}
+        onClick={({ currentTarget }) => {
+          const value = currentTarget.parentElement?.querySelector('input')?.valueAsNumber
+          onSlip(value !== undefined && Number.isFinite(value) ? value : entry.slip ?? 0, true)
+        }}>걸을 수 있는 지형 전체에 적용</button>
       <span>초당 150px에서 키를 놓으면 0 → 0칸 · 50 → {distance(50)}칸 · 100 → {distance(100)}칸 더 이동</span>
     </div>}
   </section>

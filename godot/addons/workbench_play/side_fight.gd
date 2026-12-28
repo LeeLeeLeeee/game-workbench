@@ -1783,6 +1783,7 @@ static func _submerge(one: Dictionary, fade: Tween, seconds: float) -> void:
 	var water := ShaderMaterial.new()
 	water.shader = _sink_shader
 	one.sprite.material = water
+	one.sprite.set_meta(&"sinking", true) # status_look.gd leaves the material alone.
 	fade.tween_method(func(y: float) -> void: water.set_shader_parameter("surface", y), 0.0, -one.height / one.sprite.scale.y, seconds)
 
 func sink_hero(picture: Sprite2D, fade: Tween, direction: Vector2) -> void:

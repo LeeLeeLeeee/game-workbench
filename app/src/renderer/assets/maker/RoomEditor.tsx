@@ -3437,7 +3437,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {tool === 'terrain' && !inspectingDoodle && (() => {
           const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
           return chosen && <RoomTerrainBar entry={chosen} tileSize={map.tileSize}
-            onSlip={(value, all) => edit(withTerrainSlip(latest.current, terrain, value, all), false, remember)} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+            onSlip={(value, all) => {
+              const next = withTerrainSlip(latest.current, terrain, value, all)
+              if (next !== latest.current) edit(next, false, remember)
+            }} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
             onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
             onDraw={(draw) => {
               remember()

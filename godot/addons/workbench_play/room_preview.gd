@@ -647,7 +647,8 @@ func _ready() -> void:
 		for play in fight.player_plays:
 			if play.delivery.kind == "dash" and not SideFight._is_roll(play.skill):
 				_ice_dashes.append(play)
-				play.dash_ended.connect(_coast)
+				if play.has_signal("dash_ended"): # A game can keep an older combat add-on.
+					play.dash_ended.connect(_coast)
 	if character_motion != null:
 		character_motion.warm(fight.player_plays.map(func(play: Node2D) -> String: return play.skill.motion))
 	if weapons != null:
@@ -831,7 +832,7 @@ func _glide(wanted: Vector2, slip: float, delta: float) -> Vector2:
 		var clock: int = play.state.casts.back().clock - play._hit_from
 		if clock >= 0 and clock < play.combat.dashMs:
 			_stop_slide()
-			return Vector2.ZERO
+			return wanted * delta # The keys add to a dash as on a floor.
 	if _slide_cast.get("hit", false):
 		_stop_slide()
 	var tail := slip * (1.0 / (9.0 if wanted == Vector2.ZERO else 14.0) - 1.0 / 120.0)
@@ -874,6 +875,8 @@ func _process(delta: float) -> void:
 		wanted *= Footpath.REWIND_RATE
 	elif not sliding and character_motion.strides() and fight.hero_rate() > 0.0:
 		wanted = Stride.sped_up(_walk_velocity, wanted, walk_speed, delta)
+	if sliding and _ice_velocity == Vector2.ZERO:
+		_ice_velocity = _walk_velocity # Onto the ice at the speed it walked.
 	_walk_velocity = Vector2.ZERO if winding or sliding else wanted
 	if not sliding and _ice_velocity != Vector2.ZERO:
 		_stop_slide()
@@ -906,6 +909,9 @@ func _process(delta: float) -> void:
 		remaining = remaining.move_toward(Vector2.ZERO, player.position.distance_to(next)) if winding else remaining - step
 		player.position = next
 		if sliding and room.slip_at(room.cell_at(next)) == 0:
+			# Off the ice only the speed of the walk stays.
+			if _ice_velocity.dot(wanted) > 0.0:
+				_walk_velocity = _ice_velocity.project(wanted).limit_length(wanted.length())
 			_stop_slide()
 			break
 	if sliding and not stopped.is_empty():
