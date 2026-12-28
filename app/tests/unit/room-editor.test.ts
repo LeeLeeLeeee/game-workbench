@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { changedRoomWalls, incomingRoomLinks, acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom, writeRegisteredRoomScene } from '../../src/main/maker/roomEditor'
+import { changedRoomWalls, incomingRoomLinks, installedFilmRoom, acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, tryRoomVersion, viewRoom, writeRegisteredRoomScene } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
 import { requirePrereqs } from '../fixtures/test-prereqs'
@@ -2984,6 +2984,15 @@ it('asks for a new add-on only while bright outside ground is enabled', () => {
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, brightOutside: false }, true)
   if (!saved.ok) throw new Error(saved.message)
   expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+})
+
+it('asks for a new add-on before a smooth ground whose edge an old map.gd leaves open', () => {
+  installSmoothTiles()
+  registerNewRoom()
+  expect(installedFilmRoom(game, 'new_room').ground.display).toBe('smooth')
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  writeFileSync(loader, readFileSync(loader, 'utf8').replace(/^const SMOOTH_OUTSIDE_API := .*$/m, ''))
+  expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: false, addonOutdated: true, message: expect.stringContaining('가장자리') })
 })
 
 it('requires a shadow-free loader for an unlit quarter room with drawable ground', () => {

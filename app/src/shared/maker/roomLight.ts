@@ -1,6 +1,6 @@
 // The room stage must match godot/addons/workbench_play/map.gd pixel for pixel (tests/e2e/room-light.spec.ts).
 import rules from './roomLightRules.json'
-import { baseWalkTerrain, roomPictureOrder, type MapPicture, type MapTerrain } from './map'
+import { outsideCells, roomPictureOrder, type MapPicture, type MapTerrain } from './map'
 import type { Point } from './projection'
 import type { PropLight } from './prop'
 import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
@@ -21,17 +21,6 @@ export const OUTSIDE_API = 1
 
 /** map.gd darkens on the CPU with GDScript's 64-bit floats and roundi, like Math.round here. */
 const OUTSIDE = rules.outsideFloor
-
-function outsideCells({ size: [columns, rows], terrain = [], terrains = [], heights }: RoomShape): Point[] {
-  const base = baseWalkTerrain(terrain, terrains)?.id
-  if (!base) return []
-  const cells: Point[] = []
-  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < columns - 1; x++) {
-    if (heights?.length && heights[y]?.[x] !== '0') continue
-    if ([-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => terrain[y + dy]?.[x + dx] === base))) cells.push([x, y])
-  }
-  return cells
-}
 
 // Repeat a mirrored rectangle from the middle of a plain cell. Changing cells
 // would splice unrelated parts of the room's baked light at each diamond.
@@ -109,7 +98,7 @@ function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, 
 export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomImage = stage,
   left = 0, top = 0, width = stage.width, height = stage.height, modern = false, exteriorOpacity = 1, interiorOpacity = 1, combinedGround?: Pick<RoomImage, 'width' | 'height'>): RoomImage {
   if (map.view !== 'quarter') return stage
-  const cells = modern && map.tileSize % 4 === 0 ? outsideCells(map) : []
+  const cells = modern ? outsideCells(map) : []
   const image = roomImage(width, height)
   if (cells.length) drawOutsideGround(image, ground, map, cells, left, top)
   if (!cells.length || ground.display !== 'smooth') drawOutsideCopies(image, ground, map, left, top, cells.length > 0)

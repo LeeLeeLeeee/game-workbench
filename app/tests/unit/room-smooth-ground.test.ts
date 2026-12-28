@@ -6,7 +6,7 @@ import { diamondPixel, readTilesetOutput, tileEntries, tilesetMasks, type Tilese
 
 const settings: MapSettings = { view: 'quarter', size: [8, 8], tileSize: 8, tilesets: [], props: [], description: '' }
 const light = Array.from({ length: 64 * 32 }, (_, i) => i % 33 - 16)
-const terrains = ['path', 'grass', 'stone'].map(id => ({ id, name: id, color: '#ffffff' }))
+const terrains = ['path', 'grass', 'stone'].map(id => ({ id, name: id, color: '#ffffff', pass: 'walk' as const }))
 const terrain = Array.from({ length: 8 }, (_, j) => Array.from({ length: 8 }, (_, i) => i === j ? 'path' : 'grass'))
 function tile(n: number) {
   const image = roomImage(8, 4)
@@ -76,5 +76,35 @@ it('samples the same light across a crop and after extending both dimensions', (
   const base = renderRoomGround(settings, { terrain, terrains }, [pixel]).image
   const p = 4 * (8 * full.width + 32)
   expect(full.data[p + 1]).toBe(base.data[p + 1] + light[64 + 32])
-  for (let i = 3; i < full.data.length; i += 4) expect(full.data[i]).toBe(base.data[i])
+  // Only the last pixels before the diamond's edge let the outside floor through; everything further in is as before.
+  let faded = 0
+  for (let i = 3; i < full.data.length; i += 4) {
+    const x = (i >> 2) % full.width, y = Math.floor((i >> 2) / full.width)
+    const u = 2 * x + 4 * y + 3 - 64, v = 4 * y - 2 * x + 1 + 64
+    const inset = Math.min(u, 128 - u, v, 128 - v)
+    const rim = inset > 0 && inset < 7
+    if (rim && base.data[i]) faded++
+    expect(full.data[i]).toBe(rim ? Math.round(base.data[i] * (inset + 1) / 8) : base.data[i])
+  }
+  expect(faded).toBeGreaterThan(0)
+})
+
+it('keeps the edge opaque where nothing continues under it, and the sides of a thick floor', () => {
+  const alphas = (image: RoomImage) => new Set(image.data.filter((_, i) => i % 4 === 3))
+  const busy = terrain.map((row, y) => row.map((_, x) => (x + y) % 3 ? 'grass' : 'path'))
+  const copies = renderRoomGround(settings, { terrain: busy, terrains }, [smooth]).image
+  expect(copies.display).toBe('smooth')
+  expect(alphas(copies)).toEqual(new Set([0, 255]))
+  const sides = { drop: 1, left: 80, right: 60 }
+  const thick = renderRoomGround({ ...settings, floorThickness: 4 }, { terrain, terrains }, [{ ...smooth, quarterSides: sides }]).image
+  const flat = renderRoomGround(settings, { terrain, terrains }, [pixel]).image
+  let side = 0
+  for (let y = 16; y < thick.height; y++) for (let x = 0; x < thick.width; x++) {
+    const alpha = thick.data[(y * thick.width + x) * 4 + 3]
+    if (!alpha) continue
+    if (y >= flat.height || !flat.data[(y * flat.width + x) * 4 + 3]) side++
+    // The lower half has only the lower edges, which the sides hang from.
+    if (y > 18) expect(alpha).toBe(255)
+  }
+  expect(side).toBeGreaterThan(0)
 })

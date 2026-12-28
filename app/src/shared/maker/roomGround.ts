@@ -3,7 +3,7 @@ import type { DetailRect, TerrainDetail } from './terrainDetail'
 import { heightConnections } from './heightGeometry'
 import type { Point } from './projection'
 import { buildGroundMotion, type MotionOverlapCell } from './groundMotionBlocks'
-import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
+import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, outsideCells, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
 import type { RoomPlacement } from './room'
 import { roomResizeSource, roomResizeSteps } from './roomResize'
 import { chooseTilesetVariant, diamondPixel, normalizeBlob, type QuarterSides, type TilesetLayout, type TilesetSide } from './tileset'
@@ -308,17 +308,12 @@ function heightCorners(settings: MapSettings, map: GroundMap, edge: (a: Point, b
 
 // Anchor the light to the top vertex of cell (0,0). Extending the room and painting a crop
 // must sample the same part of the 64×32 image at a given cell.
-function lightGround({ data, width, height }: RoomImage, light: number[], tile: number, left: number, top: number, cols: number, rows: number) {
+function lightGround({ data, width, height }: RoomImage, light: number[], tile: number, left: number, top: number) {
   for (let y = 0; y < height; y++) {
     const v = (top + y) / tile, j = Math.floor(v), fy = v - j
     const row = (j & 31) * 64, next = ((j + 1) & 31) * 64
     for (let x = 0, p = y * width * 4; x < width; x++, p += 4) {
       if (!data[p + 3]) continue
-      // Keep the transition inside the diamond, with a continuous outside layer underneath.
-      const a0 = 2 * (left + x - 32 * tile) + 4 * (top + y) + 3
-      const b0 = 8 * (top + y) + 4 - a0
-      const inset = Math.min(a0, 2 * cols * tile - a0, b0, 2 * rows * tile - b0)
-      if (inset > 0 && inset < 7) data[p + 3] = Math.round(data[p + 3] * (inset + 1) / 8)
       const u = (left + x) / tile, i = Math.floor(u), fx = u - i
       const a = i & 63, b = (i + 1) & 63
       const upper = light[row + a] * (1 - fx) + light[row + b] * fx
@@ -326,6 +321,18 @@ function lightGround({ data, width, height }: RoomImage, light: number[], tile: 
       const shift = Math.round(upper * (1 - fy) + lower * fy)
       for (let k = p; k < p + 3; k++) data[k] = Math.max(0, Math.min(255, data[k] + shift))
     }
+  }
+}
+
+/** Fade the last pixels inside the diamond into the outside floor underneath. A thick floor keeps its lower edges: its sides hang from them. */
+function softenRim({ data, width, height }: RoomImage, tile: number, left: number, top: number, cols: number, rows: number, thick: boolean) {
+  for (let y = 0; y < height; y++) for (let x = 0, p = (y * width) * 4 + 3; x < width; x++, p += 4) {
+    if (!data[p]) continue
+    const u = 2 * (left + x) + 4 * (top + y) + 3 - rows * tile, v = 4 * (top + y) - 2 * (left + x) + 1 + rows * tile
+    const upper = Math.min(u, v), lower = Math.min(2 * cols * tile - u, 2 * rows * tile - v)
+    if (thick && lower < 7) continue
+    const inset = Math.min(upper, lower)
+    if (inset > 0 && inset < 7) data[p] = Math.round(data[p] * (inset + 1) / 8)
   }
 }
 
@@ -950,7 +957,9 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     else if (smooth?.light && sources.size > 1) smoothStop = 'mixed'
     else if (smooth?.light) {
       image.display = 'smooth'
-      lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY, cols, rows)
+      lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY)
+      // Without plain cells the outside is copies of this picture: nothing lies under its edge.
+      if (outsideCells({ ...settings, ...map }).length) softenRim(image, w, originX, originY, cols, rows, !!floor)
     }
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))

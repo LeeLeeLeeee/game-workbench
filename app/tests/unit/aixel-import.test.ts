@@ -1400,6 +1400,66 @@ it('warns before keeping a marked hand that would move above a smooth canvas', (
   expect(planAixelImport(bundle, game).choices).toMatchObject([{ kind: 'hand', keepGameDisabledReason: expect.any(String) }])
 })
 
+const flatPicture = (width: number, height: number, value: number) => {
+  const image = new PNG({ width, height })
+  image.data.fill(value)
+  return PNG.sync.write(image)
+}
+
+/** Without rows of their own both pictures stand on the bottom of the base picture. */
+function smoothPair(edition: number, base: [number, number], tint: number, groundY?: number) {
+  writeMotionEdition(edition, 'attack', 2, 44, 60)
+  const asset = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+  asset.display = 'smooth'
+  Object.assign(asset.motions.기준그림, { frameWidth: base[0], frameHeight: base[1] })
+  if (groundY !== undefined) asset.motions.attack.directionGroundY = groundY
+  addBundleFiles({ 'asset.json': JSON.stringify(asset), [png]: flatPicture(...base, tint), 'attack.png': flatPicture(88, 60, tint) })
+}
+
+it('keeps a marked hand in place on every update while the game keeps its own base picture', () => {
+  smoothPair(1, [40, 60], 100)
+  importAixelBundle(bundle, game)
+  const grip = { at: [20, 30], pose: 'held', layer: 'front' }
+  const torso = { id: 'torso', from: 0, to: 1, box: { x: -8, y: -20, width: 16, height: 20 } }
+  editGameAttack({ hand: { version: 1, source: 'marked', frames: [grip, null] }, hurtboxes: [torso] })
+  writeFileSync(join(game, destination, png), flatPicture(40, 60, 33))
+  for (const edition of [2, 3]) {
+    smoothPair(edition, [41, 70], 100 + edition)
+    expect(apply(planAixelImport(bundle, game), { ['file:' + png]: { kind: 'file', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+    expect(gameAttack()).toMatchObject({ hand: { frames: [grip, null] }, hurtboxes: [torso] })
+  }
+})
+
+it('writes the old row on a box without one when only the base picture grows', () => {
+  smoothPair(1, [40, 60], 100, 55)
+  importAixelBundle(bundle, game)
+  const torso = { id: 'torso', from: 0, to: 1, box: { x: -8, y: -20, width: 16, height: 20 } }
+  editGameAttack({ hurtboxes: [torso] })
+  smoothPair(2, [40, 70], 101, 55)
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(gameAttack().hurtboxes).toEqual([{ ...torso, box: { ...torso.box, groundY: 60 } }])
+})
+
+it('moves a hand marked on a direction picture with that picture\'s own row', () => {
+  const directions = { set: 'quarter', base: 'se', drawn: ['se', 'ne'], flip: { sw: 'se', nw: 'ne' } }
+  const path = '기준그림-ne.png'
+  const send = (edition: number, ne: number) => {
+    smoothPair(edition, [40, 60], 100)
+    const asset = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+    addBundleFiles({ 'asset.json': JSON.stringify({ ...asset, directions: { ...directions, groundY: { se: 55, ne } } }), [path]: flatPicture(40, 60, 90) },
+      { version: 2, motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] }, attack: { motionId: attackId, cutIds: ['a', 'b'] } } })
+  }
+  send(1, 55)
+  importAixelBundle(bundle, game)
+  const file = join(game, destination, 'asset.json')
+  const current = JSON.parse(readFileSync(file, 'utf8'))
+  current.motions['기준그림-ne'].hand = { version: 1, source: 'marked', frames: [{ at: [20, 30], pose: 'held', layer: 'front' }] }
+  writeFileSync(file, JSON.stringify(current))
+  send(2, 45)
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(file, 'utf8')).motions['기준그림-ne']).toMatchObject({ directionGroundY: 45, hand: { frames: [{ at: [20, 20] }] } })
+})
+
 it('asks about a game hand position on a removed cut before installing', () => {
   writeCutEdition(1, ['a', 'b', 'c'])
   importAixelBundle(bundle, game)

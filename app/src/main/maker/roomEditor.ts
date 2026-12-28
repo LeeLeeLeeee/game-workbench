@@ -1780,7 +1780,7 @@ export function installedFilmRoom(game: string, name: string) {
   if (!map || map.version === 1) throw new Error('방을 게임에 넣은 다음 보내 주세요.')
   const room = inspectRoomLayout(game, name, 'installed')
   if (room.warnings.length) throw new Error(room.warnings.join(' '))
-  const ground: RoomImage = { ...readInstalledGround(game, files.inGame('map-ground.png')), floor: map.ground.floor }
+  const ground: RoomImage = { ...readInstalledGround(game, files.inGame('map-ground.png')), floor: map.ground.floor, ...(map.ground.smoothOutside && { display: map.ground.display }) }
   const placement = { ...room.placement, actors: [] }
   const motion = map.ground.motion
   return { ...drawRoomPreview(room, placement, ground, room.heightFaceColors), ground, placement, props: room.props,
@@ -1816,7 +1816,7 @@ export function emptyRoomPicture(game: string, name: string): EmptyRoomPicture |
   let picture: EmptyRoomPicture | null = null
   if (!room.warnings.length) {
     const { width, height, data } = readInstalledGround(game, files.inGame('map-ground.png'))
-    const ground: RoomImage = { width, height, data: new Uint8Array(data), ...(map.ground.floor && { floor: map.ground.floor }) }
+    const ground: RoomImage = { width, height, data: new Uint8Array(data), ...(map.ground.floor && { floor: map.ground.floor }), ...(map.ground.smoothOutside && { display: map.ground.display }) }
     const { image, geometry } = drawRoomPreview(room, { ...room.placement, actors: [] }, ground, room.heightFaceColors)
     picture = { png: encodePng(image), origin: geometry.origin }
   }
@@ -2057,7 +2057,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2363,6 +2363,7 @@ function checkPortraitLoader(scripts: string, room: RoomSnapshot): void {
 }
 
 const roomOutsideOldMessage = '방 밖을 밝게 그리려면 게임의 Godot 애드온을 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+const smoothOutsideOldMessage = '매끈한 바닥의 가장자리를 그리려면 게임의 Godot 애드온을 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 소품을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 
 class RoomWallAddonError extends Error {}
@@ -2393,6 +2394,10 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
     ((map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light))
   if (lit && roomLoaderApi(loader) < ROOM_LIGHT_API) throw new Error(roomLoaderOldMessage)
   if (map.brightOutside && addonApi(loader, 'BRIGHT_OUTSIDE_API') < 1 && !readMapCompatibility(game).ownRoomLoader) throw new Error(roomOutsideOldMessage)
+  // An older map.gd leaves nothing under a smooth ground's translucent edge, so the game's background shows through.
+  const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
+  if (sets.some(({ display }) => display) && addonApi(loader, 'SMOOTH_OUTSIDE_API') < 1 && !readMapCompatibility(game).ownRoomLoader &&
+    renderRoomGround(room.settings, map, sets, undefined, room.materials, { bounds: [0, 0, 1, 1] }).image.display) throw new Error(smoothOutsideOldMessage)
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {

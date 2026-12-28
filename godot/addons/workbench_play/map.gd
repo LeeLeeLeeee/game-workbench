@@ -16,6 +16,8 @@ const OUTSIDE_API := 1
 const OUTSIDE_FADE: Array[float] = [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744, 0.1477, 0.1285, 0.1147, 0.1049, 0.0978]
 const PROP_BLOCK_API := 1
 const BRIGHT_OUTSIDE_API := 1
+# Draws the outside floor under the translucent edge of a smooth ground (ground.smoothOutside).
+const SMOOTH_OUTSIDE_API := 1
 const BRIGHT_OUTSIDE_FADE: Array[float] = [0.68, 0.6176, 0.573, 0.5409, 0.518, 0.5016, 0.4898, 0.4813, 0.4753, 0.471, 0.4678]
 const OUTSIDE_HASH := Vector2i(92821, 68917)
 # The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
@@ -1509,7 +1511,10 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[f
 				var x := (at.x + (phase + size.y - 1) * half) % tile_size
 				var y := (at.y + phase * quarter) % half
 				var offset := Vector2i(mini(x, tile_size - 1 - x), mini(y, half - 1 - y))
-				pair.set_pixel(at.x + phase * tile_size, at.y, source.get_pixelv(start + offset).lerp(center, 0.75))
+				# Whole numbers, halves up, as Math.round in the app: lerp() and set_pixel() cut the fraction off.
+				var c := source.get_pixelv(start + offset)
+				pair.set_pixel(at.x + phase * tile_size, at.y, Color8((c.r8 + 3 * center.r8 + 2) / 4,
+					(c.g8 + 3 * center.g8 + 2) / 4, (c.b8 + 3 * center.b8 + 2) / 4, c.a8))
 		source = pair
 	var data := source.get_data()
 	var sw := source.get_width()

@@ -281,6 +281,20 @@ export function baseWalkTerrain(terrain: readonly (readonly string[])[], terrain
   return base
 }
 
+/** Plain base-terrain cells a quarter room's floor continues outside from, as map.gd's outside_cells. Empty: darker copies of the room instead. */
+export function outsideCells({ size: [columns, rows], tileSize, terrain = [], terrains = [], heights }: {
+  size: readonly number[]; tileSize: number; terrain?: readonly (readonly string[])[]; terrains?: readonly MapTerrain[]; heights?: readonly string[]
+}): Point[] {
+  const base = tileSize % 4 === 0 ? baseWalkTerrain(terrain, terrains)?.id : undefined
+  if (!base) return []
+  const cells: Point[] = []
+  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < columns - 1; x++) {
+    if (heights?.length && heights[y]?.[x] !== '0') continue
+    if ([-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => terrain[y + dy]?.[x + dx] === base))) cells.push([x, y])
+  }
+  return cells
+}
+
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.label ?? (terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name)
 
 /** 사용자가 붙인 지형 이름: 앞뒤 공백 없이 1–20자(코드 포인트). 공백 문자와 길이 세기는 tools/map/map_geometry.py terrain_label과 같습니다. */
