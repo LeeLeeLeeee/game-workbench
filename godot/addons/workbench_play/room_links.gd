@@ -490,7 +490,7 @@ func _player() -> Node2D:
 ## A fallen hero leaves by no exit: player_life.gd starts this room again instead.
 func _hero_down() -> bool:
 	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
-	return life is Object and is_instance_valid(life) and life.get("down") == true
+	return life is Object and is_instance_valid(life) and (life.get("down") == true or life.get("sinking") == true)
 
 ## The game is over: no door leads out (room_end.gd).
 func _won() -> bool:

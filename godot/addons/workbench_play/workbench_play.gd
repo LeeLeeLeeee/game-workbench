@@ -5,6 +5,7 @@ signal hit_received(target: Node2D, event: Dictionary)
 signal attack_frame(motion: String, frame: int, facing: Vector2)
 signal effect_requested(effect: String, position: Vector2, event: Dictionary)
 signal sound_played(sound: String)
+signal dash_ended(cast: Dictionary, velocity: Vector2)
 
 const Core = preload("combat.gd")
 const Held = preload("held.gd")
@@ -18,6 +19,7 @@ const ScreenFeel = preload("screen_feel.gd")
 const SoundBox = preload("sound_box.gd")
 const PROJECTILE_PICTURE_API := 1
 const LAUNCH_API := 1
+const SLIP_API := 1
 const NEAR_MISS_API := 1 # Forwards the nearMiss callback to combat rules.
 const TARGET_BODY_API := 1 # add_target reads options.body.
 const STATUS_API := 2 # A skill can put a status on whom it hits (combat.status, status.gd). 2: made from an effect (status.effect).
@@ -385,7 +387,12 @@ func _step(input: Dictionary):
 	for entry in state.get("pendingFeedback", []):
 		if entry.at == state.time and casts.all(func(c): return c.id != entry.cast.id): casts.append(entry.cast)
 	var active_casts := casts.filter(func(cast): return not cast.done)
+	# A dash can end before its last active hit box. Keep the live cast so a later hit cancels the slide.
+	var dash_end: bool = dash_ended.has_connections() and last != null and delivery.kind == "dash" and last.clock == _hit_from + combat.dashMs - 1
+	var before := _attacker.global_position if dash_end else Vector2.ZERO
 	_core.step(input)
+	if dash_end and last.clock == _hit_from + combat.dashMs and not last.hit:
+		dash_ended.emit(last, (_attacker.global_position - before) * 1000.0)
 	if finishing and last.clock >= _marks.back(): state.swingEnd = state.time - 1
 	var current = state.casts.back() if not state.casts.is_empty() else null
 	if current and not is_same(last, current): casts.append(current)

@@ -45,6 +45,9 @@ var player: Node2D
 var character_motion: CharacterMotion
 var _quarter_walk: bool = ProjectSettings.get_setting("workbench_movement/quarter_walk", false)
 var _walk_velocity := Vector2.ZERO # Seen from above.
+var _ice_velocity := Vector2.ZERO
+var _slide_cast := {}
+var _ice_dashes: Array[Node2D] = []
 ## What a person set for each character of the game (character_settings.gd).
 var character_settings: Dictionary = {}
 var exit_label: Label
@@ -94,7 +97,13 @@ var footpath: Footpath
 var walk_start := Vector2.ZERO
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
+var _last_dry := Vector2.ZERO
+
 func _hero_fell() -> void:
+	if life != null and room.hazard.get("enemy") == "fall":
+		var direction := side_body.velocity.normalized() if side_body != null else _last_dry.direction_to(player.position)
+		life.sink(direction if direction != Vector2.ZERO else Vector2.DOWN)
+		return
 	fall_at(player.global_position)
 	if life != null:
 		life.drain(int(room.hazard.get("hero", 0)))
@@ -622,7 +631,7 @@ func _ready() -> void:
 		life.hp = life.max_hp
 		add_child(life)
 		life.setup(self, hud, player_picture, player_file, character_motion)
-		if side_body != null and room.hazard.has("hero"):
+		if side_body != null and (room.hazard.has("hero") or room.hazard.get("enemy") == "fall"):
 			side_body.touched_hazard.connect(_hero_fell)
 	if player != null:
 		weapons = Weapons.new()
@@ -634,6 +643,11 @@ func _ready() -> void:
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
+	if not room._slip.is_empty():
+		for play in fight.player_plays:
+			if play.delivery.kind == "dash" and not SideFight._is_roll(play.skill):
+				_ice_dashes.append(play)
+				play.dash_ended.connect(_coast)
 	if character_motion != null:
 		character_motion.warm(fight.player_plays.map(func(play: Node2D) -> String: return play.skill.motion))
 	if weapons != null:
@@ -759,6 +773,7 @@ func _ready() -> void:
 			room_links.settle_arrival(player)
 		walk_start = room.safe_spot(player.position, room.spot("player"))
 		player.position = walk_start
+		_last_dry = walk_start
 		if side_body != null:
 			side_body.start = walk_start
 	if starting or (life != null and screen_layout.has("pause")):
@@ -785,13 +800,55 @@ func _begin(game_canvas: Node) -> void:
 	if game_content != null:
 		game_canvas.add_child(game_content.instantiate())
 
+func walk_direction() -> Vector2:
+	var direction := Vector2(
+		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
+		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
+	)
+	if _quarter_walk and room.view == "quarter" and direction.x != 0.0:
+		direction.y *= 0.5
+	return direction
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_stop_slide()
+
+func _stop_slide() -> void:
+	_ice_velocity = Vector2.ZERO
+	_slide_cast = {}
+
+func _coast(cast: Dictionary, velocity: Vector2) -> void:
+	if room.slip_at(room.cell_at(player.position)) > 0:
+		_slide_cast = cast
+		_ice_velocity = velocity
+
+## Exact distance for the prototype's 120 Hz easing, including the last fraction of a step.
+## At half slipperiness the distance after releasing the key is halved, at any render rate.
+func _glide(wanted: Vector2, slip: float, delta: float) -> Vector2:
+	for play in _ice_dashes:
+		if play.state.casts.is_empty():
+			continue
+		var clock: int = play.state.casts.back().clock - play._hit_from
+		if clock >= 0 and clock < play.combat.dashMs:
+			_stop_slide()
+			return Vector2.ZERO
+	if _slide_cast.get("hit", false):
+		_stop_slide()
+	var tail := slip * (1.0 / (9.0 if wanted == Vector2.ZERO else 14.0) - 1.0 / 120.0)
+	var previous := _ice_velocity
+	_ice_velocity = wanted + (previous - wanted) * pow(tail / (tail + 1.0 / 120.0), delta * 120.0)
+	if _ice_velocity.distance_to(wanted) < 0.05:
+		_ice_velocity = wanted
+		_slide_cast = {}
+	return wanted * delta + (previous - _ice_velocity) * tail
+
 func _process(delta: float) -> void:
 	if exit_label != null:
 		_tick_guide(delta)
 		_avoid_hud()
 	if player == null or exit_label == null:
 		return
-	if life != null and life.down:
+	if life != null and (life.down or life.sinking):
 		return
 	if side_body != null:
 		# room_links.gd writes exit_label in side rooms.
@@ -807,21 +864,20 @@ func _process(delta: float) -> void:
 				center.y = side_camera_bounds.get_center().y
 		side_camera.position = center
 		return
-	var direction := Vector2(
-		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
-		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
-	)
-	if _quarter_walk and room.view == "quarter" and direction.x != 0.0:
-		direction.y *= 0.5
+	var direction := walk_direction()
 	var before := player.position
 	var wanted: Vector2 = direction.normalized() * walk_speed * fight.hero_rate()
 	var winding := footpath != null and footpath.winding(before, direction)
+	var slip := room.slip_at(room.cell_at(before)) if not room._slip.is_empty() else 0.0
+	var sliding := slip > 0 and not winding and (ending == null or not ending.won)
 	if winding:
 		wanted *= Footpath.REWIND_RATE
-	elif character_motion.strides() and fight.hero_rate() > 0.0:
+	elif not sliding and character_motion.strides() and fight.hero_rate() > 0.0:
 		wanted = Stride.sped_up(_walk_velocity, wanted, walk_speed, delta)
-	_walk_velocity = Vector2.ZERO if winding else wanted
-	var remaining := wanted * delta
+	_walk_velocity = Vector2.ZERO if winding or sliding else wanted
+	if not sliding and _ice_velocity != Vector2.ZERO:
+		_stop_slide()
+	var remaining := _glide(wanted, slip, delta) if sliding else wanted * delta
 	var stopped := ""
 	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too:
 	# the last step is the remainder itself, so this ends at exactly zero.
@@ -849,13 +905,25 @@ func _process(delta: float) -> void:
 				break
 		remaining = remaining.move_toward(Vector2.ZERO, player.position.distance_to(next)) if winding else remaining - step
 		player.position = next
+		if sliding and room.slip_at(room.cell_at(next)) == 0:
+			_stop_slide()
+			break
+	if sliding and not stopped.is_empty():
+		_stop_slide()
 	var moved := player.position - before
 	_walked = _walked or (direction != Vector2.ZERO and moved != Vector2.ZERO)
-	character_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
-	character_motion.walked(moved.length())
+	var coasting := sliding and direction == Vector2.ZERO
+	character_motion.report_state("idle" if coasting or moved == Vector2.ZERO else "move", direction if sliding else moved)
+	if not coasting:
+		character_motion.walked(moved.length())
 	if room.hazard_at(room.cell_at(player.position)):
+		_stop_slide()
 		_hero_fell()
+		if life != null and life.sinking:
+			_walk_velocity = Vector2.ZERO
+			return
 		player.position = room.safe_spot(walk_start, room.spot("player"))
+	_last_dry = player.position
 	if links == null:
 		exit_label.text = room.exit_at(player.position)
 		if _hud_rows != null:

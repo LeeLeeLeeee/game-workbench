@@ -186,13 +186,22 @@ func _run() -> void:
 	await _gather(plain, ["gear2", "gear3", "clock"])
 	result.plain.append_array([_line(plain), plain.ending.won])
 	var splash := await _open("splash")
-	var water := Vector2(105, 39)
+	var home: Vector2 = splash.player.position
+	var hp: int = splash.life.hp
 	var before_fall: Array = splash.room.get_children()
-	splash.fall_at(water)
+	await _to(splash, "near")
+	result.sink = [splash.life.sinking, splash.life.hit(1)]
+	splash.life.drain(1)
+	_press(KEY_LEFT, true)
+	await create_timer(0.15).timeout
+	var water: Vector2 = splash.player.global_position
+	result.sink.append_array([splash.life.hp == hp, not splash.life.down, splash.player.scale.x < 1.0])
+	_press(KEY_LEFT, false)
 	var played: Array = splash.room.get_children().filter(func(child: Node) -> bool: return not before_fall.has(child))
 	result.splash = [played.size(), played[0].global_position == water, played[1].global_position == water,
 		played[1] is AudioStreamPlayer2D and played[1].stream.loop_mode == AudioStreamWAV.LOOP_DISABLED]
 	await create_timer(1.0).timeout
+	result.sink.append_array([splash.player.position == home and splash.player.scale == Vector2.ONE, splash.life.hp == hp - 1 and not splash.life.open()])
 	result.splash.append(played.all(func(node) -> bool: return not is_instance_valid(node)))
 	var timed := await _open("timed")
 	await _to(timed, "inside")
