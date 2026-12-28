@@ -41,6 +41,7 @@ enum CameraMode { FIXED, FOLLOW_1X, FOLLOW_2X, AUTO }
 var room: MapLoader
 var player: Node2D
 var character_motion: CharacterMotion
+var _quarter_walk: bool = ProjectSettings.get_setting("workbench_movement/quarter_walk", false)
 var _walk_velocity := Vector2.ZERO # Seen from above.
 ## What a person set for each character of the game (character_settings.gd).
 var character_settings: Dictionary = {}
@@ -716,6 +717,8 @@ func _process(delta: float) -> void:
 		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
 		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
 	)
+	if _quarter_walk and room.view == "quarter" and direction.x != 0.0:
+		direction.y *= 0.5
 	var before := player.position
 	var wanted: Vector2 = direction.normalized() * walk_speed * fight.hero_rate()
 	var winding := footpath != null and footpath.winding(before, direction)

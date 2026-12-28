@@ -158,6 +158,7 @@ export interface SettingsView extends GameGenreSettings {
   godotPath: string | null
   godotPathExists: boolean
   addonVersion: string | null
+  quarterWalk?: boolean
   smoothScreen?: boolean
   smoothAddonOld?: boolean
   pixelScreen?: 'enabled' | 'custom' | 'available'

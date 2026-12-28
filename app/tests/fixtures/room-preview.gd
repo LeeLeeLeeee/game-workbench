@@ -67,6 +67,11 @@ func _run() -> void:
 	stand.flip_h = true
 	stand.texture = player.texture
 	print("SMOOTH_FEET " + str(shade.radius == Vector2(20, 8) and shade.collision_radius == Vector2(30, 8)))
+	var down := InputEventKey.new()
+	down.physical_keycode = KEY_DOWN
+	down.pressed = true
+	Input.parse_input_event(down)
+	Input.flush_buffered_events()
 	stand.free()
 	top_down.free()
 	var quarter := load("res://quarter/preview.tscn").instantiate() as Node2D
@@ -94,4 +99,19 @@ func _run() -> void:
 		and not direct.has_meta(shadow) and not lifted.has_meta(shadow)
 		and not ordinary.has_meta(shadow) and not baked.has_meta(shadow)
 		and not room.has_node("Shadows") and not room.has_node("WallFloor/WallShades")))
+	print("QUARTER_DEFAULT " + str(_walks_at(quarter, 1.0)))
+	quarter.free()
+	ProjectSettings.set_setting("workbench_movement/quarter_walk", true)
+	for view in ["quarter", "top-down"]:
+		var world := load("res://" + view + "/preview.tscn").instantiate() as Node2D
+		root.add_child(world)
+		print("WALK_" + view + " " + str(_walks_at(world, 2.0 if view == "quarter" else 1.0)))
+		world.free()
 	quit()
+
+func _walks_at(world: Node2D, ratio: float) -> bool:
+	var actor := world.get("player") as Node2D
+	var start := actor.position
+	world._process(0.05)
+	var moved := actor.position - start
+	return is_equal_approx(moved.x, moved.y * ratio) and is_equal_approx(moved.length(), world.get("walk_speed") * 0.05)

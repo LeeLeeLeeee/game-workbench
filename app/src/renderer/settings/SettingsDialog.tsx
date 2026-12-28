@@ -568,6 +568,31 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 {thicknessProblem(make) ? '바닥 두께는 0–64px 정수로 정하세요.' : '옆면이 있는 타일셋의 바닥과 벽 밑단에 적용합니다. 0이면 두께가 사라집니다. 기존 방은 다시 게임에 넣어 주세요.'}
               </p>
             </div>}
+            {make.view === 'quarter' && <div className="field wide">
+              <label><input type="checkbox" checked={!!view.quarterWalk} disabled={gameBusy} onChange={event => {
+                const quarterWalk = event.currentTarget.checked
+                void changeGame(async () => {
+                  await window.wb.setQuarterWalk(gameId, view.path, quarterWalk)
+                  setView(current => current && { ...current, quarterWalk })
+                })
+              }} /> 비스듬히 걸을 때 바닥 선 따라가기</label>
+              <svg width="184" height="84" viewBox="0 0 184 84" role="img" aria-label="오른쪽과 아래를 함께 누르면 켰을 때 바닥 선을 따라 걷고, 껐을 때 45도로 걷습니다.">
+                <path d="M10 32 66 4 122 32 66 60Z M38 18 94 46 M38 46 94 18" fill="none" stroke="currentColor" opacity=".25" />
+                <circle cx="10" cy="32" r="3" fill="currentColor" />
+                <g fill="currentColor" fontSize="12">
+                  <g opacity={view.quarterWalk ? 1 : 0.6}>
+                    <path d="M10 32 66 60 M57 61 66 60 62 52" stroke="currentColor" strokeWidth="2" fill="none" />
+                    <text x="74" y="63">켬 · 바닥 선</text>
+                  </g>
+                  <g opacity={view.quarterWalk ? 0.6 : 1}>
+                    <path d="M10 32 54 76" stroke="currentColor" strokeWidth="2" strokeDasharray="4 3" />
+                    <path d="M45 74 54 76 52 67" stroke="currentColor" strokeWidth="2" fill="none" />
+                    <text x="62" y="81">끔 · 45°</text>
+                  </g>
+                </g>
+              </svg>
+              <p className="field-help">예전 방은 앱에서 다시 실행하세요. 옛 실행 코드로 열면 45도로 걷습니다.</p>
+            </div>}
             {(view.smoothScreen || make.smoothHeight !== '') && <div className="field">
               <label htmlFor={`${id}-smooth-height`} className="field-label">캐릭터 기준 키 (px)</label>
               <input id={`${id}-smooth-height`} className="input" type="number" min={1} max={SCREEN_SIZE.max} value={make.smoothHeight} placeholder={String(referenceHeight)}

@@ -201,6 +201,7 @@ it.each([
   const { invoke } = await register()
   await invoke('makePlannedGame', { screen: 'new-game', folder, name: '시계방', size: [960, 540], view, ...(genre && { genre }), heroHeight: 86, plan: { id: 'p' } }, picked)
   const make = JSON.parse(readFileSync(join(folder, 'art/make/_game.json'), 'utf8'))
+  expect(readFileSync(join(folder, 'project.godot'), 'utf8').includes('quarter_walk=true')).toBe(view === 'angled')
   expect([make.tileSize, make.characterHeightRatio]).toEqual([tileSize, ratio])
   const library = join(h.dir, 'library')
   mkdirSync(library)
@@ -460,6 +461,27 @@ it('preserves unrecognized settings through unrelated saves', async () => {
     ...original, last: { ...last, tab: 'assets' }, agents: { ...agents, defaultAgent: 'codex' }
   })
   expect(readdirSync(h.dir)).toEqual(['config.json'])
+})
+
+it('leaves older games at 45 degrees until the user enables floor-line walking', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine' }
+  mkdirSync(game.path)
+  const project = join(game.path, 'project.godot')
+  const original = 'config_version=5\r\n[application]\r\nconfig/name="Mine"\r\nquarter_walk=false'
+  writeFileSync(project, original)
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { invoke } = await register()
+  expect(await invoke('getSettings', game.id)).toMatchObject({ quarterWalk: false })
+  await invoke('setQuarterWalk', game.id, game.path, false)
+  expect(readFileSync(project, 'utf8')).toBe(original)
+  await expect(invoke('setQuarterWalk', game.id, 'elsewhere', true)).rejects.toThrow()
+  await invoke('setQuarterWalk', game.id, game.path, true)
+  expect(readFileSync(project, 'utf8')).toBe(original + '\r\n[workbench_movement]\r\nquarter_walk=true\r\n')
+  expect(await invoke('getSettings', game.id)).toMatchObject({ quarterWalk: true })
+  const edited = original + '\r\n[workbench_movement]\nquarter_walk = true ; keep\r\n[other]\nquarter_walk=true'
+  writeFileSync(project, edited)
+  await invoke('setQuarterWalk', game.id, game.path, false)
+  expect(readFileSync(project, 'utf8')).toBe(edited.replace(' = true', ' = false'))
 })
 
 it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])(

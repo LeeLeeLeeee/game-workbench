@@ -118,6 +118,8 @@ test('게임 설정 saves production settings and supplies the palette to the ro
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
     }
     const thickness = dialog.getByLabel('바닥 두께 (px)')
+    const walk = dialog.getByLabel('비스듬히 걸을 때 바닥 선 따라가기')
+    await expect(walk).toHaveCount(0)
     await expect(camera).toHaveValue('side')
     await expect(thickness).toHaveCount(0)
     await expect(camera).toHaveAccessibleDescription('탑다운에서 캐릭터 제작 방향을 따로 정할 수 있습니다.')
@@ -125,6 +127,9 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await camera.selectOption('quarter')
     await expect.poll(gameMake).toMatchObject({ view: 'quarter', tileSize: 16 })
     await expect(thickness).toHaveValue('0')
+    await expect(walk).not.toBeChecked()
+    await walk.check()
+    await expect.poll(() => readFileSync(join(game, 'project.godot'), 'utf8')).toContain('quarter_walk=true')
     await thickness.fill('65')
     await expect(thickness).toHaveAttribute('aria-invalid', 'true')
     await thickness.fill('6')
@@ -170,6 +175,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await open.click()
     await dialog.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
     await expect(camera).toHaveValue('quarter')
+    await expect(walk).toBeChecked()
     await expect(tile).toHaveValue('32')
     await expect(height).toHaveValue('1.5')
     await expect(thickness).toHaveValue('6')
