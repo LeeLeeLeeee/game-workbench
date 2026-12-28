@@ -1,0 +1,281 @@
+extends CanvasLayer
+## The room owns this menu. As in room_end.gd, let the deciding key go before gameplay sees input again.
+
+const PixelScreen = preload("pixel_screen.gd")
+const UiLook = preload("ui_look.gd")
+const ScreenFeel = preload("screen_feel.gd")
+const PAUSE := ["계속하기", "이 방 다시", "설정"]
+const SETTINGS := ["소리 크기", "화면 흔들림과\n번쩍임 줄이기", "돌아가기"]
+const ENGINE_ESCAPE := ["ui_cancel", "ui_close_dialog", "ui_text_clear_carets_and_selection"]
+const DECIDE := [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_Z]
+
+var _host: Node2D
+var _canvas := Control.new()
+var _settings := false
+var _selected := 0
+var _pressed := -1
+var _key := KEY_NONE
+var _dragging := false
+var _buttons: Array[Rect2] = []
+var _scale := 1.0
+var _volume := 10
+var _feel: Script = ScreenFeel
+
+func setup(host: Node2D) -> void:
+	name = "ScreenMenu"
+	_host = host
+	layer = 103
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	hide()
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_canvas.draw.connect(_draw_menu)
+	add_child(_canvas)
+	get_viewport().size_changed.connect(_layout)
+	get_window().focus_exited.connect(_release)
+	# Published rooms load skills from the play add-on, which has its own copy of screen_feel.gd.
+	var play := "res://addons/workbench_play/screen_feel.gd"
+	if ResourceLoader.exists(play):
+		_feel = load(play)
+	var file := ConfigFile.new()
+	if file.load(ScreenFeel.LESS_FILE) == OK:
+		var saved: Variant = file.get_value("audio", "volume", 100)
+		if saved is int:
+			_volume = clampi(roundi(saved / 10.0), 0, 10)
+	_apply_volume()
+
+## The game's Master fader and its other effects are left alone.
+static var _gain: AudioEffectAmplify
+static var _muted := false
+
+func _apply_volume() -> void:
+	if _volume == 0:
+		if not AudioServer.is_bus_mute(0):
+			_muted = true
+			AudioServer.set_bus_mute(0, true)
+		return
+	if _gain == null and _volume < 10:
+		_gain = AudioEffectAmplify.new()
+		AudioServer.add_bus_effect(0, _gain)
+	if _gain != null:
+		_gain.volume_db = linear_to_db(_volume / 10.0)
+	if _muted:
+		_muted = false
+		AudioServer.set_bus_mute(0, false)
+
+func _change(step: int) -> void:
+	var next := clampi(step, 0, 10)
+	if next == _volume:
+		return
+	_volume = next
+	_apply_volume()
+	var file := ConfigFile.new()
+	file.load(ScreenFeel.LESS_FILE)
+	file.set_value("audio", "volume", _volume * 10)
+	if file.save(ScreenFeel.LESS_FILE) != OK:
+		push_warning("소리 크기를 저장하지 못했습니다.")
+	_canvas.queue_redraw()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible or not event is InputEventKey or not event.pressed or event.echo or KEY_ESCAPE not in [event.keycode, event.physical_keycode]:
+		return
+	if get_tree().paused or _host.life.down or _host.ending.won or _host.ending.showing:
+		return
+	for action in InputMap.get_actions():
+		if event.is_action(action) and String(action).get_slice(".", 0) not in ENGINE_ESCAPE:
+			return
+	get_viewport().set_input_as_handled()
+	get_tree().paused = true
+	show()
+	_page(false, 0)
+
+func _page(settings: bool, index: int) -> void:
+	_settings = settings
+	_selected = index
+	_release()
+	_layout()
+
+func _release() -> void:
+	_pressed = -1
+	_key = KEY_NONE
+	_dragging = false
+	_canvas.queue_redraw()
+
+func _close() -> void:
+	hide()
+	if not _host.ending.won and not _host.ending.showing:
+		get_tree().paused = false
+
+func _exit_tree() -> void:
+	if visible:
+		_close()
+
+func _choose(index: int) -> void:
+	if _settings:
+		if index == 1:
+			_feel.set_less(not _feel.less)
+		elif index == 2:
+			_page(false, 2)
+		return
+	if index == 2:
+		_page(true, 0)
+		return
+	_close()
+	if index == 1:
+		_host.life.restart()
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey:
+		var key: Key = event.keycode if event.keycode else event.physical_keycode
+		if key == ScreenFeel.LESS_KEY and _settings:
+			_canvas.queue_redraw.call_deferred()
+		if key not in DECIDE and key not in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESCAPE]:
+			return
+		get_viewport().set_input_as_handled()
+		if not event.pressed:
+			if key == _key:
+				_release()
+				_choose(_selected)
+		elif _pressed < 0:
+			if key == KEY_ESCAPE and not event.echo:
+				if _settings:
+					_page(false, 2)
+				else:
+					_close()
+			elif key == KEY_UP or key == KEY_DOWN:
+				_selected = posmod(_selected + (1 if key == KEY_DOWN else -1), _buttons.size())
+			elif _settings and _selected == 0 and key in [KEY_LEFT, KEY_RIGHT]:
+				_change(_volume + (1 if key == KEY_RIGHT else -1))
+			elif key in DECIDE and not event.echo:
+				_pressed = _selected
+				_key = key
+	elif event is InputEventMouse:
+		get_viewport().set_input_as_handled()
+		_mouse(event)
+	_canvas.queue_redraw()
+
+func _mouse(event: InputEventMouse) -> void:
+	if _key != KEY_NONE:
+		return
+	var hit := _buttons.find_custom(func(rect: Rect2) -> bool: return rect.has_point(event.position))
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			var clicked := _pressed
+			_release()
+			if clicked >= 0 and clicked == hit:
+				_choose(hit)
+			return
+		_pressed = hit
+		if _settings and hit == 0:
+			_selected = 0
+			var bar := _bar()
+			if event.position.y < bar.position.y - 4 * _scale:
+				return
+			_dragging = event.position.x >= bar.position.x and event.position.x <= bar.end.x
+			if not _dragging:
+				_change(_volume + (-1 if event.position.x < bar.position.x else 1))
+	if _dragging:
+		var bar := _bar()
+		_change(roundi(10.0 * (event.position.x - bar.position.x) / bar.size.x))
+	elif hit >= 0:
+		_selected = hit
+
+func _layout() -> void:
+	if not visible:
+		return
+	var pixel: PixelScreen = _host.pixel_screen
+	var area := Rect2(pixel.text.position, pixel.text.size) if pixel != null else _canvas.get_viewport_rect()
+	_scale = maxi(1, floori(minf(area.size.x / 480.0, area.size.y / 270.0)))
+	var start := (area.get_center() - Vector2(96, 68) * _scale if _settings else area.get_center() - Vector2(80, 51) * _scale).floor()
+	_buttons.clear()
+	for height: int in [54, 46, 28] if _settings else [28, 28, 28]:
+		_buttons.append(Rect2(start, Vector2(192 if _settings else 160, height) * _scale))
+		start.y += (height + 6) * _scale
+	_canvas.queue_redraw()
+
+func _bar() -> Rect2:
+	return Rect2(_buttons[0].position + Vector2(21, 30) * _scale, Vector2(150, 10) * _scale)
+
+func _label(center: Vector2, words: String, ink: Color) -> void:
+	var font := UiLook.font as Font if UiLook.font != null else ThemeDB.fallback_font
+	var size := roundi(14 * _scale)
+	if UiLook.font != null:
+		size = UiLook.px_within("text", "가", 1.0, 16) * int(_scale)
+	for line: String in UiLook.shown(words).split("\n"):
+		var width := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var baseline := (font.get_ascent(size) - font.get_descent(size)) / 2
+		var at := center + Vector2(-width / 2, baseline - (9 * _scale if words.contains("\n") else 0.0))
+		_canvas.draw_string(font, at.round(), line, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink)
+		center.y += 18 * _scale
+
+func _box(slot: String, rect: Rect2, state := "normal") -> Color:
+	if UiLook.has(slot):
+		UiLook.draw_box(_canvas, slot, rect, _scale, state)
+		return UiLook.ink(slot, state)
+	var on := state != "normal"
+	var bg := Color("#2c2438") if slot == "end" else Color("#374572")
+	if on:
+		bg = Color("#ff954f") if state == "pressed" else Color("#ffcb61")
+	_canvas.draw_rect(rect, Color("#1a1423"))
+	_canvas.draw_rect(rect.grow(-_scale), Color("#b89a83") if slot == "end" else bg.lightened(0.4))
+	_canvas.draw_rect(rect.grow(-2 * _scale), bg)
+	return UiLook.DARK_INK if on else UiLook.LIGHT_INK
+
+func _pointer(rect: Rect2, ink: Color) -> void:
+	var tip := Vector2(rect.position.x - 6 * _scale, rect.get_center().y)
+	var look: Script = UiLook
+	if UiLook.has("pointer"):
+		var picture: Texture2D = look.picture("pointer")
+		if picture != null:
+			var size := picture.get_size() * _scale
+			_canvas.draw_texture_rect(picture, Rect2((tip - Vector2(size.x, size.y / 2)).floor(), size), false)
+			return
+	for j in 7:
+		_canvas.draw_rect(Rect2(tip - Vector2(j, j) * _scale, Vector2(1, 2 * j + 1) * _scale), ink)
+
+func _draw_menu() -> void:
+	_canvas.draw_rect(_canvas.get_viewport_rect(), Color(0.02, 0.03, 0.11, 0.64))
+	var panel := _buttons[0].merge(_buttons.back()).grow_individual(31 * _scale, 43 * _scale, 31 * _scale, 42 * _scale)
+	var ink := _box("end", panel)
+	var cx := panel.get_center().x
+	var cy := panel.position.y + 24 * _scale
+	var accent := Color("#ffe19d") if ink == UiLook.LIGHT_INK else ink
+	_label(Vector2(cx, cy), "설정" if _settings else "일시정지", accent)
+	for side: int in [-1, 1]:
+		var x := cx + side * (31 if _settings else 46) * _scale
+		_canvas.draw_rect(Rect2(x - 2 * _scale, cy, 5 * _scale, _scale), accent)
+		_canvas.draw_rect(Rect2(x, cy - 2 * _scale, _scale, 5 * _scale), accent)
+		var edge := cx + side * (panel.size.x / 2 - 18 * _scale)
+		var from: float = x + side * 7 * _scale
+		_canvas.draw_rect(Rect2(minf(from, edge), cy, absf(edge - from), _scale), Color(ink, 0.4))
+	_label(Vector2(cx, panel.end.y - 22 * _scale), "←→ 조절 · Esc 뒤로" if _settings else "↑↓ 고르기 · Enter 결정", ink)
+	for i in _buttons.size():
+		var rect := _buttons[i]
+		var center := rect.get_center()
+		var chosen := _selected == i
+		var state := ("pressed" if _pressed == i else "hover") if chosen else "normal"
+		var color := _box("again", rect, state)
+		if chosen:
+			_pointer(rect, ink)
+		if _settings and i == 0:
+			_label(center + Vector2(-44, -12) * _scale, SETTINGS[0], color)
+			_label(center + Vector2(61, -12) * _scale, "%d%%" % (_volume * 10), color)
+			var bar := _bar()
+			for j in 10:
+				var step := Rect2(bar.position + Vector2(15 * j, 0) * _scale, Vector2(13, 10) * _scale)
+				if j < _volume:
+					_canvas.draw_rect(step, color)
+				else:
+					_canvas.draw_rect(step.grow(-_scale / 2), color, false, _scale)
+			for side: int in [-1, 1]:
+				for j in 5:
+					var tip := center + Vector2((86 - j) * side, 8 - j) * _scale
+					_canvas.draw_rect(Rect2(tip, Vector2(1, 2 * j + 1) * _scale), color)
+		elif _settings and i == 1:
+			_label(center - Vector2(28, 0) * _scale, SETTINGS[1], color)
+			_canvas.draw_rect(Rect2(center + Vector2(36, -14) * _scale, Vector2(1, 28) * _scale), Color(color, 0.45))
+			_label(center + Vector2(61, 0) * _scale, "켬" if _feel.less else "끔", color)
+		else:
+			_label(center, SETTINGS[i] if _settings else PAUSE[i], color)

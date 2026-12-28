@@ -20,6 +20,7 @@ export type GameScreen = {
   ammo?: Placed & { image?: string }
   minimap?: Placed & { width: number }
   damageNumbers?: true
+  pause?: true
   /** What the end of the game says. Kept only when it differs from DEFAULT_END_TEXT: an older app refuses the whole file. */
   end?: { text: string }
   /** Drawn parts of UI sets in the game (assets/ui/<set>) and the pixel font (assets/fonts/<id>). A game without them looks as before (W209). */
@@ -67,7 +68,7 @@ export function readGameScreen(raw: unknown): GameScreen | null {
   if (!isRecord(raw) || raw.version !== 1) return null
   for (const [key, piece] of Object.entries(raw)) {
     if (key === 'version') continue
-    if (key === 'damageNumbers' && piece === true) continue
+    if ((key === 'damageNumbers' || key === 'pause') && piece === true) continue
     if (key === 'ui' && isScreenUi(piece)) continue
     if (key === 'font' && isScreenFont(piece)) continue
     if (key === 'hidden') {

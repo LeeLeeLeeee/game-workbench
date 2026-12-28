@@ -12,7 +12,7 @@ import { MANUAL_AGENTS } from './agents-off'
 const appDir = join(__dirname, '..', '..')
 let root: string, game: string, app: ElectronApplication | undefined, page: Page
 
-async function launch(screen: [number, number], layout?: object, fromLibrary = false): Promise<void> {
+async function launch(screen: [number, number], layout?: object, fromLibrary = false, oldAddon = false): Promise<void> {
   root = mkdtempSync(join(tmpdir(), 'wb-game-look-e2e-'))
   game = join(root, 'game')
   mkdirSync(join(game, '.workbench'), { recursive: true })
@@ -22,6 +22,7 @@ async function launch(screen: [number, number], layout?: object, fromLibrary = f
   mkdirSync(join(game, 'art/make'), { recursive: true })
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 16 }))
   cpSync(join(appDir, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+  if (oldAddon) rmSync(join(game, 'addons/workbench_play/screen_menu.gd'))
   if (layout) writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify(layout))
   const userData = join(root, 'userData')
   mkdirSync(userData, { recursive: true })
@@ -210,4 +211,31 @@ test('aixel에서 한 벌을 열고 그림을 둘러본 뒤, 입히기와 되돌
   await expect.poll(saved).toEqual(all)
   await button('되돌리기').click()
   await expect.poll(saved).toEqual(mixed)
+})
+
+test('기존 게임의 일시정지는 직접 켜고 한 번에 되돌린다. 설정 미리 보기는 저장하지 않는다', async () => {
+  await launch([480, 270], { version: 1 }, false, true)
+  await button('일시정지 메뉴').click()
+  const toggle = editor().getByRole('checkbox', { name: 'Esc로 일시정지 메뉴 열기' })
+  await expect(toggle).not.toBeChecked()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  const preview = editor().locator('.gs-frame .gs-menu')
+  await expect(preview).toContainText('70%')
+  await page.keyboard.press('ArrowLeft')
+  await expect(preview).toContainText('60%')
+  await page.keyboard.press('Escape')
+  await expect(preview).toContainText('계속하기')
+  expect(saved()).toEqual({ version: 1 })
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect.poll(saved).toEqual({ version: 1, pause: true })
+  await expect(button('앱 것으로 바꾸기')).toBeVisible()
+  await button('되돌리기').click()
+  await expect.poll(() => saved().pause).toBeUndefined()
+  await expect(toggle).not.toBeChecked()
+  await button('다시 하기').click()
+  await button('앱 것으로 바꾸기').click()
+  await expect.poll(() => existsSync(join(game, 'addons/workbench_play/screen_menu.gd'))).toBe(true)
+  await expect(button('앱 것으로 바꾸기')).toHaveCount(0)
 })

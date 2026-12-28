@@ -10,7 +10,8 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 
-function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, hud = false): string {
+function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, screen?: 'hud' | 'menu'): string {
+  const hud = screen === 'hud'
   const root = mkdtempSync(join(tmpdir(), 'wb-room-run-'))
   const { write, png } = projectFiles(root)
   write('project.godot', '[application]\nconfig/name="Room run test"\n[display]\nwindow/size/viewport_width=320\nwindow/size/viewport_height=180\n[workbench_pixel_screen]\nenabled=true\n')
@@ -32,8 +33,9 @@ function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, hud = fal
     { ...enemy, tag: 'boss', override: { hp: 5 } },
     { ...enemy, tag: 'boss', at: [160, floor], order: 2, override: { hp: 8 } },
   ] : [enemy]
+  const speakers = screen === 'menu' ? [{ asset: 'bat', at: [54, floor], scale: 1, tag: 'npc', order: 2, talk: { lines: ['반가워요.'] } }] : []
   const rooms: Record<string, object> = {
-    a: { ...base, actors: [{ asset: 'hero', at: [40, floor], scale: 1, tag: 'player', order: 0 }, ...enemies],
+    a: { ...base, actors: [{ asset: 'hero', at: [40, floor], scale: 1, tag: 'player', order: 0 }, ...enemies, ...speakers],
       items: [{ asset: 'coin', at: [72, floor], order: 2 }],
       exits: [
         { id: 'east', cell: [11, 3], link: { room: 'b', exit: 'west' }, reward: { asset: 'gem' } },
@@ -115,7 +117,7 @@ it('keeps one valid way a run and goes back the way it came', async () => {
 }, 60_000)
 
 it('shows configured bosses in engagement order and carries the minimap and counts into the next room', async () => {
-  const game = project('side', false, true)
+  const game = project('side', false, 'hud')
   try {
     const result = await play(game, 1, 'SCREEN_HUD ')
     expect(result).toEqual({
@@ -130,7 +132,7 @@ it('shows configured bosses in engagement order and carries the minimap and coun
 }, 60_000)
 
 it.each(['side', 'top-down', 'quarter'] as const)('hides automatic counters but still takes damage and counts items in %s', async view => {
-  const game = project(view, false, true)
+  const game = project(view, false, 'hud')
   try {
     for (const placed of [false, true]) {
       writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify({
@@ -144,3 +146,17 @@ it.each(['side', 'top-down', 'quarter'] as const)('hides automatic counters but 
     rmSync(game, { recursive: true, force: true })
   }
 }, 60_000)
+
+it('pauses a published room, changes the game settings, and restarts through the room', async () => {
+  const root = project('side', false, 'menu')
+  try {
+    // Keep this run's user:// settings apart from the other rooms and the player's games.
+    writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Workbench pause test"\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n[workbench_pixel_screen]\nenabled=true\n')
+    cpSync(join(__dirname, '../fixtures/screen-menu.gd'), join(root, 'test.gd'))
+    expect(await play(root, 1, 'MENU ')).toEqual({
+      old: true, reserved: true, busy: true, down: true, ending: true,
+      frozen: true, mouse: true, mute: true, saved: true, master: true,
+      back: true, resumed: true, restarted: true, restored: true, talking: true, arrival: true
+    })
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
