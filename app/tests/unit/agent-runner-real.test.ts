@@ -39,7 +39,7 @@ async function run(agent: AgentId, extra: string[]): Promise<{ run: AgentRunView
   throw new Error('timed out')
 }
 
-describe.skipIf(!process.env.WB_REAL_AGENTS)('real agent CLIs through the runner', () => {
+describe.skipIf(process.env.WB_REAL_AGENTS !== '1')('real agent CLIs through the runner', () => {
   it('Claude Code: reads the file, is refused the shell command, ends with the word', async () => {
     const { run: result, lines } = await run('claude', ['--model', 'haiku'])
     console.log(lines.join('\n'))
