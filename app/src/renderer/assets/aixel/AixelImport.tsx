@@ -1216,7 +1216,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   last.current = { plan, answers }
 
   const madeFor = useRef<string | undefined>(undefined)
-  const read = useCallback(async (recheck?: BatchProblem[]) => {
+  const read = useCallback(async (recheck?: BatchProblem[], returning = false) => {
     const ticket = ++libraryTicket.current
     try {
       const selectedLibrary = library ?? openedLibrary.current
@@ -1261,7 +1261,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       setLibraryProblem(null)
       if (next.state !== 'ready') return
       // The pick stays in what the list shows: a filter left empty shows nothing on the right either.
-      if (!requested.current) setSelected((current) => pickInFilter(next.entries, filterRef.current, current, lastPicked.current))
+      if (!requested.current) setSelected((current) => pickInFilter(next.entries, filterRef.current, current, returning ? null : lastPicked.current))
       if (next.recovered.length || next.rolledBack.length) {
         setRecovery((all) => ({ done: [...all.done, ...next.recovered], undone: [...all.undone, ...next.rolledBack] }))
       }
@@ -1270,6 +1270,14 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     }
   }, [gameId, library, focus])
   useEffect(() => { void read() }, [read])
+  useEffect(() => {
+    if (busy || valueBusy || naming || scalePrompt || confirmRooms || roomApproval) return
+    const refresh = () => {
+      if (!nameSave.current) void read(undefined, true)
+    }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [read, busy, valueBusy, naming, scalePrompt, confirmRooms, roomApproval])
   useEffect(() => window.wb.onChanged((event) => {
     if (event.gameId === gameId && event.scope === 'settings') void read()
   }), [gameId, read])
