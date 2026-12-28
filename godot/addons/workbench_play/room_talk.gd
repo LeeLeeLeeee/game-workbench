@@ -3,6 +3,9 @@ extends Node
 ## keys go on, and the last line closes it. The game stands still meanwhile: the hero, enemies, shots and swings.
 ## The box goes over the health and other lines, on the side of the screen with more room above or below the hero and speaker.
 
+## Nobody is left to talk to, so the keys line stops offering it.
+signal hint_changed
+
 const Assets = preload("assets.gd")
 const CharacterShadow = preload("character_shadow.gd")
 const PixelScreen = preload("pixel_screen.gd")
@@ -103,7 +106,10 @@ class Pose extends "character_motion.gd":
 
 	# What it holds (held.gd) stands still with the game, so its place on the hand is worked out here.
 	func _carry() -> void:
-		for held: Variant in _sprite.get_meta(&"workbench_held", []):
+		carry(_sprite)
+
+	static func carry(sprite: Sprite2D) -> void:
+		for held: Variant in sprite.get_meta(&"workbench_held", []):
 			if is_instance_valid(held):
 				held._process(0.0)
 
@@ -178,6 +184,8 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 		var state: Dictionary = memory.get_or_add("speakers", {}).get_or_add(actor.get("id", str(actor.sprite.get_instance_id())), {})
 		person.state = state
 		var resumed: bool = state.has("idle") and _idle(person, state.idle)
+		if resumed and not person.idle.repeat_idle: # It was done once already, before the hero left.
+			person.idle._process(person.idle._sheet.total / 1000.0)
 		if not resumed and not action.is_empty():
 			_idle(person, action, int(actor.mark.get("idleOrder", 0)))
 		if picture == null or not actor.mark.get("talk") is Dictionary:
@@ -204,6 +212,8 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 		if smooth:
 			_smooth_faces[talk.face] = true
 		_faces[talk.face] = face
+	if travel != null and not _hero.is_empty():
+		travel.warm(_later_motions())
 	if _speakers.is_empty():
 		set_process(false)
 		set_physics_process(false)
@@ -234,6 +244,16 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_smooth_face.region_enabled = true
 	_smooth_face.region_filter_clip_enabled = true
 	_box.add_child(_smooth_face)
+
+## What the hero stands and walks in from here on, or can after a line of this room.
+func _later_motions() -> Array:
+	var names: Array = _hero.state.values()
+	for speaker in _speakers:
+		for row: Dictionary in speaker.talk.get("lineMotions", []):
+			var change: Dictionary = row.get("after", {}).get("hero", {})
+			if change.get("asset") == _hero.asset:
+				names.append_array([change.get("idle", ""), change.get("move", "")])
+	return names.filter(func(name: String) -> bool: return name != "")
 
 func _idle(person: Dictionary, action: String, placed_order := -1) -> bool:
 	var idle := Pose.new()
@@ -333,6 +353,8 @@ func _advance_line() -> void:
 	_restore_bodies()
 	if _after.has("hero") and _travel != null and _after.hero.asset == _hero.asset:
 		_travel.change_travel(_after.hero, _hero.state)
+		if is_instance_valid(_picture):
+			Pose.carry(_picture)
 	if _after.has("speakerIdle") and is_instance_valid(_speaker.sprite) and _idle(_speaker, _after.speakerIdle):
 		_speaker.state.idle = _after.speakerIdle
 		_standing_body = _body(_speaker.sprite)
@@ -348,6 +370,7 @@ func _advance_line() -> void:
 				_speakers.erase(_speaker)
 				if _speakers.is_empty():
 					hint = ""
+					hint_changed.emit()
 		line = ""
 		_closing = true
 		_layer.hide()

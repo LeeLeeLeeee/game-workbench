@@ -291,6 +291,23 @@ test('대사를 넘긴 뒤의 동작과 다시 걸 때의 대사를 고르고 �
   await expect.poll(() => readFileSync(placementPath(game, name), 'utf8')).toBe(original)
 })
 
+test('대사 뒤에 쓸 동작이 없어지거나 주인공이 바뀌면 그 대사에 표시한다', async () => {
+  bird()
+  const lines = ['하나', '둘', '셋']
+  const after = [{ speakerIdle: 'idle' }, { speakerIdle: 'gone' }, { hero: { asset: 'someone', idle: 'idle' } }]
+  setRoom(now => ({ ...now, actors: [
+    { ...knight(400, 0, 'npc'), asset: 'bird', talk: { lines, lineMotions: lines.map((line, i) => ({ line, motion: null, after: after[i] })) } },
+    { ...knight(352, 1, 'player'), asset: 'bird' }
+  ] }))
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  await picked().getByRole('button', { name: '말하기', exact: true }).click()
+  const cards = picked().locator('.pt-card')
+  for (const at of [1, 2]) await expect(cards.nth(at)).toContainText('⚠ 이후 동작 변경')
+  await expect(cards.first()).toContainText('이후 동작 변경')
+  await expect(cards.first()).not.toContainText('⚠')
+})
+
 test('몸 동작은 대사와 함께 옮겨지고, 초상과 말풍선을 바꿔도 두 사람의 선택이 남는다', async () => {
   for (const [id, action] of [['post', 'offer'], ['fox', 'jump']]) {
     asset(id, { 'idle.png': png(32, 32, [65, 54, 33, 255]), [action + '.png']: png(96, 48, [20, 150, 100, 255]),

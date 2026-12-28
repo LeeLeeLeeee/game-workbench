@@ -113,9 +113,7 @@ func again() -> void:
 	var viewport := _host.get_viewport()
 	if viewport.has_meta(SoundBox.META):
 		SoundBox.of(viewport).silence()
-	var arrival := _entered.duplicate(true)
-	arrival.get(RoomLinks.RUN, {}).erase("talks")
-	PlayerLife.swap.call_deferred(_host, load(_host.scene_file_path), arrival)
+	PlayerLife.swap.call_deferred(_host, load(_host.scene_file_path), _entered.duplicate(true))
 
 ## Whether the button is at this place of the window (screen_menu.gd).
 func covers(at: Vector2) -> bool:

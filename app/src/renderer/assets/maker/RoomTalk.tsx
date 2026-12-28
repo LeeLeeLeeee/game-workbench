@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MAX_TALK_LENGTH, MAX_TALK_LINES, talkRows, type MapTalk } from '../../../shared/maker/map'
+import { MAX_TALK_LENGTH, MAX_TALK_LINES, talkRows, type MapTalk, type TalkAfter } from '../../../shared/maker/map'
 import { roomPreview, type roomFrame, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { calm, Expressions, faceName, FaceThumb, TalkScreen } from '../Portrait'
 import { roomAssetName, RoomThumb } from './RoomThumb'
@@ -66,6 +66,9 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const choices = (role: Role) => bodyChoices(bodies[person(role) ?? ''])
   const loaded = Object.keys(bodies).length > 0
   const missing = (role: Role, name?: string) => loaded && name && !choices(role).some(m => m.name === name)
+  /** What the game skips: a motion that is gone, or a change for another player. */
+  const lostAfter = ({ hero: change, speakerIdle }: TalkAfter) => missing('speakerMotion', speakerIdle) ||
+    (change && (change.asset !== hero?.asset || missing('heroMotion', change.idle) || missing('heroMotion', change.move)))
   const owner = picker && person(picker)
   function menu(role?: Role) {
     pick(role)
@@ -162,7 +165,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   function field(slot: AfterSlot, role: Role, value?: string) {
     const title = slot === 'move' ? '걷기' : '대기'
     const options = choices(role)
-    const gone = value && !options.some(m => m.name === value)
+    const gone = missing(role, value)
     return <label>{title}<select aria-label={(role === 'heroMotion' ? '주인공 ' : '상대 ') + title}
       disabled={disabled || playing || !text.trim()} value={value ?? ''} onChange={e => {
         if (!draft) return
@@ -317,7 +320,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         const i = start + j, m = expression(i)
         return <div key={i}>
           <button className="pt-card" aria-pressed={i === at} onClick={() => go(i)}>
-            <span>{i + 1}　{(i === at ? bubble : rows[i]?.bubble) ? '말풍선' : m ? <><FaceThumb motion={m} info={info} size={26}/>{faceName(m.name)}</> : '대화 상자'}{rows[i]?.after && ' · 이후 동작 변경'}</span>
+            <span>{i + 1}　{(i === at ? bubble : rows[i]?.bubble) ? '말풍선' : m ? <><FaceThumb motion={m} info={info} size={26}/>{faceName(m.name)}</> : '대화 상자'}{rows[i]?.after && (lostAfter(rows[i].after) ? ' · ⚠ 이후 동작 변경' : ' · 이후 동작 변경')}</span>
             <b>{(i === at ? text : lines[i]) || '대사 적기'}</b>
             {(rows[i]?.heroMotion || rows[i]?.speakerMotion) && <span className="pt-actions">{roles.map(role => {
               const name = person(role), value = rows[i][role]

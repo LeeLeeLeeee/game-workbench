@@ -89,13 +89,14 @@ func _live() -> void:
 	var spot: Vector2 = current_scene.player.position
 	current_scene.life.hp = 2
 	current_scene.links._run.picked["yard"] = {"key": "key"}
+	current_scene.links.talk_memory().heroes.hero = {"idle": "other"}
 	current_scene.player.position.x += 60
 	paused = true
 	live._button.pressed.emit()
 	await _wait(5)
 	_check(current_scene.scene_file_path.contains("yard") and current_scene.life.hp == 4 and current_scene.player.position == spot, "back at the door with the health it had")
 	_check(current_scene.links._run.picked == {"hall": {"gem": "gem"}}, "what was taken in this room is back, what was taken before stays: %s" % current_scene.links._run.picked)
-	_check(current_scene.links.talk_memory().heroes.get("hero", {}).is_empty(), "restart clears even a dialogue change made before entry")
+	_check(current_scene.links.talk_memory().heroes.get("hero") == {"idle": "empty"}, "a dialogue change made before entry stays, one made in this room is undone")
 	_check(not paused, "also out of a stopped game")
 	current_scene.life.hp = 1
 	var box: Node = load("res://addons/workbench_play/sound_box.gd").of(current_scene.get_viewport())
