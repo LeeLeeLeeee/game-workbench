@@ -457,7 +457,7 @@ func _step_flight(t: Dictionary, targets: Array) -> void:
 		other.hits += 1
 		other.lastHit = runtime.state.time
 		log_event(f.cast, "hit", other.id + " · 충돌", {"hpBefore":before,"hpAfter":other.hp,"damage":before-other.hp}, other)
-		if hit["pass"] > 0:
+		if hit["pass"] > 0 and other.resistance < 100:
 			other.erase("knock")
 			other.flight = next.merged({"cast":f.cast,"cause":runtime.state.eventSeq,"floor":other.y})
 		if other.hp == 0 and not other.has("flight"):

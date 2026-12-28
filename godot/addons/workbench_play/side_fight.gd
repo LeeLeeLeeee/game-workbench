@@ -991,7 +991,14 @@ func _launch(enemy: Dictionary, f: Dictionary) -> void:
 			if target.id == enemy.id:
 				target.erase("knock")
 	for entry: Dictionary in enemy.plays:
-		entry.play.set_physics_process(false)
+		if entry.play.state.shots.is_empty(): # Those already let go fly on.
+			entry.play.set_physics_process(false)
+
+## The hero leaves the room: one killed in the air is down now, with what it drops. A boss that ends the game is not.
+func land_killed() -> void:
+	for enemy: Dictionary in enemies.duplicate():
+		if enemy.has("flight") and enemy.hp <= 0 and not _ends_game(enemy):
+			_land(enemy)
 
 func _land(enemy: Dictionary) -> void:
 	enemy.erase("flight")
@@ -1015,14 +1022,17 @@ func _step_flights(delta: float) -> void:
 		if side:
 			f.velocity.y = minf(enemy.body.velocity.y + enemy.body._gravity() * ms / 1000.0, enemy.body.FALL_CELLS * room.tile_size)
 			enemy.body.velocity.y = f.velocity.y
+		var radius: Vector2 = enemy.node.get_meta("foot_radius", Vector2.ZERO)
+		var closed := func(from: Vector2, to: Vector2) -> bool:
+			return enemy.body._hits_block(to) if enemy.has("body") else not room.can_move(from, to, radius)
 		var steps := maxi(1, ceili(f.velocity.length() * ms / 1000.0))
 		for i in steps:
 			var at: Vector2 = enemy.node.position
 			var next: Vector2 = at + f.velocity * (ms / (steps * 1000.0))
-			var blocked: bool = enemy.body._hits_block(Vector2(next.x, at.y)) if side else not room.can_move(at, next)
+			var blocked: bool = closed.call(at, Vector2(next.x, at.y) if side else next)
 			if blocked:
-				var wall_x: bool = side or not room.can_move(at, Vector2(next.x, at.y))
-				var wall_y: bool = not side and not room.can_move(at, Vector2(at.x, next.y))
+				var wall_x: bool = side or closed.call(at, Vector2(next.x, at.y))
+				var wall_y: bool = not side and closed.call(at, Vector2(at.x, next.y))
 				Combat.rebound(f, player.node.position - at, wall_x, wall_y)
 				if f.left <= 0:
 					break
@@ -1099,7 +1109,7 @@ func _fall_on_path(enemy: Dictionary, at: Vector2, to: Vector2) -> void:
 	# Side actors stand on the upper edge of the solid floor cell.
 	var sole := Vector2(0, 0.01) if enemy.has("body") else Vector2.ZERO
 	# One that starts on a hazard may dash out of it by itself.
-	var leaving: bool = room.hazard_at(room.cell_at(at - sole)) and not player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
+	var leaving: bool = room.hazard_at(room.cell_at(at - sole)) and not enemy.has("flight") and not player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
 	while at != to:
 		at = at.move_toward(to, 1.0)
 		var wet: bool = room.hazard_at(room.cell_at(at - sole))

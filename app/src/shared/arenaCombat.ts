@@ -274,7 +274,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
         other.hits++
         other.lastHit = time
         record(f.cast, 'hit', other.id + ' · 충돌', { hpBefore: before, hpAfter: other.hp, damage: before - other.hp }, other)
-        if (hit.pass) {
+        if (hit.pass && other.resistance < 100) {
           delete other.knock
           other.flight = { velocity: { x: f.velocity.x * hit.pass / 100, y: f.velocity.y * hit.pass / 100 },
             left: ms, cast: f.cast, cause: events.length, floor: other.y, seen: f.seen }

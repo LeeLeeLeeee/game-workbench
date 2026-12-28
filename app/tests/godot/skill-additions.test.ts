@@ -122,6 +122,12 @@ it('launch passes force once even on the last hit and counts defeat only on land
   expect(only(events, 'wall').map((e) => e.targetId)).toEqual(['A', 'B'])
   expect(only(events, 'kill').map((e) => e.time)).toEqual([only(events, 'wall')[0].time])
 })
+it('launch leaves one who is never pushed in its place, and still hurts it', async () => {
+  const at = scene([target('A', 150, 146), { ...target('B', 202, 146), resistance: 100 }])
+  const events = await run({ ...base, combat: { ...base.combat!, launch } }, 'top', at)
+  expect(only(events, 'hit').map((e) => [e.targetId, e.hpAfter])).toEqual([['A', 58], ['B', 59]])
+  expect(only(events, 'wall').map((e) => e.targetId)).toEqual(['A'])
+})
 it('launch up lands on the original side floor', async () => {
   const events = await run({ ...base, combat: { ...base.combat!, launch: { ...launch, to: 'up', speed: 300, ms: 1200 } } },
     'side', scene([{ ...target('A', 150, 146), hp: 1 }]))
