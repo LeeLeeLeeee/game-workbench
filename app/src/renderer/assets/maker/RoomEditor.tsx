@@ -657,7 +657,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function warnTaskDoor() {
     if (warnedTaskDoor.current) return
     warnedTaskDoor.current = true
-    setNotice('목표 문이 있는 방은 이전 버전 앱에서 열 수 없어요.')
+    setFeedback('목표 문이 있는 방은 이전 버전 앱에서 열 수 없어요.')
   }
   const goalDrag = useRef<{ pointer: number; from: Point; start: Point; to: Point; pulled: boolean } | null>(null)
   /** The place being dragged or typed, before it is let go. */
@@ -1658,7 +1658,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       return
     }
     if (tool === 'goal') {
-      if (taskMode || !cell) return
+      if (!cell || (taskMode && (map.task || goalMode))) return
+      if (taskMode) setGoalMode('arrival')
       goalDrag.current = { pointer: event.pointerId, from: cell, start: at, to: cell, pulled: false }
       setGoalCorner(null)
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -2130,7 +2131,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           const [viewLeft, viewTop] = mapCellPosition(stageSettings, vx, vy)
           const shown: Point = [viewLeft + stageSettings.tileSize / 2, viewTop + mapTileHeight(stageSettings) / 2 - heightCellRise(stageMap, [vx, vy])]
           if (tool === 'goal') {
-            if (taskMode) return
+            if (taskMode && (map.task || goalMode)) return
+            if (taskMode) setGoalMode('arrival')
             const hit = goalCorner ? null : placementAt(shown)
             if (hit && hit.kind !== 'actor') pickForGoal(hit)
             else if (goalCorner) {
@@ -3691,7 +3693,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const cell = viewCell(entry.cell), { id } = entry
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
-              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" data-actor-label="" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}{endsGame(entry) && ' · 게임 끝'}</span>
+              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" data-actor-label="" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{entry.opens === 'task' && ' · 목표를 이루면 열림'}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}{endsGame(entry) && ' · 게임 끝'}</span>
             })}
             {actorMarks.map(({ sprite, box, foot, size }) => {
               if (!size || !visibleBox(box)) return null
@@ -4137,6 +4139,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
             </p>
             <div className="room-notes">
+            {feedback && <span role="status">{feedback}</span>}
             {taskMode && <TaskPreview map={map} />}
             {tool === 'goal' && !taskMode && <button type="button" className="room-task-switch" onClick={() => {
               setGoalMode('task')
@@ -4146,7 +4149,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               도트나 단색 칸이 섞여 바닥 명암과 매끈한 표시를 껐어요
             </span>}
             {!playerNote?.warning && playerStatus}
-            {feedback && <span role="status">{feedback}</span>}
             {checks}
             {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
             {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}

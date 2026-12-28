@@ -161,6 +161,21 @@ test.afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
+test('처치 수와 시간을 저장하고 버티기를 제한 시간으로 바꾼 뒤 목표를 뺀다', async () => {
+  await setup()
+  await tool('목표').click()
+  await room().getByRole('checkbox', { name: '쓰러뜨리기', exact: true }).check()
+  await room().getByRole('spinbutton', { name: '쓰러뜨릴 수' }).fill('40')
+  await button('버티기').click()
+  await room().getByRole('spinbutton', { name: '목표 시간' }).fill('45')
+  await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 45, end: 'win' })
+  await expect(room().getByText(/목표에 40마리 모자라요/)).toBeVisible()
+  await button('안에 끝내기').click()
+  await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 45, end: 'lose' })
+  await button('목표 빼기').click()
+  await expect.poll(() => saved().task).toBeUndefined()
+})
+
 test('1280×800에서 다 모은 소리와 도착 연출을 모두 정해도 목표 패널이 넘치지 않는다', async () => {
   await setup('side', 'full')
   await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
@@ -326,9 +341,9 @@ test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩
   await page.mouse.click(...await at(5, 11))
   await page.keyboard.up('Shift')
   await expect(together().first()).toContainText('태엽 2개')
-  // A box adds what it touches.
+  // Start above the group popup. Row 8 is covered by its pickup buttons.
   await page.keyboard.down('Shift')
-  await drag([6, 8], [7, 11])
+  await drag([6, 4], [7, 11])
   await page.keyboard.up('Shift')
   await expect(together().first()).toContainText('태엽 3개')
   await shot('group.png')

@@ -10,6 +10,7 @@ export function taskTitle(task?: RoomTask): string {
 function totalEnemies(map: RoomPlacement, seconds = Infinity): number {
   return map.actors.reduce((sum, { tag, spawn }) => {
     if (tag !== 'spawn' || !spawn) return sum + Number(canEndGame(tag))
+    if (seconds === Infinity) return sum + spawn.list.length
     return sum + spawn.list.filter((_, index) => 800 + index * spawn.gapMs <= seconds * 1000).length
   }, 0)
 }
@@ -19,6 +20,7 @@ export function TaskPreview({ map }: { map: RoomPlacement }) {
   if (!task) return <div>수를 입력하면 저장됩니다. 시간과 쓰러뜨리기 중 한 가지만 정할 수도 있어요.</div>
   const { seconds, fell, end } = task
   const total = totalEnemies(map)
+  const inTime = seconds ? totalEnemies(map, seconds) : total
   const result = map.exits.some(exit => exit.opens === 'task') ? '문이 열려요' : '게임에서 이겨요'
   const early = map.goal || map.exits.some(exit => exit.opens !== 'task') || map.actors.some(actorEndsGame)
   return <div className="room-task-preview">
@@ -31,7 +33,7 @@ export function TaskPreview({ map }: { map: RoomPlacement }) {
       : <p>{seconds && `${seconds}초 안에 `}{fell}마리를 쓰러뜨리면 {result}.</p>}
     {seconds && fell && <p>시간이 다 됐을 때 {fell}마리를 못 채우면 이 방부터 다시 시작해요.</p>}
     {fell && total < fell ? <p className="room-height-notice">나올 적이 {total}마리라 목표에 {fell - total}마리 모자라요.</p>
-      : fell && seconds && totalEnemies(map, seconds) < fell ? <p className="room-height-notice">등장 간격대로면 {seconds}초 안에 최대 {totalEnemies(map, seconds)}마리만 나와요.</p>
+      : fell && seconds && inTime < fell ? <p className="room-height-notice">등장 간격대로면 {seconds}초 안에 최대 {inTime}마리만 나와요.</p>
       : seconds && end === 'win' && fell === total && <p className="room-height-notice">나올 적 {total}마리, 목표 {fell}마리라 다 잡으면 남은 시간에 적이 없어요.</p>}
     {early && <p>다른 목표나 출입구로 먼저 끝날 수 있어요.</p>}
   </div>
@@ -71,7 +73,9 @@ function Waves({ map, update }: { map: RoomPlacement; update: (room: RoomPlaceme
   }
   return <div className="room-waves">
     <strong>다음 무리</strong>
-    <details>
+    <details onBlur={e => {
+      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
+    }}>
       <summary>등장 위치 {targets.length}곳{selected.length ? ' 선택' : ' 모두'}</summary>
       <div>
         <button type="button" onClick={() => { select([]); setPending(false) }}>모두</button>
@@ -105,8 +109,8 @@ export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDo
     if (!fell && !seconds) delete next.task
     else next.task = { ...(fell && { fell }), ...(seconds && { seconds }), end }
     update(next)
-    setMode(undefined)
-    setCount(false)
+    if (seconds || !fell) setMode(undefined)
+    if (fell || !seconds) setCount(false)
   }
   function chooseDoor(id: string) {
     update({ ...map, exits: exits.map(exit => {
@@ -126,14 +130,14 @@ export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDo
       <div>
         <strong><label><input type="checkbox" checked={!!task?.fell || addCount}
           disabled={!!task?.fell && (task.end === 'lose' || (!!doors.length && !task.seconds))}
-          onChange={e => e.target.checked ? setCount(true) : save(undefined, task?.seconds)} /> 쓰러뜨리기</label></strong>
+          onChange={e => task?.fell ? save(undefined, task.seconds) : setCount(e.target.checked)} /> 쓰러뜨리기</label></strong>
         {(task?.fell || addCount) && <><Count label="쓰러뜨릴 수" value={task?.fell} change={n => save(n, task?.seconds, task?.end)} />마리</>}
         <small>이 방에 나올 적 {totalEnemies(map)}마리</small>
         {task && <button type="button" disabled={!!doors.length} title={doors.length ? '먼저 목표 문 연결을 해제하세요' : undefined} onClick={() => save()}>목표 빼기</button>}
       </div>
       <div><strong>시간</strong>
         <span>
-          <button type="button" aria-pressed={!time} disabled={!!doors.length && !task?.fell} onClick={() => save(task?.fell)}>없음</button>
+          <button type="button" aria-pressed={!time} disabled={!!doors.length && !task?.fell} onClick={() => task?.seconds ? save(task.fell) : setMode(undefined)}>없음</button>
           {(['win', 'lose'] as const).map(end => <button type="button" key={end} aria-pressed={time === end}
             disabled={end === 'lose' && !task?.fell} title={end === 'lose' ? '쓰러뜨릴 수를 먼저 정하세요' : undefined}
             onClick={() => task?.seconds ? save(task.fell, task.seconds, end) : setMode(end)}>{end === 'win' ? '버티기' : '안에 끝내기'}</button>)}

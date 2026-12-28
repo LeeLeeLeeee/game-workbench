@@ -82,7 +82,7 @@
 .room-waves details { position: relative; }
 .room-waves details > div { position: absolute; bottom: 100%; min-width: 185px; max-height: 140px; overflow: auto; padding: 6px; background: var(--obsidian); border: 1px solid var(--iron); border-radius: 6px; }
 .room-waves label { display: block; cursor: pointer; padding: 5px; }
-.room-task-preview { display: grid; gap: 7px; line-height: 1.5; word-break: keep-all; }
+.room-task-preview { display: grid; gap: 5px; line-height: 1.5; word-break: keep-all; }
 .room-task-preview p { margin: 0; }
 .room-task-preview strong, .room-task-preview b { color: var(--white); }
 .room-task-preview div { border-bottom: 1px solid var(--graphite); padding-bottom: 8px; }
@@ -90,4 +90,3 @@
 .room-task-preview b:first-child { color: var(--room-accent); }
 .room-under:has(.room-task) .room-hints > p { display: none; }
 .room-task-preview .room-height-notice { color: var(--room-warn); }
-.room-task-preview { gap: 5px; }

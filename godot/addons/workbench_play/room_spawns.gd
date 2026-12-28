@@ -29,6 +29,8 @@ func _physics_process(delta: float) -> void:
 	var host := get_parent()
 	if host.life != null and host.life.down:
 		return
+	if host.links != null and host.links.task_done and host.ending.won:
+		return
 	# All spots ready in this step see the same number, before any of them adds an enemy.
 	var alive := get_tree().get_node_count_in_group(RoomLinks.ENEMY) if _wait_for_enemies else 0
 	for spot in _spots:
