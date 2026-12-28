@@ -130,7 +130,7 @@ const soundPicks = (show: RoomGoalShow, picked: string | undefined, none: string
     ...(picked && show.sounds && !show.sounds.some(({ id }) => id === picked) ? [{ value: picked, label: '없는 소리' }] : [])]
 
 export const effectPicks = (room: RoomSnapshot) => [{ value: '', label: '없음' },
-  ...Object.entries(room.effects ?? {}).map(([id, entry]) => ({ value: id, label: entry.displayName ?? id, image: entry.image }))]
+  ...Object.entries(room.effects ?? {}).map(([id, entry]) => ({ value: id, label: entry.displayName ?? id, image: entry.image, display: entry.display }))]
 
 /** Use the same instant as RoomLayeredProp, even on a slow frame. */
 export function ArrivalHero({ clock, duration = DEFAULT_HIDE_MS, left, top, dx, dy, children }: {
@@ -171,9 +171,9 @@ export function ArrivalFields({ map, room, value, disabled, show, onChange, onRe
     const order = entry.order ?? index
     const label = roomAssetName(room, { kind: 'prop', name: entry.name }) + ' · 칸 (' + entry.x + ', ' + entry.y + ')'
     return [
-      ...(source?.goalMotion ? [{ value: String(order), label: label + ' · 동작', image: source.image, prop: order, state: undefined }] : []),
+      ...(source?.goalMotion ? [{ value: String(order), label: label + ' · 동작', image: source.image, display: source.display, prop: order, state: undefined }] : []),
       ...(source?.states ?? []).map(key => ({ value: order + '@none' + key, label: label + ' · ' + PROP_STATE_NAMES[key] + ' 그림',
-        image: source.stateImages?.[key], prop: order, state: key }))
+        image: source.stateImages?.[key], display: source.display, prop: order, state: key }))
     ]
   })
   const chosen = looks.find(entry => entry.prop === prop && entry.state === state)

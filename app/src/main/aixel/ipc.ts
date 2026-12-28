@@ -74,12 +74,15 @@ async function sheet(path: string, frameWidth: number, frameHeight: number, fram
   try {
     const bytes = await readFile(path)
     if (thumb && smooth) {
-      const image = nativeImage.createFromBuffer(bytes)
-      const { width, height } = image.getSize()
-      if (!width || !height) return null
+      let image = nativeImage.createFromBuffer(bytes)
+      const size = image.getSize()
+      if (!size.width || !size.height) return null
+      const width = frameWidth > 0 ? Math.min(frameWidth, size.width) : size.width
+      const height = frameHeight > 0 ? Math.min(frameHeight, size.height) : size.height
+      if (width < size.width || height < size.height) image = image.crop({ x: 0, y: 0, width, height })
       const scale = Math.min(1, 64 / Math.max(width, height))
       const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale))
-      return { image: image.resize({ width: w, height: h, quality: 'best' }).toDataURL(), sheetWidth: w,
+      return { display: 'smooth', image: image.resize({ width: w, height: h, quality: 'best' }).toDataURL(), sheetWidth: w,
         sheetHeight: h, frameWidth: w, frameHeight: h, frameCount: 1 }
     }
     const whole = !thumb && frameWidth <= 0 && frameHeight <= 0 ? pngSize(bytes) : null
@@ -88,7 +91,7 @@ async function sheet(path: string, frameWidth: number, frameHeight: number, fram
     const width = frameWidth > 0 ? Math.min(frameWidth, png.width) : png.width
     const height = frameHeight > 0 ? Math.min(frameHeight, png.height) : png.height
     if (decoded && thumb) return pngThumbnail(decoded, width, height)
-    return { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
+    return { ...(smooth && { display: 'smooth' as const }), image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
       frameWidth: width, frameHeight: height, frameCount: frameCount > 0 ? frameCount : Math.max(1, Math.floor(png.width / width)) }
   } catch {
     return null

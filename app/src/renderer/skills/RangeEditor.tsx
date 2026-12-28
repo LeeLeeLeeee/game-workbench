@@ -4,7 +4,7 @@ import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { type AttackBox, type SkillFile } from '../../shared/playAssets'
 import { hitFramePatch } from '../../shared/skillStage'
 import type { MotionView, WeaponItem } from '../../shared/types'
-import { useSheetBitmap } from '../assets/sprite'
+import { smoothSheet, useSheetBitmap } from '../assets/sprite'
 import { formatGameScale } from '../assets/assetScale'
 import { AgentBoxButton, AgentBoxOverlay } from './AgentBoxProposal'
 import {
@@ -218,6 +218,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     if (tImage && tm) {
       const w = tm.sheet.frameWidth, h = tm.sheet.frameHeight, dw = w * targetScale, dh = h * targetScale
       ctx.save(); ctx.translate((lay.tx + dw / 2) * s, 0); ctx.scale(-1, 1)
+      smoothSheet(ctx, tm.sheet)
       ctx.drawImage(tImage, 0, 0, w, h, 0, (lay.floor - tFeet) * s, dw * s, dh * s)
       ctx.restore()
     }

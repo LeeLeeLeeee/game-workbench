@@ -212,7 +212,7 @@ function Frame({ sheet, index = 0, box, dim, scale, smooth }: { sheet: SpriteShe
   if (!sheet) return <span className="ai-frame" style={{ width: box, height: box }} />
   const zoom = scale ?? pixelScale(box / Math.max(sheet.frameWidth, sheet.frameHeight))
   return <span className={`ai-frame${dim ? ' ai-dim' : ''}`} style={{ width: box, height: box }}>
-    <span style={{ imageRendering: smooth ? 'auto' : undefined, width: sheet.frameWidth * zoom, height: sheet.frameHeight * zoom, backgroundImage: `url(${sheet.image})`,
+    <span style={{ imageRendering: smooth || sheet.display === 'smooth' ? 'auto' : undefined, width: sheet.frameWidth * zoom, height: sheet.frameHeight * zoom, backgroundImage: `url(${sheet.image})`,
       backgroundSize: `${sheet.sheetWidth * zoom}px ${sheet.sheetHeight * zoom}px`, backgroundPosition: `${-index * sheet.frameWidth * zoom}px 0` }} />
   </span>
 }
@@ -1023,7 +1023,7 @@ function SizeStage({ gameId, view, picture, pose, body, measure, bodyHeight, sta
   const sprite = (sheet: SpriteSheet | null, factor: number, left: string, tag: string, box?: FrameBox['box']) => sheet && <div className="ai-stage-actor" style={{ left, bottom: FLOOR }}>
     <span className="ai-stage-tag">{tag}</span>
     <span style={{ display: 'block', position: 'relative', width: sheet.frameWidth * factor * zoom, height: sheet.frameHeight * factor * zoom, backgroundImage: `url(${sheet.image})`,
-      backgroundSize: `${sheet.sheetWidth * factor * zoom}px ${sheet.sheetHeight * factor * zoom}px`, imageRendering: 'pixelated' }}>
+      backgroundSize: `${sheet.sheetWidth * factor * zoom}px ${sheet.sheetHeight * factor * zoom}px`, imageRendering: sheet.display === 'smooth' ? 'auto' : 'pixelated' }}>
       {box && <span className="ai-stage-body" role="img" aria-label="맞는 범위" title="게임에서 맞는 범위 · 스킬 화면에서 끌어 고칩니다" style={{ left: (sheet.frameWidth * factor / 2 + box.x) * zoom,
         top: ((box.groundY ?? sheet.frameHeight) * factor + box.y) * zoom, width: box.width * zoom, height: box.height * zoom }} />}
     </span>

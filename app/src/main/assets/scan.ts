@@ -300,6 +300,32 @@ function readSheetMetadata(file: string): unknown {
   }
 }
 
+function smoothAsset(dir: string, kind: ReadyAssetKind, layout = readAssetLayout(dir)): boolean {
+  if (kind === 'character') return layout.display === 'smooth'
+  if (kind !== 'prop' && kind !== 'item' && kind !== 'map' && kind !== 'tileset') return false
+  const raw = readSheetMetadata(join(dir, kind + '.json'))
+  return kind === 'map' ? smoothRoom(dirname(dir), raw) : isRecord(raw) && raw.display === 'smooth'
+}
+
+/** Whether a room's one saved picture has any smooth picture in it: only a quarter floor can say so itself. `known` keeps the answers for the next room. */
+export function smoothRoom(charRoot: string, map: unknown, known = new Map<string, boolean>()): boolean {
+  if (!isRecord(map)) return false
+  const list = (value: unknown) => Array.isArray(value) ? value.filter(isRecord) : []
+  if ([map.ground, ...list(map.pictures)].some((picture) => isRecord(picture) && picture.display === 'smooth')) return true
+  const placed: [ReadyAssetKind, unknown][] = [
+    ...list(map.actors).map(({ asset }): [ReadyAssetKind, unknown] => ['character', asset]),
+    ...list(map.items).map(({ asset }): [ReadyAssetKind, unknown] => ['item', asset]),
+    ...list(map.props).map(({ name }): [ReadyAssetKind, unknown] => ['prop', name]),
+    ...list(map.exits).map(({ frame }): [ReadyAssetKind, unknown] => ['prop', frame])
+  ]
+  return placed.some(([kind, name]) => {
+    if (typeof name !== 'string' || !isPlainName(name)) return false
+    const smooth = known.get(name) ?? smoothAsset(join(charRoot, name), kind)
+    known.set(name, smooth)
+    return smooth
+  })
+}
+
 function readMotions(ctx: AssetContext, character: string, detail?: { kind: ReadyAssetKind; inspection: boolean; layout: ReturnType<typeof readAssetLayout> }): MotionView[] {
   if (ctx.charRoot === null) return []
   const dir = join(ctx.charRoot, character)
@@ -308,13 +334,15 @@ function readMotions(ctx: AssetContext, character: string, detail?: { kind: Read
   const shade = wallShadeSize(readSheetMetadata(join(dir, 'wall.json')))
   // A large room can have millions of off-palette pixels. The viewer finds them on the decoded image when selected.
   const kind = detail?.kind ?? readAssetInfo(dir).kind ?? assetKind(ctx.gamePath, character)
-  const meta = kind === 'prop' ? readSheetMetadata(join(dir, 'prop.json')) : kind === 'character' ? layout : null
-  const mode = isRecord(meta) && meta.display === 'smooth' ? 'smooth' : kind === 'map' ? 'illustration' : 'dot'
+  const smooth = smoothAsset(dir, kind, layout)
+  const mode = kind === 'map' ? 'illustration' : smooth && kind !== 'item' && kind !== 'tileset' ? 'smooth' : 'dot'
   const order = Object.keys(layout.motions)
   const registered = order.filter(name => hasMotionPicture(dir, name))
   return [...registered, ...loosePictures(ctx.charRoot, character, layout)].flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
-    return readMotion(ctx, character, motion, detail !== undefined, sheet, layout.issue, production, mode, !!detail?.inspection, shade) ?? []
+    const view = readMotion(ctx, character, motion, detail !== undefined, sheet, layout.issue, production, mode, !!detail?.inspection, shade)
+    if (view && smooth) view.sheet.display = 'smooth'
+    return view ?? []
   })
 }
 
@@ -581,14 +609,15 @@ export function standingAssets(gamePath: string, kinds: readonly ReadyAssetKind[
     if (file === null) continue
     try {
       const source = PNG.sync.read(readFileSync(file))
-      const layout = readAssetLayout(dirname(file)).motions[basename(file, '.png')]
+      const asset = readAssetLayout(dirname(file))
+      const layout = asset.motions[basename(file, '.png')]
       const frameWidth = Math.min(layout?.frameWidth ?? source.width, source.width)
       const frameHeight = Math.min(layout?.frameHeight ?? source.height, source.height)
       const cropped = cropCharacterFrame(source, frameWidth, frameHeight)
       if (!cropped) continue
       const { role, gameScale = 1 } = readAssetInfo(dirname(file))
       if (role === 'portrait') continue
-      sizes.push({ kind, name, title, ...(role ? { role } : {}), scale: gameScale, ...cropped })
+      sizes.push({ kind, name, title, ...(role ? { role } : {}), scale: gameScale, ...cropped, ...(smoothAsset(dirname(file), kind, asset) && { display: 'smooth' as const }) })
     } catch {
       continue
     }
@@ -627,7 +656,8 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
     const manifest = readAssetLayout(dir)
     const { motions } = manifest
     const order = Object.keys(motions)
-    if (!order.length && (readAssetInfo(dir).kind ?? assetKind(gamePath, name)) === 'character') return null
+    const kind = readAssetInfo(dir).kind ?? assetKind(gamePath, name)
+    if (!order.length && kind === 'character') return null
     const ordered = order.length ? order.filter(id => hasMotionPicture(dir, id)) : loosePictures(charRoot, name, manifest)
     const motion = order.length ? idleMotion(ordered.map((name) => ({ name, of: motions[name]?.of })))?.name :
       REFERENCE_MOTIONS.find((name) => ordered.includes(name)) ?? ordered[0]
@@ -638,7 +668,7 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
     const frameHeight = layout?.frameHeight ?? source.height
     const width = Math.min(frameWidth, source.width)
     const height = Math.min(frameHeight, source.height)
-    return { ...pngThumbnail(source, width, height), drawnHeight: drawnHeight(source, width, height) }
+    return { ...pngThumbnail(source, width, height, smoothAsset(dir, kind, manifest)), drawnHeight: drawnHeight(source, width, height) }
   } catch {
     return null
   }

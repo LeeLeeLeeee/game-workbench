@@ -1,3 +1,4 @@
+import { smoothSheet } from '../sprite'
 import type { Backdrop } from './stagePicture'
 
 // What 「뛰어 보기」 draws over its room: the way of a jump, how far it goes, and where a press is still taken.
@@ -17,6 +18,7 @@ export function drawJumpRoom(ctx: CanvasRenderingContext2D, view: JumpView, tile
   if (picture) {
     const { bitmap } = picture.backdrop
     ctx.imageSmoothingEnabled = zoom < 1
+    smoothSheet(ctx, picture.backdrop)
     ctx.globalAlpha = 0.6
     ctx.drawImage(bitmap, view.x(picture.left), view.y(picture.top), bitmap.width * zoom, bitmap.height * zoom)
     ctx.globalAlpha = 1

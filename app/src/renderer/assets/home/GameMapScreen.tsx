@@ -87,7 +87,7 @@ function FlagIcon() {
 
 function ItemPicture({ gameId, name, title }: { gameId: string; name: string; title: string }) {
   const thumb = useThumb(gameId, 'registered', name, '')
-  return thumb ? <img src={thumb.image} alt={title} /> : <span>{title}</span>
+  return thumb ? <img src={thumb.image} alt={title} style={{ imageRendering: thumb.display ? 'auto' : undefined }} /> : <span>{title}</span>
 }
 
 /** The room as it was last drawn, or the cells one can walk on while it has no picture yet. */
@@ -102,6 +102,7 @@ export function RoomPicture({ gameId, room }: { gameId: string; room: GameMapRoo
   }, [gameId, room.name, stamp])
   const share = (value: number, of: number) => `${value / of * 100}%`
   if (room.picture && image) return <img src={image} alt="" draggable={false} style={{
+    imageRendering: room.picture.display ? 'auto' : undefined,
     left: share(room.picture.at[0], room.size[0]), top: share(room.picture.at[1], room.size[1]),
     width: share(room.picture.size[0], room.size[0]), height: share(room.picture.size[1], room.size[1]) }} />
   const pass = room.layout?.pass

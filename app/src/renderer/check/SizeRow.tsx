@@ -22,7 +22,8 @@ export function SizeRow({ base, hero, marked, onOpen }: {
   const tallest = Math.max(base.referenceHeight, ...base.standing.map(heightOf))
   // Whole steps, so the pixels stay even.
   const zoom = Math.max(1, Math.min(4, Math.floor(TALL / tallest)))
-  const size = (thing: StandingAsset) => ({ width: thing.width * thing.scale * zoom, height: heightOf(thing) * zoom })
+  const size = (thing: StandingAsset) => ({ width: thing.width * thing.scale * zoom, height: heightOf(thing) * zoom,
+    imageRendering: thing.display === 'smooth' ? 'auto' as const : undefined })
   const walk = (to: number): void => setAt(Math.max(0, Math.min(to, (row.current?.scrollWidth ?? 0) - (walker ? size(walker).width : 0))))
   const drag = (event: PointerEvent<HTMLButtonElement>): void => {
     if (event.button) return

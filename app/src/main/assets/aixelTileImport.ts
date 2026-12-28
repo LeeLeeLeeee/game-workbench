@@ -61,6 +61,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     catch { /* An update can replace unreadable metadata. */ }
   }
   const incomingMetadata = tileMetadata(bundle.inputs.get(metadata), metadata)
+  const smooth = (meta: unknown) => isRecord(meta) && meta.display === 'smooth'
   const format = kind === 'wall' && wallFormat(installedMetadata)
   if (format && format !== wallFormat(incomingMetadata)) {
     throw new Error('기존 벽 세트와 형식이 다릅니다. aixel에서 다른 이름의 새 벽 세트로 만들어 보내세요.')
@@ -84,9 +85,9 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
       const shown = path.endsWith('.png') && !isTilesetMotionPath(path)
       const basis = shown && base ? picturePath(maker, base) : null
       const pictures = shown ? {
-        base: basis ? picture(read(basis), join(game, basis), 1) : null,
-        game: picture(local, join(game, dir, path), 1),
-        bundle: picture(bundle.inputs.get(path), join(folder, path), 1)
+        base: basis ? picture(read(basis), join(game, basis), 1, smooth(installedMetadata)) : null,
+        game: picture(local, join(game, dir, path), 1, smooth(installedMetadata)),
+        bundle: picture(bundle.inputs.get(path), join(folder, path), 1, smooth(incomingMetadata))
       } : null
       const images = pictures && { base: pictures.base?.ref ?? null, game: pictures.game?.ref ?? null, bundle: pictures.bundle?.ref ?? null }
       const pixels = pictures && comparePixels(pictures.base, pictures.game, pictures.bundle)
@@ -178,7 +179,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     why: null, source, name: bundle.name, kind, bundle: folder, exportedAt: bundle.exportedAt,
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName,
       importedAt: previous.record.updatedAt, base: 'import' } : null,
-    bundleSummary: { base: picture(bundle.inputs.get(primary), join(folder, primary), 1)?.ref ?? null,
+    bundleSummary: { base: picture(bundle.inputs.get(primary), join(folder, primary), 1, smooth(incomingMetadata))?.ref ?? null,
       motions: [], colors: bundle.palette?.colors.length ?? 0, detail: bundle.detail },
     files, motions: [], choices, notes, gameKeeps: null, suggested: null
   } satisfies Omit<AixelImportPlan, 'planHash'>

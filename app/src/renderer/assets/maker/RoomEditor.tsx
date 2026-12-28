@@ -52,7 +52,7 @@ import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImpo
 import { atStageEnd, edgeBox, keptCells, pulledCells, pullRoom, RoomEdgePullNote, RoomEdges, type EdgePull } from './RoomEdgePull'
 import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
-import { RoomPictureBitmap, roomPictureRect } from './RoomPictures'
+import { RoomBitmap, RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { PictureBrightness, RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { backgroundBrightness, backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
@@ -2573,7 +2573,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         const [left, top] = shift(center[0], center[1])
         return <ArrivalHero key={index} clock={goalShow.clock} duration={arrival.hideMs} left={left * zoom} top={top * zoom}
           dx={(from[0] - center[0]) * zoom} dy={(from[1] - center[1]) * zoom}>
-          <RoomBitmap image={spriteImages[i]} zoom={zoom} at={[-width / 2, -height]} size={[width, height]} />
+          <RoomBitmap display={frame.sprites[i].prop.display} image={spriteImages[i]} zoom={zoom} at={[-width / 2, -height]} size={[width, height]} />
         </ArrivalHero>
       })}
       {burst && burst.layers && center && <span key={flash?.start} className="room-arrive-effect" style={{ animationDuration: (burst.layers[0]?.effect?.cycle ?? 0) + 'ms' }}>
@@ -4263,24 +4263,6 @@ function TileLinkFields({ name, link, defaults, lowerEmpty, room, disabled, onLi
     {link && <Button disabled={disabled} onClick={() => onLink(name, null)}>연결 해제</Button>}
     {unused ? <p>쓰지 않음</p> : <Button disabled={disabled} onClick={() => onLink(name, 'unused')}>쓰지 않음</Button>}
   </>
-}
-
-function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.height], joined, display }: {
-  image: RoomImage; at: Point; zoom: number; opacity?: number; size?: Point; joined?: boolean; display?: 'smooth'
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
-    canvas.current?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
-  }, [image])
-  // Scale touching diamonds from one origin. A subpixel offset resolves nearest-pixel
-  // ties consistently when two neighbouring canvases sample the same boundary.
-  const bias = 1 / 256
-  const style = joined && !Number.isInteger(zoom)
-    ? { left: 0, top: 0, transformOrigin: 'top left',
-        transform: `translate(${bias}px, ${bias}px) scale(${zoom}) translate(${at[0]}px, ${at[1]}px)` }
-    : { width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }
-  return <canvas ref={canvas} aria-hidden="true" width={image.width} height={image.height} className="room-bitmap"
-    style={{ ...style, opacity, imageRendering: display ? 'auto' : undefined }} />
 }
 
 /** The fire room_links.gd Campfire draws, at its feet. It burns here, so that it is seen before anyone has passed it. */

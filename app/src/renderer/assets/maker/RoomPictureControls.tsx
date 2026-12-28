@@ -94,14 +94,14 @@ export function RoomPictureDock({ preferred, cards, room, pictures, sources, nam
             event.dataTransfer.setData(roomPictureDrag, key)
             onDragCard(card)
           }} onDragEnd={() => onDragCard(null)}>
-          {sheet ? <span className="room-thumb"><img src={sheet.image} alt="" draggable={false} /></span>
-            : image ? <RoomThumb image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">디자인</span>}
+          {sheet ? <span className="room-thumb"><img src={sheet.image} style={{ imageRendering: sheet.display ? 'auto' : undefined }} alt="" draggable={false} /></span>
+            : image ? <RoomThumb image={image} display={prop ? room.props[prop]?.display : undefined} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">디자인</span>}
           <span className="room-palette-text"><strong>{card.name}</strong>{key === preferred && <span>고른 배경</span>}{another && <span>추가로 놓기</span>}{prop && <span>흐르는 그림</span>}</span>
         </button>
       })}
       {pictures.length > 0 && <span className="room-dock-line">놓은 그림</span>}
-      {pictures.map(({ id, layer, singleBackground }) => <button key={id} type="button" className="room-palette-card" aria-label={name(id)} aria-pressed={id === active} onClick={() => onPick(id)}>
-        {sources[id]?.image && <RoomThumb image={sources[id].image} size={48} />}
+      {pictures.map(({ id, layer, singleBackground, display }) => <button key={id} type="button" className="room-palette-card" aria-label={name(id)} aria-pressed={id === active} onClick={() => onPick(id)}>
+        {sources[id]?.image && <RoomThumb image={sources[id].image} display={display === 'smooth' ? display : undefined} size={48} />}
         <span className="room-palette-text"><strong>{name(id)}</strong><span>{layer === 'back' ? '방 뒤' : '방 앞'}{(newer(singleBackground) || candidates(id).length > 0) && ' · 새 판 있음'}</span></span>
       </button>)}
     </div>

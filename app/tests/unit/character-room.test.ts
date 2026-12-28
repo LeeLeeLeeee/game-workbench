@@ -41,6 +41,21 @@ it('stands one that is in no room where the hero stands, in the start room befor
   expect(characterRoom(game, 'bat')).toEqual({ image: image('b_start'), at: [24, 64], ground: ground() })
 })
 
+it('says a side room with any smooth picture in it is smooth, and leaves a room of dots alone', () => {
+  for (const [name, kind, file, display] of [['moru', 'character', 'asset.json', 'smooth'], ['lamp', 'prop', 'prop.json', 'smooth'], ['bird', 'character', 'asset.json', undefined]] as const) {
+    mkdirSync(join(game, 'assets/characters', name), { recursive: true })
+    writeFileSync(join(game, 'assets/characters', name, 'asset.json'), JSON.stringify({ version: 1, kind, motions: {} }))
+    const path = join(game, 'assets/characters', name, file)
+    writeFileSync(path, JSON.stringify({ version: 1, kind, motions: {}, display }))
+  }
+  room('a_dots', { actors: [actor('bird', [8, 64], 'player')] })
+  room('b_actor', { actors: [actor('moru', [8, 64]), actor('fox', [40, 64])] })
+  room('c_prop', { actors: [actor('owl', [8, 64])], props: [{ name: 'lamp', x: 1, y: 3 }] })
+  expect(characterRoom(game, 'bird')).not.toHaveProperty('display')
+  expect(characterRoom(game, 'fox')?.display).toBe('smooth')
+  expect(characterRoom(game, 'owl')?.display).toBe('smooth')
+})
+
 it('finds the floor of an empty side room and has no room without a picture or a place to stand', () => {
   expect(characterRoom(game, 'bat')).toBeNull()
   room('no_picture', { actors: [actor('bat', [8, 64])] }, false)

@@ -53,7 +53,7 @@ function LayerCuts({ image, layer, multiple, skill, fight, index, left, scale, c
       {sheet.durations.map((ms, frame) => <button key={frame} type="button" disabled={locked} aria-pressed={peak === frame}
         title={`${frame + 1}번 컷 · ${ms}ms`} aria-label={`${frame + 1}번 컷을 정점으로`} style={{ width: Math.max(4, ms * scale) }}
         onClick={() => patch({ peak: { layer: layer.id, frame } })}>
-        <canvas width={w} height={h} ref={node => { node?.getContext('2d')?.drawImage(image, frame * w, 0, w, h, 0, 0, w, h) }} />
+        <canvas width={w} height={h} style={{ imageRendering: sheet.display === 'smooth' ? 'auto' : undefined }} ref={node => { node?.getContext('2d')?.drawImage(image, frame * w, 0, w, h, 0, 0, w, h) }} />
       </button>)}
       <span>{picked && (ref.peak ? '정점이 ' : '추천 정점이 ')}{label}</span>
       {match && delta !== 0 && <button type="button" disabled={locked || !move}

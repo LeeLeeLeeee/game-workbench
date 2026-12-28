@@ -1,18 +1,18 @@
 import { Button } from '../../ui'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { roomPictureOrder, type MapPicture } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { roomFrame, roomPreview, roomRenderPlacement, roomSprites, roomWallSprites, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
-import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
-import type { RoomLight } from '../../../shared/maker/roomLight'
+import { roomFrame, roomPreview, roomPreviewBounds, roomRenderPlacement, roomSprites, roomWallSprites, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { registeredRoomGround, renderRoomGround } from '../../../shared/maker/roomGround'
+import { scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { useEffectClock } from '../effects/effectClock'
 import { ComparisonDivider } from './ComparisonDivider'
-import { RoomPictureBitmap } from './RoomPictures'
+import { RoomBitmap, RoomPictureBitmap } from './RoomPictures'
 
 const roomOrigin: Point = [0, 0]
 const noLights: readonly RoomLight[] = []
 
-/** The floor and what stands on it as one picture, drawn from the registered tiles and pictures the editor has loaded. */
+/** Draw the floor and placements from the registered pictures the editor has loaded. */
 function roomPicture(room: RoomSnapshot, map: RoomPlacement) {
   const settings = { ...room.settings, size: map.size }
   const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
@@ -22,16 +22,13 @@ function roomPicture(room: RoomSnapshot, map: RoomPlacement) {
   const ground = registered ?? drawn
   const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items, room.effects)
   const frame = roomFrame(ground, roomRenderPlacement(map, room.heightFaceColors), sprites, room.wallSets)
-  return roomPreview(frame.ground, frame.sprites)
-}
-
-function Picture({ image, left, top, zoom }: { image: RoomImage; left: number; top: number; zoom: number }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
-    canvas.current?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
-  }, [image])
-  return <canvas ref={canvas} width={image.width} height={image.height}
-    style={{ left: left * zoom, top: top * zoom, width: image.width * zoom, height: image.height * zoom }} />
+  // Keep the original composite for pixel art. In mixed rooms each layer needs its own sampling.
+  if (!ground.display && !frame.sprites.some(({ prop }) => prop.display)) return roomPreview(frame.ground, frame.sprites)
+  const layers = frame.sprites.map(({ prop, x, y, width, height }) => ({
+    image: prop.display ? prop.image : scaleRoomSprite(prop.image, width, height),
+    display: prop.display, x, y, width, height
+  }))
+  return { layers, ground: frame.ground, display: ground.display, geometry: roomPreviewBounds(frame.ground, frame.sprites) }
 }
 
 /** One side: the room pictures behind and in front of the floor and what stands on it, as the stage stacks them. */
@@ -40,6 +37,9 @@ function Side({ room, map, pictures, drawn, left, top, width, zoom }: {
   left: number; top: number; width: number; zoom: number
 }) {
   const clock = useEffectClock()
+  // Pixel layers share the original composite's rounded dimensions, even at fractional zoom.
+  const [w, h] = drawn.geometry.size
+  const pixelZoom: Point = [Math.round(w * zoom) / w, Math.round(h * zoom) / h]
   const layer = (name: MapPicture['layer']) => <div className="room-compare-pictures" style={{ left: left * zoom, top: top * zoom }}>
     {roomPictureOrder(map.pictures ?? []).filter((picture) => picture.layer === name).map((picture) => {
       const source = pictures[picture.id]
@@ -49,7 +49,13 @@ function Side({ room, map, pictures, drawn, left, top, width, zoom }: {
   </div>
   return <>
     {layer('back')}
-    <Picture image={drawn.image} left={left - drawn.geometry.origin[0]} top={top - drawn.geometry.origin[1]} zoom={zoom} />
+    {'image' in drawn
+      ? <RoomBitmap image={drawn.image} at={[left - drawn.geometry.origin[0], top - drawn.geometry.origin[1]]} zoom={zoom} />
+      : <>
+        <RoomBitmap image={drawn.ground} display={drawn.display} at={[left, top]} zoom={zoom} />
+        {drawn.layers.map(({ image, display, x, y, width, height }, i) =>
+          <RoomBitmap key={i} image={image} display={display} at={[left + x, top + y]} size={[width, height]} zoom={zoom} joined={!display && pixelZoom} />)}
+      </>}
     {layer('front')}
   </>
 }
@@ -71,8 +77,8 @@ export function RoomCompare({ room, before, after, beforePictures, pictures, bef
   // Both pictures share the room's top-left corner, wherever tall sprites pushed their own edges.
   const left = Math.max(old.geometry.origin[0], now.geometry.origin[0])
   const top = Math.max(old.geometry.origin[1], now.geometry.origin[1])
-  const width = left + Math.max(old.image.width - old.geometry.origin[0], now.image.width - now.geometry.origin[0])
-  const height = top + Math.max(old.image.height - old.geometry.origin[1], now.image.height - now.geometry.origin[1])
+  const width = left + Math.max(old.geometry.size[0] - old.geometry.origin[0], now.geometry.size[0] - now.geometry.origin[0])
+  const height = top + Math.max(old.geometry.size[1] - old.geometry.origin[1], now.geometry.size[1] - now.geometry.origin[1])
   return <div className="room-compare" role="group" aria-label={`${beforeLabel}과 지금 방 견주기`}>
     {sameSize && <div className="room-compare-controls">
       <div className="room-seg" role="group" aria-label="방 견주기 방식">

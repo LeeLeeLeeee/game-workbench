@@ -5,7 +5,7 @@ import { deliveryOf, type ArenaPoint, type CombatEvent } from '../../shared/aren
 import { arenaRules, laneArena } from '../../shared/arenaCombat'
 import { findSkillMotion, effectLayers, effectLife, type PlayBundle } from '../../shared/playAssets'
 import { actorSprite, useHeldWeapon } from './heldWeapon'
-import { useSheetBitmap } from '../assets/sprite'
+import { smoothSheet, useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
 import { Playhead, useHitSound, usePlayhead } from './playback'
@@ -173,18 +173,23 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       const shake = feedbackShake(replay.contacts, time, staging.shakeMs, staging.shake, replay.hitAt)
       ctx.translate(shake.x, shake.y)
     }
-    if (mapBitmap) {
+    if (mapBitmap && mapMotion) {
+      ctx.save()
+      smoothSheet(ctx, mapMotion.sheet)
       ctx.globalAlpha = 0.65
       const ratio = Math.min(COMBAT_WIDTH / mapBitmap.width, 130 / mapBitmap.height)
       ctx.drawImage(mapBitmap, (COMBAT_WIDTH - mapBitmap.width * ratio) / 2, 8, mapBitmap.width * ratio, mapBitmap.height * ratio)
-      ctx.globalAlpha = 1
+      ctx.restore()
     }
     ctx.fillStyle = '#242d38'; ctx.fillRect(0, COMBAT_FLOOR, COMBAT_WIDTH, 1)
     ctx.fillStyle = '#697887'; ctx.font = '6px sans-serif'; ctx.fillText('단일 지상 통로 · px', 6, 177)
     ctx.fillStyle = '#465462'; ctx.fillRect(scene.wallX, COMBAT_FLOOR - 46, 3, 50)
-    if (propBitmap && prop?.presentation?.kind === 'prop') {
+    if (propBitmap && propMotion && prop?.presentation?.kind === 'prop') {
       const p = prop.presentation.data
+      ctx.save()
+      smoothSheet(ctx, propMotion.sheet)
       ctx.drawImage(propBitmap, scene.propX - p.anchor[0], COMBAT_FLOOR - p.anchor[1])
+      ctx.restore()
     }
     const armed = aBitmap && a ? actorSprite(aBitmap, a, weapon) : null
     const drawActor = (actor: ReturnType<typeof actorSprite> | null, f: number, x: number, flip: boolean, flash: { strength: number; color: string }): void => {
@@ -311,7 +316,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     return true
     }
     paintRef.current()
-  }, [aBitmap, weapon, mapBitmap, propBitmap, a, tMotion, sample, scene, bundle, c, time, replay, replayEnd, boxes, effectsOn, images, statusEffect, attacker, target, obstacle, prop, idle, playhead, effectCues, selected])
+  }, [aBitmap, weapon, mapBitmap, mapMotion, propBitmap, propMotion, a, tMotion, sample, scene, bundle, c, time, replay, replayEnd, boxes, effectsOn, images, statusEffect, attacker, target, obstacle, prop, idle, playhead, effectCues, selected])
   useEffect(() => {
     if (!control) return
     const state = (): StageState => {

@@ -1,3 +1,4 @@
+import { smoothSheet } from '../sprite'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NearMiss } from '../../../shared/characterSettings'
 import type { EffectEntry } from '../../../shared/contracts/assets'
@@ -17,7 +18,10 @@ function dimensions(art: CharacterArt) {
 function draw(ctx: CanvasRenderingContext2D, art: CharacterArt, x: number, y: number, scale: number) {
   const { x0, x1, y0, y1 } = art.base.box
   const { width, height } = dimensions(art)
+  ctx.save()
+  smoothSheet(ctx, art.base.motion.sheet)
   ctx.drawImage(art.base.bitmap, x0, y0, x1 - x0, y1 - y0, Math.round(x - width * scale / 2), Math.round(y - height * scale), width * scale, height * scale)
+  ctx.restore()
 }
 
 const distance = (n: number) => Math.max(0.01, Math.min(2, Math.round(n * 100) / 100))

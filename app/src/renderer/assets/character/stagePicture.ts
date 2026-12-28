@@ -9,7 +9,7 @@ import { airCut, walkCut, walkPlace } from '../../../shared/stride'
 import { getsNowhere, isStuck, swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
 import { drawWarning } from '../../gym/skillExtras'
 import type { Art, CharacterArt } from './characterArt'
-import { drawEquipped } from '../sprite'
+import { smoothSheet, drawEquipped } from '../sprite'
 import { drawWeapon, type Weapon } from './weapon'
 import type { HandFrame } from '../../../shared/weapon'
 
@@ -74,7 +74,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
 }
 
 /** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
-export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
+export interface Backdrop { display?: 'smooth'; bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
 export type Rgb = [number, number, number]
 
 const NIGHT: Rgb = [11, 15, 21]
@@ -108,6 +108,7 @@ function drawRoom(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }:
   ctx.fillRect(x, y, w, h)
   ctx.globalAlpha = ROOM_ALPHA
   ctx.imageSmoothingEnabled = zoom < 1
+  smoothSheet(ctx, room)
   ctx.drawImage(room.bitmap, x, y, w, h)
   ctx.globalAlpha = 1
   const fade = Math.min(FADE * cell * zoom, w / 2, h / 2)
@@ -180,6 +181,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: Ch
   ctx.scale(body.facing * scale, scale)
   ctx.globalAlpha = picture.alpha
   ctx.imageSmoothingEnabled = scale < 1
+  smoothSheet(ctx, motion.sheet)
   if (body.flashMs > 0) ctx.filter = 'brightness(1.3) sepia(1) saturate(6) hue-rotate(-40deg)'
   ctx.translate(-Math.floor(frameWidth / 2), -feet)
   const drawHeld = (): void => {

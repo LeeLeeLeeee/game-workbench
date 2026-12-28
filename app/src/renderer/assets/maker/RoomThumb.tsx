@@ -1,5 +1,6 @@
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { RoomItem, RoomSnapshot } from '../../../shared/maker/room'
+import { useRoomCanvas } from './RoomPictures'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
 export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'effects' | 'actors'>, { kind, name }: RoomAsset): string {
@@ -10,11 +11,10 @@ export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'effe
 export function RoomThumb({ image, size, mirrored, display }: { display?: 'smooth'; image: RoomImage; size: number; mirrored?: boolean }) {
   const fit = Math.min(size / image.width, size / image.height)
   const scale = fit >= 1 ? Math.floor(fit) : fit
+  const smooth = (display ?? image.display) === 'smooth'
+  const bitmap = useRoomCanvas(image, smooth, image.width * scale, image.height * scale)
   return <span className="room-thumb" style={{ width: size, height: size }}>
-    <canvas aria-hidden="true" width={image.width} height={image.height}
-      style={{ imageRendering: display === 'smooth' ? 'auto' : undefined, width: image.width * scale, height: image.height * scale, transform: mirrored ? 'scaleX(-1)' : undefined }}
-      ref={(canvas) => {
-        canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
-      }} />
+    <canvas {...bitmap} aria-hidden="true"
+      style={{ imageRendering: smooth ? 'auto' : undefined, width: image.width * scale, height: image.height * scale, transform: mirrored ? 'scaleX(-1)' : undefined }} />
   </span>
 }

@@ -45,7 +45,7 @@ function EffectPicture({ sheet, frame, effects, timeMs, scale, probeId, clock, c
   return <span className="ae-picture" role={label ? 'img' : undefined} aria-label={label}
     style={{ width: (sheet.frameWidth + 2) * scale, height: (sheet.frameHeight + 2) * scale }}>
     <span className="ae-picture-canvas" style={{ left: (1 - margin) * scale, top: (1 - margin) * scale }}>
-      <EffectCanvas src={sheet.image} frame={{ x: frame * sheet.frameWidth, y: 0, width: sheet.frameWidth, height: sheet.frameHeight }}
+      <EffectCanvas smooth={sheet.display === 'smooth'} src={sheet.image} frame={{ x: frame * sheet.frameWidth, y: 0, width: sheet.frameWidth, height: sheet.frameHeight }}
         effects={effects} timeMs={timeMs} scale={scale} probeId={counts ? probeId : null}
         onBrightPixels={counts ? (n) => clock.setBright(n) : undefined} />
     </span>

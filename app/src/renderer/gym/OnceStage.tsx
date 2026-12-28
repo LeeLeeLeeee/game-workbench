@@ -35,7 +35,7 @@ export function PlacePicks({ title, none, views, value, onPick }: { title: strin
   return <div className="ss-pop-column" role="group" aria-label={title}><div className="ss-pictures">
     <button type="button" aria-pressed={!value} onClick={() => onPick(null)}><i>{none}</i></button>
     {views.map(({ name, displayName, motions }) => <button key={name} type="button" aria-pressed={value === name} onClick={() => onPick(name)}>
-      {motions[0] && <img className="ss-place" src={motions[0].sheet.image} alt="" />}<span>{displayName ?? name}</span></button>)}
+      {motions[0] && <img className="ss-place" style={{ imageRendering: motions[0].sheet.display ? 'auto' : undefined }} src={motions[0].sheet.image} alt="" />}<span>{displayName ?? name}</span></button>)}
   </div></div>
 }
 

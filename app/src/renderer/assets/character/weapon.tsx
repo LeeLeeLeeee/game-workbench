@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { CharacterView, WeaponItem } from '../../../shared/types'
 import { WEAPON_POSES, handFrames, type HandFrame, type WeaponPose } from '../../../shared/weapon'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
-import { dataUrlToBlob, drawEquipped, readPixels } from '../sprite'
+import { smoothSheet, dataUrlToBlob, drawEquipped, readPixels } from '../sprite'
 import type { Art } from './characterArt'
 
 export interface Weapon { item: WeaponItem; bitmap: ImageBitmap }
@@ -29,10 +29,13 @@ export const handsOf = (view: CharacterView, motion: string, weapon: Weapon | un
   return handFrames(found?.hand, found?.sheet.frameCount ?? 0, weapon?.item.hold)
 }
 
-/** The weapon in a frame drawn at 0,0. Its grip lies on the hand, as held.gd draws it. */
+/** The weapon in a frame drawn at 0,0. Its grip lies on the hand, and it is smooth when it or the body is, as held.gd draws it. */
 export function drawWeapon(ctx: CanvasRenderingContext2D, { item, bitmap }: Weapon, { at, pose }: HandFrame): void {
   const { cell, grip } = item.poseSet.poses[pose]
+  ctx.save()
+  smoothSheet(ctx, item)
   ctx.drawImage(bitmap, cell * item.size, 0, item.size, item.size, at[0] - grip[0], at[1] - grip[1], item.size, item.size)
+  ctx.restore()
 }
 
 function useThumb(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -67,6 +70,7 @@ function painted({ item: { size }, bitmap }: Weapon, pose: WeaponPose): [number,
 export function WeaponThumb({ weapon, pose = 'held', size }: { weapon: Weapon; pose?: WeaponPose; size: number }) {
   return useThumb(size, size, (ctx) => {
     const [x, y, w, h] = painted(weapon, pose), scale = fit(ctx, w, h)
+    smoothSheet(ctx, weapon.item)
     ctx.drawImage(weapon.bitmap, x, y, w, h, Math.round((ctx.canvas.width - w * scale) / 2), Math.round((ctx.canvas.height - h * scale) / 2), w * scale, h * scale)
   })
 }
@@ -78,6 +82,7 @@ export function HandCut({ art, cut, hand, weapon, size }: { art: Art; cut: numbe
     const scale = fit(ctx, box.x1 - box.x0, box.y1 - box.y0)
     ctx.translate(Math.round((ctx.canvas.width - (box.x1 - box.x0) * scale) / 2) - box.x0 * scale, Math.round((ctx.canvas.height - (box.y1 - box.y0) * scale) / 2) - box.y0 * scale)
     ctx.scale(scale, scale)
+    smoothSheet(ctx, art.motion.sheet)
     drawEquipped(bitmap, true, hand?.layer,
       image => ctx.drawImage(image, cut * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight),
       () => { if (hand) drawWeapon(ctx, weapon, hand) })

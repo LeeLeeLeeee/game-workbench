@@ -33,7 +33,7 @@ import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGrou
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
-import { registeredAssets } from '../assets/scan'
+import { registeredAssets, smoothRoom } from '../assets/scan'
 import { checkRoomPictureLoader, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader, roomValuesProblem, valuesLoaderOldMessage } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
@@ -814,6 +814,7 @@ export function oldMotionRooms(game: string): OldMotionRoom[] {
 }
 
 export function mapRooms(game: string, assets = registeredAssets(game).assets) {
+  const smooth = new Map<string, boolean>()
   return [...sideRoomNames(game, '', assets).keys()].map((name) => {
     let title = name
     try {
@@ -827,7 +828,9 @@ export function mapRooms(game: string, assets = registeredAssets(game).assets) {
       // The picture may reach past the room; the map.json saved with it says how far.
       const shown = file === files.inGame('map-preview.png') ? inGame : made
       const box = isRecord(shown) && isRecord(shown.preview) ? shown.preview as Partial<MapV2['preview']> : {}
-      const picture = file === undefined ? undefined : { stamp: pictureStamp(file), size: box.size ?? mapCanvas(map ?? settings),
+      const picture = file === undefined ? undefined : { stamp: pictureStamp(file),
+        ...(smoothRoom(dirname(dirname(files.inGame('map.json'))), shown, smooth) && { display: 'smooth' as const }),
+        size: box.size ?? mapCanvas(map ?? settings),
         at: box.origin ? [-box.origin[0], -box.origin[1]] as Point : [0, 0] as Point }
       return { name, title, settings, inGame: inGame !== undefined, layout: map?.version === 1 ? null : map, picture,
         ...(raw !== undefined && !map && { problem: '방의 배치 파일을 읽을 수 없습니다.' }) }

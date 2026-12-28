@@ -1,15 +1,16 @@
-import { drawEquipped } from '../assets/sprite'
+import { drawEquipped, smoothSheet } from '../assets/sprite'
 import { itemHandFrame, type ItemHold, type MotionHand, type WeaponPoseSet } from '../../shared/weapon'
 import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
 import type { MotionPartRig } from '../../shared/contracts/assets'
 
 export interface ActorSprite {
+  display?: 'smooth'
   bitmap: ImageBitmap
   frameWidth: number
   frameHeight: number
   partRig?: MotionPartRig
-  held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hold?: ItemHold; hand?: MotionHand }
+  held?: { display?: 'smooth'; bitmap: ImageBitmap; poseSet: WeaponPoseSet; hold?: ItemHold; hand?: MotionHand }
   /** The character's game scale (asset.json gameScale): drawn this many world pixels per sheet pixel; absent means 1. */
   scale?: number
 }
@@ -48,19 +49,29 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
   const left = Math.min(0, dx), top = Math.min(0, dy)
   const width = Math.max(w, dx + size) - left, height = Math.max(h, dy + size) - top
 
+  const k = s.scale ?? 1
+  // A smooth weapon in a pixel character's hand needs the screen's own pixels; everything else is composed at the sheet's.
+  const fine = cell && held?.display && !s.display ? Math.max(1, Math.abs(ctx.getTransform().a) * k) : 1
+  const wide = Math.ceil(width * fine), high = Math.ceil(height * fine)
+
   let source: CanvasImageSource = s.bitmap
   let sx = frame * w
   // Compose first so the body and the weapon share a single flash and trail opacity.
   if (held || flash > 0) {
-    if (!tint || tint.width < width || tint.height < height) {
-      tint = new OffscreenCanvas(Math.max(width, tint?.width ?? 0), Math.max(height, tint?.height ?? 0))
+    if (!tint || tint.width < wide || tint.height < high) {
+      tint = new OffscreenCanvas(Math.max(wide, tint?.width ?? 0), Math.max(high, tint?.height ?? 0))
     }
     const t = tint.getContext('2d')
     if (t) {
-      t.clearRect(0, 0, width, height)
+      t.save()
+      t.clearRect(0, 0, wide, high)
+      t.scale(fine, fine)
+      if (fine > 1) t.imageSmoothingEnabled = false
       const drawHeld = () => {
         if (!held || !cell) return
+        if (fine > 1) smoothSheet(t, held)
         t.drawImage(held.bitmap, cell.cell * size, 0, size, size, dx - left, dy - top, size, size)
+        if (fine > 1) t.imageSmoothingEnabled = false
       }
       drawEquipped(s.bitmap, !!held, hand?.layer,
         image => t.drawImage(image, sx, 0, w, h, -left, -top, w, h), drawHeld)
@@ -70,12 +81,13 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
         t.fillRect(0, 0, width, height)
         t.globalCompositeOperation = 'source-over'
       }
+      t.restore()
       source = tint
       sx = 0
     }
   }
-  const k = s.scale ?? 1
   ctx.save()
+  smoothSheet(ctx, s)
   ctx.globalAlpha = alpha
   if (flip) {
     ctx.translate(x + w * k, y)
@@ -85,7 +97,7 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
     ctx.scale(k, k)
   }
   if (source === s.bitmap) ctx.drawImage(source, sx, 0, w, h, 0, 0, w, h)
-  else ctx.drawImage(source, sx, 0, width, height, left, top, width, height)
+  else ctx.drawImage(source, sx, 0, width * fine, height * fine, left, top, width, height)
   ctx.restore()
 }
 

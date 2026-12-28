@@ -71,7 +71,8 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
     {soundShown && sound ? sound.list : <div className="room-palette-list">
       {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]} 없음</p>}
       {names[kind].map((name) => {
-        const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : kind === 'effect' ? room.effects?.[name] : room.items?.[name])?.image
+        const source = kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : kind === 'effect' ? room.effects?.[name] : room.items?.[name]
+        const image = source?.image
         const count = placed(name)
         const actor = kind === 'actor' ? room.actors[name] : undefined
         const newlyImported = count > 0 && newlyImportedActor(actor, savedAt, acknowledged?.[name])
@@ -87,7 +88,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
             event.dataTransfer.setData(roomAssetDrag, name)
             onSelect({ kind, name })
           }} onDragEnd={onDragEnd}>
-          {image && <RoomThumb display={kind === 'item' ? room.items?.[name]?.display : actor?.display} image={image} size={48} />}
+          {image && <RoomThumb display={source?.display} image={image} size={48} />}
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
             <span>{newlyImported && <><span className="room-chip">새로 가져옴</span>{' '}</>}{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
@@ -289,7 +290,7 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
   const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
   const pickup = item.kind === 'item' ? map.items?.[item.index] : undefined
   const replacements = pickup?.asset === STANDIN_ITEM ? Object.entries(room.items ?? {}).filter(([, entry]) => !entry.standin)
-    .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image })) : []
+    .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image, display: entry.display })) : []
   const asset = actor && Object.hasOwn(room.actors, actor.asset) && room.actors[actor.asset]
   const foot = actor && asset && roomActorFoot(map, actor.asset, asset.anchor)
   const image = asset && asset.image
@@ -405,7 +406,7 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
     const speed = actor.override?.speed ?? FIGHTER_DEFAULTS.speed.enemy
     const picks = Object.entries(room.actors).filter(([, entry]) => !entry.standin &&
       (hero ? entry.role === 'player' : entry.role === 'enemy' || entry.role === 'boss' || !entry.role))
-      .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image }))
+      .map(([value, entry]) => ({ value, label: entry.displayName ?? value, image: entry.image, display: entry.display }))
     return <>
       <div className="room-popup-row">
         <strong className="room-picked-name">{asset.displayName}</strong>
@@ -474,7 +475,7 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
     </div>}
     {actor && players.length > 1 && <div className="room-popup-row">
       <RoomPicks label="주인공" value={actor.asset} disabled={disabled} onPick={(to) => onPlayer(actor.asset, to, everyRoom)}
-        picks={players.map((value) => ({ value, label: roomAssetName(room, { kind: 'actor', name: value }), image: room.actors[value].image }))} />
+        picks={players.map((value) => ({ value, label: roomAssetName(room, { kind: 'actor', name: value }), image: room.actors[value].image, display: room.actors[value].display }))} />
       <span className="room-seg" role="group" aria-label="주인공을 바꿀 방">
         {([[true, '모든 방'], [false, '이 방만']] as const).map(([value, label]) => <button key={label} type="button" disabled={disabled}
           aria-pressed={everyRoom === value} onClick={() => setEveryRoom(value)}>{label}</button>)}
@@ -591,7 +592,7 @@ export function RoomExitFields({ exit, label, view, choices, props, condition, p
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
   const picture = (name: string, kind?: string): RoomPick => {
     const label = props[name]?.displayName || name
-    return { value: name, label, image: props[name]?.image, title: kind ? `${label} · ${kind}` : label }
+    return { value: name, label, image: props[name]?.image, display: props[name]?.display, title: kind ? `${label} · ${kind}` : label }
   }
   const pictureNote = view ? exitPicturesNote(view, exit, props) : ''
   return <div className="room-fields">

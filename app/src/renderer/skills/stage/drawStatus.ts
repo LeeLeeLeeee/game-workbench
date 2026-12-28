@@ -1,3 +1,4 @@
+import { smoothSheet } from '../../assets/sprite'
 import type { BodySheet } from '../../../shared/bodyBox'
 import { effectLayers, materialLife, withEffectLayers, type EffectFile, type EffectLayer, type EffectPalettes } from '../../../shared/playAssets'
 import { drawEffect } from '../../gym/playDraw'
@@ -9,7 +10,7 @@ import { bodyColour, bodyColourKey, standOf, STATUS_PIECES, statusEffectSpot, st
 
 export { statusTop } from '../../../shared/status/statusLook'
 
-export interface StatusArt extends BodySheet { bitmap: ImageBitmap }
+export interface StatusArt extends BodySheet { display?: 'smooth'; bitmap: ImageBitmap }
 export interface StatusDraw {
   /** The sheet on show and its pixels (readPixels of the bitmap). */
   art: StatusArt
@@ -145,6 +146,7 @@ export function drawStatus(ctx: CanvasRenderingContext2D, { art, frame, standing
   if (only && !(only === 'body' && layers.body.on)) ctx.globalAlpha *= FAINT
   if (flip) ctx.scale(-1, 1)
   ctx.scale(scale, scale)
+  smoothSheet(ctx, art)
   ctx.drawImage(flashed(bodyOf(art, body, frame, ended === undefined && layers.body.on && wants('body') ? status : null, age), flash), -art.frameWidth / 2, -art.feet)
   ctx.restore()
   if (look && wants('attach')) { put(look.front); dots(look.burst) }
