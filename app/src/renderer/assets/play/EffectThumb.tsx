@@ -8,8 +8,8 @@ export function thumbSheetScale({ frameWidth, frameHeight, resolution = 1 }: She
 }
 
 /** An effect still or one playback, drawn by the same code the Gym uses. */
-export function EffectThumb({ effect, sheet, layerImages, size = 116, animate = false, transparent = false }: {
-  effect: EffectFile; sheet: string | null; layerImages?: Record<string, string>; size?: number; animate?: boolean; transparent?: boolean
+export function EffectThumb({ effect, sheet, layerImages, size = 116, animate = false, loop = false, transparent = false }: {
+  effect: EffectFile; sheet: string | null; layerImages?: Record<string, string>; size?: number; animate?: boolean; loop?: boolean; transparent?: boolean
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const effectId = effect.id
@@ -65,12 +65,12 @@ export function EffectThumb({ effect, sheet, layerImages, size = 116, animate = 
     const length = Math.min(life, 1500)
     const first = Math.min(...layers.map((layer) => layer.delayMs), life)
     let frame = requestAnimationFrame(function play(now) {
-      const elapsed = now - start
-      if (elapsed >= length) { paint(still); return }
-      paint(first + (life - first) * elapsed / length)
+      const elapsed = loop ? (now - start) % (length + 350) : now - start
+      if (!loop && elapsed >= length) { paint(still); return }
+      paint(elapsed >= length ? still : first + (life - first) * elapsed / length)
       frame = requestAnimationFrame(play)
     })
     return () => cancelAnimationFrame(frame)
-  }, [effect, bitmaps, size, animate, transparent])
+  }, [effect, bitmaps, size, animate, loop, transparent])
   return <canvas ref={ref} style={{ width: Math.floor(size / 58) * 58, height: Math.floor(size / 58) * 58, imageRendering: 'pixelated' }} aria-hidden="true" />
 }

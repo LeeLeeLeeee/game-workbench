@@ -1,5 +1,6 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { validPlannedHeight, SCREEN_SIZE } from '../../shared/openRequest'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, heightDifference, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
@@ -40,7 +41,7 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
 }
 
 type SettingsTab = 'export' | 'game' | 'agent' | 'palette' | 'style'
-type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string; floorThickness: string }
+type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string; smoothHeight?: string; floorThickness: string }
 type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
 
 export function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsView, newMake: GenreMake): string {
@@ -150,7 +151,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     .filter((ratio) => validHumanHeight(ratio * tile))
   const ratio = make?.characterHeightRatio ? Number(make.characterHeightRatio) : null
   const rawHeight = ratio === null ? TEMPLATE_HUMAN_HEIGHT : tile * ratio
-  const referenceHeight = evenCharacterHeight(rawHeight)
+  const referenceHeight = make?.smoothHeight === undefined ? evenCharacterHeight(rawHeight) : Number(make.smoothHeight)
   const averageHeight = characters.length === 0 ? null
     : Math.round(characters.reduce((sum, character) => sum + character.height, 0) / characters.length * 10) / 10
   const showComparison = !makeProblem && !sizeProblem
@@ -164,7 +165,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     setView(next)
     setCharacters(settings.registeredCharacters ?? [])
     setForm(toForm(next.settings))
-    setMake({ view: settings.view, floorThickness: String(settings.floorThickness ?? 0), tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE), characterHeightRatio: settings.characterHeightRatio?.toString() ?? '' })
+    setMake({ view: settings.view, smoothHeight: settings.smoothHeight?.toString(), floorThickness: String(settings.floorThickness ?? 0), tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE), characterHeightRatio: settings.characterHeightRatio?.toString() ?? '' })
     setPaletteProblem(null)
     setPaletteSource(next.settings.palette !== null && !next.settings.aixelPalette ? 'file' : 'aixel')
     setGodotPath(next.godotPath ?? '')
@@ -221,10 +222,12 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const updateMake = (next: MakeForm): void => {
     edited()
     setMake(next)
+    const height = next.smoothHeight === undefined ? undefined : Number(next.smoothHeight)
+    if (height !== undefined && !validPlannedHeight(height)) return
     if (tileSizeProblem(next) || heightProblem(next) || thicknessProblem(next)) return
     makeSave.schedule(async () => {
       const ratio = next.characterHeightRatio === '' ? null : Number(next.characterHeightRatio)
-      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize), ratio, next.view === 'quarter' ? Number(next.floorThickness) : undefined)
+      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize), ratio, next.view === 'quarter' ? Number(next.floorThickness) : undefined, height)
       if (!result.ok) throw new Error(result.problems.map((p) => p.message).join(' '))
     })
   }
@@ -565,8 +568,14 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 {thicknessProblem(make) ? '바닥 두께는 0–64px 정수로 정하세요.' : '옆면이 있는 타일셋의 바닥과 벽 밑단에 적용합니다. 0이면 두께가 사라집니다. 기존 방은 다시 게임에 넣어 주세요.'}
               </p>
             </div>}
+            {make.smoothHeight !== undefined && <div className="field">
+              <label htmlFor={`${id}-smooth-height`} className="field-label">캐릭터 기준 키 (px)</label>
+              <input id={`${id}-smooth-height`} className="input" type="number" min={1} max={SCREEN_SIZE.max} value={make.smoothHeight}
+                aria-invalid={!validPlannedHeight(referenceHeight)} onChange={e => updateMake({ ...make, smoothHeight: e.target.value })} />
+              <p className="field-help">{validPlannedHeight(referenceHeight) ? '방과 2D·3D 보관함에서 씁니다.' : `1~${SCREEN_SIZE.max}px의 정수로 정하세요.`}</p>
+            </div>}
             <div className="field">
-              <label htmlFor={`${id}-character-height`} className="field-label">캐릭터 기준 키</label>
+              <label htmlFor={`${id}-character-height`} className="field-label">{make.smoothHeight === undefined ? '캐릭터 기준 키' : '도트 aixel 기준 키'}</label>
               <select id={`${id}-character-height`} className="input"
                 aria-invalid={sizeProblem !== null} aria-describedby={`${id}-character-height-help`} value={make.characterHeightRatio}
                 onChange={(e) => updateMake({ ...make, characterHeightRatio: e.target.value })}>

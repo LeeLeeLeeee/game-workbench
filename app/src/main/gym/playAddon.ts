@@ -234,6 +234,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
     (addonApi(combat, 'NEAR_MISS_API') >= 1 || combat.includes('rules.nearMiss.call('))
   const state: PlayAddonState = {
     goalTime: addonApi(loader, 'ROOM_GOAL_API') >= 3,
+    actionEffect: addonApi(loader, 'ACTION_EFFECT_API') >= 1,
     threadSound: addonApi(loader, 'ROOM_SOUND_API') >= 2,
     stitch: addonApi(loader, 'STITCH_API') >= 1,
     footpath: !!tree?.['footpath.gd'],

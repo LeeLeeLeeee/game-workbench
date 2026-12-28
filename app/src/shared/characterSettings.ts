@@ -56,6 +56,7 @@ export interface CharacterSettings extends FighterValues {
   drops?: CharacterDrop[]
   /** How the hero jumps in a side view. */
   jump?: CharacterJump
+  landEffect?: string
   /** Keep the last attack key for 100ms. */
   earlyAttack?: true
   footpath?: Footpath
@@ -244,6 +245,8 @@ export function readCharacterSettings(raw: unknown, problems: string[] = []): Ch
   if (parts) result.parts = parts
   const jump = raw.jump === undefined ? undefined : readJump(raw.jump, problems)
   if (jump) result.jump = jump
+  if (skillId(raw.landEffect)) result.landEffect = raw.landEffect
+  else if (raw.landEffect !== undefined) problems.push('착지 이펙트 ID를 확인하세요')
   const path = raw.footpath
   const style = pathStyle(path), stitch = isRecord(path) && pathStyle(path.stitch)
   if (isRecord(path) && style && (path.stitch === undefined || stitch)
@@ -284,7 +287,7 @@ export function readCharacterSettingsFile(raw: unknown, problems: string[] = [])
   }))
 }
 
-const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'trail', 'nearMiss', 'footpath'] as const satisfies readonly (keyof CharacterSettings)[]
+const SETTING_KEYS = ['motions', 'hp', 'speed', 'sight', 'keys', 'auto', 'attacks', 'phases', 'parts', 'shadow', 'fly', 'touch', 'earlyAttack', 'weapon', 'drops', 'jump', 'landEffect', 'trail', 'nearMiss', 'footpath'] as const satisfies readonly (keyof CharacterSettings)[]
 
 /**
  * The file's contents with one character's settings replaced: a value missing from `settings` is removed, and names this
@@ -308,6 +311,9 @@ export function withCharacterSettings(raw: unknown, character: string, settings:
   if (raw === undefined && !characters.size) return undefined
   return { ...file, characters: Object.fromEntries(characters) }
 }
+
+// @default applies to the game. An item with null opts out, a missing item inherits.
+export type PickupEffects = Record<string, string | null>
 
 export type FighterTag = 'player' | 'enemy' | 'boss'
 export const FIGHTER_DEFAULTS = {

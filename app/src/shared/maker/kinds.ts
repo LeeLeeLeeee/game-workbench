@@ -91,6 +91,7 @@ export interface GameMakeFile {
   view: CameraView
   tileSize?: number
   characterHeightRatio?: number
+  smoothHeight?: number
   floorThickness?: number
 }
 
@@ -113,9 +114,11 @@ export function heightDifference(height: number, reference: number, label: strin
   return `${label}보다 ${Math.abs(difference)}px ${difference > 0 ? '큼' : '작음'}`
 }
 export const evenCharacterHeight = (height: number): number => Math.round(height / 2) * 2
-/** The 사람 기준 키 the game settings show, the room editor guides with and the aixel profile hands on: 64px until a ratio is set. */
-export const gameReferenceHeight = (make: Pick<GameMakeFile, 'tileSize' | 'characterHeightRatio'>): number =>
-  make.characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : evenCharacterHeight((make.tileSize ?? DEFAULT_TILE_SIZE) * make.characterHeightRatio)
+/** Only the dot biped template is limited by the 256px drawing. */
+export const gameReferenceHeight = (make: Pick<GameMakeFile, 'tileSize' | 'characterHeightRatio' | 'smoothHeight'>, smooth = true): number => {
+  if (smooth && make.smoothHeight !== undefined) return make.smoothHeight
+  return make.characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : evenCharacterHeight((make.tileSize ?? DEFAULT_TILE_SIZE) * make.characterHeightRatio)
+}
 // The smallest biped's joints must fit in separate pixels and the largest must fit in a 256px drawing.
 export const MAX_HUMAN_HEIGHT = 113.75
 export const validHumanHeight = (height: unknown): height is number => typeof height === 'number' && height >= 12 && height <= MAX_HUMAN_HEIGHT

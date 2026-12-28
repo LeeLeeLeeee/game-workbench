@@ -101,11 +101,12 @@ export function newGameProblem(value: Record<string, unknown>): string | null {
   if (typeof view !== 'string' || !Object.hasOwn(PLAN_VIEWS, view)) return '새 게임의 시점은 옆, 위, 비스듬히 가운데 하나여야 합니다.'
   if (genre !== undefined && !isGameGenre(genre)) return '새 게임의 장르를 알 수 없습니다.'
   if (genre !== undefined && GAME_GENRES[genre].view !== PLAN_VIEWS[view as NewGameRequest['view']]) return '새 게임의 장르와 시점이 서로 맞지 않습니다.'
-  if (heroHeight !== undefined && !isCount(heroHeight, SCREEN_SIZE.max)) return `주인공의 키는 1~${SCREEN_SIZE.max}의 정수여야 합니다.`
+  if (heroHeight !== undefined && !validPlannedHeight(heroHeight)) return `주인공의 키는 1~${SCREEN_SIZE.max}의 정수여야 합니다.`
   if (!isPlan(plan)) return '어느 기획에서 온 요청인지 적혀 있지 않습니다.'
   return null
 }
 
+export const validPlannedHeight = (value: unknown): value is number => isCount(value, SCREEN_SIZE.max)
 const isCount = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
 /** 비어 있어도 되는 한 줄 글. */
 const isNote = (value: unknown): value is string => value === '' || isLine(value, 200)

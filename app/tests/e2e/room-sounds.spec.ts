@@ -1,3 +1,4 @@
+import { fixtureEffect } from '../fixtures/action-effect'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -310,4 +311,32 @@ test('도착만 하는 방은 다 모은 소리를 건너뛰고 양쪽 줍는 �
   await button('이 방 줍는 소리 1번째 듣기').click()
   await button('2개 가져오기').click()
   await expect.poll(saved).toEqual({ ...before, ambience: clockSounds.ambience, pickupSound: clockSounds.pickupSound })
+})
+
+test('줍기 이펙트는 모든 방의 기본값과 아이템별 예외를 따로 저장한다', async () => {
+  fixtureEffect(game)
+  await open()
+  await button('소리 4').click()
+  await use('줍는 소리').click()
+  const effect = room().getByLabel('줍기 이펙트', { exact: true })
+  const savedEffects = () => JSON.parse(readFileSync(join(game, 'workbench-characters.json'), 'utf8')).pickupEffects
+  await effect.selectOption('burst')
+  await expect(effect).toHaveValue('burst')
+  await room().getByLabel('줍기 이펙트를 쓸 대상').selectOption('gear')
+  await expect(effect).toHaveValue('@inherit')
+  await shot('pickup.png')
+  await effect.selectOption('')
+  await expect.poll(savedEffects).toEqual({ '@default': 'burst', gear: null })
+  await effect.selectOption('@inherit')
+  await expect.poll(savedEffects).toEqual({ '@default': 'burst' })
+  await tool('놓기').click()
+  await room().getByLabel('방 칸 편집').click({ position: { x: 56, y: 184 } })
+  const picked = room().getByRole('group', { name: '주우면' })
+  const star = picked.getByRole('button', { name: '별', exact: true })
+  await star.hover()
+  await expect(room().locator('.room-arrive-effect')).toHaveCount(1)
+  await star.click()
+  await expect.poll(savedEffects).toEqual({ '@default': 'burst', gear: 'burst' })
+  await picked.getByRole('button', { name: /게임 기본/ }).click()
+  await expect.poll(savedEffects).toEqual({ '@default': 'burst' })
 })

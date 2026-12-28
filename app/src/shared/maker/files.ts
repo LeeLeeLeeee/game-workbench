@@ -1,3 +1,4 @@
+import { validPlannedHeight } from '../openRequest'
 import { isMarkupRef, type MarkupRef } from './markupRef'
 import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
@@ -725,7 +726,7 @@ export const parseCandidatePreview = (v: unknown): CandidatePreview | null => {
 
 export function parseGameMake(v: unknown): Result<GameMakeFile> {
   const file = parseFile<GameMakeFile>(v, {
-    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio), floorThickness: optional(validFloorThickness)
+    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio), smoothHeight: optional(validPlannedHeight), floorThickness: optional(validFloorThickness)
   })
   if (!file.ok || file.value.characterHeightRatio === undefined) return file
   const problem = characterHeightProblem(file.value.tileSize ?? DEFAULT_TILE_SIZE, file.value.characterHeightRatio)

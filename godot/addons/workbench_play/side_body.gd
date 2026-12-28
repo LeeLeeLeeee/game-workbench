@@ -11,6 +11,8 @@ const Status = preload("status.gd")
 const Stride = preload("stride.gd")
 const Footpath = preload("footpath.gd")
 const Jump = preload("jump.gd")
+const RoomEffects = preload("room_effects.gd")
+const LAND_CELLS := 1.5
 ## The fastest fall, in cells per second.
 const FALL_CELLS: float = Jump.DEFAULTS.fallCells
 
@@ -27,6 +29,8 @@ var room: MapLoader
 var body: Node2D
 var footpath: Footpath
 var velocity := Vector2.ZERO
+var land_effect := ""
+var _fallen := 0.0
 var on_floor := false
 ## In the air because it jumped, until it stands again; walking off a ledge is not a jump.
 var jumped := false
@@ -150,11 +154,15 @@ func step(delta: float, direction: int, jump: bool, held := true) -> void:
 	var step_px := (body.position.x - from) * facing
 	if not walks or held_facing == 0 and step_px < 0.0: # In the air, or still stopping after it turned.
 		step_px = 0.0
+	var before_y := body.position.y
 	_move_y((fell + velocity.y) / 2.0 * delta if _jump.exact and not walks else velocity.y * delta)
 	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
 		body.position = room.safe_spot(start, room.spot("player"))
 		velocity = Vector2.ZERO
 		_jump.forget()
+		_fallen = 0.0
+	elif not land_effect.is_empty():
+		_land(body.position.y - before_y, cell)
 	var moving := direction != 0 or strides and velocity.x != 0.0
 	if state_motion != null:
 		var state := "idle"
@@ -205,6 +213,15 @@ func _move_x(distance: float, winding: bool) -> void:
 			return
 		body.position = next
 		distance -= part
+
+func _land(distance: float, cell: float) -> void:
+	_fallen = maxf(0.0, _fallen + distance)
+	# on_floor still describes the last step when we just crossed a ledge.
+	if not on_floor or velocity.y > 0.0:
+		return
+	if _fallen >= LAND_CELLS * cell:
+		RoomEffects.once(room, land_effect, body.global_position)
+	_fallen = 0.0
 
 func _move_y(distance: float) -> void:
 	var cell := float(room.tile_size)

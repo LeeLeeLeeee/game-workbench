@@ -1,3 +1,4 @@
+import { fixtureEffect } from '../fixtures/action-effect'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -120,4 +121,21 @@ test('위에서 본 게임과 적에게는 「뛰어 보기」가 없다', async
   await expect(button('뛰어 보기')).toBeVisible()
   await page.getByRole('group', { name: '게임 역할' }).getByRole('button', { name: '적', exact: true }).click()
   await expect(button('뛰어 보기')).toHaveCount(0)
+})
+
+test('착지 이펙트는 옆모습 주인공의 착지에서 고른다', async () => {
+  fixtureEffect(game)
+  await open('side')
+  await page.locator('[data-state="land"]').click()
+  await page.getByRole('button', { name: /착지 이펙트/ }).click()
+  await expect(page.getByText(/1.5칸 이상/)).toBeVisible()
+  await button('뛰어 보기').click({ trial: true })
+  await page.screenshot({ path: test.info().outputPath('land.png') })
+  await page.getByRole('button', { name: '별', exact: true }).click()
+  await expect.poll(() => JSON.parse(readFileSync(join(game, 'workbench-characters.json'), 'utf8')).characters.hunter.landEffect).toBe('burst')
+  await button('뛰어 보기').click()
+  await page.keyboard.down('Space')
+  await expect.poll(lift, { intervals: [20] }).toBeLessThan(-60)
+  await expect.poll(lift).toBe(0)
+  await page.keyboard.up('Space')
 })

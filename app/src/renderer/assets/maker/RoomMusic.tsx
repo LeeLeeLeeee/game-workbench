@@ -68,8 +68,8 @@ export function useRoomSounds(gameId: string, listed: RoomSoundRole | null, map:
 }
 
 /** 「소리」 among what is put in the room: pressed it is heard, dropped on the room it is the room's. */
-export function RoomSoundList({ gameId, role, states, map, rooms, disabled, onRole, onPut, onNotice, onImport }: {
-  gameId: string; role: RoomSoundRole; states: Record<RoomSoundRole, RoomSoundState>; map: RoomPlacement; disabled: boolean
+export function RoomSoundList({ pickupEffect, gameId, role, states, map, rooms, disabled, onRole, onPut, onNotice, onImport }: {
+  pickupEffect: ReactNode; gameId: string; role: RoomSoundRole; states: Record<RoomSoundRole, RoomSoundState>; map: RoomPlacement; disabled: boolean
   rooms: RoomLinkRoom[]; onImport: (sounds: RoomSoundSettings) => void
   onRole: (role: RoomSoundRole) => void; onPut: (id: string) => void; onNotice: (text: string) => void
 }) {
@@ -91,6 +91,7 @@ export function RoomSoundList({ gameId, role, states, map, rooms, disabled, onRo
     {importing && <RoomSoundImport rooms={rooms} map={map} audio={audio} disabled={disabled} onImport={onImport} onClose={() => setImporting(false)} />}
     <div className="room-palette-list" data-over={over || undefined} {...handlers}>
       <p className="room-sound-hint">{hint}</p>
+      {role === 'pickupSound' && pickupEffect}
       {sounds.map(({ id, sound }) => {
         const analysis = audio.items.get(id)?.analysis, on = playing === id, chosen = here?.sound === id
         return sound && <div key={id} className="room-sound-card" data-here={chosen || undefined}>

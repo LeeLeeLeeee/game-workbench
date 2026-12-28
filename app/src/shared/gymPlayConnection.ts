@@ -27,6 +27,7 @@ export interface PlayAddonState {
   touch: boolean
   goalTime?: boolean
   threadSound?: boolean
+  actionEffect?: boolean
   stitch?: boolean
   footpath?: boolean
   nearMiss: boolean

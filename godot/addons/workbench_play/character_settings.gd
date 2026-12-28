@@ -32,8 +32,7 @@ const THROWN_SIGHT := 12.0
 static func key_down(key: String) -> bool:
 	return Input.is_mouse_button_pressed(KEYS[key]) if key.begins_with("Mouse") else Input.is_physical_key_pressed(KEYS[key])
 
-## Every character in the file, by its registered name; {} without a file or when the file cannot be read.
-static func read_file() -> Dictionary:
+static func read_settings() -> Dictionary:
 	if not FileAccess.file_exists(FILE):
 		return {}
 	var json := JSON.new()
@@ -42,8 +41,12 @@ static func read_file() -> Dictionary:
 	var raw: Variant = json.data
 	if not raw is Dictionary or not _whole(raw.get("version"), 1, 1) or not raw.get("characters") is Dictionary:
 		return {}
+	return raw
+
+## Every character in the file, by its registered name; {} without a file or when the file cannot be read.
+static func read_file(raw: Dictionary = read_settings()) -> Dictionary:
 	var result := {}
-	for name: String in raw.characters:
+	for name: String in raw.get("characters", {}):
 		result[name] = read(raw.characters[name])
 	return result
 
@@ -79,6 +82,8 @@ static func read(raw: Variant) -> Dictionary:
 	var jump := _jump(raw.get("jump"))
 	if not jump.is_empty():
 		result.jump = jump
+	if _skill_id(raw.get("landEffect")):
+		result.landEffect = raw.landEffect
 	var near: Variant = raw.get("nearMiss")
 	if near is Dictionary and near.get("enabled") is bool and typeof(near.get("cells")) in [TYPE_FLOAT, TYPE_INT] \
 			and near.cells >= 0.01 and near.cells <= 2 and (not near.has("sound") or _skill_id(near.sound)) \
@@ -277,6 +282,16 @@ static func _whole(value: Variant, low: int, high: int) -> bool:
 
 static func _half_cells(value: Variant) -> bool:
 	return (value is int or value is float) and value * 2 == floor(value * 2) and value >= 0.5 and value <= 99
+
+static func pickup_effects(raw: Dictionary) -> Dictionary:
+	var effects: Variant = raw.get("pickupEffects")
+	if not effects is Dictionary:
+		return {}
+	var result := {}
+	for key in effects:
+		if effects[key] == null or _skill_id(effects[key]):
+			result[key] = effects[key]
+	return result
 
 static func _skill_id(value: Variant) -> bool:
 	return value is String and RegEx.create_from_string("^[a-z][a-z0-9-]{0,47}\\z").search(value) != null

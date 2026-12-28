@@ -9,7 +9,7 @@ import { equipment, saveEquipment, weaponItems } from './equipment'
 import { effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { characterRoom } from '../characterRoom'
-import { readCharacterGame, roomActors, saveCharacterSettings } from '../characterSettings'
+import { pickupEffects, savePickupEffect, readCharacterGame, roomActors, saveCharacterSettings } from '../characterSettings'
 import { saveWeaponArms, weaponArms } from '../weapons'
 import { getGame } from '../config'
 import { generateSound } from './generateSound'
@@ -75,6 +75,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('getCharacterGame', (gameId, character) => readCharacterGame(getGame(gameId).path, character))
   handle('characterIsEnemyInRoom', (gameId, character) => roomActors(getGame(gameId).path, ['enemy', 'boss']).has(character))
   handle('getCharacterRoom', (gameId, character) => characterRoom(getGame(gameId).path, character))
+  handle('pickupEffects', (gameId) => pickupEffects(getGame(gameId).path))
+  handle('savePickupEffect', (gameId, item, id) => savePickupEffect(getGame(gameId).path, item, id))
   handle('saveCharacterSettings', (gameId, character, settings) => saveCharacterSettings(getGame(gameId).path, character, settings))
   handle('weaponArms', (gameId) => weaponArms(getGame(gameId).path))
   handle('saveWeaponArms', (gameId, item, arms) => saveWeaponArms(getGame(gameId).path, item, arms))

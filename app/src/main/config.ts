@@ -503,13 +503,14 @@ export function registerConfigIpc(
     if (problem) return { problem }
     const { folder, name, size, view, genre, heroHeight, plan } = request
     const preset = genre && GAME_GENRES[genre]
+    const fit = size[1] >= 720 && smooth === true
     const ratio = heroHeight === undefined ? preset?.characterHeightRatio
       : heroRatio ?? nearestHeroHeight(heroHeights(plannedTileSize(request)), heroHeight).ratio
     mkdirSync(dirname(folder), { recursive: true })
     mkdirSync(folder)
     try {
-      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size, size[1] >= 720 && smooth === true), { flag: 'wx' })
-      const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, ratio)
+      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size, fit), { flag: 'wx' })
+      const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, ratio, undefined, fit ? heroHeight : undefined)
       if (!saved.ok) throw new Error(saved.problems.map((entry) => entry.message).join(' '))
       saveRegistrationSettings(folder, { view: combatViewOf(PLAN_VIEWS[view]) })
       writePlanned(folder, { version: 1, plan: plan.id, rooms: {} })

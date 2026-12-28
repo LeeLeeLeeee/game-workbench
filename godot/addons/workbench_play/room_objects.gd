@@ -55,6 +55,7 @@ var item_assets: Dictionary = {}
 ## The folder the characters and items of the game are registered in.
 var _registry := ""
 var _taken := 0
+var pickup_effects := {}
 var _pickup_sound: Variant
 ## Something was picked up in this step, and whether it filled the goal's count.
 var _took := false
@@ -614,6 +615,12 @@ func _take(pickup: Dictionary) -> void:
 		fade.tween_callback(pickup.node.queue_free)
 	if pickup.has("shots"): # It was the hero's already.
 		return
+	var effect: Variant = pickup_effects.get(pickup.asset, pickup_effects.get("@default"))
+	if effect != null:
+		var picture: Node2D = pickup.get("sprite", pickup.node)
+		var flash := RoomEffects.once(_room, effect, picture.global_position)
+		if flash and not _goal().is_empty():
+			flash.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_taken += 1
 	var missing := _goal_missing()
 	var key_id: String = pickup.get("key_id", "")
@@ -778,20 +785,35 @@ func _pickup_distance_squared(pickup: Dictionary, at: Vector2) -> float:
 	var radius := _room.tile_size * PICKUP_RADIUS_TILES
 	if distance <= radius * radius:
 		return distance
-	if _room.view != "quarter" or not pickup.has("sprite") or not is_instance_valid(hero_picture):
+	if not pickup.has("sprite") or not is_instance_valid(hero_picture):
 		return INF
-	# A neighbouring diamond can overlap the hero on screen. Don't reach through walls or across cliffs.
-	var cells := (_room.cell_at(at) - _room.cell_at(there)).abs()
-	if cells.x > 1 or cells.y > 1 or not _room.can_move(at, there):
+	var large := hero_picture.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS and -hero_top >= 2 * _room.tile_size
+	if not large and _room.view != "quarter":
 		return INF
 	var sprite: Sprite2D = pickup.sprite
-	var shared := (hero_picture.global_transform * hero_picture.get_rect()).intersection(sprite.global_transform * sprite.get_rect())
+	var shared := _rect(hero_picture).intersection(_rect(sprite))
+	if not shared.has_area() or not _can_touch(at, there, large):
+		return INF
 	for y in range(floori(shared.position.y), ceili(shared.end.y)):
 		for x in range(floori(shared.position.x), ceili(shared.end.x)):
 			var pixel := Vector2(x + 0.5, y + 0.5)
 			if hero_picture.is_pixel_opaque(hero_picture.to_local(pixel)) and sprite.is_pixel_opaque(sprite.to_local(pixel)):
 				return distance
 	return INF
+
+func _can_touch(at: Vector2, there: Vector2, large: bool) -> bool:
+	if _room.view == "side":
+		# Feet stand on the top edge of a solid cell. A head poking through a higher platform cannot collect its items.
+		if at.y - there.y > _room.tile_size * PICKUP_RADIUS_TILES:
+			return false
+		var above := Vector2.UP * 0.01
+		return _room.can_move(at + above, there + above)
+	if not large:
+		# Preserve the neighbouring-diamond rule for pixel art.
+		var cells := (_room.cell_at(at) - _room.cell_at(there)).abs()
+		if cells.x > 1 or cells.y > 1:
+			return false
+	return _room.can_move(at, there)
 
 func _goal() -> Dictionary:
 	return _host.ending.goal if _host.ending != null else {}

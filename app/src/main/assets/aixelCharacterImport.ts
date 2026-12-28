@@ -439,7 +439,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio
   const gameMake = () => getGameMake(productionSettings(game))
-  const gameHeight = () => gameReferenceHeight(gameMake())
+  const gameHeight = () => gameReferenceHeight(gameMake(), bundle.smooth === true)
   let camera: ReturnType<typeof gameMake>['view'] | undefined
   try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
   let suggestedScale = 1

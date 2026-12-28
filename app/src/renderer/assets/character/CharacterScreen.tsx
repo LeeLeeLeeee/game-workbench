@@ -35,6 +35,8 @@ import type { Land } from './sideRun'
 import type { Road } from './trailPath'
 import { runningWay, type Running } from './running'
 import { fittingSpeed } from '../../../shared/stride'
+import { EffectThumb } from '../play/EffectThumb'
+import { useLandingEffect } from './landingEffect'
 import { NearMissTry } from './NearMissTry'
 import { MotionThumb, attackBoxOf, basePicture, shotStartOf, useCharacterArt, useHandArts, type Art, type CharacterArt } from './characterArt'
 import { Pop, StageNumber, arrowKeys, drag, type PopState } from './pointer'
@@ -215,6 +217,10 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const preview = useRef<{ art: Art | null; state: CharacterState | null; ms: number; length: number } | null>(null)
 
   const settings = draft ?? save.settings
+  const landEffects = plays?.effects.filter(row => row.effect && row.baked) ?? []
+  const landing = landEffects.find(row => row.id === settings.landEffect)
+  const [flash, setFlash] = useState<{ id: string; start: number } | null>(null)
+  const drawLanding = useLandingEffect(landEffects.find(row => row.id === flash?.id))
   const stamp = usePathStamp(plays?.effects, settings.footpath?.effect)
   const parts = (!hero && settings.parts) || NO_PARTS
   const handArts = useHandArts(gameId, parts.map((part) => part.character))
@@ -393,6 +399,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       node.style.setProperty('--hx', px(drawn.current.x + mine.facing * (hand.at[0] + 0.5 - Math.floor(sheet.frameWidth / 2)) * scale))
       node.style.setProperty('--hy', px(drawn.current.y + (hand.at[1] + 0.5 - feet) * scale))
     }
+    if (flash) drawLanding(ctx, performance.now() - flash.start, drawn.current.x, drawn.current.y, zoom)
     // The arrow starts at the feet and gets shorter where the stage ends.
     const goes = hero || running.current ? mine.facing : way, feetAt = mine.x * zoom - camera
     const space = Math.max(24, (goes > 0 ? size.width - feetAt : feetAt) - 24)
@@ -430,7 +437,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const closePop = useCallback(() => { setPop(null); setPicked(null) }, [])
   const openPop = (node: Element, label: string, content: ReactNode, above = false): void => {
     const box = node.getBoundingClientRect()
-    setPop({ x: box.left + box.width / 2, y: above ? box.top - 8 : box.bottom + 8, above, label, content })
+    const landing = node.matches('[data-state="land"]')
+    setPop({ landing, x: landing ? box.left : box.left + box.width / 2, y: above ? box.top - 8 : box.bottom + 8, above, label, content })
   }
   const act = (text: ReactNode, run: () => void, pressed?: boolean): ReactNode =>
     <button type="button" aria-pressed={pressed} onClick={() => { closePop(); run() }}>{text}</button>
@@ -790,10 +798,24 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   }
   const choice = (name: string, run: () => void, pressed = false): ReactNode => <button key={name} type="button" className="cs-pop-motion" aria-pressed={pressed} onClick={() => { closePop(); run() }}>
     <MotionThumb art={art?.all.get(name)} width={40} height={40} />{name}</button>
+  const pickLanding = (node: Element) => {
+    const choose = (id?: string) => save.commit(current => ({ ...current, landEffect: id }))
+    openPop(node, '착지 이펙트', <>
+      <span className="cs-pop-text cs-pop-long">1.5칸 이상 내려오면 발밑에 한 번</span>
+      {act('없음', () => choose(), !settings.landEffect)}
+      {landEffects.map(({ id, effect, sheetImage, layerImages }) => effect && <button key={id} type="button" className="cs-pop-motion"
+        aria-pressed={settings.landEffect === id} onMouseEnter={() => setFlash({ id, start: performance.now() })}
+        onClick={() => { closePop(); choose(id) }}>
+        <EffectThumb effect={effect} sheet={sheetImage} layerImages={layerImages} size={58} animate loop transparent />{effect.name}
+      </button>)}
+      {!landEffects.length && <span className="cs-pop-text cs-pop-long">이펙트를 먼저 구워 주세요.</span>}
+    </>)
+  }
   const pressState = (pick: typeof picks[number], node: Element): void => {
     const { state, motion, own: chosen } = pick
     show(state, motion ? art?.all.get(motion.name) ?? null : null)
     openPop(node, STATE_LABEL[state], <>
+      {hero && side && state === 'land' && act(`착지 이펙트 · ${landing?.effect?.name ?? settings.landEffect ?? '없음'}`, () => pickLanding(node))}
       {motions.map(({ name }) => choice(name, () => save.commit((current) => rules.setMotion(current, state, name)), name === motion?.name))}
       {chosen && act('떼기', () => save.commit((current) => rules.setMotion(current, state, null)))}
       {onRequestMotion && act('aixel에서 만들기', () => onRequestMotion(character.name, STATE_LABEL[state]))}
@@ -962,7 +984,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {act('그림 살피기', () => onInspect(null))}
   </>)
 
-  const jumpTry = trying && art && own && other && pictures && <JumpTry stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
+  const jumpTry = trying && art && own && other && pictures && <JumpTry landingEffect={landing} stage={stage} size={size} cell={cell} room={room} art={art} pictures={pictures} fighter={own} other={other} fit={fit} fitRow={fit === null ? 0 : FIT_ROW}
           running={running} onRun={setRunning} held={held} asked={asked} letGo={letGo} frozen={frozen} arrow={arrow} commit={save.commit} pull={pull} say={setSaid} hear={cuts.hear}
           inHand={(motion, cut) => { const hand = weapon && hands(motion)[cut]; return weapon ? { weapon, hand, alpha: previewWeapon ? 0.45 : 1 } : null }} />
   const speedControls = <>
@@ -1012,7 +1034,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     {follows && character.trail && (!trailing || parts.length > 0) && <div className="cs-notice" role="status">
       <span>{[!trailing && `이 무대는 기본 동작을 보여 줍니다. 게임에서는 ${PARTS_SAID[character.trail.kind]} 그림으로 ${character.trail.kind === 'walk' ? '발을 디디며 걷고, 몸통만' : '지나온 길을 따라가고, 머리만'} 맞습니다.`, parts.length > 0 && handsTurn(character.trail.kind, roomView)].filter(Boolean).join(' ')}</span>
       {!trailing && <Button onClick={openTrail}>이동 미리보기 열기</Button>}</div>}
-    {(parts.length > 0 || cuts.any || touches || dodges || leavesPath || stitch || follows) && <PlayAddonUpdate gameId={gameId} features={[...follows ? [roomView !== 'top-down' ? 'trailViews' as const : character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...threadSound ? ['threadSound' as const] : stitch ? ['stitch' as const] : leavesPath ? ['footpath' as const] : [], ...dodges ? ['nearMiss' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
+    {(parts.length > 0 || cuts.any || touches || dodges || leavesPath || stitch || follows || settings.landEffect) && <PlayAddonUpdate gameId={gameId} features={[...settings.landEffect ? ['actionEffect' as const] : [], ...follows ? [roomView !== 'top-down' ? 'trailViews' as const : character.trail?.kind === 'walk' ? 'walk' as const : 'trail' as const] : [], ...parts.length > 0 ? ['bossHands' as const] : [], ...threadSound ? ['threadSound' as const] : stitch ? ['stitch' as const] : leavesPath ? ['footpath' as const] : [], ...dodges ? ['nearMiss' as const] : [], ...touches ? ['touch' as const] : [], ...cuts.any ? ['sounds' as const] : []]} renderNotice={(_summary, details, action) => details ? <div className="cs-notice" role="status">{details}{action}</div> : null} />}
     <div ref={stage} className="cs-stage" data-hero={hero || undefined} data-compact={compact || undefined} data-carry={carried?.kind} data-fitting={fitting !== null || undefined} data-cutting={!!cutting || undefined} data-running={runs || undefined} data-near={near || undefined} data-jumping={trying || undefined} data-trailing={!!trailing || undefined} style={vars}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${title} 무대`} onContextMenu={(event) => { if (hero && keys.MouseRight) event.preventDefault() }}
         onPointerDown={({ button }) => {

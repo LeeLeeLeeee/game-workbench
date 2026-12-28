@@ -91,7 +91,7 @@ const ROOM_USES: Record<string, string> = {
   ambience: '환경음', pickupSound: '줍는 소리', collectedSound: '다 모은 소리'
 }
 const CHARACTER_USES: Record<string, string> = {
-  weapon: '시작 무기', drops: '쓰러지면 떨어뜨리는 것', parts: '몸에 붙은 손', keys: '키에 넣은 스킬', auto: '저절로 쓰는 스킬', attacks: '쓰는 공격', phases: '단계별 공격'
+  landEffect: '착지 이펙트', weapon: '시작 무기', drops: '쓰러지면 떨어뜨리는 것', parts: '몸에 붙은 손', keys: '키에 넣은 스킬', auto: '저절로 쓰는 스킬', attacks: '쓰는 공격', phases: '단계별 공격'
 }
 /** Kept apart from what the room shows: choices taken back, and settings of the terrain review. */
 const ROOM_SKIP = new Set(['terrain', 'unusedTilesets', 'unusedWallSets', 'missingTilesets', 'terrainReviewSettings', 'passEdits', 'designBackground', 'description'])
@@ -233,6 +233,11 @@ export function removalPlan(game: string, target: RemovalTarget): RemovalPlan & 
     const layout = existsSync(join(assetRoot, name, 'asset.json')) ? read(`${assetRootPath}/${name}/asset.json`, `캐릭터 「${assetTitle(name)}」의 동작`) : undefined
     const motions = isRecord(layout) && isRecord(layout.motions) ? Object.entries(layout.motions) : []
     asset(name, motions.flatMap(([motion, value]) => isRecord(value) && any((id) => found(value.sounds, id, {}, motion)).length ? [`「${motion}」의 컷 소리`] : []))
+  }
+  if (isRecord(settings) && isRecord(settings.pickupEffects)) {
+    const pickups = Object.entries(settings.pickupEffects)
+    use({ title: '줍기 이펙트', how: pickups.filter(([, effect]) => typeof effect === 'string' && subject.effects.includes(effect))
+      .map(([name]) => name === '@default' ? '게임 기본' : assetTitle(name)), open: { view: 'file', path: CHARACTER_SETTINGS_FILE } })
   }
   const screen = read(GAME_SCREEN_FILE, '게임 화면')
   use({ title: '게임 화면', how: any((id) => found(screen, id, {}, '화면 조각 그림')), open: { view: 'game-screen' } })

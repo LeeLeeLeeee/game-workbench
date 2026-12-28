@@ -953,6 +953,7 @@ export function newAssetDefaults(
   const base = {
     view: game.view, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE,
     ...(game.floorThickness ? { floorThickness: game.floorThickness } : {}),
+    ...(game.smoothHeight === undefined ? {} : { smoothHeight: game.smoothHeight }),
     ...(game.characterHeightRatio === undefined ? {} : { characterHeightRatio: game.characterHeightRatio })
   }
   const latest = store.listChars().flatMap((char) => {

@@ -210,6 +210,28 @@ it.each([
   expect(JSON.parse(readFileSync(join(library, 'profiles/clock.json'), 'utf8'))).toMatchObject({ referenceHeight: height })
 })
 
+it.each([384, 192])('keeps a smooth hero of %ipx for rooms and paint libraries, with a separate pixel height', async heroHeight => {
+  const folder = join(h.dir, 'clock')
+  const { invoke } = await register()
+  await invoke('makePlannedGame', { screen: 'new-game', folder, name: '시계방', size: [1920, 1080], view: 'side', genre: 'side-action', heroHeight, plan: { id: 'p' } }, undefined, true)
+  const { gameReferenceHeight } = await import('../../src/shared/maker/kinds')
+  const make = JSON.parse(readFileSync(join(folder, 'art/make/_game.json'), 'utf8'))
+  expect(gameReferenceHeight(make)).toBe(heroHeight)
+  expect(gameReferenceHeight(make, false)).toBe(112)
+  const { roomGameSettings } = await import('../../src/main/maker/roomResources')
+  const { standin, STANDIN_ENEMY } = await import('../../src/shared/maker/standin')
+  expect(standin(STANDIN_ENEMY, roomGameSettings(folder).characterReferenceHeight).image.height).toBe(heroHeight)
+  const { writeProfile } = await import('../../src/main/aixel/profile')
+  for (const app of ['aixel-paint', 'aixel-3d', 'aixel', undefined]) {
+    const library = join(h.dir, app ?? 'legacy')
+    mkdirSync(library)
+    writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'l', name: 'L', app }))
+    expect(writeProfile(folder, 'clock', library)).toMatchObject({ status: 'written' })
+    const expected = app === 'aixel-paint' || app === 'aixel-3d' ? heroHeight : 112
+    expect(JSON.parse(readFileSync(join(library, 'profiles/clock.json'), 'utf8')).referenceHeight).toBe(expected)
+  }
+})
+
 it('takes the nearest height a game can have, the taller of two, up to its limit', async () => {
   const { heroHeights, nearestHeroHeight } = await import('../../src/shared/plannedHero')
   const of = (tileSize: number, planned: number) => nearestHeroHeight(heroHeights(tileSize), planned).height
