@@ -53,6 +53,21 @@ func _run() -> void:
 
 	var top_room: Node2D = top_down.get("room")
 	print("TOP_WITHOUT_SHADOWS " + str(not top_room.has_node("Shadows") and not top_room.has_node("WallFloor/WallShades")))
+	# The lantern and a costume change affect neither the measured feet nor the old blocking radius.
+	var pose := Image.create(80, 100, false, Image.FORMAT_RGBA8)
+	pose.fill_rect(Rect2i(0, 0, 80, 75), Color.WHITE)
+	for x in [26, 45, 62]:
+		pose.fill_rect(Rect2i(x, 75, 14 if x == 62 else 9, 25), Color.WHITE)
+	var stand := Sprite2D.new()
+	stand.texture = ImageTexture.create_from_image(pose)
+	stand.region_rect = Rect2(0, 0, 80, 100)
+	stand.offset = Vector2(-40, -94)
+	var shade := preload("res://character_shadow.gd").new()
+	shade.setup(top_room, stand, false, true)
+	stand.flip_h = true
+	stand.texture = player.texture
+	print("SMOOTH_FEET " + str(shade.radius == Vector2(20, 8) and shade.collision_radius == Vector2(30, 8)))
+	stand.free()
 	top_down.free()
 	var quarter := load("res://quarter/preview.tscn").instantiate() as Node2D
 	root.add_child(quarter)

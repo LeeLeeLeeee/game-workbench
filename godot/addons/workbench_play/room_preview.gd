@@ -333,7 +333,7 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	if not room._prop_blocks.is_empty() and body == null and (mark.tag == "player" or mark.tag in SideFight.ENEMY_TAGS):
 		var radius := Vector2.ZERO
 		if room.view != "side":
-			radius = (shade.radius if shade != null else CharacterShadow.foot_radius(stand)) * stand.scale.abs()
+			radius = (shade.collision_radius if shade != null else CharacterShadow.foot_radius(stand)) * stand.scale.abs()
 			actor.set_meta("foot_radius", radius)
 		if mark.tag != "player" and room.prop_stops_body(actor, actor.global_position, actor.global_position):
 			actor.position = room._nearest_standing(actor.position, actor.position, false, radius)

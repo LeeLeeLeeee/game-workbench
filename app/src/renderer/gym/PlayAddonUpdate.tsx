@@ -93,7 +93,8 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
   const loses = features.some((key) => layoutApis[key] && !state.screenApis?.includes(layoutApis[key]))
   const oversized = !loses && features.includes('smoothUi') && featureAddons.smoothUi.missing(state)
-  const note = [featureNote(subjects, true), oversized && '앱 것으로 바꾸기 전에는 게임에서 매끈한 UI 그림의 크기가 맞지 않습니다.', loses && '앱 것으로 바꾸기 전에는 게임에서 화면 배치와 UI 그림이 모두 기본으로 나옵니다.'].filter(Boolean).join('\n')
+  const shadow = state.old.includes('character_shadow.gd') && '바꾸면 매끈한 캐릭터의 그림자가 발 너비에 맞춰집니다. 통행 폭은 그대로입니다.'
+  const note = [featureNote(subjects, true), shadow, oversized && '앱 것으로 바꾸기 전에는 게임에서 매끈한 UI 그림의 크기가 맞지 않습니다.', loses && '앱 것으로 바꾸기 전에는 게임에서 화면 배치와 UI 그림이 모두 기본으로 나옵니다.'].filter(Boolean).join('\n')
   if (state.old.includes('top_fight.gd')) {
     return [note, '탑다운과 쿼터뷰에서 적이 덮친 뒤 서로 비키고, 벽과 절벽 너머로 덮치지 않습니다.'].filter(Boolean).join('\n')
   }
