@@ -279,7 +279,7 @@ export function SkillStage(props: SkillStageProps) {
     if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft))
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
-      if (lane && scene) drawLane(ctx, scene, lane.prop, { map: mapBitmap, prop: propBitmap }, camera)
+      if (lane && scene) drawLane(ctx, scene, lane, { map: mapBitmap, prop: propBitmap }, camera)
       drawFight(ctx, cast, playhead.t, camera, { gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
     }
     if (props.guide && !gif) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, guideShift(props.guide))

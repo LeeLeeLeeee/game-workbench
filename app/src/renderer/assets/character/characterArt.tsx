@@ -7,7 +7,7 @@ import { isBasePicture } from '../../../shared/animation'
 import { idleMotion } from '../../../shared/motionUse'
 import type { CharacterView, MotionView } from '../../../shared/types'
 import { itemHandFrame, type ItemHold } from '../../../shared/weapon'
-import { decodeSheet, readPixels } from '../sprite'
+import { smoothSheet, decodeSheet, readPixels } from '../sprite'
 import { solesOf, type Sole } from './footprints'
 
 /** One motion ready to draw: where its painted pixels are in any frame, and the row its feet stand on. */
@@ -130,6 +130,7 @@ export function MotionThumb({ art, cut, width, height }: { art: Art | undefined 
     const fit = Math.min(ctx.canvas.width / w, ctx.canvas.height / h)
     const scale = fit >= 1 ? Math.floor(fit) : fit
     ctx.imageSmoothingEnabled = scale < 1
+    smoothSheet(ctx, motion.sheet)
     const frame = cut ?? Math.floor((motion.sheet.frameCount - 1) / 2)
     ctx.drawImage(bitmap, frame * motion.sheet.frameWidth + box.x0, box.y0, w, h,
       Math.round((ctx.canvas.width - w * scale) / 2), Math.round(ctx.canvas.height - h * scale), Math.round(w * scale), Math.round(h * scale))

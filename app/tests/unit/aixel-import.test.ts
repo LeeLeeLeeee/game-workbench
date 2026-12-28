@@ -188,7 +188,9 @@ it.each([['aixel-paint', 384], [undefined, 32]] as const)('compares a smooth cha
   writeFileSync(join(bundle, 'asset.json'), bytes)
   writeManifest({ profile: { gameId: 'size-reference', version: 1 }, files: { ...fixture.files, 'asset.json': sha256(bytes) } })
   addExistingPlayer()
-  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 1 } })
+  const plan = planAixelImport(bundle, game)
+  expect(plan).toMatchObject({ suggested: { gameScale: 1 } })
+  expect(plan.files.find(file => file.images?.bundle)?.images?.bundle?.smooth).toBe(true)
 })
 
 it.each(['biped', 'quadruped', null] as const)('W138: keeps the drawn size of a %s when only the profile edition moved on', body => {

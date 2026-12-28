@@ -827,7 +827,9 @@ export function mapRooms(game: string, assets = registeredAssets(game).assets) {
       // The picture may reach past the room; the map.json saved with it says how far.
       const shown = file === files.inGame('map-preview.png') ? inGame : made
       const box = isRecord(shown) && isRecord(shown.preview) ? shown.preview as Partial<MapV2['preview']> : {}
-      const picture = file === undefined ? undefined : { stamp: pictureStamp(file), size: box.size ?? mapCanvas(map ?? settings),
+      const picture = file === undefined ? undefined : { stamp: pictureStamp(file),
+        ...(isRecord(shown) && isRecord(shown.ground) && shown.ground.display === 'smooth' && { display: 'smooth' as const }),
+        size: box.size ?? mapCanvas(map ?? settings),
         at: box.origin ? [-box.origin[0], -box.origin[1]] as Point : [0, 0] as Point }
       return { name, title, settings, inGame: inGame !== undefined, layout: map?.version === 1 ? null : map, picture,
         ...(raw !== undefined && !map && { problem: '방의 배치 파일을 읽을 수 없습니다.' }) }

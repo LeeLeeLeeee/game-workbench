@@ -5,9 +5,39 @@ import type { Point } from '../../../shared/maker/projection'
 import type { RoomPictureImage } from '../../../shared/maker/room'
 import { propLayerFrame, type RoomPropLayer } from '../../../shared/maker/propLayers'
 import { roomImage, type RoomImage } from '../../../shared/maker/roomGround'
-import { cropRoomPicture, lightRoomPicture, type RoomLight } from '../../../shared/maker/roomLight'
+import { cropRoomPicture, lightRoomPicture, previewPicture, type RoomLight } from '../../../shared/maker/roomLight'
 import { drawSmooth } from '../../gym/drawSmooth'
 import type { EffectClock } from '../effects/effectClock'
+
+// Downsample before CSS scaling. A canvas drawn at source size can skip thin details in Chrome.
+export function useRoomCanvas(image: RoomImage, smooth: boolean, cssWidth: number, cssHeight: number) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const dpr = globalThis.devicePixelRatio || 1
+  const width = smooth ? Math.max(1, Math.min(image.width, Math.round(cssWidth * dpr))) : image.width
+  const height = smooth ? Math.max(1, Math.min(image.height, Math.round(cssHeight * dpr))) : image.height
+  useLayoutEffect(() => {
+    const picture = width === image.width && height === image.height ? image
+      : previewPicture(image, image.width / width, { x: 0, y: 0, width, height }, false, image.height / height)
+    ref.current?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(picture.data), width, height), 0, 0)
+  }, [image, width, height])
+  return { ref, width, height }
+}
+
+export function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.height], joined, display }: {
+  image: RoomImage; at: Point; zoom: number; opacity?: number; size?: Point; joined?: boolean | Point; display?: 'smooth'
+}) {
+  const bitmap = useRoomCanvas(image, display === 'smooth' && !joined, size[0] * zoom, size[1] * zoom)
+  // Scale touching diamonds from one origin. A subpixel offset resolves nearest-pixel
+  // ties consistently when two neighbouring canvases sample the same boundary.
+  const bias = 1 / 256
+  const scale = Array.isArray(joined) ? joined.join(',') : zoom
+  const style = joined && !Number.isInteger(zoom)
+    ? { left: 0, top: 0, transformOrigin: 'top left',
+        transform: `translate(${bias}px, ${bias}px) scale(${scale}) translate(${at[0]}px, ${at[1]}px)` }
+    : { width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }
+  return <canvas {...bitmap} aria-hidden="true" className="room-bitmap"
+    style={{ ...style, opacity, imageRendering: display ? 'auto' : undefined }} />
+}
 
 export function roomPictureRect(picture: MapPicture, image: RoomPictureImage['image'], camera: Point) {
   const { x, y } = pictureAt({ x: picture.at[0], y: picture.at[1] }, { x: camera[0], y: camera[1] }, picture)

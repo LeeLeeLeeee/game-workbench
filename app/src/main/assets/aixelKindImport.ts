@@ -204,9 +204,9 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     const localHash = fileHash(local)
     const nextHash = fileHash(bytes)
     const before = base ? read(picturePath(maker, base)) : null
-    const basePicture = base && fileHash(before) === base ? picture(before, join(game, picturePath(maker, base)), oldCount) : null
-    const gamePicture = picture(local, join(game, dir, path), count)
-    const nextPicture = picture(bytes, join(folder, name), nextCount)
+    const basePicture = base && fileHash(before) === base ? picture(before, join(game, picturePath(maker, base)), oldCount, localMeta?.display === 'smooth') : null
+    const gamePicture = picture(local, join(game, dir, path), count, localMeta?.display === 'smooth')
+    const nextPicture = picture(bytes, join(folder, name), nextCount, incomingMeta.display === 'smooth')
     let state = comparison(base, localHash, nextHash, old)
     if (samePixels(gamePicture, nextPicture)) state = 'unchanged'
     if (state === 'both-changed' && samePixels(basePicture, gamePicture)) state = 'bundle-changed'

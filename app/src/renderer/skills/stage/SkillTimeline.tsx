@@ -1,3 +1,4 @@
+import { smoothSheet } from '../../assets/sprite'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { attackBoxes, castLead, castLength, deliveryOf, shotsOf } from '../../../shared/play/combatPrimitives'
 import { DEFAULT_COMBAT, type CombatBox } from '../../../shared/play/types'
@@ -404,6 +405,7 @@ function CutPicture({ art: { bitmap, box, motion }, frame, width }: { art: Art; 
     ctx.canvas.height = high * dpr
     const fit = Math.min(ctx.canvas.width / w, ctx.canvas.height / h), scale = fit >= 1 ? Math.floor(fit) : fit
     ctx.imageSmoothingEnabled = scale < 1
+    smoothSheet(ctx, motion.sheet)
     ctx.drawImage(bitmap, frame * motion.sheet.frameWidth + box.x0, box.y0, w, h, Math.round((ctx.canvas.width - w * scale) / 2), Math.round(ctx.canvas.height - h * scale), Math.round(w * scale), Math.round(h * scale))
   }, [bitmap, box, motion, frame, wide, high])
   return <canvas ref={canvas} aria-hidden="true" style={{ width: wide, height: high }} />

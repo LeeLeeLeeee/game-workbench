@@ -38,7 +38,7 @@ export function RoomDoorDock({ map, choices, props, effects, placing, door, pick
         const { image, displayName, exitFrame } = props[name]
         return <button key={name} type="button" className="room-palette-card" disabled={disabled} aria-label={`문 · ${displayName || name}`}
           aria-pressed={placing && door.frame === name} onClick={() => onDoor({ frame: name, openFrame: '' })}>
-          {image && <RoomThumb image={image} size={48} />}
+          {image && <RoomThumb display={props[name].display} image={image} size={48} />}
           <span className="room-palette-text"><strong>{displayName || name}</strong><span>{!fits ? '다른 시점 문' : exitFrame ? '문' : '한 칸 소품'}</span></span>
         </button>
       })}
@@ -48,7 +48,7 @@ export function RoomDoorDock({ map, choices, props, effects, placing, door, pick
         const image = (frame && props[frame]?.image) || (entry.markerEffect && effects?.[entry.markerEffect]?.image)
         const label = `${names[index]} · 칸 (${entry.cell.join(', ')})`
         return <button key={entry.id} type="button" className="room-palette-card" disabled={disabled} aria-label={label} aria-pressed={picked === index} onClick={() => onPick(index)}>
-          {image ? <RoomThumb image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">그림 없음</span>}
+          {image ? <RoomThumb display={frame ? props[frame]?.display : undefined} image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">그림 없음</span>}
           <span className="room-palette-text"><strong>{names[index]}</strong><span>칸 ({entry.cell.join(', ')})</span></span>
         </button>
       })}

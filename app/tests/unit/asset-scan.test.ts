@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { checkedAsset } from '../../src/shared/gameCheck'
-import { getCharacter, listCharacters, offGamePaletteAssets, registeredAssets } from '../../src/main/assets/scan'
+import { getCharacter, listCharacters, offGamePaletteAssets, registeredAssets, registeredThumb, standingAssets } from '../../src/main/assets/scan'
 import { registerAssetsIpc } from '../../src/main/assets/ipc'
 import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 import { readJudgments, updateJudgments, writeSettings } from '../../src/main/workbench'
@@ -94,6 +94,29 @@ it('bounds room swatches without changing game inspection, including a colour pa
   expect(getCharacter(h.root, 'map')!.motions[0].gamePaletteDifference).toEqual({ colors: 2047, pixels: 2047 })
 })
 
+it('shrinks a smooth thumbnail from the first cut only and keeps the nearest pixel for dots', () => {
+  const image = new PNG({ width: 256, height: 2 })
+  for (let i = 0; i < image.width * image.height; i++) {
+    const x = i % image.width
+    image.data.set([x < 128 ? (x % 2) * 240 : 0, x < 128 ? 0 : 255, 0, 255], i * 4)
+  }
+  for (const name of ['smooth', 'dot']) {
+    makeAsset(name, 'prop', PNG.sync.write(image))
+    writeFileSync(join(h.root, 'assets', name, 'asset.json'), JSON.stringify({
+      version: 1, kind: 'prop', motions: { idle: { frameWidth: 128, frameHeight: 2, frameCount: 2 } }
+    }))
+  }
+  writeFileSync(join(h.root, 'assets/smooth/prop.json'), JSON.stringify({ display: 'smooth' }))
+  const last = (name: string) => {
+    const thumb = registeredThumb(h.root, name)!
+    const pixels = PNG.sync.read(Buffer.from(thumb.image.split(',')[1], 'base64'))
+    expect(pixels.width).toBe(64)
+    return [...pixels.data.subarray(-4)]
+  }
+  expect(last('dot')).toEqual([0, 0, 0, 255])
+  expect(last('smooth')).toEqual([120, 0, 0, 255])
+})
+
 it('skips game palette and transparency on smooth props in the list, detail and game checks without awarding a pass', () => {
   writeFileSync(join(h.root, 'game.gpl'), 'GIMP Palette\n0 0 0\n')
   writeSettings(h.root, { characterDir: 'assets', palette: 'game.gpl', defaultFps: 10 })
@@ -107,6 +130,12 @@ it('skips game palette and transparency on smooth props in the list, detail and 
   }
   writeFileSync(join(h.root, 'assets/smooth/prop.json'), JSON.stringify({ display: 'smooth' }))
   const view = getCharacter(h.root, 'smooth')!
+  expect(view.motions[0].sheet.display).toBe('smooth')
+  expect(registeredThumb(h.root, 'smooth')?.display).toBe('smooth')
+  expect(registeredThumb(h.root, 'dot')).not.toHaveProperty('display')
+  const sizes = standingAssets(h.root, ['prop'])
+  expect(sizes.find(s => s.name === 'smooth')?.display).toBe('smooth')
+  expect(sizes.find(s => s.name === 'dot')).not.toHaveProperty('display')
   expect(view.motions[0].checks.map(c => c.id)).toEqual(['size', 'frameCount'])
   expect(checkedAsset(view).motions[0]).toMatchObject({ bad: [], off: [] })
   expect(listCharacters(h.root).characters.find(c => c.name === 'smooth')?.badge.text).not.toBe('통과')

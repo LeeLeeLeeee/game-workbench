@@ -17,7 +17,7 @@ import { aixelBundleExportedAt, aixelBundleKind, interruptedBundles, listedBundl
 import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
-import { hasMotionPicture, readAssetInfo } from '../assets/layout'
+import { hasMotionPicture, readAssetInfo, readAssetLayout } from '../assets/layout'
 import { isRecord, readSettings } from '../workbench'
 import { paletteUpdate } from './palettes'
 import { sha256 } from '../infra/jsonStore'
@@ -239,7 +239,7 @@ function referenceCharacter(gamePath: string, installed: InstalledAixel[], profi
     if (aixelDirs.has(dir) || !existsSync(join(dir, '기준그림.png'))) continue
     const info = readAssetInfo(dir)
     if ((info.kind ?? 'character') !== 'character' || info.role === 'portrait') continue
-    return { name: info.displayName ?? name, image: { path: join(dir, '기준그림.png'), frameWidth: 0, frameHeight: 0, frameCount: 1 }, gameScale: info.gameScale ?? 1, referenceHeight }
+    return { name: info.displayName ?? name, image: { path: join(dir, '기준그림.png'), ...(readAssetLayout(dir).display === 'smooth' && { smooth: true }), frameWidth: 0, frameHeight: 0, frameCount: 1 }, gameScale: info.gameScale ?? 1, referenceHeight }
   }
   return null
 }
@@ -273,14 +273,16 @@ function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] 
     if (bundle.files['sheet.png'] && isRecord(raw) && isRecord(raw.sheet)) {
       const problems: string[] = []
       const { frameWidth, frameHeight, frameCount } = readSheet(raw.sheet, problems)
-      return problems.length ? null : { path: join(bundle.folder, 'sheet.png'), frameWidth, frameHeight, frameCount }
+      return problems.length ? null : { path: join(bundle.folder, 'sheet.png'), ...(raw.sheet.display === 'smooth' && { smooth: true }), frameWidth, frameHeight, frameCount }
     }
     const effect = parseEffect(raw)
     return effect.ok ? effectThumbnail(bundle.folder, effect.value, (file) => !!bundle.files[file]) : null
   }
   if (bundle.kind !== 'character') {
     const name = isAixelTileKind(bundle.kind) ? tilePicture(bundle.kind) : bundle.kind + '.png'
-    return bundle.files[name] ? staticThumbnail(bundle.folder, name) : null
+    if (!bundle.files[name]) return null
+    const meta = readJson(join(bundle.folder, bundle.kind + '.json'))
+    return { ...staticThumbnail(bundle.folder, name), ...(isRecord(meta) && meta.display === 'smooth' && { smooth: true }) }
   }
   if (!bundle.files['기준그림.png']) return null
   const layout = readJson(join(bundle.folder, 'asset.json'))

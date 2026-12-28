@@ -5,6 +5,7 @@ import { dataUrlToBlob } from '../sprite'
 
 interface Frame { x: number; y: number; width: number; height: number }
 interface EffectCanvasProps {
+  smooth?: boolean
   src: string
   frame?: Frame | null
   effects: readonly AssetEffect[]
@@ -142,7 +143,7 @@ export class EffectRenderer {
   }
 }
 
-export function EffectCanvas({ src, frame, effects, timeMs, scale, probeId, onBrightPixels, onError }: EffectCanvasProps) {
+export function EffectCanvas({ smooth, src, frame, effects, timeMs, scale, probeId, onBrightPixels, onError }: EffectCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const renderer = useRef<EffectRenderer | null>(null)
   const [loaded, setLoaded] = useState<{ src: string; bitmap: ImageBitmap } | null>(null)
@@ -190,7 +191,7 @@ export function EffectCanvas({ src, frame, effects, timeMs, scale, probeId, onBr
 
   return <>
     <canvas ref={canvas} role="img" aria-label="효과 미리보기" style={{
-      display: bitmap && !problem ? 'block' : 'none', flex: 'none', imageRendering: 'pixelated',
+      display: bitmap && !problem ? 'block' : 'none', flex: 'none', imageRendering: smooth ? 'auto' : 'pixelated',
       width: (width + 2 * pad) * scale, height: (height + 2 * pad) * scale
     }} />
     {problem && !onError && <div role="alert">

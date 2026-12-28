@@ -1,7 +1,7 @@
 import { effectLayers, materialLife, sheetFrameAt, type EffectLasts, type EffectEventKind, type EffectFile, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
 import type { EffectEntry } from '../../shared/types'
 import { sprite, spriteSize, type ActorSprite } from './effectsDraw'
-import { dataUrlToBlob } from '../assets/sprite'
+import { dataUrlToBlob, smoothSheet } from '../assets/sprite'
 import { displayRect } from '../../shared/display'
 import { drawSmooth } from './drawSmooth'
 
@@ -24,6 +24,7 @@ export interface EffectDrawOptions {
   targetColors: readonly string[]
   sheet?: ImageBitmap | null
   sheets?: ReadonlyMap<string, ImageBitmap>
+  thumbnail?: boolean
   projectileBody?: boolean
   palettes?: EffectPalettes
   pass?: 'behind' | 'front'
@@ -145,11 +146,12 @@ function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectLayer, age: n
     const dst = displayRect({ width, height, anchor, resolution }, origin, o.scale, o.flip)
     ctx.save()
     if (alpha !== undefined) ctx.globalAlpha *= alpha
-    if (sheet.display === 'smooth') {
+    if (sheet.display === 'smooth' && !o.thumbnail) {
       drawSmooth(ctx, bitmap, { x: frame * width, y: 0, width, height }, dst, o.flip)
       ctx.restore()
       return
     }
+    smoothSheet(ctx, sheet)
     const { x, y, width: w, height: h } = dst
     if (o.flip) {
       ctx.translate(Math.round(x + w), Math.round(y))

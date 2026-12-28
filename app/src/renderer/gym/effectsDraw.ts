@@ -1,10 +1,11 @@
-import { drawEquipped } from '../assets/sprite'
+import { drawEquipped, smoothSheet } from '../assets/sprite'
 import { itemHandFrame, type ItemHold, type MotionHand, type WeaponPoseSet } from '../../shared/weapon'
 import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
 import type { MotionPartRig } from '../../shared/contracts/assets'
 
 export interface ActorSprite {
+  display?: 'smooth'
   bitmap: ImageBitmap
   frameWidth: number
   frameHeight: number
@@ -76,6 +77,7 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
   }
   const k = s.scale ?? 1
   ctx.save()
+  smoothSheet(ctx, s)
   ctx.globalAlpha = alpha
   if (flip) {
     ctx.translate(x + w * k, y)

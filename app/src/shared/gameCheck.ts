@@ -96,7 +96,7 @@ export function checkedAsset(view: CharacterView): CheckedAsset {
 /** Cells of a room nobody can walk to, each by the spot where feet would stand. */
 export interface CheckedRoom { room: string; cells: Point[]; start: string }
 /** One thing standing in the size row, cropped to its painted pixels. */
-export interface StandingAsset extends CharacterSizeReference { kind: ReadyAssetKind; role?: AssetRole; scale: number }
+export interface StandingAsset extends CharacterSizeReference { display?: 'smooth'; kind: ReadyAssetKind; role?: AssetRole; scale: number }
 /** A room in the game that names motions its characters no longer have, or others than its working file. */
 export interface OldMotionRoom { room: string; missing: string[]; differs: boolean }
 export interface GameCheckBase { rooms: CheckedRoom[]; oldMotions: OldMotionRoom[]; kept: Record<string, string>; standing: StandingAsset[]; referenceHeight: number }

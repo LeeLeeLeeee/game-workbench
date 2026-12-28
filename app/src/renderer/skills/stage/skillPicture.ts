@@ -87,7 +87,7 @@ export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusA
   const known = statusArts.get(art.bitmap)
   if (known !== undefined) return known
   const data = readPixels(art.bitmap), { frameWidth, frameHeight, frameCount } = art.motion.sheet
-  const made = data && { bitmap: art.bitmap, data, frameWidth, frameHeight, frameCount, feet: art.feet }
+  const made = data && { display: art.motion.sheet.display, bitmap: art.bitmap, data, frameWidth, frameHeight, frameCount, feet: art.feet }
   statusArts.set(art.bitmap, made)
   return made
 }

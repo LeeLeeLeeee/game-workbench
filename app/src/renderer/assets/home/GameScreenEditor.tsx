@@ -175,6 +175,7 @@ function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean, units: nu
     return hero && length > half * 2 ? Math.max(half, Math.min(length - half, hero[axis])) : length / 2
   })
   return {
+    imageRendering: room.picture?.display ? 'auto' as const : undefined,
     left: (screen[0] / 2 + (at[0] - center[0]) * zoom) / units, top: (screen[1] / 2 + (at[1] - center[1]) * zoom) / units,
     width: size[0] * zoom / units, height: size[1] * zoom / units
   }

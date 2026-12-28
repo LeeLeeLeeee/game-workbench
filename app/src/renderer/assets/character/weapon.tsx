@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { CharacterView, WeaponItem } from '../../../shared/types'
 import { WEAPON_POSES, handFrames, type HandFrame, type WeaponPose } from '../../../shared/weapon'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
-import { dataUrlToBlob, drawEquipped, readPixels } from '../sprite'
+import { smoothSheet, dataUrlToBlob, drawEquipped, readPixels } from '../sprite'
 import type { Art } from './characterArt'
 
 export interface Weapon { item: WeaponItem; bitmap: ImageBitmap }
@@ -78,6 +78,7 @@ export function HandCut({ art, cut, hand, weapon, size }: { art: Art; cut: numbe
     const scale = fit(ctx, box.x1 - box.x0, box.y1 - box.y0)
     ctx.translate(Math.round((ctx.canvas.width - (box.x1 - box.x0) * scale) / 2) - box.x0 * scale, Math.round((ctx.canvas.height - (box.y1 - box.y0) * scale) / 2) - box.y0 * scale)
     ctx.scale(scale, scale)
+    smoothSheet(ctx, art.motion.sheet)
     drawEquipped(bitmap, true, hand?.layer,
       image => ctx.drawImage(image, cut * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight),
       () => { if (hand) drawWeapon(ctx, weapon, hand) })

@@ -271,13 +271,13 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     let pixels: AixelFileCompare['pixels'] = null
     let gamePicture = null, nextPicture = null
     if (path.toLowerCase().endsWith('.png')) {
-      gamePicture = picture(local, join(game, dir, oldPath), count)
-      nextPicture = picture(incoming, join(folder, rejoin.sourcePaths.get(path) ?? path), nextCount)
+      gamePicture = picture(local, join(game, dir, oldPath), count, current?.display === 'smooth')
+      nextPicture = picture(incoming, join(folder, rejoin.sourcePaths.get(path) ?? path), nextCount, bundle.smooth)
       const stored = original && managed ? read(picturePath(maker, original)) : null
       const savedPicture = original && stored && fileHash(stored) === original
-        ? picture(stored, join(game, picturePath(maker, original)), oldCount) : null
-      const basePicture = savedPicture ?? (original && original === localHash ? picture(local, join(game, dir, oldPath), oldCount) :
-        original && original === incomingHash ? picture(incoming, join(folder, rejoin.sourcePaths.get(path) ?? path), oldCount) : null)
+        ? picture(stored, join(game, picturePath(maker, original)), oldCount, current?.display === 'smooth') : null
+      const basePicture = savedPicture ?? (original && original === localHash ? picture(local, join(game, dir, oldPath), oldCount, current?.display === 'smooth') :
+        original && original === incomingHash ? picture(incoming, join(folder, rejoin.sourcePaths.get(path) ?? path), oldCount, bundle.smooth) : null)
       if (original && basePicture && !savedPicture && (original === localHash ? local : incoming)) {
         basis.set(original, (original === localHash ? local : incoming)!)
       }
@@ -481,7 +481,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
     }
   }
-  const basePicture = picture(bundle.inputs.get(basePng), join(folder, basePng), 1)
+  const basePicture = picture(bundle.inputs.get(basePng), join(folder, basePng), 1, bundle.smooth)
   const heightGroundY = bundle.bakedShadow ? bundle.groundY : undefined
   const height = opaqueHeight(basePicture, heightGroundY) ?? (heightGroundY === undefined
     ? bundle.motions.get('기준그림')!.motion.frameHeight : heightGroundY + 1)

@@ -235,7 +235,7 @@ function EffectCanvas({ effect, sources, palettes, attacker, mapImage, scale, cl
     const trailAt: EffectDrawOptions['trailAt'] = (time) => {
       if (!figure || !motion) return null
       const { frameWidth, frameHeight, frameCount } = motion.sheet
-      return { actor: { bitmap: figure, frameWidth, frameHeight }, frame: Math.floor(time / 90) % frameCount,
+      return { actor: { bitmap: figure, frameWidth, frameHeight, display: motion.sheet.display }, frame: Math.floor(time / 90) % frameCount,
         x: Math.round((width - frameWidth) * (0.2 + 0.6 * Math.min(1, time / life))),
         y: (terrain ? origin.y : ground) - frameHeight, flip: false }
     }
@@ -279,7 +279,8 @@ function EffectCanvas({ effect, sources, palettes, attacker, mapImage, scale, cl
   }, [playing, draw, life])
 
   return <div className="pa-stage fx-effect-canvas">
-    <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width, height }} />
+    <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width, height,
+      imageRendering: motion?.sheet.display === 'smooth' || sheets.some(layer => layer.sheet.display === 'smooth') ? 'auto' : undefined }} />
     {mapImage === null && <span className="caption fx-effect-message" role="status">맵 그림 읽기 실패</span>}
   </div>
 }

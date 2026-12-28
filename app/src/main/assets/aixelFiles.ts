@@ -24,12 +24,12 @@ export function comparison(base: string | null, game: string | null, bundle: str
   return game === null && oldBundle === null ? 'bundle-added' : 'bundle-changed'
 }
 
-export function picture(bytes: Buffer | null | undefined, path: string, count: number | null) {
+export function picture(bytes: Buffer | null | undefined, path: string, count: number | null, smooth = false) {
   if (!bytes) return null
   try {
     const png = readImage(bytes, path)
     const frameCount = count && png.width % count === 0 ? count : 1
-    return { png, ref: { path, frameCount, frameWidth: png.width / frameCount, frameHeight: png.height } satisfies AixelImageRef }
+    return { png, ref: { path, ...(smooth && { smooth }), frameCount, frameWidth: png.width / frameCount, frameHeight: png.height } satisfies AixelImageRef }
   } catch { return null }
 }
 

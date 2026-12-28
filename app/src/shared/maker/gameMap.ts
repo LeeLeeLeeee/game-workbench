@@ -42,7 +42,7 @@ export interface GameMapRoom {
     pass: string[]
   }
   /** Its saved map-preview.png: `stamp` changes with the file, `at` and `size` say where it lies on the room. */
-  picture?: { stamp: string; at: Point; size: Point }
+  picture?: { display?: 'smooth'; stamp: string; at: Point; size: Point }
   problem?: string
 }
 

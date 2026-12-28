@@ -25,6 +25,8 @@ export type LaneSpot = keyof typeof LANE_ENDS
 export const onLane = (spot: LaneSpot, x: number): Partial<CombatScene> => ({ [spot]: clamp(Math.round(x), LANE_ENDS[spot][0], LANE_ENDS[spot][1]) })
 
 const WALL = 46
+const mapSheet = (map: CharacterView | null) => (map?.motions.find(({ name }) => name === 'map-preview') ?? map?.motions[0])?.sheet
+
 /** The picture shown for a prop, its anchor on the floor. */
 function propPicture(prop: CharacterView | null): { image: string; x: number; y: number; width: number; height: number } | null {
   const sheet = prop?.motions[0]?.sheet
@@ -33,15 +35,15 @@ function propPicture(prop: CharacterView | null): { image: string; x: number; y:
   return { image: sheet.image, x: -x, y: -y, width: sheet.frameWidth, height: sheet.frameHeight }
 }
 export const lanePictures = ({ map, prop }: Pick<StageLane, 'map' | 'prop'>): { map: string | null; prop: string | null } =>
-  ({ map: (map?.motions.find(({ name }) => name === 'map-preview') ?? map?.motions[0])?.sheet.image ?? null, prop: propPicture(prop)?.image ?? null })
+  ({ map: mapSheet(map)?.image ?? null, prop: propPicture(prop)?.image ?? null })
 
-export function drawLane(ctx: CanvasRenderingContext2D, scene: CombatScene, prop: CharacterView | null, images: { map: ImageBitmap | null; prop: ImageBitmap | null }, { zoom, home, floor, origin }: Camera): void {
+export function drawLane(ctx: CanvasRenderingContext2D, scene: CombatScene, { map, prop }: Pick<StageLane, 'map' | 'prop'>, images: { map: ImageBitmap | null; prop: ImageBitmap | null }, { zoom, home, floor, origin }: Camera): void {
   ctx.save()
   ctx.translate(home, floor)
   ctx.scale(zoom, zoom)
   ctx.translate(-origin, 0)
-  ctx.imageSmoothingEnabled = false
   if (images.map) {
+    ctx.imageSmoothingEnabled = mapSheet(map)?.display === 'smooth'
     const { width, height } = images.map, ratio = Math.min(COMBAT_WIDTH / width, 130 / height)
     ctx.globalAlpha = 0.65
     ctx.drawImage(images.map, (COMBAT_WIDTH - width * ratio) / 2, 8 - COMBAT_FLOOR, width * ratio, height * ratio)
@@ -49,6 +51,7 @@ export function drawLane(ctx: CanvasRenderingContext2D, scene: CombatScene, prop
   }
   ctx.fillStyle = '#5c6d80'
   ctx.fillRect(scene.wallX, -WALL, 3, WALL)
+  ctx.imageSmoothingEnabled = prop?.motions[0]?.sheet.display === 'smooth'
   const picture = propPicture(prop)
   if (picture && images.prop) ctx.drawImage(images.prop, scene.propX + picture.x, picture.y)
   ctx.restore()

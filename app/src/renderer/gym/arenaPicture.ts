@@ -10,7 +10,7 @@ import { findSkillMotion, type PlayBundle } from '../../shared/playAssets'
 import type { CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 import { feedbackFlash, feedbackShake } from '../../shared/screenFeel'
-import { useSheetBitmap } from '../assets/sprite'
+import { smoothSheet, useSheetBitmap } from '../assets/sprite'
 import { drawGround } from '../assets/character/stagePicture'
 import type { FightCamera, FightLook } from './fightCamera'
 import { drawStatus } from '../skills/stage/drawStatus'
@@ -63,8 +63,8 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
   const ready = !!(attackImage || idleImage) && (arena.targets.length === 0 || !!targetImage)
   /** Nothing is still being read. */
   const complete = !!attackImage && !!idleImage && (arena.targets.length === 0 || !!targetImage && targetImages.size >= targetSheets.size) && effectImages.size >= effectSheets.size
-  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete }),
-    [bundle, scene, arena, attacker, target, item, map, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete])
+  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete }),
+    [bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete])
 }
 
 /** From a figure's place to the left and top of its frame: half size with the frame's end at the place, or (`game`) the size the game draws it, with its feet there. */
@@ -123,7 +123,7 @@ export function openFight(ctx: CanvasRenderingContext2D, camera: Pick<FightCamer
 }
 
 /** The floor, its grid and what stands in the way. */
-export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, propImage }: ArenaPicture, marks?: ArenaMarks | null, boxes = false, room = false): void {
+export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, prop, propImage }: ArenaPicture, marks?: ArenaMarks | null, boxes = false, room = false): void {
   const annotations = marks?.ctx, overlay = marks?.overlay
   const data = map?.presentation?.kind === 'map' ? map.presentation.data : null
   if (data && !room) {
@@ -139,7 +139,12 @@ export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, pro
   if (!room) for (let y = 0; y <= ARENA_H; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ARENA_W, y); ctx.stroke() }
   for (const b of arena.obstacles) {
     ctx.fillStyle = b.kind === 'prop' ? '#584e68' : '#475460'; ctx.fillRect(b.x, b.y, b.width, b.height)
-    if (b.kind === 'prop' && propImage) ctx.drawImage(propImage, 0, 0, propImage.width, propImage.height, b.x - 6, b.y - 15, b.width + 12, b.height + 15)
+    if (b.kind === 'prop' && propImage && prop?.motions[0]) {
+      ctx.save()
+      smoothSheet(ctx, prop.motions[0].sheet)
+      ctx.drawImage(propImage, 0, 0, propImage.width, propImage.height, b.x - 6, b.y - 15, b.width + 12, b.height + 15)
+      ctx.restore()
+    }
     if (boxes && annotations && overlay) {
       const start = overlay.point(b), end = overlay.point({ x: b.x + b.width, y: b.y + b.height })
       annotations.strokeStyle = '#d4d4d5'; annotations.lineWidth = 1

@@ -3,6 +3,13 @@ import type { WeaponlessSheets } from '../../shared/contracts/assets'
 import type { PixelPos, SpriteSheet } from '../../shared/types'
 import type { HandFrame, WeaponPoint, WeaponPoseCell } from '../../shared/weapon'
 
+// Preserve the caller's pixel-art settings. Use inside save/restore when drawing a mixed scene.
+export function smoothSheet(ctx: CanvasRenderingContext2D, sheet: { display?: 'smooth' | 'pixel' }) {
+  if (sheet.display !== 'smooth') return
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+}
+
 const NONE: PixelPos[] = []
 
 export function dataUrlToBlob(url: string): Blob {
@@ -191,7 +198,7 @@ export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NO
   return (
     <canvas
       ref={ref}
-      style={{ display: 'block', flex: 'none', width, height, cursor: onPick ? 'crosshair' : undefined }}
+      style={{ display: 'block', flex: 'none', width, height, imageRendering: sheet.display === 'smooth' ? 'auto' : undefined, cursor: onPick ? 'crosshair' : undefined }}
       onClick={onPick && ((event) => {
         const rect = event.currentTarget.getBoundingClientRect()
         const x = Math.floor((event.clientX - rect.left) / scale) - pad

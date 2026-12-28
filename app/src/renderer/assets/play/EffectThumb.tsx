@@ -57,7 +57,7 @@ export function EffectThumb({ effect, sheet, layerImages, size = 116, animate = 
         ctx.fillRect(x, 22, 10, 24)
         return
       }
-      drawEffect(ctx, effect, age, origin, { seed: 7, scale: fit, flip: false, targetColors: [], sheets: bitmaps, castEnd })
+      drawEffect(ctx, effect, age, origin, { seed: 7, scale: fit, flip: false, targetColors: [], sheets: bitmaps, castEnd, thumbnail: true })
     }
     paint(still)
     if (!animate || life <= 0) return
@@ -72,5 +72,5 @@ export function EffectThumb({ effect, sheet, layerImages, size = 116, animate = 
     })
     return () => cancelAnimationFrame(frame)
   }, [effect, bitmaps, size, animate, loop, transparent])
-  return <canvas ref={ref} style={{ width: Math.floor(size / 58) * 58, height: Math.floor(size / 58) * 58, imageRendering: 'pixelated' }} aria-hidden="true" />
+  return <canvas ref={ref} style={{ width: Math.floor(size / 58) * 58, height: Math.floor(size / 58) * 58, imageRendering: effectLayers(effect).some(layer => layer.style === 'sheet' && layer.sheet.display === 'smooth') ? 'auto' : 'pixelated' }} aria-hidden="true" />
 }

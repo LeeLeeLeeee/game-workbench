@@ -760,7 +760,7 @@ export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, walls: Roo
   if (map.version !== 3) return { ground: hatched, raised: null }
   const frame = roomHeightImages(hatched, map, walls, sideSource)
   const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({
-    ...sprite({ image }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
+    ...sprite({ image, display: ground.display }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
   }))
   return { ground: frame.ground, raised }
 }
@@ -774,16 +774,22 @@ export function roomFrame(ground: RoomImage, map: RoomPlacement, sprites: Return
   return { ground: floor.ground, sprites: roomFrameSprites(sprites, floor.raised) }
 }
 
-export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSprites>) {
-  if (!sprites.length) return { image: ground, geometry: { size: [ground.width, ground.height] as Point, origin: [0, 0] as Point } }
+export function roomPreviewBounds(ground: RoomImage, sprites: ReturnType<typeof roomSprites>) {
   const left = Math.min(0, ...sprites.map((p) => p.x)), top = Math.min(0, ...sprites.map((p) => p.y))
   const width = Math.max(ground.width, ...sprites.map((p) => p.x + p.width)) - left
   const height = Math.max(ground.height, ...sprites.map((p) => p.y + p.height)) - top
+  return { size: [width, height] as Point, origin: [Math.abs(left), Math.abs(top)] as Point }
+}
+
+export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSprites>) {
+  const geometry = roomPreviewBounds(ground, sprites)
+  if (!sprites.length) return { image: ground, geometry }
+  const { size: [width, height], origin: [dx, dy] } = geometry
   const image = roomImage(width, height)
-  compositeRoomImage(image, ground, -left, -top)
+  compositeRoomImage(image, ground, dx, dy)
   for (const { prop, x, y, width, height } of sprites) {
     const sprite = scaleRoomSprite(prop.image, width, height, prop.display)
-    compositeRoomImage(image, sprite, x - left, y - top)
+    compositeRoomImage(image, sprite, x + dx, y + dy)
   }
-  return { image, geometry: { size: [width, height] as Point, origin: [Math.abs(left), Math.abs(top)] as Point } }
+  return { image, geometry }
 }

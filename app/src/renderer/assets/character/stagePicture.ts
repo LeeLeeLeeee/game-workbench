@@ -9,7 +9,7 @@ import { airCut, walkCut, walkPlace } from '../../../shared/stride'
 import { getsNowhere, isStuck, swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
 import { drawWarning } from '../../gym/skillExtras'
 import type { Art, CharacterArt } from './characterArt'
-import { drawEquipped } from '../sprite'
+import { smoothSheet, drawEquipped } from '../sprite'
 import { drawWeapon, type Weapon } from './weapon'
 import type { HandFrame } from '../../../shared/weapon'
 
@@ -180,6 +180,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: Ch
   ctx.scale(body.facing * scale, scale)
   ctx.globalAlpha = picture.alpha
   ctx.imageSmoothingEnabled = scale < 1
+  smoothSheet(ctx, motion.sheet)
   if (body.flashMs > 0) ctx.filter = 'brightness(1.3) sepia(1) saturate(6) hue-rotate(-40deg)'
   ctx.translate(-Math.floor(frameWidth / 2), -feet)
   const drawHeld = (): void => {

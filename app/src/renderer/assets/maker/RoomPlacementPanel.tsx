@@ -71,7 +71,8 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
     {soundShown && sound ? sound.list : <div className="room-palette-list">
       {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]} 없음</p>}
       {names[kind].map((name) => {
-        const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : kind === 'effect' ? room.effects?.[name] : room.items?.[name])?.image
+        const source = kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : kind === 'effect' ? room.effects?.[name] : room.items?.[name]
+        const image = source?.image
         const count = placed(name)
         const actor = kind === 'actor' ? room.actors[name] : undefined
         const newlyImported = count > 0 && newlyImportedActor(actor, savedAt, acknowledged?.[name])
@@ -87,7 +88,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
             event.dataTransfer.setData(roomAssetDrag, name)
             onSelect({ kind, name })
           }} onDragEnd={onDragEnd}>
-          {image && <RoomThumb display={kind === 'item' ? room.items?.[name]?.display : actor?.display} image={image} size={48} />}
+          {image && <RoomThumb display={source?.display} image={image} size={48} />}
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
             <span>{newlyImported && <><span className="room-chip">새로 가져옴</span>{' '}</>}{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
