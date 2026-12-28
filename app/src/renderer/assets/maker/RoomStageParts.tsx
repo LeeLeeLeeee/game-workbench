@@ -12,7 +12,7 @@ const SIDE = 350
  * inside its top for one that fills the stage. `size` is the bar's own, before any limit, and `heightAt` its height once
  * wrapped to a width, so where it goes never depends on where it was. `list`: the open list in the bottom right corner.
  */
-export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null, heightAt: (width: number) => number = () => size.height) {
+export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null, heightAt: (width: number) => number = () => size.height, compact = false) {
   const inside = (value: number, length: number, limit: number) => Math.max(4, Math.min(value, limit - length - 4))
   const open = list?.width && list.height ? list : null
   const full = bounds.height - 8
@@ -25,6 +25,7 @@ export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds
   function upright(end: number, scroll: boolean) {
     const maxWidth = end - 8, width = Math.min(size.width, maxWidth), wrapped = heightAt(width), left = middle(width, end)
     const gaps = [{ room: above - 4, over: true }, { room: bounds.height - 4 - below, over: false }]
+    if (compact) gaps.reverse()
     if (scroll) gaps.sort((a, b) => b.room - a.room)
     for (const { room, over } of gaps) {
       if (scroll ? room < 80 : room < wrapped) continue
@@ -36,6 +37,8 @@ export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds
   function beside(end: number) {
     const last = Math.min(before, end - 4)
     const sides = [{ room: Math.floor(end - 4 - after), right: true }, { room: Math.floor(last - 4), right: false }].sort((a, b) => b.room - a.room)
+    // A short inspector fits below the pick. When expanded, keep the centre of the room clear if both sides fit.
+    if (compact && sides[1].room >= size.width) sides.reverse()
     for (const { room, right } of sides) {
       if (room < Math.min(size.width, SIDE)) continue
       const width = Math.min(size.width, room), height = Math.min(heightAt(width), full)
@@ -69,7 +72,9 @@ export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
   const measure = () => {
     const popup = ref.current
     if (!popup) return
-    const card = popup.closest('.room-stage-shell')?.querySelector('.room-corner .room-card')?.getBoundingClientRect()
+    const compact = !!popup.querySelector('.room-quick')
+    // Placed below the pick, the short bar reaches the corner's buttons too, which lie over it.
+    const card = popup.closest('.room-stage-shell')?.querySelector(compact ? '.room-corner' : '.room-corner .room-card')?.getBoundingClientRect()
     const stage = popup.offsetParent?.getBoundingClientRect()
     const list = card && stage ? { x: card.x - stage.x, y: card.y - stage.y, width: card.width, height: card.height } : null
     const { maxWidth, maxHeight } = popup.style, scrolled = popup.scrollTop
@@ -78,7 +83,7 @@ export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
     const next = popupPlace(box, size, bounds, list, (width) => {
       popup.style.maxWidth = `${width}px`
       return popup.offsetHeight
-    })
+    }, compact)
     popup.style.maxWidth = maxWidth
     popup.style.maxHeight = maxHeight
     popup.scrollTop = scrolled

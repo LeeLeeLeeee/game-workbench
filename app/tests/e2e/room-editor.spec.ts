@@ -927,6 +927,7 @@ test('a click on the hero offers every hero of the game, and one undo takes back
     await roomCanvas().click({ position: { x: box!.x + box!.width / 2 - stage!.x, y: box!.y + box!.height / 2 - stage!.y } })
   }
   await pickHero()
+  await openDetail()
   const picked = room().getByRole('region', { name: '고른 것', exact: true })
   const choices = picked.getByRole('group', { name: '주인공', exact: true })
   await expect(choices.getByRole('button', { name: '옛 기사' })).toHaveAttribute('aria-pressed', 'true')
@@ -950,6 +951,7 @@ test('a click on the hero offers every hero of the game, and one undo takes back
   await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['knight'])
 
   await pickHero()
+  await openDetail()
   await picked.getByRole('button', { name: '이 방만' }).click()
   await pickFrom(choices, { label: '새 기사' })
   await expect.poll(() => heroes(sentDoodleRoom)).toEqual(['yard_keeper'])

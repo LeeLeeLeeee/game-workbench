@@ -73,7 +73,7 @@ import { RoomSun } from './RoomSun'
 import { joinSpawn, withActorTag } from './spawnEdit'
 import { putInto } from './propChangeEdit'
 import { RenameDialog } from './MakerActions'
-import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
+import { fighterBox, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
 import { afterTerrainPaint } from '../../../shared/maker/roomTerrainDetail'
 import { RoomPopup, RoomViewMenu, StageValue } from './RoomStageParts'
@@ -2890,12 +2890,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const box = selectedSprite && layerOpacity(selectedSprite.kind) > 0 && placementStageBox(selectedSprite)
       if (!box) return nowhere
       // The name over a character stays readable, and so do an enemy's handles and what a chest holds.
-      if (fighterPlain) {
-        const middle = box.x + box.width / 2
-        const left = Math.min(box.x, middle - FIGHTER_SPACE.left)
-        const right = Math.max(box.x + box.width, middle + FIGHTER_SPACE.right)
-        return { x: left, width: right - left, y: box.y - FIGHTER_SPACE.above, height: box.height + FIGHTER_SPACE.above + FIGHTER_SPACE.below }
-      }
+      if (fighterPlain) return fighterBox(box, stageView.width)
       const above = item.kind === 'effect' || (item.kind === 'prop' && map.props[item.index]?.change?.drop) ? 30 : item.kind === 'actor' && nameTags ? 22 : 0
       return { ...box, y: box.y - above, height: box.height + above }
     }

@@ -669,6 +669,7 @@ test('W183: the game ends at a door or with a boss, and the map, the room and on
     return [box.x + x * box.width / 480, box.y + y * box.height / 272]
   }
   await page.mouse.click(...await cell(300, 226))
+  await editor.getByRole('region', { name: '고른 것' }).getByRole('button', { name: '자세히' }).click()
   const ends = editor.getByRole('button', { name: '쓰러뜨리면 게임 끝' })
   await ends.click()
   await expect.poll(() => placement('room_2').actors[0].end).toBe(true)

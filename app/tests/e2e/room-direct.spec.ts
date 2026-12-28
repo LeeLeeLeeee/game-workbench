@@ -114,7 +114,19 @@ async function paint(from: [number, number], to: [number, number]) {
 }
 const undo = () => room().getByRole('button', { name: '되돌리기', exact: true }).click()
 
-test('W163 E4: 적 하나만 알아채는 거리를 바꾸면 그 적만 달라지고, 「원래대로」 한 번으로 돌아온다', async () => {
+test('공격이 없는 적은 자세히를 열기 전에 알리고, 덮치기를 켜면 알림을 거둔다', async () => {
+  setRoom(now => ({ ...now, actors: [knight(200, 0, 'enemy')] }))
+  await open()
+  await page.mouse.click(...await at(12, ground - 2))
+  const note = picked().getByText('공격 없음 · 안 쫓음')
+  await expect(note).toBeVisible()
+  await picked().getByRole('button', { name: '예고하고 덮치기' }).click()
+  await expect(note).toHaveCount(0)
+})
+
+test('W163 E4: 적 하나만 알아채는 거리를 바꾸면 그 적만 달라지고, 「알아채는 거리 되돌리기」 한 번으로 돌아온다', async () => {
+  // Only a character with an attack has a sight handle.
+  writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { knight: { attacks: [{ skill: 'slash', to: 2 }] } } }))
   setRoom((now) => ({ ...now, actors: [knight(200, 0, 'enemy'), knight(400, 1, 'enemy')] }))
   const before = saved()
   await open()
@@ -132,7 +144,10 @@ test('W163 E4: 적 하나만 알아채는 거리를 바꾸면 그 적만 달라�
   await expect(sight).toBeVisible()
   await expect(room().locator('.room-fighter [data-own]')).toHaveCount(0)
   await page.mouse.click(...await at(12, ground - 2))
-  await room().getByRole('button', { name: '원래대로', exact: true }).click()
+  await expect(picked().getByRole('button', { name: '예고하고 덮치기' })).toHaveAttribute('title', '끄면 캐릭터의 원래 공격을 씁니다')
+  await expect(picked().getByRole('button', { name: '알아채는 거리 되돌리기' })).toHaveCount(0)
+  await picked().getByRole('button', { name: '자세히' }).click()
+  await room().getByRole('button', { name: '알아채는 거리 되돌리기', exact: true }).click()
   await expect.poll(() => saved().actors).toEqual(before.actors)
   await expect(room().locator('.room-fighter [data-own]')).toHaveCount(0)
 })

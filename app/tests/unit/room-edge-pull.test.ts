@@ -13,6 +13,7 @@ import type { RoomPlacement } from '../../src/shared/maker/room'
 import type { MapSettings } from '../../src/shared/maker/map'
 import { registeredRoomGround } from '../../src/shared/maker/roomGround'
 import { popupPlace } from '../../src/renderer/assets/maker/RoomStageParts'
+import { fighterBox } from '../../src/renderer/assets/maker/RoomFighterControls'
 import { RoomResizeNotice } from '../../src/renderer/assets/maker/RoomResizeDialog'
 import { copyRoomExample, placementPath, readPlacement } from '../fixtures/rooms'
 
@@ -199,6 +200,42 @@ describe('the record of a pull', () => {
     if (reads) expect(read().placement.resizeChanges).toEqual([{ split: [line, 6], added: [1, 0] }])
     else expect(read).toThrow('방 크기를 바꾼 기록을 읽을 수 없습니다.')
   })
+})
+
+it('keeps the short controls below the fighter and puts details outside the health and speed handles', () => {
+  const stage = { width: 1432, height: 607 }
+  const left = { x: 404, y: 215, width: 218, height: 140 }
+  const right = { ...left, x: stage.width - left.x - left.width }
+  const quick = { width: 296, height: 88 }, details = { width: 344, height: 530 }
+  const place = (box: typeof left, size: typeof quick) => popupPlace(box, size, stage, null, undefined, true)
+  expect(place(left, quick).top).toBeGreaterThan(left.y + left.height)
+  expect(place(left, details).left + details.width).toBeLessThan(left.x)
+  expect(place(right, details).left).toBeGreaterThan(right.x + right.width)
+  const atEdge = { ...left, x: 2 }
+  expect(place(atEdge, details).left).toBeGreaterThan(atEdge.x + atEdge.width)
+})
+
+it('leaves an enemy, its health and speed numbers and the corner buttons uncovered anywhere in the room, up to 4x', () => {
+  type Box = { x: number; y: number; width: number; height: number }
+  const meet = (a: Box, b: Box) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+  const covered: string[] = []
+  for (const stage of [{ width: 1432, height: 607 }, { width: 1272, height: 479 }]) {
+    const corner = { x: stage.width - 172, y: stage.height - 40, width: 160, height: 28 }
+    for (const sprite of [40, 160]) for (const hp of [40, 140]) for (const size of [{ width: 296, height: 88 }, { width: 344, height: 530 }]) {
+      for (let x = 0; x <= stage.width - sprite; x += 8) for (let y = 0; y <= stage.height - sprite; y += 8) {
+        const box = { x, y, width: sprite, height: sprite }, middle = x + sprite / 2
+        // Where RoomFighterControls draws the numbers.
+        const health = { x: Math.max(4, Math.min(middle - hp / 2, stage.width - hp - 60)) + hp + 10, y: Math.max(6, y - 20) - 5, width: 50, height: 22 }
+        const speed = { x: Math.max(4, Math.min(middle, stage.width - 90)), y: Math.min(y + sprite + 6, stage.height - 40) + 20, width: 84, height: 22 }
+        const { left, top, maxWidth, maxHeight } = popupPlace(fighterBox(box, stage.width), size, stage, corner, undefined, true)
+        const popup = { x: left, y: top, width: Math.min(size.width, maxWidth), height: Math.min(size.height, maxHeight) }
+        for (const [name, part] of Object.entries({ box, health, speed, corner })) {
+          if (meet(popup, part)) covered.push(`${name} · ${stage.width} · ${sprite}px at ${x},${y} · ${size.height}`)
+        }
+      }
+    }
+  }
+  expect(covered).toEqual([])
 })
 
 it('keeps the buttons of what is picked clear of the open list', () => {

@@ -30,6 +30,14 @@ const HP_WIDTH = 140
 /** Reserve the speed label and the HP bar with its number on the right. */
 export const FIGHTER_SPACE = { above: 30, below: 50, left: 90, right: HP_WIDTH / 2 + 60 } as const
 
+/** What a bar beside an enemy keeps clear. At the edge of the stage its HP bar moves inward, away from the enemy. */
+export function fighterBox(box: StageBox, stageWidth: number): StageBox {
+  const middle = box.x + box.width / 2, hpRoom = HP_WIDTH + 60
+  const left = Math.min(box.x, middle - FIGHTER_SPACE.left, stageWidth - hpRoom)
+  const right = Math.max(box.x + box.width, middle + FIGHTER_SPACE.right, 4 + hpRoom)
+  return { x: left, width: right - left, y: box.y - FIGHTER_SPACE.above, height: box.height + FIGHTER_SPACE.above + FIGHTER_SPACE.below }
+}
+
 /** The character screen's handles on one enemy in the room. What is its own is orange. */
 export function RoomFighterControls({ override, plain, lunge, box, foot, left, bounds, zoom, axes, side, disabled, onChange }: {
   override: FighterValues | undefined; plain: FighterPlain; lunge: boolean; box: StageBox; foot: StageBox
