@@ -1,4 +1,4 @@
-import type { RoomPlacement, RoomSnapshot, roomSprites } from './room'
+import { roomActorFoot, type RoomPlacement, type RoomSnapshot, type roomSprites } from './room'
 import { roomImage, type RoomImage } from './roomGround'
 
 // Match character_shadow.gd and map.gd. Measure each source picture once, even while dragging a group.
@@ -31,7 +31,41 @@ function measured(image: RoomImage) {
 
 const actorRadius = (feet: number) => Math.max(4, Math.round(feet * 0.6))
 
-/** The same width even when shadows are hidden. */
+// A lantern may reach the floor too. Keep only the nearest painted run on each side of the pivot.
+function smoothRadius(image: RoomImage, cx: number, cy: number) {
+  const { end, height, feet, width } = measured(image)
+  const depth = Math.max(0, end - cy)
+  const band = Math.ceil(height / 20)
+  const fallback = actorRadius(feet)
+  const old = { rx: fallback, ry: Math.max(2, Math.round(fallback * 0.28)) }
+  if (cy - end > band || depth > height / 4) return old
+  const top = Math.max(end - height, end - depth - band)
+  function edge(start: number, step: number) {
+    let last = -1
+    for (let x = start; x >= 0 && x < image.width; x += step) {
+      let y = top
+      while (y < end && image.data[(y * image.width + x) * 4 + 3] < 64) y++
+      if (y === end && last !== -1) break
+      if (y < end) last = x
+    }
+    return last
+  }
+  const left = edge(cx - 1, -1), right = edge(cx, 1)
+  if (left < 0 || right < 0 || right - left + 1 >= width) return old
+  const rx = actorRadius((right - left + 1) * 1.2)
+  return { rx, ry: Math.max(2, Math.round(rx * 0.28), Math.round(depth * 1.4)) }
+}
+
+const smoothFeet = new WeakMap<RoomImage, { cx: number; cy: number; rx: number; ry: number }>()
+export function smoothShadowRadius(image: RoomImage, cx: number, cy: number) {
+  const saved = smoothFeet.get(image)
+  if (saved && saved.cx === cx && saved.cy === cy) return saved
+  const radius = { cx, cy, ...smoothRadius(image, Math.trunc(cx), Math.trunc(cy)) }
+  smoothFeet.set(image, radius)
+  return radius
+}
+
+/** Collision and route widths still use the original lower quarter, even with shadows hidden. */
 export function actorShadowWidth(image: RoomImage, scale: number) {
   return Math.round(2 * actorRadius(measured(image).feet) * scale)
 }
@@ -102,10 +136,11 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     floor = row * tile
     if (row === map.size[1] || (prop && floor !== y)) return null
   }
-  const rx = actor ? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
-  const ry = Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
-  const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
   const smooth = person?.display === 'smooth'
+  const radius = smooth ? smoothShadowRadius(person.image, ...roomActorFoot(map, map.actors[index].asset, person.anchor)) : null
+  const rx = actor ? radius?.rx ?? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
+  const ry = radius?.ry ?? Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
+  const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
   if (map.view === 'side' && map.footShadows) {
     const left = Math.round(x) - w
     const image = roomImage(2 * w, h)

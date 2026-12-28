@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { scaleRoomSprite } from '../../src/shared/maker/roomLight'
-import { roomFootShadow } from '../../src/shared/maker/roomFootShadow'
+import { actorShadowWidth, roomFootShadow } from '../../src/shared/maker/roomFootShadow'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomSprites, type RoomSnapshot } from '../../src/shared/maker/room'
 
@@ -97,4 +97,39 @@ it.each(['side', 'top-down', 'quarter'] as const)('matches the runtime ellipse a
     .toEqual([102, 102, 102, 102, 102, 102, 102, 97, 58, 7])
   map.actors[0].scale = 2
   expect(shade('actor')!.width).toBe(40)
+})
+
+it('measures separated smooth feet without the lantern, keeping the old collision width and prop mask', () => {
+  const { map, room, shade } = sample('quarter', 80, 100)
+  const hero = room.actors.hero
+  hero.anchor = [40, 94]
+  const { data } = hero.image
+  for (let y = 75; y < 100; y++) {
+    data.fill(0, y * 320, (y + 1) * 320)
+    for (const [l, r] of [[26, 35], [45, 54], [62, 76]]) data.fill(255, y * 320 + l * 4, y * 320 + r * 4)
+  }
+  const prop = shade('prop')!
+  const dot = shade('actor')!
+  expect(dot.width).toBe(60)
+  hero.display = 'smooth'
+  expect(shade('actor')).toMatchObject({ width: 40, height: 16 })
+  expect(actorShadowWidth(hero.image, 1)).toBe(dot.width)
+  expect(shade('prop')).toEqual(prop)
+  map.feet.hero = [40, 100]
+  expect(shade('actor')).toMatchObject({ width: 40, height: 12 })
+  hero.display = undefined
+  expect(shade('actor')).toEqual(dot)
+})
+
+it.each(['one foot', 'skirt', 'floating', 'empty'])('keeps the old dimensions without clear feet (%s)', pose => {
+  const { room, shade } = sample('top-down', 80, 100)
+  const hero = room.actors.hero
+  hero.anchor = [40, 100]
+  const { data } = hero.image
+  if (pose === 'one foot') for (let y = 80; y < 100; y++) data.fill(0, y * 320, y * 320 + 45 * 4)
+  if (pose === 'floating') data.fill(0, 90 * 320)
+  if (pose === 'empty') data.fill(0)
+  const old = shade('actor')!
+  hero.display = 'smooth'
+  expect(shade('actor')).toMatchObject({ width: old.width, height: old.height })
 })

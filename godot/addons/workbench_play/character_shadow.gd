@@ -1,12 +1,12 @@
 extends Node2D
-## The shadow a person turned on for a character (character_settings.gd shadow): a flat ellipse behind its picture, as
-## wide as the lowest quarter of the painted body asks for. In a side room it stays on the floor below one in the air.
+## Measure the shadow once on the standing pose. In a side room it stays on the floor during jumps.
 
 const COLOR := Color(0, 0, 0, 0.4)
 const WIDTH := 0.6 # Half the shadow's width for each painted pixel of the feet's.
 const FLAT := 0.28
 
 var radius := Vector2(4, 2)
+var collision_radius: Vector2
 var _room: Node2D
 var _clip := false
 var _surface: Texture2D
@@ -18,7 +18,15 @@ func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false) -> v
 	name = "Shadow"
 	show_behind_parent = true
 	_room = room
-	radius = foot_radius(picture)
+	var image := image_of(picture)
+	var body := image.get_used_rect()
+	collision_radius = _lower_quarter(image, body)
+	radius = collision_radius
+	if smooth:
+		var anchor := Vector2i(-picture.offset)
+		if picture.flip_h:
+			anchor.x = image.get_width() - anchor.x
+		radius = _smooth_radius(image, body, anchor, collision_radius)
 	picture.add_child(self)
 	if smooth:
 		_smooth = _ellipse(Vector2i((radius * picture.scale.abs()).round()).maxi(1), _clip)
@@ -47,11 +55,41 @@ static func _ellipse(r: Vector2i, lower_only: bool) -> Image:
 
 static func foot_radius(picture: Sprite2D) -> Vector2:
 	var image := image_of(picture)
-	var body := image.get_used_rect()
+	return _lower_quarter(image, image.get_used_rect())
+
+static func _lower_quarter(image: Image, body: Rect2i) -> Vector2:
 	var feet := ceili(body.size.y / 4.0)
 	var width := image.get_region(Rect2i(0, body.end.y - feet, image.get_width(), feet)).get_used_rect().size.x
 	var half := maxf(4.0, roundf(width * WIDTH))
 	return Vector2(half, maxf(2.0, roundf(half * FLAT)))
+
+# As in roomFootShadow.ts, stop at the first gap beyond each foot to leave out hanging props.
+static func _edge(image: Image, top: int, end: int, start: int, step: int) -> int:
+	var last := -1
+	var x := start
+	while x >= 0 and x < image.get_width():
+		var y := top
+		while y < end and image.get_pixel(x, y).a8 < 64:
+			y += 1
+		if y == end and last != -1:
+			break
+		if y < end:
+			last = x
+		x += step
+	return last
+
+static func _smooth_radius(image: Image, body: Rect2i, anchor: Vector2i, fallback: Vector2) -> Vector2:
+	var depth := maxi(0, body.end.y - anchor.y)
+	var band := ceili(body.size.y / 20.0)
+	if anchor.y - body.end.y > band or depth > body.size.y / 4.0:
+		return fallback
+	var top := maxi(body.position.y, body.end.y - depth - band)
+	var left := _edge(image, top, body.end.y, anchor.x - 1, -1)
+	var right := _edge(image, top, body.end.y, anchor.x, 1)
+	if left < 0 or right < 0 or right - left + 1 >= body.size.x:
+		return fallback
+	var half := maxf(4.0, roundf((right - left + 1) * WIDTH * 1.2))
+	return Vector2(half, maxf(maxf(2.0, roundf(half * FLAT)), roundf(depth * 1.4)))
 
 ## The cut a character's picture shows.
 static func image_of(picture: Sprite2D) -> Image:

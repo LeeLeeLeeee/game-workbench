@@ -4,6 +4,7 @@ import { boxForBody, paintedBounds, paintedReach } from '../../../shared/skillSt
 import { defaultHitFrame } from '../../../shared/playAssets'
 import { motionMs } from '../../../shared/characterStage'
 import { isBasePicture } from '../../../shared/animation'
+import { smoothShadowRadius } from '../../../shared/maker/roomFootShadow'
 import { idleMotion } from '../../../shared/motionUse'
 import type { CharacterView, MotionView } from '../../../shared/types'
 import { itemHandFrame, type ItemHold } from '../../../shared/weapon'
@@ -31,10 +32,17 @@ export interface CharacterArt {
   shadow: { rx: number; ry: number }
 }
 
-/** The same ellipse the game draws: from how wide the lowest quarter of the base picture is painted. */
+/** The same ellipse the game draws: measure the standing pose once, before switching motions. */
 function shadowOf(base: Art, scale: number): CharacterArt['shadow'] {
   const { box, bitmap, motion } = base
   const data = readPixels(bitmap)
+  if (data && motion.sheet.display === 'smooth') {
+    const { frameWidth: width, frameHeight: height } = motion.sheet
+    const first = new Uint8Array(width * height * 4)
+    for (let y = 0; y < height; y++) first.set(data.subarray(y * bitmap.width * 4, (y * bitmap.width + width) * 4), y * width * 4)
+    const { rx, ry } = smoothShadowRadius({ width, height, data: first }, Math.floor(width / 2), base.feet)
+    return { rx: Math.max(1, Math.round(rx * scale)), ry: Math.max(1, Math.round(ry * scale)) }
+  }
   let left = Infinity, right = -Infinity
   for (let y = Math.floor(box.y1 - (box.y1 - box.y0) / 4); data && y < box.y1; y++) {
     for (let x = 0; x < motion.sheet.frameWidth; x++) {
@@ -78,10 +86,12 @@ async function artOf(view: CharacterView): Promise<CharacterArt | null> {
   const standing = basePicture(view.motions) ?? idleMotion(view.motions) ?? view.motions[0]
   const base = list.find(({ motion }) => motion === standing) ?? list[0]
   if (!base) return null
+  const idle = idleMotion(view.motions, view.directions, view.directions?.base)
+  const shadowPose = base.motion.sheet.display === 'smooth' ? list.find(({ motion }) => motion === idle) ?? base : base
   const scale = view.gameScale ?? 1
   const half = Math.max(...list.map(({ motion, box }) => Math.max(motion.sheet.frameWidth / 2 - box.x0, box.x1 - motion.sheet.frameWidth / 2)))
   return { view, scale, base, all: new Map(list.map((item) => [item.motion.name, item])),
-    tall: Math.max(8, base.feet - base.box.y0) * scale, half: half * scale, shadow: shadowOf(base, scale) }
+    tall: Math.max(8, base.feet - base.box.y0) * scale, half: half * scale, shadow: shadowOf(shadowPose, scale) }
 }
 
 /** The pictures of the hands on a body, by name. */

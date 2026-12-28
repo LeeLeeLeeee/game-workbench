@@ -57,6 +57,7 @@ it('fills the window with a wide side room at both window sizes and lets top-dow
     expect(output).toContain('SIDE_ROOM [true,true]')
     expect(output).toContain('SIDE_EMPTY [true,true]')
     expect(output).toContain('TOP_DOWN_WALK true')
+    expect(output).toContain('SMOOTH_FEET true')
     expect(output).toContain('ACTOR_DEFAULT_FEET true')
     expect(output).toContain('ACTOR_ROOM_FEET true')
     expect(output).toContain('SIDE_WITHOUT_SHADOWS true')
