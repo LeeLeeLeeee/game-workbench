@@ -299,8 +299,8 @@ test('「새 스킬」은 주인공의 무대를 열고, 그림 살피기에서 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('main', { name: '스킬·이펙트 목록' }).getByRole('button', { name: '새 스킬', exact: true }).click()
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
-  await stage().getByRole('button', { name: '새 스킬' }).click()
-  await page.getByRole('dialog', { name: '새 스킬로 쓸 동작' }).getByRole('button', { name: '구르기' }).click()
+  const motions = page.getByRole('dialog', { name: '새 스킬로 쓸 동작' })
+  await motions.getByRole('button', { name: '구르기' }).click()
   await expect.poll(() => skillFiles().some(({ motion }) => motion === '구르기')).toBe(true)
 
   await stage().getByRole('button', { name: '더 보기', exact: true }).click()
@@ -309,6 +309,9 @@ test('「새 스킬」은 주인공의 무대를 열고, 그림 살피기에서 
   await expect(inspect).toBeVisible()
   await inspect.getByRole('button', { name: '캐릭터 무대', exact: true }).click()
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
+  // The menu opens for the press that asked for it, not each time the stage is shown again.
+  await expect(button(/^체력 \d+, 끌어서 바꾸기$/)).toBeVisible()
+  await expect(motions).toHaveCount(0)
 })
 
 test('코드가 정하는 게임이면 정한 값이 나오지 않을 수 있다고 알리고, 앱이 만든 방으로 시작하면 알리지 않는다', async () => {

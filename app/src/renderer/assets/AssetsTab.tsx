@@ -55,7 +55,7 @@ interface AssetsTabProps {
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
-  newSkill?: boolean
+  newSkill?: { current: boolean }
   rememberSelection?: boolean
   onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void
@@ -168,7 +168,7 @@ export function AssetsTab({ gameId, rememberSelection = true, newSkill, initialC
     motions={character.motions.filter(m => !m.unregistered)} />, character.displayName || character.name,
     <Button onClick={() => setInspected({ name: character.name, motion: '기준그림', frame: 0 })}>그림 살피기</Button>)
   const isStage = isCharacter(character) && character.motions.some((motion) => !motion.unregistered)
-  if (isStage && !inspected && !(registrationMigrated && character.name === initialCharacter)) return <CharacterScreen newSkill={newSkill && initialCharacter === character.name} key={JSON.stringify([gameId, character.name])} gameId={gameId}
+  if (isStage && !inspected && !(registrationMigrated && character.name === initialCharacter)) return <CharacterScreen newSkill={initialCharacter === character.name ? newSkill : undefined} key={JSON.stringify([gameId, character.name])} gameId={gameId}
     character={character} characters={list.characters} backLabel={backLabel} onBack={onLibrary} onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
     onInspect={(motion) => setInspected({ name: character.name, motion: motion ?? '', frame: 0 })} onShow={onShowCharacter ?? setSelected} onOpenSkill={onOpenSkill && ((id) => onOpenSkill(id, character.name))}
     onRequestMotion={onRequestMotion} onAixelImport={onAixelImport && ((assetId) => onAixelImport(assetId))} onMigration={onMigration}

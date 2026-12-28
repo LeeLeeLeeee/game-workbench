@@ -25,7 +25,8 @@ export type AssetsRoute =
   | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; fromTodo?: true; fromCheck?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: InitialRoomTool; roomList?: true }
-  | { view: 'registered'; name: string; newSkill?: boolean; location: AssetLocation | null; completion?: 'migration'; fromCheck?: true; fromRoom?: RoomAssetContext; initialRoomTool?: InitialRoomTool; roomList?: true }
+  /** `newSkill`: opens the motions for a new skill once; the stage clears it. */
+  | { view: 'registered'; name: string; newSkill?: { current: boolean }; location: AssetLocation | null; completion?: 'migration'; fromCheck?: true; fromRoom?: RoomAssetContext; initialRoomTool?: InitialRoomTool; roomList?: true }
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
   /** aixel에서 가져오기: `returnTo` is the screen it was opened from. */

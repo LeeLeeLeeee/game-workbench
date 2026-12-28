@@ -69,10 +69,13 @@ export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number, dir: D
   // A trailing leg can move farther than the fist. Only measure the attacking side.
   const facing = horizontal(dir) ? Math.sign(Math.cos(angles[dir] * Math.PI / 180)) : 0
   const behind = (j: number) => (j % width + 0.5 - width / 2) * facing < 0
-  let far = 0
+  let far = 0, back = 0, head = height
   for (let j = 0; j < width * height; j++) {
-    if (data[j * 4 + 3] < 128 || behind(j)) continue
-    far = Math.max(far, distance[j + 2 * Math.floor(j / width) + stride + 1])
+    if (data[j * 4 + 3] < 128) continue
+    const row = Math.floor(j / width), d = distance[j + 2 * row + stride + 1]
+    head = Math.min(head, row)
+    if (behind(j)) back = Math.max(back, d)
+    else far = Math.max(far, d)
   }
   if (!Number.isFinite(far) || far < 4) return
   // One connected tip, so an isolated moving foot or stray pixel doesn't enlarge the box.
@@ -108,6 +111,8 @@ export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number, dir: D
     bounds = { left: l, right: r, top: t, bottom: b }
   }
   if (!bounds) return
+  // A weapon swung behind or overhead leaves only the stepping foot in front. That foot is not the strike.
+  if (back > far * 2 && bounds.top - feet > (head - feet) / 4) return
   let { left, right, top, bottom } = bounds
   if (side) {
     // The distance mask locates the end, but can clip a glove. Trace its soft edges

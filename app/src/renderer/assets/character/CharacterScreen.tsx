@@ -137,7 +137,7 @@ function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettin
  * with it is set by dragging on that picture. Its frames, checks and colours are in 「그림 살피기」 (AssetSheet).
  */
 export function CharacterScreen({ newSkill, gameId, character, characters, backLabel, onBack, onCharacter, onReload, onInspect, onShow, onOpenSkill, onRequestMotion, onAixelImport, onMigration, onGym }: {
-  newSkill?: boolean
+  newSkill?: { current: boolean }
   gameId: string; character: CharacterView; characters: readonly CharacterRow[]; backLabel: string; onBack: () => void
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
@@ -951,11 +951,10 @@ export function CharacterScreen({ newSkill, gameId, character, characters, backL
       onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
       <MotionThumb art={skill && art?.all.get(skill.motion)} width={56} height={40} /><b>{skill?.name ?? '없는 스킬'}</b></button>
   }
-  const requestedSkill = useRef(newSkill)
   const newButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!requestedSkill.current || !newButton.current || !save.game || !plays || !art) return
-    requestedSkill.current = false
+    if (!newSkill?.current || !newButton.current || !save.game || !plays || !art) return
+    newSkill.current = false
     pressNew(newButton.current)
   })
   const skillHint = (id: string): string => {

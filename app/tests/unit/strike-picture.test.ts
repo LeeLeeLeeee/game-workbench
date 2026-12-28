@@ -58,6 +58,25 @@ it('covers the connected side-view glove up to its soft edge, without adding the
   expect(weaponTip(punch, idle, 1, 'e', true)).toEqual({ left: 8, right: 16, top: -10, bottom: -3 })
 })
 
+it('does not take the stepping foot for the strike when the weapon is behind', () => {
+  const body = [34, 20, 46, 60]
+  const draw = (...rects: number[][]) => {
+    const data = new Uint8Array(80 * 60 * 4)
+    for (const [l, t, r, b] of rects) for (let y = t; y < b; y++) for (let x = l; x < r; x++) data[(y * 80 + x) * 4 + 3] = 255
+    return { width: 80, height: 60, data, feet: 60 }
+  }
+  const idle = draw(body), foot = [46, 54, 53, 60]
+  expect(weaponTip(draw(body, foot, [8, 28, 34, 36]), idle, 1)).toBeUndefined()
+  expect(weaponTip(draw(body, foot, [24, 2, 38, 14]), idle, 1)).toBeUndefined()
+  // A kick, a body slam and a punch keep their box, also with a leg trailing farther behind.
+  const leg = [18, 54, 34, 60]
+  expect(weaponTip(draw(body, leg, [46, 40, 64, 48]), idle, 1)).toMatchObject({ right: 24, top: -20 })
+  expect(weaponTip(draw(leg, [34, 24, 60, 60]), idle, 1)).toMatchObject({ right: 20, top: -36 })
+  expect(weaponTip(draw(body, leg, [46, 32, 60, 40]), idle, 1)).toMatchObject({ right: 20, top: -28 })
+  // Both hands slammed down at the same distance are still the strike.
+  expect(weaponTip(draw(body, [20, 52, 34, 60], [46, 52, 59, 60]), idle, 1)).toMatchObject({ right: 19, top: -8 })
+})
+
 it('seeds new attacks from both side pictures, not the right edge of the front picture', () => {
   const badge = { text: '', tier: 'done' } as const
   const motion = (name: string, dir?: MotionView['dir']): MotionView => ({

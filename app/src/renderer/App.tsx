@@ -264,7 +264,7 @@ export function App() {
     : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
   const toCharacter = (name: string, newSkill = false): void => {
-    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null, newSkill } }))
+    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null, ...(newSkill && { newSkill: { current: true } }) } }))
     setTab('assets')
   }
   const onRequestMotion = (character: string, motion: string): void => {
