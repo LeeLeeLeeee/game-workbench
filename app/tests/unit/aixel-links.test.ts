@@ -77,6 +77,14 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); rmSync(root, { recursive: true, force: true }) })
 
+it('opens the tab with a first delivery unless another tab was requested', () => {
+  const first = library('first'), second = library('second')
+  link(first, second)
+  send(second)
+  expect(readLibraryView(game(), { gameId: 'g' })).toMatchObject({ library: second, links: [{ updates: 0 }, { updates: 1 }] })
+  expect(readLibraryView(game(), { gameId: 'g' }, first)).toMatchObject({ library: first })
+})
+
 describe('one linked library, as before several could be linked', () => {
   it('lists and imports bundles that carry the ID their library had before library.json was made again', async () => {
     const folder = library('dot')

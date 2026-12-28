@@ -1297,13 +1297,14 @@ function roomDesign(game: string, name: string, placement: RoomPlacement) {
   return { image, canvas, box: { x, y, w, h } }
 }
 
-function nearestPng(image: RoomImage, { x, y, w, h }: { x: number; y: number; w: number; h: number }, width: number, height: number): Buffer {
+function nearestPng(image: RoomImage, { x, y, w, h }: { x: number; y: number; w: number; h: number }, width: number, height: number, minAlpha: number): Buffer {
   const scaled = new PNG({ width, height })
   for (let py = 0; py < height; py++) {
     const sy = y + Math.floor((py + 0.5) * h / height)
     for (let px = 0; px < width; px++) {
       const sx = x + Math.floor((px + 0.5) * w / width)
       const index = (sy * image.width + sx) * 4
+      if (image.data[index + 3] < minAlpha) continue
       scaled.data.set(image.data.subarray(index, index + 4), (py * width + px) * 4)
     }
   }
@@ -1312,7 +1313,7 @@ function nearestPng(image: RoomImage, { x, y, w, h }: { x: number; y: number; w:
 
 function designRoomPicture(game: string, name: string, placement: RoomPlacement): Buffer {
   const { image, box, canvas } = roomDesign(game, name, placement)
-  return nearestPng(image, box, ...canvas)
+  return nearestPng(image, box, ...canvas, placement.view === 'quarter' ? 64 : 0)
 }
 
 /** The whole design, placed so that the part the floor was drawn from lies on the floor. */
@@ -1323,7 +1324,7 @@ function conceptRoomPicture(game: string, name: string, placement: RoomPlacement
   const grown = fit < 1 ? { width: Math.round(image.width / fit), height: Math.round(image.height / fit) } : image
   if (Math.max(grown.width, grown.height) > DISPLAY_EDGE || fit > MAX_RESOLUTION) throw new Error('디자인 그림과 방의 크기 차이가 너무 커서 전체를 놓을 수 없습니다.')
   const at: Point = [Math.round(-box.x / fit) || 0, Math.round(height / 2 - (box.y + box.h / 2) / fit) || 0]
-  return { bytes: nearestPng(image, { x: 0, y: 0, w: image.width, h: image.height }, grown.width, grown.height), at, resolution: Math.max(1, fit) }
+  return { bytes: nearestPng(image, { x: 0, y: 0, w: image.width, h: image.height }, grown.width, grown.height, placement.view === 'quarter' ? 64 : 0), at, resolution: Math.max(1, fit) }
 }
 
 /** A prop's flowing layers as a room picture, with a still one for when the layers cannot be read. */

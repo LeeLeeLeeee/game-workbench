@@ -1,3 +1,4 @@
+import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { blocking } from './RoomPropBlocks'
 import { StandinHero } from './StandinHero'
 import { FIGHTER_DEFAULTS } from '../../../shared/characterSettings'
@@ -138,7 +139,12 @@ function PropChangeBar({ now, states, room, disabled, change, preview }: {
 }
 
 /** When it changes, and whether what is in it is a key. */
-function PropChangeDetail({ now, disabled, change }: { now: PropChange; disabled: boolean; change: (next: PropChange) => void }) {
+function PropChangeDetail({ now, map, prop, room, disabled, change }: {
+  now: PropChange; map: RoomPlacement; prop: RoomPlacement['props'][number]; room: RoomSnapshot
+  disabled: boolean; change: (next: PropChange) => void
+}) {
+  const [w, h] = placedFootprint(prop, room.props[prop.name]?.footprint)
+  const painted = map.passEdits.some(({ x, y }) => x >= prop.x && x < prop.x + w && y >= prop.y && y < prop.y + h)
   const drop = now.drop
   return <>
     <dt>바뀌는 때</dt>
@@ -149,6 +155,19 @@ function PropChangeDetail({ now, disabled, change }: { now: PropChange; disabled
       </span>
       {changeBy(now) === 'hit' && <StageValue label="맞는 횟수" value={now.hp ?? 1} text={`${now.hp ?? 1}번 맞으면`} disabled={disabled}
         onChange={(value) => change(withHits(now, value))} />}
+    </dd>
+    <dt>바뀐 뒤 통행</dt>
+    <dd className="room-choices">
+      <select aria-label="바뀐 뒤 통행" disabled={disabled} value={now.pass ?? ''} onChange={event => {
+        const { pass: _, ...rest } = now
+        const pass = event.currentTarget.value as MapPass | ''
+        change(pass ? { ...rest, pass } : rest)
+      }}>
+        <option value="">{now.to === 'broken' ? '기본 · 다닐 수 있음' : '기본 · 그대로'}</option>
+        {(Object.keys(passes) as MapPass[]).filter(pass => map.view === 'side' || pass !== 'platform')
+          .map(pass => <option key={pass} value={pass}>{passes[pass]}</option>)}
+      </select>
+      {painted && <span className="room-tool-hint">직접 칠한 칸은 그 통행이 우선합니다.</span>}
     </dd>
     {drop && <><dt>안에 든 것</dt>
       <dd><Button aria-pressed={drop.role === 'key'} disabled={disabled}
@@ -281,7 +300,7 @@ export function EffectZone({ x, y, view, radius, zoom, disabled, change }: {
   </div>
 }
 
-export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, noAttack, onPlayer }: {
   changePreview?: ChangePreview
   onTalk: (open: boolean) => void
   pickupEffect: ReactNode
@@ -299,6 +318,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
   placedNote?: string
   /** 나는 적: it stays at the height it is placed at. */
   flies?: boolean
+  noAttack?: boolean
   onPlayer: (from: string, to: string, everyRoom: boolean) => void
 }) {
   const prop = item.kind === 'prop' ? map.props[item.index] : undefined
@@ -463,10 +483,12 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
         const { end, ...rest } = actor
         change({ ...map, actors: map.actors.map((value, index) => index === item.index ? end ? rest : { ...rest, end: true as const } : value) })
       }}>쓰러뜨리면 게임 끝</Button>}
-      {actor?.override && isFighter(actor.tag) && <Button className="room-own-reset" disabled={disabled} title="이 방에서 바꾼 값을 지우고 캐릭터 값을 씁니다" onClick={() => {
+      {actor?.override && (isFighter(actor.tag) || actor.tag === 'spawn') && <Button className="room-own-reset" disabled={disabled} title="이 방에서 바꾼 값을 지우고 캐릭터 값을 씁니다" onClick={() => {
         const { override: _, ...rest } = actor
         change({ ...map, actors: map.actors.map((value, index) => index === item.index ? rest : value) })
       }}>원래대로</Button>}
+      {lunge ? <span className="room-reason">항상 쫓아옴</span>
+        : noAttack && <span className="room-reason">공격이 없어 쫓지 않음</span>}
       {flies && <span className="room-reason">나는 적 · 놓은 높이에 머묾</span>}
       {!full && another}
       {actor && talkButton}
@@ -504,7 +526,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
     {detail && <div className="room-picked-body">
       {full && <div className="room-popup-row">{common}{another}</div>}
       <dl className="room-picked-rows">
-        {prop?.change && <PropChangeDetail now={prop.change} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
+        {prop?.change && <PropChangeDetail map={map} room={room} prop={prop} now={prop.change} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
         <dt>어디</dt>
         <dd className="room-picked-where">
           <strong>{cell ? `칸 (${cell.join(', ')})` : '방 밖'}</strong>

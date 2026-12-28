@@ -9,7 +9,13 @@ import type {
   AixelStrike, AixelStrikePicks, AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair,
   AixelLibraryEntry, AixelNotices, AixelRoomMaterial, AixelRoomTarget, AixelSource
 } from '../../../shared/aixelImport'
-import type { AssetRole, SpriteSheet } from '../../../shared/types'
+import { statePick, setMotion } from '../../../shared/characterStage'
+import { directionChoice, idleMotion } from '../../../shared/motionUse'
+import { DIRECTION_LABELS, directionPicture, isBasePicture } from '../../../shared/animation'
+import { useCombatView } from '../../gym/combatPlayback'
+import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
+import { useCharacterGame } from '../character/useCharacterGame'
+import type { AssetRole, DirectionId, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { findMotionFor, MOTION_USE_LABEL, motionUse } from '../../motionUse'
 import { STRIKE_ACTION, aixelBundleLabel, TRAIL_KIND_LABEL, TRAIL_PART_LABEL, trailPartName, usesAixelRoomFormat, WALK_PART_LABEL } from '../../../shared/aixelImport'
@@ -919,6 +925,45 @@ function ImportPortrait({ gameId, plan, view }: {
   return <PortraitPreview gameId={gameId} key={plan.planHash} info={plan.bundleSummary.portrait} motions={motions} actor={actor} />
 }
 
+function MotionConnection({ gameId, asset }: { gameId: string; asset: string }) {
+  const save = useCharacterGame(gameId, asset)
+  const side = useCombatView(gameId) === 'side'
+  const { data: actor, error } = useWorkbenchQuery(wb => wb.getCharacter(gameId, asset), [gameId, asset], { gameId, scopes: ['assets', 'settings'] })
+  if (error || save.problem) return <p className="ai-warn">{error || save.problem}</p>
+  if (!actor || !save.game) return null
+  const motions = actor.motions.filter(m => !m.unregistered)
+  const choices = motions.filter(m => !m.of && !isBasePicture(m.name) && !directionPicture(m))
+  const names = save.game.motionNames
+  const tag = actor.role === 'player' ? 'player' : 'enemy'
+  const move = statePick('move', motions, save.settings, names, tag, side)
+  const idle = statePick('idle', motions, save.settings, names, tag, side).motion ?? idleMotion(motions)
+  const attack = motions.find(m => m.name === names.attack || m.of === names.attack)
+  const dirs = actor.directions
+  const rows: DirectionId[] = dirs?.set === 'quarter' ? ['se', 'ne', 'sw', 'nw'] : ['s', 'e', 'n', 'w']
+  const picture = (motion: typeof move.motion | undefined, direction: DirectionId, still = false): string => {
+    if (!motion || !dirs) return '기준 그림'
+    const choice = directionChoice(motions, { ...motion, name: motion.of ?? motion.name }, dirs, direction, still)
+    const from = choice.source === direction ? '' : ' · ' + DIRECTION_LABELS[choice.source]
+    const label = directionPicture(choice.motion) || isBasePicture(choice.motion.name) ? '기준 그림' : choice.motion.name
+    return label + from + (choice.flip ? ' 뒤집기' : '')
+  }
+  return <section className="ai-card">
+    <header><b>게임 연결</b></header>
+    {(!move.motion || move.own) && (choices.length ? <label>이동할 때 어떤 동작을 쓸까요? <select value={move.own ? save.settings.motions?.move : ''}
+      onChange={event => {
+        const name = event.target.value
+        save.commit(current => setMotion(current, 'move', name || null))
+      }}>
+      <option value="">게임 기본값</option>
+      {choices.map(m => <option key={m.name}>{m.name}</option>)}
+    </select></label> : <span>이동에 쓸 동작이 없습니다.</span>)}
+    {dirs && !side ? <table><thead><tr><th>방향</th><th>대기</th><th>이동</th><th>공격</th></tr></thead>
+      <tbody>{rows.map(d => <tr key={d}><th>{DIRECTION_LABELS[d]}</th><td>{picture(idle, d, true)}</td>
+        <td>{picture(move.motion, d)}</td><td>{attack ? picture(attack, d) : '스킬에서 정함'}</td></tr>)}</tbody>
+    </table> : <span>대기 {idle?.name ?? '기준 그림'} · 이동 {move.motion?.name ?? '기준 그림'} · 공격 {attack?.name ?? '스킬에서 정함'}</span>}
+  </section>
+}
+
 function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled, naming, suggestion, roleWhy, scaleWhy }: {
   values: AixelGameValues; onChange: (next: AixelGameValues, field: ValueField) => void; onNameDone?: () => void
   suggestion?: AssetRole | null; roleWhy?: string; scaleWhy?: string
@@ -1079,6 +1124,7 @@ export function AixelImport(props: AixelImportProps) {
 function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills, onGameScreen, onBackground, library, switchTo }:
   AixelImportProps & { switchTo: (path: string) => void }) {
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
+  const openedLibrary = useRef<string | undefined>(undefined)
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null)
   const [planProblem, setPlanProblem] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -1167,14 +1213,15 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   const read = useCallback(async (recheck?: BatchProblem[]) => {
     const ticket = ++libraryTicket.current
     try {
-      let next = await window.wb.aixelLibrary(gameId, true, library, focus ?? undefined)
+      const selectedLibrary = library ?? openedLibrary.current
+      let next = await window.wb.aixelLibrary(gameId, true, selectedLibrary, focus ?? undefined)
       if (ticket !== libraryTicket.current) return
       const target = requested.current
       const editionIn = (screen: AixelLibraryScreen): number =>
         screen.state === 'ready' ? screen.entries.find(row => row.source.assetId === target?.assetId)?.source.exportVersion ?? 0 : 0
       if (target?.retry && editionIn(next) < target.version) {
         target.retry = false
-        next = await window.wb.aixelLibrary(gameId, true, library, focus ?? undefined)
+        next = await window.wb.aixelLibrary(gameId, true, selectedLibrary, focus ?? undefined)
         if (ticket !== libraryTicket.current) return
       }
       if (target && requested.current === target) {
@@ -1198,6 +1245,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
         if (ticket !== libraryTicket.current) return
         if (resolved.size) setBatchProblems((current) => current.filter((issue) => !resolved.has(issue)))
       }
+      // After an install the tab may no longer have new bundles. Keep its result in view.
+      if (next.state === 'ready') openedLibrary.current = next.library
       setView(next)
       // Sizes were compared with the game's settings of the last read.
       const summary = next.state === 'ready' ? next.profile?.summary : undefined
@@ -1454,9 +1503,11 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
         setBatchProblems((current) => current.filter((issue) => issue.blockedSource !== selectedSource))
       }
       if (next.status === 'installed' || next.status === 'updated') await locateRooms([{ asset: next.asset, kind: plan.kind }])
-      // A new character done: the next new one opens, with or without 한꺼번에 가져오기 before. The last one stays on
-      // screen with its result, so a filter it leaves (새로, 새 묶음) goes back to 모두.
-      const following = finished ? nextCharacter(entries, target) : null
+      // Leave the movement picker visible before advancing to the next character.
+      const motions = plan.bundleSummary.motions
+      const askMove = next.status === 'installed' && plan.kind === 'character' && values?.role !== 'portrait' && !findMotionFor(motions, 'walk') &&
+        motions.some(m => !m.of && !isBasePicture(m.name))
+      const following = finished && !askMove ? nextCharacter(entries, target) : null
       if (following && shown.current === selectedSource) choose(following)
       else if (finished && shown.current === selectedSource && (filterRef.current === 'new' || filterRef.current === 'newer')) {
         filterRef.current = 'all'
@@ -1583,6 +1634,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'removed-trail' || c.kind === 'hand') ?? []
   const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion) && answers[choice.id]?.pick !== 'take-bundle')
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
+  const connected = plan?.kind === 'character' && values && values.role !== 'portrait'
+    ? imported?.asset ?? (plan.status === 'same' ? plan.installed?.asset : null) : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const edition = plan?.source.exportVersion
   const v = edition === undefined ? '' : aixelBundleLabel(edition)
@@ -1760,6 +1813,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
               scaleWhy={beforeInstall && values.gameScale === scaleFor(plan, values.role).gameScale ? scaleFor(plan, values.role).why : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={values.role !== 'portrait' && ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
+            {connected && <MotionConnection key={connected} gameId={gameId} asset={connected} />}
             {plan.hasHurtboxes && values.role !== 'portrait' && <p className="ai-warn">대화 초상화로 바꾸면 손으로 고친 맞는 범위도 지웁니다.</p>}
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">
               <b>이미 놓은 캐릭터의 배율도 바꿀까요?</b>
@@ -1836,7 +1890,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷${'model' in m && m.model ? '(모형)' : ''}`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p></>}
 
           </>}
-          {values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
+          {!connected && values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
           </>}
         </>}
       </main>

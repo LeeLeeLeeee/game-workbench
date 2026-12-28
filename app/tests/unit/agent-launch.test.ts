@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { agentEnv, locateAgent } from '../../src/main/agents/executable'
+import { agentEnv, locateAgent, pythonToolProblem, toolEnv } from '../../src/main/agents/executable'
 import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS, MAP_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
 
@@ -149,13 +149,21 @@ describe('finding the agent CLI', () => {
   })
 
   it('starts the agent with the terminal PATH first, its own folder last, and without a parent Claude Code session', async () => {
-    process.env.SHELL = '/bin/sh'
+    const shell = bin(root, 'login-shell')
+    writeFileSync(shell, '#!/bin/sh\necho __WB_PATH__/terminal/bin__WB_PATH__\n')
+    vi.stubEnv('SHELL', shell)
+    expect((await toolEnv({ PATH: '/usr/bin' })).PATH).toMatch(/^\/terminal\/bin:/)
+    vi.unstubAllEnvs()
     const env = await agentEnv('/opt/agents/bin/codex', { PATH: '/usr/bin:/bin', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'x', ANTHROPIC_API_KEY: 'k' })
-    expect(env.PATH?.split(':').slice(0, 2)).toEqual(['/usr/bin', '/bin'])
+    expect(env.PATH?.split(':').slice(0, 2)).toEqual(['/terminal/bin', '/usr/bin'])
     expect(env.PATH?.split(':').at(-1)).toBe('/opt/agents/bin')
     expect(env.CLAUDECODE).toBeUndefined()
     expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined()
     expect(env.ANTHROPIC_API_KEY).toBe('k')
+  })
+
+  it('names the missing Python package', () => {
+    expect(pythonToolProblem("ModuleNotFoundError: No module named 'numpy'", '실패')).toContain('python3 -m pip install numpy')
   })
 
   it('finds the terminal python3 before a python3 that sits next to the agent (Homebrew claude)', async () => {

@@ -5,7 +5,7 @@ const plain = { hp: 3, speed: 40, sight: 5, nearest: 1.5, fly: false }
 
 describe('one enemy with its own values', () => {
   it('starts from the character: its settings, else the numbers used so far', () => {
-    expect(fighterPlain('enemy', 'spear', {}, [], 32)).toEqual({ hp: 3, speed: 40, sight: 5, nearest: 0.5, fly: false })
+    expect(fighterPlain('enemy', 'spear', {}, [], 32)).toEqual({ hp: 3, speed: 40, sight: 5, nearest: 0.5, fly: false, noAttack: true })
     expect(fighterPlain('boss', 'giant', { hp: 20, sight: 12, attacks: [{ skill: 'a', to: 3 }], phases: [{ belowPercent: 50, attacks: [{ skill: 'b', to: 6 }] }], fly: true }, [], 32))
       .toEqual({ hp: 20, speed: 40, sight: 12, nearest: 6, fly: true })
   })

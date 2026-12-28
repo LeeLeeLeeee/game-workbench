@@ -569,7 +569,7 @@ function prepareRoomAttack(mode: AttackMode, enemyShot?: 'no-picture' | 'unbaked
   const manifest = { version: 1, kind: 'character', displayName: '시험 주인공' }
   if (mode === '쏘기') {
     writeFileSync(join(hero, 'asset.json'), JSON.stringify({ ...manifest, motions: { idle, attack } }))
-    expect(createSkill(game, newSkill('new', '시험 주인공 쏘기', 'knight', 'attack', 6, 2, 'melee', 'top'))).toMatchObject({ ok: true })
+    expect(createSkill(game, newSkill('new', '쏘기', 'knight', 'attack', 6, 2, 'melee', 'top'))).toMatchObject({ ok: true })
     cpSync(join(hero, 'attack.png'), join(hero, '쏘기.png'))
     writeFileSync(join(hero, 'asset.json'), JSON.stringify({ ...manifest, motions: { idle, 쏘기: attack } }))
   } else if (mode === '공격') {
@@ -636,7 +636,7 @@ for (const mode of ['쏘기', '공격', '동작 없음', '프레임 정보 없�
     const id = mode === '쏘기' ? 'skill-2' : 'skill-1'
     const skill = JSON.parse(readFileSync(join(game, 'assets/skills', id, 'skill.json'), 'utf8'))
     expect(skill).toMatchObject({ version: 2, character: 'knight', motion: mode === '쏘기' ? mode : 'attack', damage: 1, cooldownMs: 600,
-      name: mode === '쏘기' ? '시험 주인공 쏘기 2' : '시험 주인공 공격',
+      name: mode === '쏘기' ? '쏘기 2' : '공격',
       combat: { delivery: { kind: mode === '쏘기' ? 'projectile' : 'melee' } } })
     expect(skill.effects).toEqual([])
     expect(skill.combat.delivery.bodyEffect).toBeUndefined()
@@ -721,7 +721,7 @@ test('room and asset screens share motion names and keep a saved skill when the 
   await openPictures()
   // Once saved, the picture buttons show the skill that actually uses each direction.
   for (const dir of ['s', 'e']) {
-    await expect(page.getByRole('button', { name: '시험 주인공 공격 · attack-' + dir + ' 6컷', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '공격 · attack-' + dir + ' 6컷', exact: true })).toBeVisible()
   }
 })
 

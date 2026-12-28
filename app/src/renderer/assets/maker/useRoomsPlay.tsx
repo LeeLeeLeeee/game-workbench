@@ -36,6 +36,10 @@ export function useRoomsPlay({ gameId, available, start, blocked, settled, onRoo
       }
       setBusy('Godot을 여는 중')
       const opened = await window.wb.playGodotScene(gameId, result.scene, start)
+      if (opened.ok && result.startVersion) {
+        const { room, version } = result.startVersion
+        await window.wb.makerRoomCheck(gameId, room, version, { opened: true })
+      }
       onNotice(opened.ok ? result.notes.join(' ') : opened.message ?? 'Godot 장면 열기 실패')
     } catch (reason) {
       onNotice(errorText(reason))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ledgePasses, withTerrainPass } from '../../src/renderer/assets/maker/terrainPaint'
+import { readTerrainReviewSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 
 const terrains = [{ id: 'air', name: '하늘', color: '#000000', pass: 'walk' }, { id: 'rock', name: '바위', color: '#777777', pass: 'block' }]
@@ -8,6 +9,12 @@ const room = (rows: string[], extra: Partial<RoomPlacement> = {}) => ({
   terrain: rows.map((row) => [...row].map((mark) => mark === '#' ? 'rock' : 'air')), ...extra
 }) as unknown as RoomPlacement
 const empty = room(['........', '........', '........', '........', '########'])
+
+it('only marks the chosen colour as hazardous and keeps the other settings unchanged', () => {
+  const styles = [{ id: 'air', label: '물', pass: 'walk', hazard: true }, { id: 'rock', label: '바위', pass: 'block' }]
+  const settings = { styles, links: [] }
+  expect(readTerrainReviewSettings(settings, empty.terrains, 'quarter')).toEqual(settings)
+})
 
 describe('ledges in a side room', () => {
   it('a floor painted in the air can be jumped onto from below', () => {

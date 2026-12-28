@@ -187,10 +187,25 @@ it.each([['aixel-paint', 384], [undefined, 32]] as const)('compares a smooth cha
   const bytes = Buffer.from(JSON.stringify({ ...layout, display: 'smooth' }))
   writeFileSync(join(bundle, 'asset.json'), bytes)
   writeManifest({ profile: { gameId: 'size-reference', version: 1 }, files: { ...fixture.files, 'asset.json': sha256(bytes) } })
+  expect(planAixelImport(bundle, game).roleScales?.player.gameScale).toBe(told / 48)
   addExistingPlayer()
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ suggested: { gameScale: 1 } })
   expect(plan.files.find(file => file.images?.bundle)?.images?.bundle?.smooth).toBe(true)
+})
+
+it('uses the creation height sent with a Paint character without a target profile', () => {
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2, undefined, 384)).toEqual({ ok: true })
+  writeProfileBundle(384, 'biped', 1)
+  writeFileSync(join(root, 'library/library.json'), JSON.stringify({ schemaVersion: 1, libraryId: fixture.libraryId, name: 'L', app: 'aixel-paint' }))
+  const bytes = Buffer.from(JSON.stringify({ ...layout, display: 'smooth' }))
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  const profile = { gameId: 'size-reference', version: 1 }
+  const files = { ...fixture.files, 'asset.json': sha256(bytes) }
+  writeManifest({ profile, files, creationHeight: 256 })
+  expect(planAixelImport(bundle, game).roleScales?.other.gameScale).toBe(1.5)
+  writeManifest({ profile, files, creationHeight: 0 })
+  expect(() => readAixelBundle(realpathSync(bundle))).toThrow('제작 당시 사람 기준 키')
 })
 
 it.each(['biped', 'quadruped', null] as const)('W138: keeps the drawn size of a %s when only the profile edition moved on', body => {
@@ -946,7 +961,10 @@ function strikeSkill(kind: 'melee' | 'projectile' | 'dash' | 'area' = 'melee') {
 
 it.each([false, true])('offers the strike and a custom reach separately, smooth=%s', smooth => {
   sendStrike(1, 3, 70, 20, smooth)
-  importAixelBundle(bundle, game)
+  // Compare reach at the same scale, independent of the first-install suggestion.
+  const first = planAixelImport(bundle, game)
+  expect(applyAixelImport(game, { bundle, planHash: first.planHash, answers: {},
+    gameValues: { ...first.suggested!, gameScale: 1 } }).status).toBe('installed')
   const path = strikeSkill()
   sendStrike(2, 1, 70, 26, smooth)
   const plan = planAixelImport(bundle, game)

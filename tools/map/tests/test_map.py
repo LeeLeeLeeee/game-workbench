@@ -1508,6 +1508,51 @@ def quarter_concept(size=(1024, 1024), background=None, pole=0, blur=0):
     return result, s, expected, [left, top, 1024, 512]
 
 
+def test_manual_quarter_box_expands_only_on_request_and_clears_faint_pixels():
+    image, s, expected, box = quarter_concept(size=(1024, 512))
+    colors = [t["color"] for t in TERRAINS]
+    image.putpixel((0, 256), (40, 80, 60, 255))
+    image.putpixel((1023, 256), (40, 80, 60, 255))
+    manual = [12, 6, 1000, 500]
+    result, boundary = colour_map(np.array(image), s, colors, manual)
+    assert boundary["box"] == box
+    assert classify(result, TERRAINS) == expected
+    assert colour_map(np.array(image), s, colors, manual, expand=False)[1]["box"] == manual
+    faint = Image.new("RGBA", canvas(s), (50, 50, 50, 63))
+    assert map_tool.design_background(faint, s, None).getbbox() is None
+
+
+def test_manual_quarter_box_stops_at_the_floor_above_a_cliff():
+    n, left, top, width, height = 16, 100, 200, 1200, 600
+    image = Image.new("RGBA", (1400, 960))
+    draw = ImageDraw.Draw(image)
+
+    def at(c, r, down=0):
+        return left + (c - r + n) / (2 * n) * width, top + (c + r) / (2 * n) * height + down
+
+    draw.polygon([at(0, n), at(0, n, -100), at(0, 0, -100), at(n, 0, -100), at(n, 0), at(0, 0)], fill="#8a7a6a")
+    draw.polygon([at(0, n), at(n, n), at(n, 0), at(n, 0, 60), at(n, n, 60), at(0, n, 60)], fill="#6a5a4a")
+    draw.polygon([at(0, 0), at(n, 0), at(n, n), at(0, n)], fill="#4a8f4a")
+    s = {"size": [n, n], "view": "quarter", "tileSize": 32}
+    for inset in (0, 30):
+        manual = [left + inset, top + inset // 2, width - 2 * inset, height - inset]
+        _, boundary = colour_map(np.array(image), s, ["#4a8f4a", "#3a6fb0"], manual)
+        assert np.abs(np.subtract(boundary["box"], [left, top, width, height])).max() <= 2
+
+
+def test_colour_map_hazard_only_for_selected_style(map_dir):
+    settings(map_dir, SETTINGS)
+    base(map_dir)
+    draft = map_terrain.review(map_dir)
+    styles = draft["settings"]["styles"]
+    styles[0].update({"pass": "walk", "hazard": True})
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    room = read(map_dir / "05-map/placement.json")
+    assert [t["id"] for t in room["terrains"] if t["pass"] == "hazard"] == [styles[0]["id"]]
+    assert [s for s in room["terrainReviewSettings"]["styles"] if "hazard" in s] == [styles[0]]
+
+
 @pytest.mark.parametrize("size", [(1024, 512), (1024, 1024), (1536, 1024)])
 @pytest.mark.parametrize("background", [None, "#dddddd", "#181818"])
 def test_quarter_rim_ignores_transparent_or_flat_opaque_padding(size, background):
@@ -1762,9 +1807,9 @@ def test_quarter_conversion_uses_only_a_matching_preview_box(map_dir, monkeypatc
     calls = []
     colour_map = map_geometry.colour_map
 
-    def sample(source, settings, colors, box=None):
+    def sample(source, settings, colors, box=None, **kwargs):
         calls.append(box)
-        return colour_map(source, settings, colors, box)
+        return colour_map(source, settings, colors, box, **kwargs)
 
     monkeypatch.setattr(map_geometry, "colour_map", sample)
     status.finish(map_dir, "01-design", "done", [{"file": candidate, "label": "컨셉"}])
@@ -3153,3 +3198,12 @@ def test_side_choice_kept_across_tileset_comparison_and_confirm(map_dir):
     map_terrain.confirm(map_dir, draft["revision"], [], side_choice="reverse", reclassification={
         "tileset": "floor_b", "cells": [], "token": preview["token"]})
     assert map_terrain.review(map_dir)["terrain"] == expected
+
+
+def test_side_defaults_keep_a_saved_hazard(tmp_path):
+    (tmp_path / "map.json").write_text(json.dumps({"terrains": [{"id": "water", "pass": "hazard"}]}))
+    data = {"terrain": [["water", "water"]], "terrains": [{"id": "water", "name": "water", "color": "#3a6fb0"}]}
+    spec = {"map": {"view": "side", "tilesets": [], "size": [2, 1]}}
+    styles = map_terrain.default_review_settings(tmp_path, spec, data)["styles"]
+    assert (styles[0]["pass"], styles[0].get("hazard")) == ("walk", True)
+    assert map_terrain.review_settings(spec["map"], data, {"styles": styles, "links": []})["styles"] == styles

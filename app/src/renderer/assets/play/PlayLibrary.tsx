@@ -52,6 +52,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
   /** 자유 실험 (no skill file). */
   onFree: () => void
 }) {
+  const [needsCharacter, setNeedsCharacter] = useState(false)
   const [play, setPlay] = useState<PlayOpen | null>(initial)
   const { data: plays, error: playsError, reload: loadPlays } = useWorkbenchQuery((wb) => wb.listPlayAssets(gameId), [gameId], { gameId, scopes: ['effects', 'assets', 'settings', 'characterSettings'] })
   const { data: list, error: listError } = useWorkbenchQuery((wb) => wb.listCharacters(gameId), [gameId], { gameId, scopes: ['assets', 'settings'] })
@@ -154,13 +155,16 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
       if (view.role === 'player') return onNewSkill(name)
       first ??= name
     }
-    onNewSkill(first)
+    if (first) return onNewSkill(first)
+    setNeedsCharacter(true)
   }
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); loadPlays() }
 
   if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => void newSkill()}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
     skillNotice={<>
+      {needsCharacter && <div className="al-notice" role="status">스킬을 만들려면 동작이 있는 캐릭터를 먼저 가져오세요.
+        <Button onClick={() => onNewSkill(null)}>aixel에서 가져오기</Button></div>}
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
       {defaultCount !== null && <div className="al-notice"><span>data/assets.json · 게임 행동 이름 {defaultCount}개</span>
         <Button disabled={working} onClick={() => void openImport('data/assets.json')}>대응표로 가져오기</Button></div>}

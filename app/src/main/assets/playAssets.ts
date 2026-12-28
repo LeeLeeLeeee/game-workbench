@@ -402,10 +402,8 @@ export function createRoomPlayerAttack(game: string, character: string, view: Co
     if (!attack) return { ok: false, message: missingFrames ? MISSING_ATTACK_FRAMES : '주인공에게 쏘기나 공격 동작이 없습니다.' }
     const { motion, motionName, label, kind } = attack
     const names = new Set(skills.map(({ name }) => name))
-    const displayName = actor?.displayName ?? character
-    const nameWith = (suffix: string) => displayName.slice(0, 39 - label.length - suffix.length).trimEnd() + ' ' + label + suffix
-    let name = nameWith('')
-    for (let number = 2; names.has(name); number++) name = nameWith(' ' + number)
+    let name = label
+    for (let number = 2; names.has(name); number++) name = label + ' ' + number
     const { frameCount } = motion
     const hit = defaultHitFrame(frameCount, motion.frameIntents)
     const skill = newSkill('new', name, character, motionName, frameCount, hit, kind, view)

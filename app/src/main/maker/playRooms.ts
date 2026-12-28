@@ -8,6 +8,7 @@ import { changedRoom, currentRoomVersion, mapRooms, publishRoom, recordRoomInGam
 import { clearPendingStart, pendingStartRoom, settleRoomPlaces } from './gameMap'
 import { adoptPublishedRoomScene, publishedRoomScene, sceneRoom, setGameStartRoom, startSceneOf } from './roomMainScene'
 import { refreshInstalledRoomRuntime } from './roomRuntime'
+import { readRoomVersionsFile } from './roomVersionStore'
 import { createMakeStore } from './store'
 
 type LegacyPaint = Parameters<typeof publishRoom>[3]
@@ -95,9 +96,11 @@ export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, o
     if (open?.scene && left.has(open.room)) return { ok: true, scene: open.scene, rooms, notes }
     const scene = from ? publishedRoomScene(from) : startSceneOf(game)
     if (!scene || !playable.length) return { ok: false, message: '게임에 넣을 수 있는 방이 없습니다.', stopped, rooms }
-    const shown = sceneRoom(scene)?.room
+    const target = sceneRoom(scene)
+    const shown = target?.room
     const problem = shown && !rooms.some(({ room }) => room === shown) && writeRegisteredRoomScene(game, shown, scripts)
     if (problem) return { ok: false, message: problem, stopped, rooms }
-    return { ok: true, scene, rooms, notes, ...(opened && { opened }) }
+    const version = !open && shown && playable.includes(shown) ? target.version ?? readRoomVersionsFile(game, shown).inGame : undefined
+    return { ok: true, scene, rooms, notes, ...(opened && { opened }), ...(shown && version && { startVersion: { room: shown, version } }) }
   } catch (error) { return { ok: false, message: errorMessage(error), stopped, rooms } }
 }

@@ -17,6 +17,7 @@ describe('what comes out of a chest or a jar', () => {
     expect(changeBy({ to: 'open' })).toBe('use')
     expect(changedBy({ to: 'open' }, 'hit')).toEqual({ to: 'open', by: 'hit' })
     expect(changedBy({ to: 'open', by: 'hit', hp: 3 }, 'use')).toEqual({ to: 'open' })
+    expect(changeTo({ to: 'open', pass: 'hazard' }, 'broken')).toEqual({ to: 'broken', pass: 'hazard' })
     expect(withHits({ to: 'broken', hp: 3 }, 1)).toEqual({ to: 'broken' })
     expect(withHits({ to: 'broken' }, 500)).toEqual({ to: 'broken', hp: 99 })
     expect(changeTo({ to: 'open', by: 'hit', hp: 3, drop: { asset: 'potion' } }, 'broken')).toEqual({ to: 'broken', drop: { asset: 'potion' } })

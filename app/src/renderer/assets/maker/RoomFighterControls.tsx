@@ -31,8 +31,8 @@ const HP_WIDTH = 140
 export const FIGHTER_SPACE = { above: 30, below: 40 } as const
 
 /** The character screen's handles on one enemy in the room. What is its own is orange. */
-export function RoomFighterControls({ override, plain, box, foot, left, bounds, zoom, axes, side, disabled, onChange }: {
-  override: FighterValues | undefined; plain: FighterPlain; box: StageBox; foot: StageBox
+export function RoomFighterControls({ override, plain, lunge, box, foot, left, bounds, zoom, axes, side, disabled, onChange }: {
+  override: FighterValues | undefined; plain: FighterPlain; lunge: boolean; box: StageBox; foot: StageBox
   /** Drawn looking left: the arrow points there. */
   left: boolean; bounds: StageBounds; zoom: number
   /** One cell to the right and one down, in CSS pixels on the stage. */
@@ -81,15 +81,17 @@ export function RoomFighterControls({ override, plain, box, foot, left, bounds, 
   ]
   const wide = grips.find(({ at }) => at > 8 && at < bounds.width - 8) ?? grips[0]
   return <div className="room-fighter" data-draft={draft?.key}>
-    <svg className="room-fighter-sight" aria-hidden="true" data-own={isOwn('sight')}>
-      {side ? <line x1={foot.x - across} x2={foot.x + across} y1={lineBottom} y2={lineBottom} /> : <polygon points={ring} />}
-    </svg>
-    {grips.map((grip) => <StageGrip key={grip.way} className="room-fighter-edge" label={`알아채는 거리 ${grip.label} · ${shown.sight}칸`}
-      style={{ left: seen(grip.at), ...(side ? { top: lineTop, height: Math.max(24, lineBottom - lineTop) } : { top: Math.max(4, foot.y - 14), height: 28 }),
-        '--fighter': isOwn('sight') ? 'var(--room-own)' : undefined } as CSSProperties}
-      {...grab('sight', (dx) => grip.way * dx / reach, grip.way * 0.5)} />)}
-    <StageValue label="알아채는 거리" value={shown.sight} text={`알아챔 ${shown.sight}칸`} disabled={disabled} own={isOwn('sight')}
-      style={{ left: Math.max(4, Math.min(wide.at + (wide.way > 0 ? 8 : -84), bounds.width - 90)), top: side ? Math.max(4, (lineTop + lineBottom) / 2 - 10) : Math.max(4, foot.y - 36) }} onChange={type('sight')} />
+    {!lunge && !plain.noAttack && <>
+      <svg className="room-fighter-sight" aria-hidden="true" data-own={isOwn('sight')}>
+        {side ? <line x1={foot.x - across} x2={foot.x + across} y1={lineBottom} y2={lineBottom} /> : <polygon points={ring} />}
+      </svg>
+      {grips.map((grip) => <StageGrip key={grip.way} className="room-fighter-edge" label={`알아채는 거리 ${grip.label} · ${shown.sight}칸`}
+        style={{ left: seen(grip.at), ...(side ? { top: lineTop, height: Math.max(24, lineBottom - lineTop) } : { top: Math.max(4, foot.y - 14), height: 28 }),
+          '--fighter': isOwn('sight') ? 'var(--room-own)' : undefined } as CSSProperties}
+        {...grab('sight', (dx) => grip.way * dx / reach, grip.way * 0.5)} />)}
+      <StageValue label="알아채는 거리" value={shown.sight} text={`알아챔 ${shown.sight}칸`} disabled={disabled} own={isOwn('sight')}
+        style={{ left: Math.max(4, Math.min(wide.at + (wide.way > 0 ? 8 : -84), bounds.width - 90)), top: side ? Math.max(4, (lineTop + lineBottom) / 2 - 10) : Math.max(4, foot.y - 36) }} onChange={type('sight')} />
+    </>}
     <span className="room-fighter-hp" aria-hidden="true" data-own={isOwn('hp')} style={{ left: hpLeft, top: hpTop, width: hpWidth,
       '--point': `${point}px` } as CSSProperties} data-ticks={point >= 5 || undefined} />
     <StageGrip className="room-fighter-end" label={`체력 · ${shown.hp}`} style={{ left: hpLeft + hpWidth, top: hpTop,

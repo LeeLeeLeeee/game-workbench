@@ -43,7 +43,7 @@ export type MapPass = 'walk' | 'block' | 'platform' | 'hazard'
 export type MapFacing = 'left' | 'right'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
 export interface TerrainReviewSettings {
-  styles: { id: string; label: string; pass: MapPass; material?: string }[]
+  styles: { id: string; label: string; pass: MapPass; hazard?: true; material?: string }[]
   links: { name: string; upper: string; lower: string | null }[]
 }
 export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTerrain[], view: CameraView): TerrainReviewSettings | undefined {
@@ -55,7 +55,7 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
         || !(entry.pass === 'walk' || entry.pass === 'block' || (view === 'side' && entry.pass === 'platform'))
         || (entry.material !== undefined && (typeof entry.material !== 'string' || !ASSET_NAME.test(entry.material)))
         || styles.some(({ id }) => id === entry.id)) return undefined
-    styles.push({ id: entry.id, label: entry.label, pass: entry.pass, ...(entry.material ? { material: entry.material } : {}) })
+    styles.push({ id: entry.id, label: entry.label, pass: entry.pass, ...(entry.pass === 'walk' && entry.hazard === true && { hazard: true as const }), ...(entry.material ? { material: entry.material } : {}) })
   }
   for (const entry of raw.links as unknown[]) {
     if (!isRecord(entry) || typeof entry.name !== 'string' || !ASSET_NAME.test(entry.name)

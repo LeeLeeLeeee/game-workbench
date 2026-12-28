@@ -438,6 +438,7 @@ def review_settings(s, data, settings):
     if (not isinstance(styles, list) or len(styles) > len(ids) or any(
             not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] not in ids
             or not terrain_label(entry.get("label")) or entry.get("pass") not in passes
+            or ("hazard" in entry and (entry["hazard"] is not True or entry["pass"] != "walk"))
             or ("material" in entry and not asset_name(entry["material"])) for entry in styles)
             or len({entry["id"] for entry in styles}) != len(styles)):
         raise ValueError("지형 이름이나 통행을 읽을 수 없습니다.")
@@ -574,7 +575,7 @@ def saved_passes(d):
             continue
         if isinstance(terrains, list):
             return {t["id"]: t["pass"] for t in terrains
-                    if isinstance(t, dict) and isinstance(t.get("id"), str) and t.get("pass") in ("walk", "block", "platform")}
+                    if isinstance(t, dict) and isinstance(t.get("id"), str) and t.get("pass") in ("walk", "block", "platform", "hazard")}
     return {}
 
 
@@ -588,7 +589,7 @@ def default_review_settings(d, spec, data):
         passes = {link[part]: passage for link in links for part, passage in (("upper", "block"), ("lower", "walk"))}
         given = {terrain["id"] for terrain in data["terrains"] if "pass" in terrain}
         saved = saved_passes(d)
-        styles = [{**style, "pass": saved[style["id"]]} if style["id"] in saved
+        styles = [{**style, **({"pass": "walk", "hazard": True} if saved[style["id"]] == "hazard" else {"pass": saved[style["id"]]})} if style["id"] in saved
                   else {**style, "pass": passes[style["id"]]} if style["id"] in passes and style["id"] not in given
                   else style for style in styles]
     return {"styles": styles, "links": links}

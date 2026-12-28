@@ -16,7 +16,9 @@ export function withPropChange<T extends Placement>(room: T, index: number, chan
 }
 
 /** Another look to change to: what it holds stays, how it changes starts over. */
-export const changeTo = (change: PropChange | undefined, to: PropState): PropChange => ({ to, ...(change?.light && { light: change.light }), ...(change?.drop && { drop: change.drop }) })
+export const changeTo = (change: PropChange | undefined, to: PropState): PropChange => ({
+  to, ...(change?.pass && { pass: change.pass }), ...(change?.light && { light: change.light }), ...(change?.drop && { drop: change.drop })
+})
 
 export function withChangeLight({ light: _, ...change }: PropChange, light: PropChange['light']): PropChange {
   return light ? { ...change, light } : change

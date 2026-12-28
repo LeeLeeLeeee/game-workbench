@@ -737,7 +737,53 @@ def sample_quarter(a, foreground, cols, rows, box):
     return sampled
 
 
-def colour_map(source, s, colors, box=None):
+def rim_inside(foreground, cols, rows, box):
+    """The least share of one edge of the boundary that is painted, just inside it."""
+    x, y, w, h = box
+    height, width = foreground.shape
+    along = (np.arange(400) + .5) / 400
+    near = np.full(400, .01)
+    shares = []
+    for u, v in ((along, near), (along, 1 - near), (near, along), (1 - near, along)):
+        across, down = project_quarter(cols, rows, u * cols, v * rows)
+        px = np.clip((x + across * w).astype(int), 0, width - 1)
+        py = np.clip((y + down * h).astype(int), 0, height - 1)
+        shares.append(foreground[py, px].mean())
+    return min(shares)
+
+
+def expand_quarter(a, foreground, cols, rows, box, sampled):
+    """Keep the chosen centre and find the largest passing area within the painted extent.
+
+    A cliff below the floor or a wall behind it is painted too, so the shape may only come nearer to 2:1 and every
+    edge of the floor must stay on the picture.
+    """
+    x, y, w, h = box
+    height, width = foreground.shape
+    xs, ys = np.flatnonzero(foreground.any(0)), np.flatnonzero(foreground.any(1))
+    dx = max(0, min(x, width - x - w, (int(xs[-1] - xs[0]) + 1 - w) // 2))
+    dy = max(0, min(y, height - y - h, (int(ys[-1] - ys[0]) + 1 - h) // 2))
+    best = w * h
+    skew = max(abs(w / h / 2 - 1), 2 / h)
+    for j in range(dy, -1, -1):
+        if (w + 2 * dx) * (h + 2 * j) <= best:
+            break
+        for i in range(dx, -1, -1):
+            candidate = [x - i, y - j, w + 2 * i, h + 2 * j]
+            area = candidate[2] * candidate[3]
+            if area <= best:
+                break
+            if (not valid_quarter_box(candidate, width, height) or abs(candidate[2] / candidate[3] / 2 - 1) > skew
+                    or rim_inside(foreground, cols, rows, candidate) < .98):
+                continue
+            result = sample_quarter(a, foreground, cols, rows, candidate)
+            if result is not None:
+                best, box, sampled = area, candidate, result
+                break
+    return box, sampled
+
+
+def colour_map(source, s, colors, box=None, *, expand=True):
     """Return the sampled colour map and the source boundary used for a quarter-view map."""
     from PIL import Image
     image = Image.fromarray(source).convert("RGBA")
@@ -757,6 +803,8 @@ def colour_map(source, s, colors, box=None):
             if not valid_quarter_box(box, image.width, image.height):
                 raise ValueError("마름모 상자가 그림 밖이거나 비율이 2:1이 아닙니다. " + help)
             sampled = sample_quarter(a, foreground, cols, rows, box)
+            if expand and flat and sampled is not None and all(type(n) is int for n in box):
+                box, sampled = expand_quarter(a, foreground, cols, rows, box, sampled)
         else:
             if not flat:
                 raise ValueError("불투명 배경이 한 가지 색이 아니어서 맵 경계를 찾을 수 없습니다. " + help)

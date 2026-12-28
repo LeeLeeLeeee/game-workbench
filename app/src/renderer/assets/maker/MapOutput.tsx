@@ -255,7 +255,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const styleById = new Map(reviewSettings?.styles.map((entry) => [entry.id, entry]))
   const terrains = reviewingTerrain ? data.terrains.map((entry) => {
     const style = styleById.get(entry.id)
-    return style ? { ...entry, ...style, material: style.material } : entry
+    return style ? { ...entry, ...style, pass: style.hazard ? 'hazard' as const : style.pass, material: style.material } : entry
   }) : data.terrains
   const usedTerrainIds = new Set(data.terrain.flat())
   const drawnTerrains = data.terrains.filter(({ id, draw }) => draw !== false && usedTerrainIds.has(id))

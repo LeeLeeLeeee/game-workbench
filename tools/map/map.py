@@ -908,6 +908,17 @@ def prop_suggestions(s, suggestions):
     return ideas
 
 
+def design_background(source, s, box):
+    source = source.convert("RGBA")
+    if box:
+        x, y, w, h = box[:4]
+        source = source.crop((x, y, x + w, y + h))
+    image = source.resize(canvas(s), Image.Resampling.NEAREST)
+    if s["view"] == "quarter":
+        image.putalpha(image.getchannel("A").point(lambda alpha: 0 if alpha < 64 else alpha))
+    return image
+
+
 def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, preview_only=False, suggestions=None, keep_empty=False):
     d = Path(os.path.abspath(d))
     try:
@@ -1083,11 +1094,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 if requested and design and max(canvas(s)) <= 4096:
                     source_path = d / design[0]["file"]
                     with Image.open(source_path) as source:
-                        source = source.convert("RGBA")
-                        if design_box := base.get("designBox"):
-                            x, y, w, h = design_box[:4]
-                            source = source.crop((x, y, x + w, y + h))
-                        design_image = source.resize(canvas(s), Image.Resampling.NEAREST)
+                        design_image = design_background(source, s, base.get("designBox"))
                     pictures.append({"id": "design-background", "file": "pictures/design-background.png",
                                      "at": [0, 0], "layer": "back", "order": 0, "lit": True})
                 layout = {**layout, "pictures": pictures}
@@ -1130,7 +1137,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                         terrain[key] = previous[key]
                 style = styles.get(terrain["id"])
                 if style and style != prior_styles.get(terrain["id"]):
-                    terrain.update({"label": style["label"], "pass": style["pass"]})
+                    terrain.update({"label": style["label"], "pass": "hazard" if style.get("hazard") else style["pass"]})
                     if "material" in style:
                         terrain["material"] = style["material"]
                     else:

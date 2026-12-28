@@ -518,7 +518,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   }
   const basePicture = picture(bundle.inputs.get(basePng), join(folder, basePng), 1, bundle.smooth)
   const heightGroundY = bundle.bakedShadow ? bundle.groundY : undefined
-  const height = opaqueHeight(basePicture, heightGroundY) ?? (heightGroundY === undefined
+  const height = opaqueHeight(basePicture, heightGroundY, bundle.smooth ? 64 : 1) ?? (heightGroundY === undefined
     ? bundle.motions.get('기준그림')!.motion.frameHeight : heightGroundY + 1)
   const library = bundle.targetProfile ? dirname(dirname(dirname(folder)))
     : dirname(dirname(folder))
@@ -587,14 +587,14 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   }).length ?? 0
   const suggestPlayer = (!prior && players === 0) || (bundle.goal === 'move' && walks)
   const role = bundle.portrait ? 'portrait' : suggestPlayer ? 'player' : 'enemy'
-  // The hero is a person of this game: whole steps keep the pixels even. Others keep their proportion to a person.
+  // The hero is a person of this game: whole steps keep pixel art even. Others keep their proportion to a person.
   const other = { gameScale: suggestedScale, ...(scaleWhy && suggestedScale !== 1 ? { why: scaleWhy } : {}) }
   let hero: typeof other = other
   if (!prior && bodyHeightRatio === 1 && sized?.measure !== 'length') {
     try {
       const reference = gameHeight()
-      const gameScale = Math.max(1, Math.round(reference / height))
-      hero = { gameScale, why: `그림 키 ${height}px · 이 게임 기준 키 ${reference}px에 가장 가까운 ${gameScale}배` }
+      const gameScale = bundle.smooth ? reference / height : Math.max(1, Math.round(reference / height))
+      hero = { gameScale, why: `그림 키 ${height}px · 이 게임 기준 키 ${reference}px에 가장 가까운 ${Number(gameScale.toPrecision(4))}배` }
     } catch { /* Older games may not have usable room settings: keep the suggestion above. */ }
   }
   const size: typeof other = role === 'portrait' ? { gameScale: 1 } : role === 'player' ? hero : other
@@ -628,7 +628,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   if (displayChanged) {
     notes.push(`캐릭터를 ${bundle.smooth ? '도트에서 매끈한 그림으로' : '매끈한 그림에서 도트로'} 바꿔 그립니다. 게임에서 고친 그림과 게임에서 만든 동작에도 함께 적용됩니다.`)
   }
-  if (bundle.targetProfile && !prior && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
+  if (bundle.targetProfile && !prior && !bundle.smooth && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   if (renames.size) read(CHARACTER_SETTINGS_FILE)
   const references = renames.size ? motionReferences(game, dir, gameAsset, renames, read, installed) : null
   if (references?.summary) notes.push(references.summary + '의 동작 이름도 함께 바꿉니다.')
@@ -646,7 +646,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
           ...(motion.durations ? { durations: motion.durations } : {}), ...(isModel(motion) && { model: true as const }) }
       }),
       gameConnection: gameConnection(gameMotions, bundle.directions, motionNames, camera === 'side'),
-      ...(!prior && heightGroundY !== undefined ? { bodyHeight: height } : {}),
+      ...((!prior && heightGroundY !== undefined) || bundle.smooth ? { bodyHeight: height } : {}),
       ...(bundle.trail ? { trail: { kind: bundle.trail.kind, count: bundle.trail.count, ...(bundle.trail.kind === 'walk' && { stride: bundle.trail.stride }), parts: TRAIL_PARTS.map(part => ({ part,
         picture: { path: join(folder, trailPath(part)), frameWidth: 0, frameHeight: 0, frameCount: 1 } })) } } : {}),
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },

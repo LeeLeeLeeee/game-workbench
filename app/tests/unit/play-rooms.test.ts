@@ -44,12 +44,12 @@ it('puts two linked rooms in at once, then only the one that changed', () => {
   const [a, b] = [blank('right'), blank('left')]
   edit(a, (placement) => { placement.exits[0].link = { room: b, exit: 'exit_1' } })
   expect(playRooms(game, scripts)).toEqual({ ok: true, scene: `res://generated/rooms/${a}/published.tscn`, notes: [],
-    rooms: [{ room: a, version: 1 }, { room: b, version: 1 }] })
+    startVersion: { room: a, version: 1 }, rooms: [{ room: a, version: 1 }, { room: b, version: 1 }] })
   expect(installed(a).exits[0].link).toMatchObject({ room: b, exit: 'exit_1' })
   expect(installed(b).exits[0].link).toMatchObject({ room: a, exit: 'exit_1' })
 
   const before = files(registeredRoomPath(game, a))
-  expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [] })
+  expect(playRooms(game, scripts)).toMatchObject({ ok: true, rooms: [], startVersion: { room: a, version: 1 } })
   edit(b, (placement) => { placement.exits[0].cell = [0, 13] })
   expect(playRooms(game, scripts, undefined, { room: b })).toMatchObject({ ok: true, scene: `res://generated/rooms/${b}/published.tscn`, notes: [], rooms: [{ room: b, version: 2 }],
     opened: { room: { inGame: true, versions: { inGame: 2 } } } })

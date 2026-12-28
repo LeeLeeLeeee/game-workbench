@@ -30,10 +30,10 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   const material = entry.material ?? ''
   const materials = (assets?.materials ?? []).filter(({ tileSize }) => tileSize === map.tileSize)
   const unavailableMaterial = material && assets !== null && !materials.some(({ name }) => name === material)
-  const passes: MapPass[] = map.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
+  const passes: MapPass[] = map.view === 'side' ? ['walk', 'block', 'platform', 'hazard'] : ['walk', 'block', 'hazard']
   const saveStyle = (nextLabel: string, nextPass: MapPass, nextMaterial = material) =>
     onChange({ ...draft, styles: [...draft.styles.filter(({ id }) => id !== selected),
-      { id: selected, label: nextLabel, pass: nextPass, ...(nextMaterial ? { material: nextMaterial } : {}) }] })
+      { id: selected, label: nextLabel, ...(nextPass === 'hazard' ? { pass: 'walk' as const, hazard: true as const } : { pass: nextPass }), ...(nextMaterial ? { material: nextMaterial } : {}) }] })
   const kits = assets ? mapAssetChoices(assets, map).tilesets.filter((asset) => !asset.pending) : []
   const tile = kits.find(({ name }) => name === kit)
   const link = draft.links.find(({ name }) => name === kit)

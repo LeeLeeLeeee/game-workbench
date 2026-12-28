@@ -80,7 +80,7 @@
   padding: 4px 6px;
 }
 .room-fields input[type="number"] { width: 68px; }
-.room-foot-editor { display: inline-block; position: relative; }
+.room-foot-editor { display: inline-block; width: max-content; position: relative; }
 .room-foot-editor canvas { display: block; cursor: crosshair; image-rendering: pixelated; background: var(--obsidian); }
 .room-foot, .room-collision, .room-viewport, .room-cell { position: absolute; pointer-events: none; box-sizing: border-box; }
 .room-foot { width: 6px; height: 6px; border-radius: 50%; background: #ff87c2; transform: translate(-50%, -50%); }

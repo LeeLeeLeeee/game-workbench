@@ -37,6 +37,7 @@ function Ended({ run, progressed, stepFailure, onOpenSettings }: { run: AgentRun
     : (run.warning && run.reason === run.warning) || /^종료 코드 /.test(run.reason ?? '') ? '실행 오류'
       : run.reason ?? (run.warning ? '실행 오류' : '이유 없음'))
   const report = run.report ?? (/^(끝|실패): /.test(run.activity) ? run.activity : null)
+  const detail = !progressed && (report || run.warning)?.trim().split(/\r?\n/)[0]
   return <div className="handoff-result">
     <span className="caption">지난 실행</span>
     <Badge text={result.text} tier={result.tier} />
@@ -44,6 +45,7 @@ function Ended({ run, progressed, stepFailure, onOpenSettings }: { run: AgentRun
       <p className="handoff-reason">{stepFailure ?? (progressed ? `${readyText[run.target.kind]} 준비됨` : noProgress ? MAKE_NO_PROGRESS : reason)}</p>
       {!progressed && onOpenSettings && startFailed(run) && <Button style={{ minHeight: 36 }} onClick={onOpenSettings}>설정 열기</Button>}
     </div>
+    {detail && detail !== reason && detail !== stepFailure && <p className="handoff-activity">{detail}</p>}
     <details className="handoff-result-details">
       <summary>자세히</summary>
       <p className="caption">{AGENT_LABELS[run.agent]} · {run.endedAt ? `${clock(run.endedAt)} 끝 · ` : ''}{minutes < 1 ? '1분 미만' : `${minutes}분`}</p>

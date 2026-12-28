@@ -22,7 +22,7 @@ export const GAME_GENRES = {
     screen: { width: 480, height: 270, scale: 2 }
   },
   'top-shooter': {
-    label: '위에서 보는 방 슈터', combat: 'top', view: 'top-down', tileSize: 16, characterHeightRatio: 2,
+    label: '위에서 보는 방 액션 · 쏘기와 칼싸움', combat: 'top', view: 'top-down', tileSize: 16, characterHeightRatio: 2,
     screen: { width: 480, height: 270, scale: 2 }
   },
   'side-action': {

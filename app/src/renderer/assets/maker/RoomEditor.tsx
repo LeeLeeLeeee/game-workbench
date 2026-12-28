@@ -71,6 +71,7 @@ import { ArrivalFields, ArrivalHero, effectPicks, RoomAreaMark, RoomGoalDock, us
 import { RoomSun } from './RoomSun'
 import { joinSpawn, withActorTag } from './spawnEdit'
 import { putInto } from './propChangeEdit'
+import { RenameDialog } from './MakerActions'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
 import { afterTerrainPaint } from '../../../shared/maker/roomTerrainDetail'
@@ -669,6 +670,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [sunPull, setSunPull] = useState<number | null>(null)
   const [exitDrag, setExitDrag] = useState<{ index: number; cell: Point } | null>(null)
   const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
+  const [renaming, setRenaming] = useState(false)
+  const [renamed, setRenamed] = useState<string>()
   const [filmOpen, setFilmOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [grid, setGrid] = useState(true)
@@ -2868,7 +2871,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [marksShown, actorLayerVisible, nameTags, displayed, visual, stageView, zoom, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
   const pickedActor = tool === 'place' && item?.kind === 'actor' ? visual.actors[item.index] : undefined
-  const fighterPlain = useFighterPlain(gameId, pickedActor && !initial.actors[pickedActor.asset]?.standin && isFighter(pickedActor.tag) ? pickedActor.asset : undefined, pickedActor?.tag ?? '', map.tileSize)
+  const fighterTag = pickedActor?.tag === 'spawn' ? 'enemy' : pickedActor?.tag ?? ''
+  const fighterPlain = useFighterPlain(gameId, pickedActor && !initial.actors[pickedActor.asset]?.standin && isFighter(fighterTag) ? pickedActor.asset : undefined, fighterTag, map.tileSize)
   const pickAnchor = ((): StageBox | null => {
     if (moving || asset || comparing || inspectingDoodle || showOriginal || (tool === 'exit' && exitMode === 'move')) return null
     // A pick whose picture is not on the stage (a hidden layer, a place outside the room) keeps its bar at the top.
@@ -3140,7 +3144,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
     }
   }}>
-    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={renamed ?? title ?? name}
       meta={`${startRoom?.start ? '시작 방 · ' : startRoom?.tried ? `시작 방(${startRoom.tried}판 해 보기 장면) · ` : ''}${viewName} · ${roomDimensionLabel(map).replace(' / ', ' · ')} · 한 칸 ${map.tileSize}px${reference ? ` · 캐릭터 기준 키 ${reference}px` : ''} · 캐릭터 ${map.actors.length} · 출입구 ${map.exits.length} · 소품 ${map.props.length}`}
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 작업 파일을 엶', rest: addonNote || `${versionLine} · ${gameLine}`, live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), rest: versionLine, wrap: true }
@@ -3161,6 +3165,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <div className="room-more-panel" id={moreId} role="group" aria-label="그 밖의 일">
             <Button disabled={!registered || publishing} disabledReason={!registered ? '먼저 방을 게임에 넣어 주세요.' : undefined}
               onClick={() => { setMoreOpen(false); setFilmOpen(true) }}>영상으로 보내기</Button>
+            <Button disabled={locked || saving} onClick={() => { setMoreOpen(false); setRenaming(true) }}>방 이름 바꾸기</Button>
             <Button disabled={locked || saving} onClick={openRoomResize}>방 크기 바꾸기</Button>
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
@@ -3172,6 +3177,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     <RoomPropFlip map={map} room={initial} disabled={locked} change={updatePlacement} />
     {wallChange && <p className="room-message" role="status">{wallChange} <Button disabled={locked}
       onClick={() => void checkWalls(true)}>벽 세트 다시 읽기</Button></p>}
+    {renaming && <RenameDialog asset={{ gameId, name, source: 'make' }} dir={`art/make/${name}`} name={renamed ?? title ?? name}
+      onClose={() => setRenaming(false)} save={async (value) => {
+        const result = await window.wb.makerRename(gameId, name, value)
+        if (result.ok) setRenamed(value.trim())
+        return result
+      }} />}
     {filmOpen && <RoomFilm gameId={gameId} name={name} changed={!nothingToPublish} close={() => setFilmOpen(false)} />}
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       propName={(name) => initial.props[name]?.displayName || name}
@@ -3188,7 +3199,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>{' '}
       <Button disabled={locked} onClick={() => void replaceRoomPlayer(previousPlayers, registeredPlayer, true)}>새 주인공으로 바꾸기</Button>
     </div>}
-    <RoomPublishDialog game={game} gameId={gameId} name={name} title={title ?? name} room={initial} map={map}
+    <RoomPublishDialog game={game} gameId={gameId} name={name} title={renamed ?? title ?? name} room={initial} map={map}
       disabled={locked || saving || acknowledgingResize || !!publishBlocked} needsPassCheck={needsPassCheck} footingWarning={footingWarning}
       fireWarning={fireWarning} heightProblem={heightRegistrationProblem} hasCodeHandoff={hasCodeHandoff} compatibilityLine={compatibilityLine} />
     {playStops && <PlayStops gameId={gameId} play={playStops} onClose={() => setPlayStops(null)}
@@ -3498,7 +3509,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <RoomOverlay map={stageMap} zoom={zoom} above={above} grid={grid && !showOriginal}
                   platforms={passOpacity ? noCells : emptyPlatforms}
                   problemCells={passOpacity > 0 ? stageProblemCells : noCells} hitPadding={canInspectPlacement ? hitPadding : undefined}
-                  passOpacity={passOpacity} heightLabels={tool === 'height' ? map : null}
+                  passOpacity={passOpacity} hazardCell={guideCell && map.pass[guideCell[1]]?.[guideCell[0]] === '!' ? guideCell.join() : ''} heightLabels={tool === 'height' ? map : null}
                   heightTiles={heightTiles} closedEdges={r ? noEdges : closedEdges} tabIndex={0}
                   aria-describedby={stageHintId} onKeyDown={stageKeys}
                   onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
@@ -3646,7 +3657,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const box = placementStageBox(selectedSprite), foot = stageBox(selectedSprite.screenAt[0], selectedSprite.screenAt[1], 0, 0)
               const [zero, across, down] = [[0, 0], [1, 0], [0, 1]].map(([x, y]) => mapCellPosition(stageMap, x, y))
               const axis = ([x, y]: Point): Point => [(x - zero[0]) * zoom, (y - zero[1]) * zoom]
-              return box && <RoomFighterControls key={item.index} override={pickedActor.override} plain={fighterPlain} box={box} foot={foot} left={pickedActor.facing === 'left'}
+              return box && <RoomFighterControls key={item.index} override={pickedActor.override} plain={fighterPlain} lunge={!!pickedActor.lunge} box={box} foot={foot} left={pickedActor.facing === 'left'}
                 bounds={stageView} zoom={zoom} axes={[axis(across), axis(down)]} side={map.view === 'side'} disabled={locked} onChange={(override) => {
                   const current = latest.current
                   updatePlacement({ ...current, actors: current.actors.map((actor, index) => {
@@ -3692,7 +3703,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints))} nudge={nudge}
             change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
             placedNote={item.kind === 'actor' && lostEnd === item.index ? '「쓰러뜨리면 게임 끝」 지워짐 · 놓은 적이나 보스에만 정할 수 있음' : justPlaced?.kind === item.kind && justPlaced.index === item.index
-              ? '방에 놓음' : undefined} flies={fighterPlain?.fly} onPlayer={(from, to, everyRoom) => void replaceRoomPlayer([from], to, everyRoom)} />
+              ? '방에 놓음' : undefined} flies={fighterPlain?.fly} noAttack={fighterPlain?.noAttack} onPlayer={(from, to, everyRoom) => void replaceRoomPlayer([from], to, everyRoom)} />
                 : pickedExit ? <>
               <div className="room-popup-row">
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
@@ -4310,13 +4321,13 @@ function RoomPassLabel({ pass }: { pass: keyof typeof passMarks }) {
   return <span className={pass === '=' ? 'room-platform-chip' : undefined}>{passMarks[pass]}</span>
 }
 
-function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPadding, passOpacity, heightLabels, heightTiles, closedEdges, ...handlers }: {
+function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPadding, passOpacity, hazardCell, heightLabels, heightTiles, closedEdges, ...handlers }: {
   /** Thin cell lines over the floor. */
   grid: boolean
   platforms: readonly Point[]
   /** Cells nobody can reach: a yellow dashed outline, drawn while 통행 보기 is on. */
   problemCells: readonly Point[]
-  map: RoomPlacement; zoom: number; above: number; passOpacity: number; heightLabels: RoomPlacement | null
+  map: RoomPlacement; zoom: number; above: number; passOpacity: number; hazardCell: string; heightLabels: RoomPlacement | null
   heightTiles: ReturnType<typeof heightTileSurfaces>; closedEdges: [Point, Point][]
   hitPadding?: { top: number; left: number; right: number; bottom: number }
   tabIndex: number
@@ -4355,10 +4366,11 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
       for (const point of points.slice(1)) ctx.lineTo(...point)
       ctx.closePath()
     }
-    const markWalkable = (points: Point[]) => {
+    const markPass = (points: Point[], mark: string) => {
+      if (mark !== '.' && mark !== '!') return
       shape(points)
-      ctx.globalAlpha = passOpacity * 0.24
-      ctx.fillStyle = '#ffffff'
+      ctx.globalAlpha = passOpacity * (mark === '!' ? 0.46 : 0.24)
+      ctx.fillStyle = mark === '!' ? '#e04545' : '#ffffff'
       ctx.fill()
     }
     const cellShape = ([x, y]: Point): Point[] => {
@@ -4374,7 +4386,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
     const labelCell = (cell: Point) => {
       const [x, y] = cell
       const mark = map.pass[y][x]
-      // Platforms and hazards get a word on a chip; blocked cells a cross.
+      if (!heightLabels && mark === '!' && cell.join() !== hazardCell) return
       const platform = !heightLabels && (mark === '=' || mark === '!')
       const label = heightLabels ? `${heightLabels.version === 3 ? heightLevel(heightLabels, x, y) : 0}${arrows.get(cell.join()) ?? ''}` :
         passOpacity && mark !== '.' ? (mark === '=' ? '발판' : mark === '!' ? '위험' : '×') : ''
@@ -4399,7 +4411,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
     for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
       const cell: Point = [x, y]
       if (raised.has(cell.join())) continue
-      if (!heightLabels && passOpacity && map.pass[y][x] === '.') markWalkable(cellShape(cell))
+      if (!heightLabels && passOpacity) markPass(cellShape(cell), map.pass[y][x])
       if (grid) {
         shape(cellShape(cell))
         ctx.globalAlpha = 0.14
@@ -4416,7 +4428,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
         ctx.clip()
         ctx.clearRect(0, -above, width, height + above)
         ctx.restore()
-        if (!heightLabels && passOpacity && surface.kind === 'top' && map.pass[cell[1]][cell[0]] === '.') markWalkable(surface.points)
+        if (!heightLabels && passOpacity && surface.kind === 'top') markPass(surface.points, map.pass[cell[1]][cell[0]])
       }
       if (surfaces.some(({ kind }) => kind === 'top')) labelCell(cell)
     }
@@ -4468,7 +4480,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
       ctx.stroke()
     }
     ctx.restore()
-  }, [map, width, height, above, grid, platforms, problemCells, passOpacity, heightLabels, heightTiles, closedEdges])
+  }, [map, width, height, above, grid, platforms, problemCells, passOpacity, hazardCell, heightLabels, heightTiles, closedEdges])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height + above} style={{ width: width * zoom, height: (height + above) * zoom,
       top: -(above + (hitPadding?.top ?? 0)) * zoom, left: -(hitPadding?.left ?? 0) * zoom,

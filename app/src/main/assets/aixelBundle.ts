@@ -159,7 +159,8 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   if (target !== undefined && (!sentPerGame(manifest.kind) || !isRecord(target) || !nonempty(target.gameId) || !aixelEdition(target.version))) {
     throw new Error('export.json의 받는 게임 ID와 판을 확인하세요.')
   }
-  if (target && manifest.creationHeight !== undefined && !isGameScale(manifest.creationHeight)) {
+  const canHaveHeight = !!target || (manifest.kind === 'character' && isRecord(manifest.profile))
+  if (canHaveHeight && manifest.creationHeight !== undefined && !isGameScale(manifest.creationHeight)) {
     throw new Error('제작 당시 사람 기준 키를 확인하세요.')
   }
   const camera = manifest.targetCamera
@@ -177,7 +178,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const destination = {
     ...(target && { targetProfile: { gameId: target.gameId, version: target.version } }),
     ...(camera && { targetCamera: camera, sourceCamera: sourceCamera ?? camera }),
-    ...(target && isGameScale(manifest.creationHeight) && { creationHeight: manifest.creationHeight }),
+    ...(canHaveHeight && isGameScale(manifest.creationHeight) && { creationHeight: manifest.creationHeight }),
     ...(configuration && { rigConfiguration: configuration })
   }
   const profile = manifest.profile

@@ -412,12 +412,17 @@ export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 
   const byId = new Map(installed.map(entry => [entry.source.assetId, entry]))
   const lists = linkedBundles(links, options.gameId)
   const owner = focus && byId.get(focus)?.source.libraryId
+  const updates = lists.map(list => list.filter(bundle => {
+    if (!madeForGame(bundle, options.gameId) || bundle.kind === 'background' || bundle.kind === 'ui') return false
+    const { status } = entryStatus(bundle, byId.get(bundle.source.assetId))
+    return status === 'new' || status === 'newer'
+  }).length)
   const active = links.find(link => link.path === selected) ?? links.find(link => owner && link.libraryId === owner)
-    ?? links.find((_, i) => focus && lists[i].some(bundle => bundle.source.assetId === focus)) ?? links.find(link => !link.why) ?? links[0]
+    ?? links.find((_, i) => focus && lists[i].some(bundle => bundle.source.assetId === focus))
+    ?? links.find((link, i) => !link.why && updates[i] > 0) ?? links.find(link => !link.why) ?? links[0]
   const library = active.path
   const tabs = links.length < 2 ? {} : { links: links.map((link, i) => ({
-    ...link, updates: lists[i].filter(bundle => madeForGame(bundle, options.gameId) &&
-      entryStatus(bundle, byId.get(bundle.source.assetId)).status === 'newer').length
+    ...link, updates: updates[i]
   })) }
   if (!active.libraryId) return { state: 'unreadable', library, why: active.why!, ...tabs }
   const bundles = lists[links.indexOf(active)]

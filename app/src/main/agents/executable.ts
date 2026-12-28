@@ -69,6 +69,11 @@ const unique = (dirs: string[]): string[] => [...new Set(dirs.filter(Boolean))]
 
 export const searchDirs = (p: SearchPath): string[] => unique([...(p.env ?? '').split(delimiter), ...(p.shell ?? '').split(delimiter), ...usualDirs(p.home)])
 
+async function toolDirs(base: NodeJS.ProcessEnv): Promise<string[]> {
+  const shell = await loginShellPath()
+  return unique([...(shell ?? '').split(delimiter), ...(base.PATH ?? '').split(delimiter), ...usualDirs(homedir())])
+}
+
 /** The configured path, else the first `claude` / `codex` on the search path; a Korean sentence when there is none. */
 export function locateAgent(agent: AgentId, configured: string | null, p: SearchPath): AgentLocation {
   const path = configured?.trim()
@@ -96,7 +101,7 @@ export async function findAgent(agent: AgentId, configured: string | null): Prom
 
 /** PATH as in a terminal (login shell, usual folders) for the repository tools the app runs itself (python3). */
 export async function toolEnv(base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
-  return { ...base, PATH: searchDirs({ env: base.PATH, shell: await loginShellPath(), home: homedir() }).join(delimiter) }
+  return { ...base, PATH: (await toolDirs(base)).join(delimiter) }
 }
 
 /**
@@ -106,6 +111,9 @@ export async function toolEnv(base: NodeJS.ProcessEnv = process.env): Promise<No
 export function pythonToolProblem(stderr: string, fallback: string): string {
   if (/No module named '?PIL'?/.test(stderr)) {
     return '맵 도구를 돌릴 Python에 Pillow가 없습니다. 터미널에서 `python3 -m pip install pillow`를 실행한 뒤 다시 여세요.'
+  }
+  if (/No module named '?numpy'?/.test(stderr)) {
+    return '맵 도구를 돌릴 Python에 numpy가 없습니다. 터미널에서 `python3 -m pip install numpy`를 실행한 뒤 다시 여세요.'
   }
   return stderr.trim() || fallback
 }
@@ -121,6 +129,6 @@ const PARENT_SESSION = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SES
 export async function agentEnv(executablePath: string, base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = { ...base }
   for (const name of PARENT_SESSION) delete env[name]
-  env.PATH = unique([...searchDirs({ env: base.PATH, shell: await loginShellPath(), home: homedir() }), dirname(executablePath)]).join(delimiter)
+  env.PATH = unique([...await toolDirs(base), dirname(executablePath)]).join(delimiter)
   return env
 }
