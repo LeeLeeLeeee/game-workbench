@@ -27,7 +27,7 @@ var _host: Node2D
 var _room: MapLoader
 var _label: Label
 var _exits: Dictionary = {}
-## Closed exit id → what opens it ("enemy-clear", "switch", or "key").
+## Closed exit id → what opens it ("enemy-clear", "switch", "task", or "key").
 var _closed: Dictionary = {}
 var keys_spent := 0
 var _key_run := {"count": 0, "picked": {}, "opened": {}}
@@ -58,6 +58,10 @@ var _had_enemies := false
 var _open_notice_left := 0.0
 var _rest_notice_left := 0.0
 var _changing := false
+var task: Dictionary = {}
+var task_left := 0.0
+var task_felled := {}
+var task_done := false
 
 func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
 	if InputMap.has_action(&"interact") and not InputMap.action_get_events(&"interact").is_empty():
@@ -74,6 +78,12 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 	var generated_id := _generated_room_id(path)
 	var room_id := str(data.get("roomId", generated_id if not generated_id.is_empty() else path))
 	_room_id = room_id
+	task = data.get("task", {})
+	task_done = not task.is_empty() and _run.get("clearedTasks", {}).has(_room_id)
+	if task_active():
+		task_left = float(task.get("seconds", 0))
+		_memory("felled").clear()
+		_memory("dropped").clear()
 	_rest = data.get("rest")
 	if not _run.has("hasRest"):
 		_run.hasRest = _rest is Array or _game_has_rest()
@@ -152,7 +162,12 @@ func hud_key_count() -> int:
 func picked_count() -> int:
 	return _memory("picked").size() if has_rest() else 0
 
+func task_active() -> bool:
+	return not task.is_empty() and not task_done
+
 func remember_felled(id: String) -> void:
+	if task_active():
+		task_felled[id] = true
 	if has_rest():
 		_memory("felled")[id] = true
 
@@ -240,19 +255,28 @@ func reward_taken(exit_id: String) -> bool:
 
 ## Where a fallen hero starts again in a game with a campfire: the last one passed, else where the run began. The
 ## enemies are back; keys, pickups, opened doors and chosen ways stay. Empty without a campfire: the room starts again.
-func rest_arrival() -> Dictionary:
+func rest_arrival(entry := {}) -> Dictionary:
 	if not has_rest():
 		return {}
+	if task_active():
+		_run.erase("hp")
+		_refill_weapon()
+		return entry.merged({"path": _host.scene_file_path, RUN: _run, KEY_RUN: _key_run}, true)
 	var rest: Dictionary = _run.get("rest", {})
 	_run.erase("hp")
 	_run.erase("felled")
+	_run.erase("clearedTasks")
 	_run.erase("dropped") # The enemies are back and drop it again.
-	if _run.has("weapon"):
-		_run.weapon = {"item": _run.weapon.item} # Kept, and full again (weapons.gd).
+	_refill_weapon()
 	var arrival := {"path": rest.get("path", _run.get("start", "")), "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run}
 	if rest.has("at"):
 		arrival.at = rest.at
 	return arrival
+
+## Kept, and full again (weapons.gd).
+func _refill_weapon() -> void:
+	if _run.has("weapon"):
+		_run.weapon = {"item": _run.weapon.item}
 
 ## What the hero holds in this run and the shots left in it, for weapons.gd to keep. start: what a new run begins with.
 func weapon(start: String) -> Dictionary:
@@ -322,10 +346,12 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	_label = label
 	# Read enemies after the room's setup and put the exit notice on its own HUD line.
 	process_priority = 1
+	process_physics_priority = 1 # Count defeats in the final physics step before checking the deadline.
+	set_physics_process(task_active())
 	for exit: Dictionary in exits:
 		_exits[exit.id] = exit
 		var opens: String = str(exit.get("opens", ""))
-		if opens == "enemy-clear" or opens == "switch" or (opens == "key" and not _opened_key_doors.has(exit.id)):
+		if opens == "enemy-clear" or (opens == "task" and not task_done) or opens == "switch" or (opens == "key" and not _opened_key_doors.has(exit.id)):
 			_closed[exit.id] = opens
 			room.set_exit_blocked(exit.id, true)
 		else:
@@ -546,7 +572,8 @@ func _pass_campfire(at: Vector2) -> void:
 	_run.rest = {"room": _room_id, "at": [feet.x, feet.y], "path": _host.scene_file_path}
 	_rest_mark.lit = true
 	_rest_mark.queue_redraw()
-	_rest_notice_left = OPEN_NOTICE_SECONDS
+	if not task_active(): # A challenge starts again at the door, not here.
+		_rest_notice_left = OPEN_NOTICE_SECONDS
 
 func _show_exit_text(text: String) -> void:
 	_label.text = text
@@ -566,6 +593,40 @@ func open_cleared() -> int:
 				_open_notice_left = OPEN_NOTICE_SECONDS
 		_had_enemies = false
 	return enemies
+
+func _physics_process(delta: float) -> void:
+	if not task_active() or _changing or _won() or _host.ending == null or _host.ending.showing:
+		return
+	var down: bool = _host.life != null and _host.life.down
+	var hold: bool = task.has("seconds") and task.end == "win"
+	# Like a boss, the last enemy can trade blows with the hero. Holding out requires staying alive.
+	if down and (_host.life.fell_step != Engine.get_physics_frames() or hold):
+		return
+	task_left = maxf(0.0, task_left - delta)
+	if task_left < 0.000001:
+		task_left = 0.0
+	if hold and _host.life != null and _host.life.get("fatal_sink") == true:
+		return # Let the fall finish. The push before the splash still counts as time alive.
+	if down or (task.has("seconds") and task_left == 0.0):
+		_host.fight.land_killed(true) # Count the last blow even if the enemy is still in the air.
+		if _won():
+			return
+	var enough := task_felled.size() >= int(task.get("fell", 0))
+	if not enough and task.has("seconds") and task_left == 0.0 and not down:
+		_host.life.time_up()
+		return
+	if not enough or (hold and task_left > 0.0):
+		return
+	task_done = true
+	if has_rest():
+		_run.get_or_add("clearedTasks", {})[_room_id] = true
+	var opened := false
+	for id: String in _closed.keys():
+		if _closed[id] == "task" and open_exit(id):
+			opened = true
+			_open_notice_left = OPEN_NOTICE_SECONDS
+	if not opened:
+		_host.ending.win(0.6)
 
 func _process(delta: float) -> void:
 	if _hero_down():
@@ -628,6 +689,8 @@ func _nearby_closed_exit(at: Vector2) -> String:
 
 func _locked_notice(id: String, enemies: int) -> String:
 	match _closed[id]:
+		"task":
+			return "방 목표를 이루면 열림 · %s" % door_name(id)
 		"enemy-clear":
 			return "남은 적 %d · %s" % [enemies, door_name(id)]
 		"key":

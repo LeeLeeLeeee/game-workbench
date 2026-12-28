@@ -138,7 +138,7 @@ export interface MapExit {
   /** What going through this door gives, once a run. */
   reward?: { asset: string; role?: 'key' }
   /** When a closed exit opens in play: all enemies down, a placed prop used, or a key spent. */
-  opens?: 'enemy-clear' | 'switch' | 'key'
+  opens?: 'enemy-clear' | 'switch' | 'key' | 'task'
   /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
   switch?: number
   /** Side rooms: while closed it blocks the way over it too, up to the first blocked cell. Missing: only its own cell. */
@@ -159,7 +159,8 @@ export const endsGame = (exit: Pick<MapExit, 'end' | 'link' | 'moreLinks'>): boo
 export const canEndGame = (tag: string): boolean => tag === 'enemy' || tag === 'boss'
 export const actorEndsGame = ({ tag, end }: { tag: string; end?: true }): boolean => !!end && canEndGame(tag)
 /** Characters that come in one after another, the same one named as often as it comes. */
-export interface MapSpawn { list: string[]; gapMs: number }
+export interface RoomTask { fell?: number; seconds?: number; end: 'win' | 'lose' }
+export interface MapSpawn { list: string[]; gapMs: number; nextWhenLeft?: number }
 export const MAX_SPAWNS = 30
 export const SPAWN_GAP = { min: 500, max: 8000, step: 500 } as const
 export interface TalkAfter {
@@ -239,6 +240,7 @@ export interface MapV2 extends MapLayout {
   effects?: RoomEffect[]
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
   goal?: RoomGoal
+  task?: RoomTask
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
@@ -526,7 +528,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (value.light === undefined || value.light === 'on' || value.light === 'off') &&
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
   const spawnList = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
-    integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0
+    integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0 &&
+    (value.nextWhenLeft === undefined || (integer(value.nextWhenLeft) && value.nextWhenLeft >= 0))
   const motion = (value: unknown) => value === undefined || (typeof value === 'string' && !!value.trim())
   const after = (value: unknown) => isRecord(value) && motion(value.speakerIdle) &&
     (value.hero === undefined || (isRecord(value.hero) && name(value.hero.asset) && motion(value.hero.idle) && motion(value.hero.move)))
@@ -590,7 +593,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
     (e.lockedFrame === undefined || name(e.lockedFrame)) &&
     (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
-    (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
+    (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key' || (e.opens === 'task' && v.task !== undefined)) &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) && (e.tall === undefined || (e.tall === true && s.view === 'side')) &&
     (e.markerEffect === undefined || (typeof e.markerEffect === 'string' && PLAY_ID.test(e.markerEffect))) &&
     (e.arrival === undefined || (isRecord(e.arrival) && validArrival(e.arrival))) &&
@@ -623,6 +626,14 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
       (item.role === undefined || item.role === 'key') && (item.pickup === undefined || item.pickup === false) &&
       (item.still === undefined || item.still === true)))) return false
   if (v.goal !== undefined && !isRoomGoal(v.goal, s.size)) return false
+  if (v.task !== undefined) {
+    if (!isRecord(v.task)) return false
+    const { fell, seconds, end } = v.task
+    if (fell === undefined && seconds === undefined) return false
+    if (fell !== undefined && (!integer(fell) || fell < 1)) return false
+    if (seconds !== undefined && (!integer(seconds) || seconds < 1)) return false
+    if (end !== 'win' && !(end === 'lose' && fell && seconds)) return false
+  }
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
   if (v.backdrop !== undefined && !(typeof v.backdrop === 'string' && /^#[0-9a-f]{6}$/.test(v.backdrop))) return false

@@ -996,10 +996,11 @@ func _launch(enemy: Dictionary, f: Dictionary) -> void:
 		if entry.play.state.shots.is_empty(): # Those already let go fly on.
 			entry.play.set_physics_process(false)
 
-## The hero leaves the room: one killed in the air is down now, with what it drops. A boss that ends the game is not.
-func land_killed() -> void:
+## The hero leaves the room: one killed in the air is down now, with what it drops. A boss that ends the game is not,
+## unless the room's time just ended (bosses).
+func land_killed(bosses := false) -> void:
 	for enemy: Dictionary in enemies.duplicate():
-		if enemy.has("flight") and enemy.hp <= 0 and not _ends_game(enemy):
+		if enemy.has("flight") and enemy.hp <= 0 and (bosses or not _ends_game(enemy)):
 			_land(enemy)
 
 func _land(enemy: Dictionary) -> void:
@@ -1783,6 +1784,7 @@ static func _submerge(one: Dictionary, fade: Tween, seconds: float) -> void:
 	var water := ShaderMaterial.new()
 	water.shader = _sink_shader
 	one.sprite.material = water
+	one.sprite.set_meta(&"sinking", true) # status_look.gd leaves the material alone.
 	fade.tween_method(func(y: float) -> void: water.set_shader_parameter("surface", y), 0.0, -one.height / one.sprite.scale.y, seconds)
 
 func sink_hero(picture: Sprite2D, fade: Tween, direction: Vector2) -> void:
@@ -1801,6 +1803,8 @@ func sink_hero(picture: Sprite2D, fade: Tween, direction: Vector2) -> void:
 func _sink_picture(one: Dictionary, fade: Tween, sink_at: Vector2) -> void:
 	if sink_at != Vector2.INF:
 		fade.tween_property(one.node, "position", sink_at, 0.12)
+		if one.node == _host.get("player"):
+			fade.tween_callback(_life().hit_water)
 		fade.tween_callback(_host.fall_at.bind(room.to_global(sink_at)))
 	var sink_seconds := 0.48
 	_submerge(one, fade, sink_seconds)

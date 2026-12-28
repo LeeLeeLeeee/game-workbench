@@ -67,6 +67,7 @@ import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, side
 import { added, flatProp, flatRectangle, timedLabels, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
+import { RoomTaskDock, taskTitle, TaskPreview } from './RoomTask'
 import { ArrivalFields, ArrivalHero, effectPicks, soundPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
 import { ColorInput } from '../../ui/ColorInput'
 import { RoomSun } from './RoomSun'
@@ -200,7 +201,7 @@ function RoomExtent({ map, viewport, children }: {
 function RoomReferencePicture({ room, map, ground, sprites }: RoomReference) {
   const { image, geometry: { origin } } = useMemo(() => roomPreview(ground, sprites), [ground, sprites])
   const { goal } = map
-  const goalText = goal?.item ? `${roomAssetName(room, { kind: 'item', name: goal.item })} ${goal.count}개 모아 도착` : goal ? '표시한 곳에 도착' : '없음'
+  const goalText = goal?.item ? `${roomAssetName(room, { kind: 'item', name: goal.item })} ${goal.count}개 모아 도착` : goal ? '표시한 곳에 도착' : ''
   const names = roomExitNames(map)
   const doors = map.exits.map((exit, i) => {
     const destinations = exitLinks(exit).map(link => roomExitDestination(room.linkRooms ?? [], link)?.title || link.roomTitle || link.room)
@@ -224,7 +225,7 @@ function RoomReferencePicture({ room, map, ground, sprites }: RoomReference) {
       })}
     </RoomExtent>
     <p className="room-reference-screen">게임 한 화면 {room.viewport.join('×')}px · 방 가운데 기준</p>
-    <p title={goalText}>목표 · {goalText}</p>
+    <p title={goalText}>목표 · {[goalText, taskTitle(map.task)].filter(Boolean).join(' / ') || '없음'}</p>
     <p title={doors.join('\n')}>문 · {doors.join('　') || '없음'}</p>
   </div>
 }
@@ -651,6 +652,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [marquee, setMarquee] = useState<{ pointer: number; from: Point; to: Point } | null>(null)
   /** What is chosen of a goal that cannot be saved yet: it needs an item and a place. */
   const [goalDraft, setGoalDraft] = useState<Partial<RoomGoal> | null>(null)
+  const [goalMode, setGoalMode] = useState<'arrival' | 'task'>()
+  const taskMode = tool === 'goal' && (goalMode ?? (map.goal && !map.task ? 'arrival' : 'task')) === 'task'
+  const warnedTaskDoor = useRef(false)
+  function warnTaskDoor() {
+    if (warnedTaskDoor.current) return
+    warnedTaskDoor.current = true
+    setFeedback('목표 문이 있는 방은 이전 버전 앱에서 열 수 없어요.')
+  }
   const goalDrag = useRef<{ pointer: number; from: Point; start: Point; to: Point; pulled: boolean } | null>(null)
   /** The place being dragged or typed, before it is let go. */
   const [goalPull, setGoalPull] = useState<RoomGoal['area'] | null>(null)
@@ -883,6 +892,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsTimedPropsAddon ? ['timedProps' as const] : []),
     ...(needsPropLightAddon ? ['propLight' as const] : []),
     ...(needsRoomEffectsAddon ? ['roomEffects' as const] : []),
+    ...((map.task || map.actors.some(a => a.spawn?.nextWhenLeft !== undefined)) && missingLoaderFeature('task') ? ['task' as const] : []),
     ...(map.goal?.showMs && missingLoaderFeature('goalTime') ? ['goalTime' as const] : []),
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
@@ -1653,7 +1663,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       return
     }
     if (tool === 'goal') {
-      if (!cell) return
+      if (!cell || (taskMode && (map.task || goalMode))) return
+      if (taskMode) setGoalMode('arrival')
       goalDrag.current = { pointer: event.pointerId, from: cell, start: at, to: cell, pulled: false }
       setGoalCorner(null)
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -2148,6 +2159,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           const [viewLeft, viewTop] = mapCellPosition(stageSettings, vx, vy)
           const shown: Point = [viewLeft + stageSettings.tileSize / 2, viewTop + mapTileHeight(stageSettings) / 2 - heightCellRise(stageMap, [vx, vy])]
           if (tool === 'goal') {
+            if (taskMode && (map.task || goalMode)) return
+            if (taskMode) setGoalMode('arrival')
             const hit = goalCorner ? null : placementAt(shown)
             if (hit && hit.kind !== 'actor') pickForGoal(hit)
             else if (goalCorner) {
@@ -2285,7 +2298,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       case 'picture': return cameraPreview ? '화면 끌어 옮기기 · 방향키' : selectedPicture ? '끌어 옮기기 · 가장자리로 자르거나 잇기 · 보라색 화살표로 빠르기' : '아래 그림을 방에 끌어 놓기'
       case 'terrain': return '지형 칠하기 · Shift 직선'
       case 'pass': return '통행 칠하기 · Shift 직선'
-      case 'goal': return goalCorner ? '반대쪽 칸에서 Enter · Esc 취소' : '모을 아이템이나 움직일 소품 누르기 · 도착할 곳은 끌어 표시'
+      case 'goal': return taskMode ? '쓰러뜨릴 수나 시간을 아래에서 정하기' : goalCorner ? '반대쪽 칸에서 Enter · Esc 취소' : '모을 아이템이나 움직일 소품 누르기 · 도착할 곳은 끌어 표시'
     }
   }
   const selectedSprite = item && sprites.find((entry) => entry.kind === item.kind && entry.index === item.index)
@@ -2321,7 +2334,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const visual = useMemo(() => transient === map ? stageMap : r ? turnView(transient)
     : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient, [transient, map, stageMap, flatView, r, turnView])
   const goal = map.goal ?? goalDraft ?? undefined
-  const arrival = tool === 'goal' ? goal : tool === 'exit' ? exit?.arrival : undefined
+  const arrival = tool === 'goal' && !taskMode ? goal : tool === 'exit' ? exit?.arrival : undefined
   const goalProp = goalPropIndex(map.props, arrival?.prop)
   const showingProp = tool === 'place' && item?.kind === 'prop' && showChange
   const showIndex = showingProp ? item.index : goalProp
@@ -2573,7 +2586,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const goalShown = goalPull ?? (goalCorner && goalArea(goalCorner, cursor ?? goalCorner)) ?? map.goal?.area ?? goalDraft?.area
   // The board may be turned, and turns the goal's place with it.
   const viewArea = ([x, y, width, height]: RoomGoal['area']) => goalArea(viewCell([x, y]), viewCell([x + width - 1, y + height - 1]))
-  const goalStageArea = tool === 'goal' && goalShown ? viewArea(goalShown) : undefined
+  const goalStageArea = tool === 'goal' && !taskMode && goalShown ? viewArea(goalShown) : undefined
   const restCell = stageMap.rest && mapCellAt(stageSettings, ...stageMap.rest)
   const restRise = restCell ? heightCellRise(stageMap, restCell) : 0
   function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point, span: Point) {
@@ -2717,6 +2730,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   const updateExit = (patch: Partial<RoomPlacement['exits'][number]>) => {
     const running = changeExit(patch)
+    if (patch.opens === 'task') warnTaskDoor()
     if (patch.id) holdRoomSave(running)
   }
 
@@ -3481,7 +3495,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {tool === 'terrain' && !inspectingDoodle && (() => {
           const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
           return chosen && <RoomTerrainBar entry={chosen} tileSize={map.tileSize}
-            onSlip={(value, all) => edit(withTerrainSlip(latest.current, terrain, value, all), false, remember)} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+            onSlip={(value, all) => {
+              const next = withTerrainSlip(latest.current, terrain, value, all)
+              if (next !== latest.current) edit(next, false, remember)
+            }} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
             onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
             onDraw={(draw) => {
               remember()
@@ -3700,7 +3717,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               disabled={locked} change={radius => updatePlacement({ ...map, effects: map.effects?.map((e, i) => i === item.index ? { ...selectedEffect, radius } : e) })} />}
             {canInspectPlacement && item && itemBox && visibleBox(itemBox) && <StageMark box={itemBox} selected />}
             {groupBoxes.map((box, index) => visibleBox(box) && <StageMark key={`group:${index}`} box={box} selected />)}
-            {tool === 'goal' && marksShown && !goalShow.showing && sprites.map((sprite) => {
+            {tool === 'goal' && !taskMode && marksShown && !goalShow.showing && sprites.map((sprite) => {
               const counted = sprite.kind === 'item' && !!goal?.item && map.items?.[sprite.index]?.asset === goal.item && canGather(map.items[sprite.index])
               const moves = sprite.kind === 'prop' && sprite.index === goalProp
               const box = (counted || moves) && layerOpacity(sprite.kind) > 0 && placementStageBox(sprite)
@@ -3725,7 +3742,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const cell = viewCell(entry.cell), { id } = entry
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
-              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" data-actor-label="" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}{endsGame(entry) && ' · 게임 끝'}</span>
+              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" data-actor-label="" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{entry.opens === 'task' && ' · 목표를 이루면 열림'}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}{endsGame(entry) && ' · 게임 끝'}</span>
             })}
             {actorMarks.map(({ sprite, box, foot, size }) => {
               if (!size || !visibleBox(box)) return null
@@ -3769,7 +3786,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               return box && visibleBox(box) && <span key={`spawn:${sprite.index}`} className="room-holder" data-over={joining === sprite.index || undefined}
                 style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
                 {joining === sprite.index ? <span className="room-holder-note">차례에 넣기</span>
-                  : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.gapMs / 1000}초마다</span>}
+                  : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.nextWhenLeft === undefined ? `${line.gapMs / 1000}초마다` : `최소 ${line.gapMs / 1000}초`}</span>}
                 {talk && <span className="room-held-mark" title={talk.lines[0]}>💬 {talk.lines.length}</span>}
                 {ends && <span className="room-held-mark" title="쓰러뜨리면 게임 끝">🏁 게임 끝</span>}
               </span>
@@ -3833,7 +3850,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   onChange={value => updateExit({ width: Math.round(value) > 1 ? Math.min(Math.round(value), Math.max(...map.size)) : undefined })} />
                 {opening && opening !== (pickedExit.width ?? 1) &&
                   <p className="room-tool-hint">뚫린 곳 {opening}칸 · 문으로 쓰는 곳 {Math.min(opening, pickedExit.width ?? 1)}칸</p>}
-                <RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />
+                <RoomExitConditionFields exit={pickedExit} hasTask={!!map.task} switches={switchChoices} disabled={locked} change={updateExit} />
                 <RoomExitEnd key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} items={initial.items} disabled={locked} change={(end) => void endAtExit(pickedExit.id, end)} />
                 <Button disabled={locked} onClick={removeExit}>출입구 빼기</Button>
                 <Button aria-expanded={itemDetail} onClick={() => setItemDetail(!itemDetail)}>자세히</Button>
@@ -4000,7 +4017,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </section>}
           {tool === 'place' && !comparing && !edgePull && <RoomSoundBars states={roomSounds} map={map} disabled={locked} onChange={setRoomSound} />}
-          {tool === 'goal' && !comparing && !edgePull && goal?.collectedSound && <div className="room-sounds">
+          {tool === 'goal' && !taskMode && !comparing && !edgePull && goal?.collectedSound && <div className="room-sounds">
             <RoomSoundBar label="다 모은 소리" here={goal.collectedSound} disabled={locked} onChange={(collectedSound) => changeGoal({ collectedSound })}
               state={{ sounds: goalShow.sounds ?? [], audio: goalShow.audio, playing: null, play: goalShow.hear, setVolume: (volume) => goalShow.audio.setVolume(volume), stop: () => goalShow.audio.stop() }} />
           </div>}
@@ -4125,8 +4142,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </RoomDoorDock>
         </div>}
         {tool === 'goal' && <div className="room-dock" onKeyDown={shortcuts}>
+          {taskMode ? <RoomTaskDock map={map} exitNames={exitNames} disabled={locked} update={updatePlacement} warnDoor={warnTaskDoor}
+            arrival={() => { setGoalMode('arrival'); if (!goal) setGoalDraft({}) }} /> :
           <RoomGoalDock map={map} room={initial} goal={goal} show={goalShow} disabled={locked}
-            onStart={() => setGoalDraft({})} onChange={changeGoal} onRemove={removeGoal} />
+            onStart={() => setGoalDraft({})} onChange={changeGoal} onRemove={removeGoal} />}
         </div>}
         {tool === 'picture' && <div className="room-dock" onKeyDown={shortcuts}>
           <RoomPictureDock preferred={typeof initialTool === 'object' ? initialTool.background : undefined}
@@ -4172,11 +4191,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
             </p>
             <div className="room-notes">
+            {feedback && <span role="status">{feedback}</span>}
+            {taskMode && <TaskPreview map={map} />}
+            {tool === 'goal' && !taskMode && <button type="button" className="room-task-switch" onClick={() => {
+              setGoalMode('task')
+              setGoalCorner(null)
+            }}>쓰러뜨리기 · 시간 {taskTitle(map.task)}</button>}
             {ground.smoothStop && <span role="status" className="room-height-notice">
               도트나 단색 칸이 섞여 바닥 명암과 매끈한 표시를 껐어요
             </span>}
             {!playerNote?.warning && playerStatus}
-            {feedback && <span role="status">{feedback}</span>}
             {checks}
             {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
             {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}

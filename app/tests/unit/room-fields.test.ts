@@ -49,6 +49,7 @@ beforeAll(() => {
     props: [{ name: 'barrel', x: at[0], y: at[1], order: 0 }], actors: [{ asset: 'hero', at: [200, 100], scale: 1, tag: 'player', order: 0 }],
     effects: [{ asset: 'rain', at: [100, 50], order: 0, front: false, when: 'always', repeat: true }],
     feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0, pickup: false, still: true }],
+    task: { seconds: 45, fell: 40, end: 'win' },
     goal: { item: 'key', count: 3, area: [14, 8, 3, 2], prop: 0, sound: 'tick', collectedSound: { sound: 'all-in', volume: 70 } }, exits: [...flat.exits, { id: 'east', cell: [19, 9] }],
     pictures: [{ id: 'sky', file: 'pictures/sky.png', at: [0, 0], layer: 'back', order: 0 }], rest: [240, 150], music: { sound: 'sound-2', volume: 40 },
     ambience: { sound: 'rain', volume: 30 }, pickupSound: { sound: 'coin', volume: 80 },
@@ -111,9 +112,38 @@ it('makes a smaller room of one that has everything, which opens and has nothing
   const full = change(flat, ...fields.filter((field) => !UNMERGED[field]))
   const made = emptyRoom(full, [8, 8])
   expect(readMapOutput(JSON.parse(JSON.stringify(made)), { ...settings, size: [8, 8] })).not.toBeNull()
-  for (const field of ['props', 'actors', 'items', 'effects', 'exits', 'pictures', 'rest', 'goal', 'terrainDetailEdits', 'passEdits'] as const) {
+  for (const field of ['props', 'actors', 'items', 'effects', 'exits', 'pictures', 'rest', 'goal', 'task', 'terrainDetailEdits', 'passEdits'] as const) {
     expect(made[field] ?? [], field).toEqual([])
   }
+})
+
+it('round trips challenges and conditional spawns without adding them to old rooms', () => {
+  const actor = change(flat, 'actors').actors[0]
+  const spawn = { list: [actor.asset], gapMs: 4000, nextWhenLeft: 0 }
+  const room = { ...change(flat, 'task'), actors: [{ ...actor, tag: 'spawn', spawn }], exits: [{ id: 'east', cell: [19, 9] as [number, number], opens: 'task' as const }] }
+  const saved = JSON.parse(JSON.stringify(gameRoom(room)))
+  expect(readMapOutput(saved, settings)).toMatchObject({ task: room.task, actors: room.actors, exits: room.exits })
+  expect(gameRoom(flat)).not.toHaveProperty('task')
+  for (const task of [undefined, {}, { end: 'win', fell: 0 }, { end: 'lose', seconds: 5 }, { end: 'win', seconds: 1.5 }])
+    expect(readMapOutput({ ...saved, task }, settings)).toBeNull()
+  for (const task of [{ end: 'win', seconds: 5 }, { end: 'win', fell: 3 }, { end: 'lose', fell: 3, seconds: 5 }])
+    expect(readMapOutput({ ...saved, task }, settings)).not.toBeNull()
+  saved.actors[0].spawn.nextWhenLeft = -1
+  expect(readMapOutput(saved, settings)).toBeNull()
+})
+
+it('keeps the room goal when one window removes it and another ties a door to it', () => {
+  const east = { id: 'east', cell: [19, 9] as [number, number] }
+  const base: RoomPlacement = { ...change(flat, 'task'), exits: [east] }
+  const removed = { ...base }
+  delete removed.task
+  const door: RoomPlacement = { ...base, exits: [{ ...east, opens: 'task' }] }
+  for (const [saved, mine] of [[removed, door], [door, removed]]) {
+    const { next } = mergeRoomDraft(base, saved, mine, [], () => undefined)
+    expect(next).toMatchObject({ task: base.task, exits: door.exits })
+    expect(readMapOutput(JSON.parse(JSON.stringify(gameRoom(next))), settings)).not.toBeNull()
+  }
+  expect(mergeRoomDraft(base, base, removed, [], () => undefined).next).not.toHaveProperty('task')
 })
 
 it('shrinks shadows by default only for new rooms', () => {

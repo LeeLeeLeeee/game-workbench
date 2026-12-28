@@ -222,7 +222,7 @@ def valid_v2(s, layout, ids, in_map):
                    and ("width" not in e or type(e["width"]) is int and e["width"] > 0)
                    and ("framePosition" not in e or e["framePosition"] == "cell")
                    and ("frameFlip" not in e or e["frameFlip"] is True)
-                   and ("opens" not in e or e["opens"] in ("enemy-clear", "switch", "key"))
+                   and ("opens" not in e or e["opens"] in ("enemy-clear", "switch", "key") or (e["opens"] == "task" and "task" in layout))
                    and ("markerEffect" not in e or play_id(e["markerEffect"])) and ("arrival" not in e or valid_arrival(e["arrival"]))
                    and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame", "lockedFrame"))):
         return False
@@ -232,6 +232,8 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
         return False
     if not entries("actors", lambda a: (asset_name(a.get("asset")) or (a.get("asset"), a.get("tag")) in STANDINS) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
+                   and ("spawn" not in a or isinstance(a["spawn"], dict) and type(a["spawn"].get("nextWhenLeft", 0)) is int
+                        and a["spawn"].get("nextWhenLeft", 0) >= 0)
                    and isinstance(a.get("tag"), str) and order(a.get("order"))):
         return False
     if "items" in layout and not entries("items", lambda item: (asset_name(item.get("asset")) or item.get("asset") == STANDIN_ITEM)
@@ -240,6 +242,14 @@ def valid_v2(s, layout, ids, in_map):
                                         and ("pickup" not in item or item["pickup"] is False)
                                         and ("still" not in item or item["still"] is True)):
         return False
+    if "task" in layout:
+        task = layout["task"]
+        if not isinstance(task, dict) or not ("fell" in task or "seconds" in task):
+            return False
+        if any(key in task and (type(task[key]) is not int or task[key] < 1) for key in ("fell", "seconds")):
+            return False
+        if task.get("end") != "win" and not (task.get("end") == "lose" and "fell" in task and "seconds" in task):
+            return False
     if "goal" in layout and not valid_goal(layout["goal"], cols, rows):
         return False
     if any(key in layout and not valid_sound(layout[key]) for key in ("ambience", "pickupSound")):

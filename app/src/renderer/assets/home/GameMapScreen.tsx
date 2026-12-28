@@ -22,7 +22,7 @@ const HELP: ScreenHelp = { topic: 'room', items: [
   '「Godot에서 해 보기」를 누르면 바뀐 방이 모두 게임에 들어가고 시작 방부터 열립니다.',
   '방을 두 번 누르면 방 편집기가 열립니다. 화살표 키로 고른 방이나 깃발을 옮깁니다.'
 ] }
-const OPENS = { 'enemy-clear': '적을 다 잡으면', key: '열쇠', switch: '스위치' } as const
+const OPENS = { 'enemy-clear': '적을 다 잡으면', task: '방 목표를 이루면', key: '열쇠', switch: '스위치' } as const
 /** How far from a door, on the screen, a line still takes it. */
 const REACH = 22
 const arrowOf = (key: string): Point | null => ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Point>)[key] ?? null

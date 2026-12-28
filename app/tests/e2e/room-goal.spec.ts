@@ -89,7 +89,7 @@ function arrivalAssets(): void {
   expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
 }
 
-async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge' | 'full') {
+async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge' | 'full' | 'large') {
   const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
@@ -133,6 +133,7 @@ async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge
     effects: [{ asset: 'burst', at: roomCellFoot(placement, [3, 4]), when: 'prop', prop: 0, order: 5, front: false, repeat: false }],
     goal: { item: null, count: 0, area: [24, 10, 3, 2], prop: 3 }
   } : { ...placement, nextOrder: 20,
+    ...(variant === 'large' && { task: { fell: 12000, seconds: 7200, end: 'win' as const } }),
     items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
     // Without an order, as rooms made before it was written.
     props: [{ name: 'wall_clock', x: 25, y: 11 }, { name: 'tower_clock', x: 22, y: 11 }] }, false)
@@ -159,6 +160,54 @@ test.afterEach(async () => {
   await app?.close()
   app = null
   rmSync(root, { recursive: true, force: true })
+})
+
+test('처치 수와 시간을 저장하고 버티기를 제한 시간으로 바꾼 뒤 목표를 뺀다', async () => {
+  await setup()
+  await tool('목표').click()
+  await room().getByRole('checkbox', { name: '쓰러뜨리기', exact: true }).check()
+  const count = room().getByRole('spinbutton', { name: '쓰러뜨릴 수' })
+  const end = room().getByRole('combobox', { name: '목표를 이루면' })
+  await count.fill('10000')
+  await expect(end).toBeDisabled()
+  await count.fill('40')
+  await expect(end).toBeEnabled()
+  expect(saved().task).toBeUndefined()
+  await button('안에 끝내기').click()
+  const time = room().getByRole('spinbutton', { name: '목표 시간' })
+  await time.fill('12')
+  await time.press('Enter')
+  await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 12, end: 'lose' })
+  await button('버티기').click()
+  await time.fill('')
+  await time.pressSequentially('45')
+  await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 12, end: 'win' })
+  await time.press('Tab')
+  await expect.poll(() => saved().task?.seconds).toBe(45)
+  await button('되돌리기').click()
+  await expect.poll(() => saved().task?.seconds).toBe(12)
+  await time.fill('3600')
+  await time.press('Enter')
+  await expect(time).toHaveValue('12')
+  await time.fill('45')
+  await time.press('Enter')
+  await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 45, end: 'win' })
+  await expect(room().getByText(/목표에 40마리 모자라요/)).toBeVisible()
+  await button('안에 끝내기').click()
+  await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 45, end: 'lose' })
+  await button('목표 빼기').click()
+  await expect.poll(() => saved().task).toBeUndefined()
+})
+
+test('옛 방의 처치 수와 시간이 한계를 넘어도 다른 조건을 바꿀 때 그대로 둔다', async () => {
+  await setup(undefined, 'large')
+  await tool('목표').click()
+  const count = room().getByRole('spinbutton', { name: '쓰러뜨릴 수' })
+  await expect(count).toHaveValue('12000')
+  await expect(room().getByRole('spinbutton', { name: '목표 시간' })).toHaveValue('7200')
+  await count.click()
+  await button('안에 끝내기').click()
+  await expect.poll(() => saved().task).toEqual({ fell: 12000, seconds: 7200, end: 'lose' })
 })
 
 test('1280×800에서 다 모은 소리와 도착 연출을 모두 정해도 목표 패널이 넘치지 않는다', async () => {
@@ -326,9 +375,9 @@ test('Shift로 태엽 여럿을 골라 한 번에 장식으로 놓고, 하나씩
   await page.mouse.click(...await at(5, 11))
   await page.keyboard.up('Shift')
   await expect(together().first()).toContainText('태엽 2개')
-  // A box adds what it touches.
+  // Start above the group popup. Row 8 is covered by its pickup buttons.
   await page.keyboard.down('Shift')
-  await drag([6, 8], [7, 11])
+  await drag([6, 4], [7, 11])
   await page.keyboard.up('Shift')
   await expect(together().first()).toContainText('태엽 3개')
   await shot('group.png')

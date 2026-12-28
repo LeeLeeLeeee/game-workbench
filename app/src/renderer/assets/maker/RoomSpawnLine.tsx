@@ -43,6 +43,6 @@ export function RoomSpawnLine({ spawn, room, disabled, change }: {
         onStep={(dx) => save(spawnCount(spawn, spawn.list.length + dx))} />
     </div>
     <StageValue label="나오는 수" value={shown.list.length} text={`${shown.list.length}마리`} disabled={disabled} onChange={(count) => save(spawnCount(spawn, count))} />
-    <StageValue label="나오는 간격" value={shown.gapMs / 1000} text={`${seconds}마다`} disabled={disabled} onChange={(value) => save(spawnGap(spawn, value * 1000))} />
+    <StageValue label="나오는 간격" value={shown.gapMs / 1000} text={shown.nextWhenLeft === undefined ? `${seconds}마다` : `최소 ${seconds} · ${shown.nextWhenLeft}마리 이하`} disabled={disabled} onChange={(value) => save(spawnGap(spawn, value * 1000))} />
   </div>
 }

@@ -50,9 +50,9 @@ var _sound: AudioStreamPlayer
 var _effect: Tween
 var _continue: Callable
 
-func setup(host: Node2D, layout: Dictionary) -> void:
+func setup(host: Node2D, layout: Dictionary, has_task := false) -> void:
 	_host = host
-	text = layout.get("end", {}).get("text", DEFAULT_TEXT)
+	text = layout.get("end", {}).get("text", "목표를 이뤘습니다" if has_task else DEFAULT_TEXT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	screen.layer = 101 # Over room_talk.gd.
 	screen.hide()
@@ -111,7 +111,7 @@ func goal_lines(show_count := true) -> Array[String]:
 	return lines
 
 func _physics_process(_delta: float) -> void:
-	if goal.is_empty() or won or get_tree().paused or _host.life.down or not is_instance_valid(_host.player):
+	if goal.is_empty() or won or get_tree().paused or _host.life.down or _host.life.get("sinking") == true or not is_instance_valid(_host.player):
 		return
 	# The room editor finds the hero's cell the same way: on a floor seen from the side it is the open cell above.
 	var feet: Vector2 = _host.player.position - Vector2(0, 0.5 if _host.room.view == "side" else 0.0)

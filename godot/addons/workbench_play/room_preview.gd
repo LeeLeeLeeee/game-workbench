@@ -166,9 +166,16 @@ func _avoid_hud() -> void:
 	var units := pixel_screen.ui_units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var screen := (pixel_screen.text.size if pixel_screen != null else get_viewport().get_visible_rect().size) / units
 	var base_top := 26.0 if pixel_screen != null else 24.0
+	var below_task := screen_hud.task_box().end.y + 3.0 if screen_hud != null and screen_hud.showing_task() else 0.0
+	if below_task > 0:
+		base_top = maxf(base_top, below_task)
+		if _hud_rows != null:
+			_hud_rows.position.y = base_top * units
+		else:
+			exit_label.position.y = base_top * units
 	if _guide != null:
 		var beside := _guide.visible and not exit_label.visible
-		base_top = 8.0 if beside else 26.0
+		base_top = maxf(below_task, 8.0 if beside else 26.0)
 		var right := screen.x
 		if beside and life != null and life._hearts.visible:
 			right = life._hearts.position.x / PixelScreen.world_ui_units(pixel_screen.base.y)
@@ -661,12 +668,13 @@ func _ready() -> void:
 		for play in fight.player_plays:
 			if play.delivery.kind == "dash" and not SideFight._is_roll(play.skill):
 				_ice_dashes.append(play)
-				play.dash_ended.connect(_coast)
+				if play.has_signal("dash_ended"): # A game can keep an older combat add-on.
+					play.dash_ended.connect(_coast)
 	if character_motion != null:
 		character_motion.warm(fight.player_plays.map(func(play: Node2D) -> String: return play.skill.motion))
 	if weapons != null:
 		weapons.changed.connect(_show_weapon.bind(player_picture, player_file))
-	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
+	if data.has("task") or screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
 			or (weapons != null and weapons.all.values().any(func(weapon: Dictionary) -> bool: return weapon.has("magazine"))):
 		if life != null and (screen_layout.has("health") or screen_layout.get("hidden", {}).has("health")):
 			life.hide_default_hearts()
@@ -698,7 +706,7 @@ func _ready() -> void:
 		ending = RoomEnd.new()
 		ending.name = "RoomEnd"
 		add_child(ending)
-		ending.setup(self, screen_layout)
+		ending.setup(self, screen_layout, data.has("task"))
 		ending.set_goal(data.get("goal"))
 		room.problems.append_array(ending.problems)
 	controls = UiLook.shown(_keys_line())
@@ -845,7 +853,7 @@ func _glide(wanted: Vector2, slip: float, delta: float) -> Vector2:
 		var clock: int = play.state.casts.back().clock - play._hit_from
 		if clock >= 0 and clock < play.combat.dashMs:
 			_stop_slide()
-			return Vector2.ZERO
+			return wanted * delta # The keys add to a dash as on a floor.
 	if _slide_cast.get("hit", false):
 		_stop_slide()
 	var tail := slip * (1.0 / (9.0 if wanted == Vector2.ZERO else 14.0) - 1.0 / 120.0)
@@ -888,6 +896,8 @@ func _process(delta: float) -> void:
 		wanted *= Footpath.REWIND_RATE
 	elif not sliding and character_motion.strides() and fight.hero_rate() > 0.0:
 		wanted = Stride.sped_up(_walk_velocity, wanted, walk_speed, delta)
+	if sliding and _ice_velocity == Vector2.ZERO:
+		_ice_velocity = _walk_velocity # Onto the ice at the speed it walked.
 	_walk_velocity = Vector2.ZERO if winding or sliding else wanted
 	if not sliding and _ice_velocity != Vector2.ZERO:
 		_stop_slide()
@@ -920,6 +930,9 @@ func _process(delta: float) -> void:
 		remaining = remaining.move_toward(Vector2.ZERO, player.position.distance_to(next)) if winding else remaining - step
 		player.position = next
 		if sliding and room.slip_at(room.cell_at(next)) == 0:
+			# Off the ice only the speed of the walk stays.
+			if _ice_velocity.dot(wanted) > 0.0:
+				_walk_velocity = _ice_velocity.project(wanted).limit_length(wanted.length())
 			_stop_slide()
 			break
 	if sliding and not stopped.is_empty():

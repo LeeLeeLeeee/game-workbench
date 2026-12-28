@@ -8,7 +8,7 @@ import { RoomPicks } from './RoomPicks'
 import { roomAssetName } from './RoomThumb'
 import './room-plan.css'
 
-const OPENS = { 'enemy-clear': '적을 다 잡으면', key: '열쇠', switch: '스위치' } as const
+const OPENS = { 'enemy-clear': '적을 다 잡으면', task: '방 목표를 이루면', key: '열쇠', switch: '스위치' } as const
 
 const strayKey = ({ id, cell, why }: StrayExit): string => [id, ...cell, why].join()
 

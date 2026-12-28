@@ -27,6 +27,8 @@ var max_hp: int = CharacterSettings.HP.player
 var down := false
 var sinking: bool:
 	get: return _sink != null
+## Only after the splash. Hearts are taken on returning to the starting spot.
+var fatal_sink := false
 var _sink: Tween
 var _restore: Callable
 ## The physics step the hero fell in.
@@ -77,6 +79,8 @@ func hit(damage: int) -> bool:
 	if damage <= 0 or not open():
 		return false
 	_lose(damage)
+	if _host.has_method("_stop_slide"):
+		_host._stop_slide()
 	if hp > 0:
 		_safe_left = SAFE_SECONDS
 		reaction_picture = _state_motion != null and _state_motion.report_state("hit")
@@ -121,9 +125,11 @@ func sink(direction: Vector2) -> void:
 		_host.side_body.player_input = false
 	_restore = func() -> void:
 		_sink = null
+		fatal_sink = false
 		hero.scale = scale_before
 		hero.modulate.a = alpha
 		_picture.material = material
+		_picture.remove_meta(&"sinking")
 		if shadow != null:
 			shadow.set_process(true)
 			shadow.show()
@@ -133,6 +139,9 @@ func sink(direction: Vector2) -> void:
 	_host.fight.sink_hero(_picture, _sink, direction)
 	_sink.tween_callback(_resurface)
 
+func hit_water() -> void:
+	fatal_sink = hp <= int(_host.room.hazard.get("hero", 0))
+
 func _resurface() -> void:
 	_restore.call()
 	var start: Vector2 = _host.side_body.start if _host.side_body != null else _host.walk_start
@@ -141,6 +150,10 @@ func _resurface() -> void:
 	if not down:
 		_safe_left = SAFE_SECONDS
 		_blink = 0.0
+
+func time_up() -> void:
+	_fall_down()
+	_host.info_label.text = "시간이 끝났습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다"
 
 func _fall_down() -> void:
 	if sinking:
@@ -170,7 +183,7 @@ func _fall_down() -> void:
 	var info: Variant = _host.get("info_label")
 	if info is Label:
 		var links: RoomLinks = _host.get("links")
-		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() else "모닥불" if links.rest_passed() else "처음 자리")
+		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() or links.task_active() else "모닥불" if links.rest_passed() else "처음 자리")
 	fell.emit()
 
 ## The game was won in the step the hero fell: room_end.gd goes on from here.
@@ -206,7 +219,7 @@ func restart() -> void:
 	if _restarting:
 		return
 	var links: RoomLinks = _host.get("links")
-	var rest := links.rest_arrival() if links != null else {}
+	var rest := links.rest_arrival(_arrival) if links != null else {}
 	if not rest.is_empty():
 		_arrival = rest
 	_open(rest.get("path", _host.scene_file_path))

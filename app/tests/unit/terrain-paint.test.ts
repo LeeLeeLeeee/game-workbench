@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ledgePasses, withTerrainPass, withTerrainSlip } from '../../src/renderer/assets/maker/terrainPaint'
 import { readTerrainReviewSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
+import { RoomTerrainBar } from '../../src/renderer/assets/maker/RoomTerrainDock'
+import { elements } from '../fixtures/react-tree'
 
 const terrains = [{ id: 'air', name: '하늘', color: '#000000', pass: 'walk' }, { id: 'rock', name: '바위', color: '#777777', pass: 'block' }]
 const room = (rows: string[], extra: Partial<RoomPlacement> = {}) => ({
@@ -69,4 +71,18 @@ it('sets slip for one or all walkable terrains without changing the underlying c
   expect(all.terrains.map((t) => t.slip)).toEqual([100, undefined, 100, undefined])
   expect(withTerrainSlip(all, 'air', 0, true)).toEqual(ice)
   expect(withTerrainSlip(empty, 'air', 100, true)).toBe(empty)
+})
+
+it('gives the typed slip to every walkable terrain in one press', () => {
+  const calls: [number, boolean][] = []
+  const nothing = () => undefined
+  const bar = elements(RoomTerrainBar({ entry: { id: 'air', name: '바닥', color: '#101010', pass: 'walk', slip: 20 }, tileSize: 32, view: 'quarter', passes: ['walk'],
+    disabled: false, detail: false, label: null, onSlip: (value, all) => calls.push([value, all]), onFill: nothing, onPass: nothing, onDraw: nothing, onDetail: nothing }))
+  const button = bar.find(({ type, props }) => type === 'button' && props.children === '걸을 수 있는 지형 전체에 적용')!
+  let kept = false
+  ;(button.props.onMouseDown as (event: unknown) => void)({ preventDefault: () => { kept = true } })
+  const press = button.props.onClick as (event: unknown) => void
+  for (const valueAsNumber of [70, NaN]) press({ currentTarget: { parentElement: { querySelector: () => ({ valueAsNumber }) } } })
+  expect(kept).toBe(true)
+  expect(calls).toEqual([[70, true], [20, true]])
 })
