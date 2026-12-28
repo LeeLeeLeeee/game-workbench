@@ -183,8 +183,8 @@ test('a lamp placed at twice its size and a lit door frame light the room the sa
   }
 })
 
-for (const [columns, rows, tile, walls, brightOutside] of [[16, 12, 16, false, false], [24, 18, 32, true, false], [24, 18, 32, true, true]] as const) {
-  test(`the ${columns}×${rows} room extends its floor pixel for pixel with Godot (brightOutside=${brightOutside})`, async () => {
+for (const [columns, rows, tile, walls, brightOutside, smooth] of [[16, 12, 16, false, false, false], [24, 18, 32, true, false, false], [24, 18, 32, true, true, false], [24, 17, 32, true, true, true]] as const) {
+  test(`the ${columns}×${rows} room extends its floor pixel for pixel with Godot (brightOutside=${brightOutside}, smooth=${smooth})`, async () => {
 
     const width = (columns + rows) * tile / 2, height = (columns + rows) * tile / 4
     const ground = roomImage(width, height)
@@ -199,7 +199,7 @@ for (const [columns, rows, tile, walls, brightOutside] of [[16, 12, 16, false, f
     const rim = (x: number, y: number) => x === 0 || x === columns - 1 || y === 0 || y === rows - 1
     const map: RoomPlacement = {
       ...baseMap, size: [columns, rows], tileSize: tile, actors: [], ...(brightOutside && { brightOutside }),
-      ground: { file: 'map-ground.png', size: [width, height] }, preview: { size: [width, height], origin: [0, 0] },
+      ground: { file: 'map-ground.png', size: [width, height], ...(smooth && { display: 'smooth', smoothOutside: true }) }, preview: { size: [width, height], origin: [0, 0] },
       terrain: grid((x, y) => walls && rim(x, y) ? 'rim' : 'floor'),
       terrains: [{ id: 'floor', name: 'Floor', color: '#777777', pass: 'walk' },
         { id: 'rim', name: 'Rim', color: '#333333', pass: 'block' }],
@@ -228,10 +228,10 @@ for (const [columns, rows, tile, walls, brightOutside] of [[16, 12, 16, false, f
       const table = JSON.parse(stdout.split('\n').find((line) => line.startsWith('{'))!) as {
         origin: [number, number]; size: [number, number]; pieces: number; rule: string; cells: number
       }
-      expect(table).toMatchObject({ rule: 'ground', pieces: 1, cells: walls ? 280 : 140 })
+      expect(table).toMatchObject({ rule: 'ground', pieces: 1, cells: walls ? (columns - 4) * (rows - 4) : 140 })
       if (walls) expect(table.origin[1]).toBeLessThan(-tile)
       const actual = PNG.sync.read(readFileSync(file))
-      const expected = roomOutsideFloor(roomImage(1, 1), map, ground, ...table.origin, ...table.size, true)
+      const expected = roomOutsideFloor(roomImage(1, 1), map, smooth ? { ...ground, display: 'smooth' } : ground, ...table.origin, ...table.size, true)
       expect([actual.width, actual.height]).toEqual(table.size)
       let colored = 0, diffs = 0
       let first = ''
