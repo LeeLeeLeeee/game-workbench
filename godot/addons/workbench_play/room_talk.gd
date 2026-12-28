@@ -36,6 +36,7 @@ var _standing_body: Rect2
 var _hero := {}
 var _speaker := {}
 var _poses: Array[Pose] = []
+var _posed_at := 0 # The frame the poses began in.
 var _speakers: Array[Dictionary] = []
 var _faces := {}
 var _smooth_faces := {}
@@ -87,7 +88,14 @@ class Pose extends "character_motion.gd":
 				saved[key] = sprite.get_meta(key)
 		_select(sheet, true)
 		_timed_frame(false)
+		_carry()
 		return true
+
+	# What it holds (held.gd) stands still with the game, so its place on the hand is worked out here.
+	func _carry() -> void:
+		for held: Variant in _sprite.get_meta(&"workbench_held", []):
+			if is_instance_valid(held):
+				held._process(0.0)
 
 	# Measure the entire action once, including jumps, so the tail stays clear and still.
 	func painted_top(fallback: float) -> float:
@@ -118,6 +126,7 @@ class Pose extends "character_motion.gd":
 			return
 		_ms += delta * 1000.0
 		_timed_frame(false)
+		_carry()
 
 	func restore() -> void:
 		if not is_instance_valid(_sprite):
@@ -129,6 +138,7 @@ class Pose extends "character_motion.gd":
 				_sprite.set_meta(key, saved[key])
 			else:
 				_sprite.remove_meta(key)
+		_carry()
 
 ## picture and top: the hero's Sprite2D and how far above its feet the painted body starts.
 func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, top: float) -> void:
@@ -233,8 +243,10 @@ func _process(delta: float) -> void:
 		return
 	if _screen() != _area:
 		_lay_out()
-	for pose in _poses:
-		pose.advance(delta)
+	# Reading big pictures can take longer than a cut. That time is in the next frame's delta, so the poses go on after it.
+	if Engine.get_process_frames() > _posed_at + 1:
+		for pose in _poses:
+			pose.advance(delta)
 	if _frame >= _hold:
 		return
 	_elapsed += delta * 1000.0
@@ -282,7 +294,7 @@ func _start() -> void:
 	var reach := float(_host.room.tile_size) / 2.0
 	var hero := _rect(_picture)
 	var near := _speakers.filter(func(speaker: Dictionary) -> bool:
-		return hero.intersects(_rect(speaker.sprite).grow_individual(reach, 0.0 if _host.room.view == "side" else reach, reach, 0.0 if _host.room.view == "side" else reach)))
+		return is_instance_valid(speaker.sprite) and hero.intersects(_rect(speaker.sprite).grow_individual(reach, 0.0 if _host.room.view == "side" else reach, reach, 0.0 if _host.room.view == "side" else reach)))
 	if near.is_empty():
 		return
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -332,7 +344,8 @@ func _play_body(person: Dictionary, other: Sprite2D, action: String) -> void:
 	if pose.begin(person, other, action, _host.room.view == "side"):
 		_poses.append(pose)
 		if _bubble and person.sprite == _speaker.sprite:
-			var top := pose.painted_top(_standing_body.position.y)
+			# Sparks painted far over the head must not carry the bubble away: at most its own height higher.
+			var top := maxf(pose.painted_top(_standing_body.position.y), _standing_body.position.y - _standing_body.size.y)
 			_speaker_body.position.y = top
 			_speaker_body.size.y = _standing_body.end.y - top
 	else:
@@ -346,6 +359,7 @@ func _restore_bodies() -> void:
 
 func _show_line() -> void:
 	_restore_bodies()
+	_posed_at = Engine.get_process_frames()
 	_speaker_body = _standing_body
 	line = _talk.lines[_index]
 	_label.lines_skipped = 0
@@ -358,8 +372,9 @@ func _show_line() -> void:
 		if rows[i].line == line:
 			_row = i + 1
 			_bubble = rows[i].get("bubble", false)
-			_play_body(_hero, _speaker.sprite, rows[i].get("heroMotion", ""))
-			_play_body(_speaker, _picture, rows[i].get("speakerMotion", ""))
+			if is_instance_valid(_speaker.sprite): # It can leave the room while it talks.
+				_play_body(_hero, _speaker.sprite, rows[i].get("heroMotion", ""))
+				_play_body(_speaker, _picture, rows[i].get("speakerMotion", ""))
 			if not _actor.is_empty() and rows[i].motion != null and _actor.motions.has(rows[i].motion):
 				name_on_line = rows[i].motion
 			break

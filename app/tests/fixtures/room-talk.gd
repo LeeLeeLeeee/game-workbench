@@ -10,6 +10,12 @@ class Host extends Node2D:
 	var info_label: Label = null
 	var exit_label: Label = null
 
+## Stands in for held.gd: the cut the hand was last placed on.
+class Hand extends Node:
+	var cut := -1
+	func _process(_delta: float) -> void:
+		cut = get_parent().get_meta(&"workbench_cut", 0)
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -108,6 +114,10 @@ func _check_bodies() -> void:
 				speaker.scale = Vector2(2, 2)
 				var feet := speaker.position
 				var original := speaker.texture
+				var hand := Hand.new()
+				hand.process_mode = Node.PROCESS_MODE_DISABLED
+				hero.add_child(hand)
+				hero.set_meta(&"workbench_held", [hand])
 				host.add_child(hero)
 				host.add_child(speaker)
 				var talk := RoomTalk.new()
@@ -126,10 +136,13 @@ func _check_bodies() -> void:
 				assert(hero.offset.y == -32 and speaker.position == feet)
 				var box := talk._box.position
 				assert(is_equal_approx(talk._speaker_body.position.y, feet.y - 66))
+				talk._process(9.0) # The time it took to read the pictures.
+				assert(hero.get_meta(&"workbench_cut") == 0 and hand.cut == 0)
+				talk._posed_at -= 2
 				talk._process(0.099)
 				assert(hero.get_meta(&"workbench_cut") == 0)
 				talk._process(0.002)
-				assert(hero.get_meta(&"workbench_cut") == 1 and speaker.get_meta(&"workbench_cut") == 1)
+				assert(hero.get_meta(&"workbench_cut") == 1 and speaker.get_meta(&"workbench_cut") == 1 and hand.cut == 1)
 				assert(talk._box.position == box and box.y + talk._tail.end.y < feet.y - 66)
 				talk._process(1.1)
 				assert(speaker.get_meta(&"workbench_cut") == 2 and talk._box.position == box)
@@ -141,7 +154,39 @@ func _check_bodies() -> void:
 				assert(not talk._bubble and speaker.texture != original)
 				_press(talk)
 				assert(not paused and speaker.texture == original and speaker.position == feet)
+				# The speaker leaves while it talks: the words go on, and nobody is left to talk to.
+				_press(talk)
+				speaker.free()
+				_press(talk)
+				assert(talk.line == "Gone" and talk._bubble and hero.get_meta(&"workbench_motion") == "walk" and hand.cut == 0)
+				_press(talk)
+				_press(talk)
+				_press(talk)
+				assert(not paused and talk.line == "")
 				host.free()
+	# A spark far over the head lifts the bubble by the height of the standing body, 32px, and no more.
+	var sparks := Image.create_empty(20, 120, false, Image.FORMAT_RGBA8)
+	sparks.fill_rect(Rect2i(4, 86, 12, 32), Color.TEAL)
+	sparks.set_pixel(9, 0, Color.WHITE)
+	sparks.save_png("res://offer.png")
+	var file := FileAccess.open("res://asset.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"motions": {"offer": {"frameWidth": 20, "frameHeight": 120, "frameCount": 1, "directionGroundY": 118}}}))
+	file.close()
+	var host := Host.new()
+	root.add_child(host)
+	var hero := _person(0)
+	var speaker := _person(0)
+	host.add_child(hero)
+	host.add_child(speaker)
+	var talk := RoomTalk.new()
+	host.add_child(talk)
+	talk.setup(host, [{"sprite": speaker, "anchor": Vector2(8, 32), "mark": {"asset": "bird", "talk": {"lines": ["Hi"],
+		"lineMotions": [{"line": "Hi", "bubble": true, "motion": null, "speakerMotion": "offer"}]}}}],
+		{"bird": {"file": "res://offer.png", "size": [16, 32]}}, hero, -32.0)
+	_press(talk)
+	assert(speaker.get_meta(&"workbench_motion") == "offer" and is_equal_approx(talk._speaker_body.position.y, 200 - 64))
+	host.free()
+	paused = false
 
 func _run() -> void:
 	root.size = Vector2i(480, 270)

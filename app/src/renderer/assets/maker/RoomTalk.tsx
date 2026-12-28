@@ -50,7 +50,8 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const roles = ['heroMotion', 'speakerMotion'] as const
   const person = (role: Role) => role === 'heroMotion' ? hero?.asset : asset
   const choices = (role: Role) => bodyChoices(bodies[person(role) ?? ''])
-  const missing = (role: Role, name?: string) => name && !choices(role).some(m => m.name === name)
+  const loaded = Object.keys(bodies).length > 0
+  const missing = (role: Role, name?: string) => loaded && name && !choices(role).some(m => m.name === name)
   const owner = picker && person(picker)
   function menu(role?: Role) {
     pick(role)
@@ -76,9 +77,11 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const body = frame.sprites.find(sprite => sprite.kind === 'actor' && sprite.index === map.actors.indexOf(actor))
   const [x, y] = bubble ? body?.screenAt ?? actor.at : hero?.at ?? actor.at
   const pose = bubble && speakerMotion ? bodyPose(map, room, frame, bodies[asset], actor, hero, speakerMotion) : undefined
+  const standing = room.actors[asset]?.visibleBounds?.height ?? room.actors[asset]?.image.height ?? 0
+  // As _play_body in room_talk.gd: sparks far over the head lift the bubble by the body's own height at most.
   const speakerHeight = (pose && pose.motion.paintedTop !== undefined
-    ? pose.ground - pose.motion.paintedTop
-    : room.actors[asset]?.visibleBounds?.height ?? room.actors[asset]?.image.height ?? 0) * actor.scale
+    ? Math.min(pose.ground - pose.motion.paintedTop, standing * 2)
+    : standing) * actor.scale
   const picture = room.actors[asset], bounds = picture?.visibleBounds
   // As _body in room_talk.gd: the painted width around the middle of the picture.
   const speakerWidth = bounds ? 2 * Math.max(picture.image.width / 2 - bounds.left, bounds.right - picture.image.width / 2) * actor.scale : body?.width
