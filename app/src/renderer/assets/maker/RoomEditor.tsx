@@ -53,6 +53,8 @@ import { atStageEnd, edgeBox, keptCells, pulledCells, pullRoom, RoomEdgePullNote
 import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomBitmap, RoomPictureBitmap, roomPictureRect } from './RoomPictures'
+import { RoomFloorLine } from './RoomFloorLine'
+import { floorHeight, standingLine } from './floorLine'
 import { PictureBrightness, RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { backgroundBrightness, backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, overviewPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
@@ -566,6 +568,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const paintingGround = !!heldStage && (tool === 'terrain' || tool === 'height')
   const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
   const [walking, setWalking] = useState(false)
+  const [measuring, setMeasuring] = useState<RoomPlacement>()
   const [singleLayer, setSingleLayer] = useState(false)
   const [pictureMove, setPictureMove] = useState<MapPicture | null>(null)
   const [pictureSpeeding, setPictureSpeeding] = useState(false)
@@ -1938,6 +1941,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return !!(active || picture || drag || detail || pulling || edgePull || shortPictures?.map === map)
   }
   function chooseTool(next: RoomTool) {
+    setMeasuring(undefined)
     cancelPointerEdit()
     setSelectedCell(null)
     setHoverItem(null)
@@ -2243,6 +2247,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const showDepth = tool === 'picture' && !!grouped
   const groupId = grouped?.background?.assetId
   const backs = groupId ? map.pictures?.filter(row => row.background?.assetId === groupId && row.layer === 'back') ?? [] : []
+  const floorPicture = singleLayer || (selectedPicture && !selectedPicture.background) || !grouped
+    ? selectedPicture : backs.find(row => row.background?.layer === 'land') ?? backs.find(row => (row.parallax ?? 1) === 1)
+  const floorY = useMemo(() => tool === 'picture' && map.view === 'side' ? floorHeight(map) : undefined, [map, tool])
+  const aligning = measuring === map && floorY !== undefined && !!floorPicture && !cameraPreview && !locked
   const bodyHeight = initial.characterReferenceHeight ?? map.tileSize * 2
   const warnings = useMemo(() => showDepth
     ? backgroundWarnings(map, pictureSources, initial.viewport, bodyHeight)
@@ -3005,6 +3013,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return isDesignBackground(id) ? '콘셉트 배경'
     : `그림 ${(map.pictures ?? []).filter((entry) => !isDesignBackground(entry.id)).findIndex((entry) => entry.id === id) + 1}`
   }
+  const floorGroup = floorPicture?.background
+  const suggestedY = floorGroup && pictureCards.find(card => card.key === floorGroup.assetId && card.exportVersion === floorGroup.exportVersion)
+    ?.layers?.find(layer => layer.id === floorGroup.layer)?.standingY
+  const floorButton = map.view === 'side' && <Button disabled={locked || cameraPreview || floorY === undefined || floorPicture?.layer !== 'back' ||
+    (floorPicture.parallax ?? 1) !== 1} title={cameraPreview ? '게임 화면으로 보기를 먼저 끄세요' : floorY === undefined ? '먼저 바닥 지형을 놓으세요' : '방과 같은 속도(100%)로 움직이는 뒤 그림에서 맞춥니다'}
+    onClick={() => {
+      cancelPointerEdit()
+      setMeasuring(map)
+    }}>서는 선 맞추기</Button>
   // What a room still needs after its layout is confirmed (a top-down room's missing player start has its own line).
   const placeFirst = [map.actors.length === 0 && !noPlayer && !entered && '주인공 없음', map.exits.length === 0 && '출입구 없음']
     .filter((line): line is string => !!line)
@@ -3523,7 +3540,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }} />} />
         })()}
         <div className="room-stage-shell">
-          {checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
+          {!aligning && checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
             <Button aria-pressed={showLedges} onClick={() => setShowLedges(!showLedges)}>
               배경에 묻힌 윗면 {ledges.length}칸 · {showLedges ? '숨기기' : '보기'}
             </Button>
@@ -3537,10 +3554,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }}>배경 밝기 조절</Button>}
             </>}
           </div>}
-          {showDepth && grouped?.background && <div className="room-depth-actions">
+          {aligning && boardRef.current && <RoomFloorLine board={boardRef.current} room={map} floor={floorY} picture={floorPicture}
+            name={floorGroup ? layerName(floorGroup) : pictureName(floorPicture.id)} sources={pictureSources} screen={initial.viewport}
+            initialY={standingLine(floorPicture, pictureSources[floorPicture.id]?.image.height ?? 0, suggestedY)}
+            zoom={zoom} walls={initial.wallSets} footprints={footprints} onApply={updatePlacement} onClose={() => setMeasuring(undefined)} />}
+          {!aligning && showDepth && grouped?.background && <div className="room-depth-actions">
             <strong>{pictureName(grouped.id)} · 겹 {map.pictures?.filter(row => row.background?.assetId === grouped.background?.assetId).length}장</strong>
             <Button aria-pressed={walking} onClick={() => { setCameraPreview(true); setWalking(!walking) }}>{walking ? '멈추기' : '걸어 보기'}</Button>
             <Button aria-pressed={singleLayer} onClick={() => { setSingleLayer(!singleLayer); setCameraPreview(false) }}>겹 하나씩</Button>
+            {floorButton}
             {!singleLayer && groupId && backs.length > 0 && <PictureBrightness value={backs[0].brightness} disabled={locked}
               mixed={backs.some(row => row.brightness !== backs[0].brightness)} onChange={value => updatePlacement({
                 ...map, pictures: backgroundBrightness(map.pictures ?? [], groupId, value),
@@ -3692,7 +3714,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     })}
                   </svg>}
                 </span>}
-                {!inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
+                {!aligning && !inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
                   stagePictures.filter((picture) => picture.layer === layer && layerOpacity(layer) > 0).map((picture) => {
                     const image = pictureSources[picture.id]?.image
                     if (!image) return null
@@ -3705,7 +3727,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                       onPointerCancel={(event) => picturePointerMove(event, true)}
                       onLostPointerCapture={(event) => picturePointerMove(event, true)} />
                   }))}
-                {!inspectingDoodle && !showOriginal && !r && strokeTurn === null && <RoomEdges map={map} zoom={zoom} pull={edgePull} pulled={pulled} disabled={locked}
+                {!aligning && !inspectingDoodle && !showOriginal && !r && strokeTurn === null && <RoomEdges map={map} zoom={zoom} pull={edgePull} pulled={pulled} disabled={locked}
                   onKeyDown={shortcuts} onDrag={dragEdge}
                   onDrop={(side, dx, dy) => dropEdge(side, keptCells(map, side, pulledFrom(side) + pulledCells(map, side, dx, dy, zoom)))}
                   onCancel={() => setEdgePull(null)}
@@ -3938,7 +3960,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   : ''}</p>
               </div>}
             </RoomPopup>}
-            {tool === 'picture' && selectedPicture && (!selectedPicture.background || singleLayer) && shownPicture && pictureSources[selectedPicture.id]?.image && !cameraPreview && !inspectingDoodle && (() => {
+            {!aligning && tool === 'picture' && selectedPicture && (!selectedPicture.background || singleLayer) && shownPicture && pictureSources[selectedPicture.id]?.image && !cameraPreview && !inspectingDoodle && (() => {
               const source = pictureSources[selectedPicture.id]
               const box = roomPictureRect(shownPicture, source.image, roomOrigin)
               return <RoomPictureControls key={selectedPicture.id} picture={selectedPicture} shown={shownPicture} source={source} name={pictureName(selectedPicture.id)}
@@ -4158,14 +4180,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             cards={pictureCards} room={initial} pictures={(map.pictures ?? []).filter((row, index, all) =>
             singleLayer || !row.background || all.findIndex(other => other.background?.assetId === row.background?.assetId) === index
           )} sources={pictureSources} name={pictureName} active={activePicture}
-            disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setCameraPreview(false); setActivePicture(id) }}
+            disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setMeasuring(undefined); setCameraPreview(false); setActivePicture(id) }}
             onAdd={(from, replaceId) => void addPicture(from, undefined, replaceId)} onDragCard={setPictureCard}>
+            {!aligning && !grouped && selectedPicture && floorButton}
             {selectedPicture && fit && (selectedPicture.resolution ?? 1) !== (fit.resolution ?? 1) &&
               <Button disabled={locked || pictureImporting} onClick={() => changePicture({
                 ...selectedPicture, resolution: fit.resolution, display: fit.display
               })}>방에 맞추기</Button>}
             {!!map.pictures?.length && <Button aria-pressed={cameraPreview}
-              onClick={() => { cancelPointerEdit(); setCameraPreview(!cameraPreview) }}>게임 화면으로 보기</Button>}
+              onClick={() => { cancelPointerEdit(); setMeasuring(undefined); setCameraPreview(!cameraPreview) }}>게임 화면으로 보기</Button>}
             {cameraPreview && <span className="room-camera-at">{([0, 1] as const).map((axis) => <StageValue key={axis} label={axis === 0 ? '화면 X' : '화면 Y'}
               value={pictureCamera[axis]} text={`${axis === 0 ? 'X' : 'Y'} ${pictureCamera[axis]}`} disabled={false}
               onChange={(value) => setPictureCamera(([x, y]) => axis === 0 ? [Math.round(value), y] : [x, Math.round(value)])} />)}</span>}

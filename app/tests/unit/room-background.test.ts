@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { roomBackgroundLayers } from '../../src/main/maker/roomBackground'
+import { alignPicture, alignTerrain, coveredTop, floorHeight, standingLine } from '../../src/renderer/assets/maker/floorLine'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { cleanRoomLayers, createBlankRoom, importRoomPicture, openRoom } from '../../src/main/maker/roomEditor'
 import { pictureAt } from '../../src/shared/display'
@@ -123,4 +125,45 @@ it('같은 자리를 옮기고 새 판으로 바꾼 두 창에서 고른 쪽 한
   const draft = { ...room, pictures: replaceSingleBackground(second, 'two', picture('three', 3), size) }
   expect(mergeRoomDraft(base, saved, draft, [], () => 'saved').next.pictures).toEqual(saved.pictures)
   expect(mergeRoomDraft(base, saved, draft, [], () => 'mine').next.pictures).toEqual(draft.pictures)
+})
+
+it('그림의 서는 선은 잘라낸 위치와 해상도를 반영하고 맞추기 전에는 겹을 옮기지 않는다', () => {
+  const folder = join(game, 'floor')
+  mkdirSync(folder)
+  const layers = [{ id: 'land', name: '모래', standingY: 101 }, { id: 'sky', name: '하늘', standingY: -1 }]
+  writeFileSync(join(folder, 'asset.json'), JSON.stringify({ layers }))
+  const [land, sky] = roomBackgroundLayers(folder)
+  expect(sky.standingY).toBeUndefined()
+  const [back, ground] = copy('floor', 0, 'sky', 'land')
+  const picture: MapPicture = { ...ground.picture, at: [0, 4], crop: [0, 21, 10, 200], resolution: 2 }
+  expect(standingLine(picture, 270, land.standingY)).toBe(44)
+  expect(standingLine(picture, 270, 221)).toBeUndefined()
+  const next = alignPicture({ ...room, pictures: [back.picture, picture] }, picture, 28)
+  expect(picture.at).toEqual([0, 4])
+  expect(next.pictures).toEqual([back.picture, { ...picture, at: [0, 32] }])
+})
+
+it('바닥 지형을 올리면 캐릭터와 통행도 함께 옮기고 물건이 잘리면 막는다', () => {
+  const floor = floorHeight(room)!
+  expect(floor).toBeGreaterThan(30)
+  const map: RoomPlacement = { ...room, actors: [{ tag: 'player', asset: 'a', at: [90, floor], order: 0, scale: 1 }],
+    passEdits: [{ x: 2, y: 10, pass: 'block' }], pictures: [copy('fixed', 0, 'sky')[0].picture] }
+  const next = alignTerrain(map, -2, {}, {})!
+  expect(next.size).toEqual(map.size)
+  expect(next.actors[0].at).toEqual([90, floor - 30])
+  expect(next.passEdits[0].y).toBe(8)
+  expect(next.pictures).toEqual(map.pictures)
+  expect(next.passCheck).toBe('needed')
+  expect(floorHeight(next)).toBe(floor - 30)
+  expect(alignTerrain({ ...map, passEdits: [{ x: 2, y: 0, pass: 'block' }] }, -2, {}, {})).toBeUndefined()
+})
+
+it('그림을 내린 자리에 반복되는 하늘이 있는지, 투명한 줄이 남는지 가린다', () => {
+  const [sky, land] = copy('strip', 0, 'sky', 'land')
+  const map: RoomPlacement = { ...room, pictures: [{ ...sky.picture, repeat: 'x', at: [0, 0] }, land.picture] }
+  const covered = () => coveredTop(map, land.picture, { [sky.picture.id]: sky.image }, [480, 270], land.picture.at[1] + 28)
+  sky.image.image.data.fill(255)
+  expect(covered()).toBe(true)
+  sky.image.image.data.fill(0)
+  expect(covered()).toBe(false)
 })

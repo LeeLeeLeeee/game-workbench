@@ -1,0 +1,81 @@
+import type { MapPicture } from '../../../shared/maker/map'
+import type { Point } from '../../../shared/maker/projection'
+import type { RoomPictureImage, RoomPlacement } from '../../../shared/maker/room'
+import { resizeRoom } from '../../../shared/maker/roomResize'
+import type { RoomWallSets } from '../../../shared/maker/roomWalls'
+
+// Count the surface of the solid ground, not the ledges above it.
+// Where there is no solid floor, use the lowest footing in each column.
+export function floorHeight(room: RoomPlacement) {
+  const [width, height] = room.size
+  const votes = Array<number>(height).fill(0)
+  const ledges = votes.slice()
+  for (let x = 0; x < width; x++) {
+    let y = height
+    while (y && room.pass[y - 1]?.[x] === '#') y--
+    if (y === 0) continue
+    if (y < height) {
+      votes[y]++
+      continue
+    }
+    while (y && !['#', '='].includes(room.pass[y - 1]?.[x])) y--
+    if (y) ledges[y - 1]++
+  }
+  const rows = votes.some(Boolean) ? votes : ledges
+  const count = Math.max(...rows)
+  return count ? rows.lastIndexOf(count) * room.tileSize : undefined
+}
+
+export function standingLine(picture: MapPicture, height: number, standingY?: number) {
+  const top = picture.crop?.[1] ?? 0
+  if (standingY === undefined || standingY < top || standingY >= top + (picture.crop?.[3] ?? height)) return
+  return picture.at[1] + Math.round((standingY - top) / (picture.resolution ?? 1))
+}
+
+export function alignPicture(room: RoomPlacement, picture: MapPicture, pixels: number): RoomPlacement {
+  return { ...room, pictures: room.pictures?.map(row => row.id === picture.id
+    ? { ...row, at: [row.at[0], row.at[1] + pixels] } : row) }
+}
+
+// Trim spare rows on one edge and extend the opposite edge in a single edit.
+// Keep the pictures fixed, including the distant layers.
+export function alignTerrain(room: RoomPlacement, rows: number, walls: RoomWallSets, footprints: Readonly<Record<string, Point>>) {
+  const [width, height] = room.size
+  const count = Math.abs(rows)
+  if (!count || height - count < 2) return
+  const trimmed = (y: number) => rows < 0 ? y < count : y >= height - count
+  if (room.passEdits.some(edit => trimmed(edit.y)) || room.exits.some(exit => trimmed(exit.cell[1])) ||
+      room.terrainDetailEdits?.hidden?.some(({ at }) => trimmed(at[1])) ||
+      room.terrainDetailEdits?.pinned?.some(({ at }) => trimmed(at[1]))) return
+  const edge = rows < 0 ? 0 : height - 1
+  for (let i = 1; i <= count; i++) {
+    const y = rows < 0 ? i : edge - i
+    if (room.pass[y] !== room.pass[edge] || room.terrain[y].some((id, x) => id !== room.terrain[edge][x])) return
+  }
+  const cut = resizeRoom(room, [width, height - count], { mode: 'side', side: rows < 0 ? 'top' : 'bottom' }, walls, footprints)
+  if (cut.removed.size || cut.propsToMove.length || cut.placement.goal?.area[3] !== room.goal?.area[3]) return
+  const grown = resizeRoom(cut.placement, room.size, { mode: 'side', side: rows < 0 ? 'bottom' : 'top' }, walls, footprints)
+  return { ...grown.placement, pictures: room.pictures }
+}
+
+// Only promise cover when one other back layer fills the entire exposed strip,
+// including at the far end of a scrolling room.
+export function coveredTop(room: RoomPlacement, picture: MapPicture, sources: Record<string, RoomPictureImage>, screen: Point, end: number) {
+  const top = Math.max(0, picture.at[1])
+  if (end <= top) return true
+  return room.pictures?.some(row => {
+    const image = sources[row.id]?.image
+    if (row.id === picture.id || row.layer !== 'back' || !image || row.at[1] > top) return false
+    const [x, y, w, h] = row.crop ?? [0, 0, image.width, image.height]
+    const scale = row.resolution ?? 1
+    const width = screen[0] + Math.max(0, room.size[0] * room.tileSize - screen[0]) * (row.parallax ?? 1)
+    if (!row.repeat && (row.at[0] > 0 || row.at[0] + w / scale < width)) return false
+    const limit = Math.ceil((end - row.at[1]) * scale)
+    if (limit > h) return false
+    for (let i = Math.floor((top - row.at[1]) * scale); i < limit; i++) {
+      const offset = ((y + i) * image.width + x) * 4
+      for (let j = 0; j < w; j++) if (!image.data[offset + j * 4 + 3]) return false
+    }
+    return true
+  })
+}

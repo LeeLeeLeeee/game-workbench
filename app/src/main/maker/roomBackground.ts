@@ -7,14 +7,15 @@ import { readBackgrounds } from '../aixel/library'
 import { readAixelBundle } from '../assets/aixelBundle'
 import { importRoomPicture } from './roomEditor'
 
-/** Read only the labels for the room editor, without decoding every layer PNG in the library. */
+/** Read the labels and optional standing lines for the room editor, without decoding every layer PNG in the library. */
 export function roomBackgroundLayers(folder: string) {
   try {
     const asset = registrationJson(folder, 'asset.json')
     if (!isRecord(asset) || !Array.isArray(asset.layers)) return []
     return asset.layers.flatMap((row: unknown) =>
       isRecord(row) && typeof row.id === 'string' && typeof row.name === 'string' && row.name.trim()
-        ? [{ id: row.id, name: row.name }] : [])
+        ? [{ id: row.id, name: row.name, ...(typeof row.standingY === 'number' && Number.isInteger(row.standingY) &&
+            row.standingY >= 0 && { standingY: row.standingY }) }] : [])
   } catch {
     return []
   }
