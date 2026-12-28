@@ -17,7 +17,7 @@ function totalEnemies(map: RoomPlacement, seconds = Infinity): number {
 
 export function TaskPreview({ map }: { map: RoomPlacement }) {
   const { task } = map
-  if (!task) return <div>수를 입력하면 저장됩니다. 시간과 쓰러뜨리기 중 한 가지만 정할 수도 있어요.</div>
+  if (!task) return <div>Enter를 누르거나 칸을 벗어나면 저장됩니다. 시간과 쓰러뜨리기 중 한 가지만 정할 수도 있어요.</div>
   const { seconds, fell, end } = task
   const total = totalEnemies(map)
   const inTime = seconds ? totalEnemies(map, seconds) : total
@@ -39,16 +39,30 @@ export function TaskPreview({ map }: { map: RoomPlacement }) {
   </div>
 }
 
-function Count({ label, value, min = 1, change }: {
-  label: string; value?: number; min?: number; change: (value: number) => void
+// Editor limits only. Older, larger goals remain valid when reading or editing other fields.
+const MAX_ENEMIES = 9999
+const MAX_SECONDS = 3599 // 59:59
+
+function Count({ label, value, min = 1, max, change, ready }: {
+  label: string; value?: number; min?: number; max: number; change: (value: number) => void; ready?: (valid: boolean) => void
 }) {
   const [draft, setDraft] = useState<string>()
-  return <input type="number" min={min} aria-label={label} value={draft ?? value ?? ''} placeholder="입력"
-    onBlur={() => setDraft(undefined)} onChange={event => {
-      const { valueAsNumber, value } = event.currentTarget
-      if (!Number.isSafeInteger(valueAsNumber) || valueAsNumber < min) return setDraft(value)
+  const range = `${min}부터 ${max}까지`
+  return <input type="number" min={min} max={max} title={range} aria-label={label} value={draft ?? value ?? ''} placeholder="입력"
+    onChange={({ currentTarget: field }) => {
+      setDraft(field.value)
+      ready?.(field.value !== '' && field.validity.valid)
+    }}
+    onKeyDown={event => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+      event.preventDefault()
+      event.currentTarget.blur()
+    }}
+    onBlur={({ currentTarget: field }) => {
       setDraft(undefined)
-      change(valueAsNumber)
+      ready?.(false)
+      if (draft === undefined || !field.validity.valid || !field.value || field.valueAsNumber === value) return
+      change(field.valueAsNumber)
     }} />
 }
 
@@ -91,7 +105,7 @@ function Waves({ map, update }: { map: RoomPlacement; update: (room: RoomPlaceme
       <button type="button" aria-pressed={!pending && left === undefined && values.size === 1} onClick={() => apply()}>간격대로</button>
       <button type="button" aria-pressed={pending || left !== undefined} onClick={() => setPending(true)}>남은 적이</button>
     </span>
-    {pending || left !== undefined ? <><Count label="남은 적 수" min={0} value={left} change={apply} />마리 이하일 때</>
+    {pending || left !== undefined ? <><Count label="남은 적 수" min={0} max={MAX_ENEMIES} value={left} change={apply} />마리 이하일 때</>
       : values.size > 1 && '위치마다 다름'}
   </div>
 }
@@ -102,6 +116,8 @@ export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDo
   const { task, exits } = map
   const doors = exits.filter(e => e.opens === 'task')
   const [addCount, setCount] = useState(false)
+  const [countReady, setCountReady] = useState(false)
+  const [timeReady, setTimeReady] = useState(false)
   const [mode, setMode] = useState<RoomTask['end']>()
   const time = task?.seconds ? task.end : mode
   function save(fell?: number, seconds?: number, end: RoomTask['end'] = 'win') {
@@ -131,7 +147,7 @@ export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDo
         <strong><label><input type="checkbox" checked={!!task?.fell || addCount}
           disabled={!!task?.fell && (task.end === 'lose' || (!!doors.length && !task.seconds))}
           onChange={e => task?.fell ? save(undefined, task.seconds) : setCount(e.target.checked)} /> 쓰러뜨리기</label></strong>
-        {(task?.fell || addCount) && <><Count label="쓰러뜨릴 수" value={task?.fell} change={n => save(n, task?.seconds, task?.end)} />마리</>}
+        {(task?.fell || addCount) && <><Count label="쓰러뜨릴 수" max={MAX_ENEMIES} ready={setCountReady} value={task?.fell} change={n => save(n, task?.seconds, task?.end)} />마리</>}
         <small>이 방에 나올 적 {totalEnemies(map)}마리</small>
         {task && <button type="button" disabled={!!doors.length} title={doors.length ? '먼저 목표 문 연결을 해제하세요' : undefined} onClick={() => save()}>목표 빼기</button>}
       </div>
@@ -139,13 +155,13 @@ export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDo
         <span>
           <button type="button" aria-pressed={!time} disabled={!!doors.length && !task?.fell} onClick={() => task?.seconds ? save(task.fell) : setMode(undefined)}>없음</button>
           {(['win', 'lose'] as const).map(end => <button type="button" key={end} aria-pressed={time === end}
-            disabled={end === 'lose' && !task?.fell} title={end === 'lose' ? '쓰러뜨릴 수를 먼저 정하세요' : undefined}
+            disabled={end === 'lose' && !task?.fell && !countReady} title={end === 'lose' && !task?.fell && !countReady ? '쓰러뜨릴 수를 먼저 정하세요' : undefined}
             onClick={() => task?.seconds ? save(task.fell, task.seconds, end) : setMode(end)}>{end === 'win' ? '버티기' : '안에 끝내기'}</button>)}
         </span>
-        {time && <><Count label="목표 시간" value={task?.seconds} change={n => save(task?.fell, n, time)} />초</>}
+        {time && <><Count label="목표 시간" max={MAX_SECONDS} ready={setTimeReady} value={task?.seconds} change={n => save(task?.fell, n, time)} />초</>}
       </div>
       <div><strong>목표를 이루면</strong>
-        <select aria-label="목표를 이루면" disabled={!task || doors.length > 1} value={doors[0]?.id ?? ''} onChange={e => chooseDoor(e.target.value)}>
+        <select aria-label="목표를 이루면" disabled={(!task && !countReady && !timeReady) || doors.length > 1} value={doors[0]?.id ?? ''} onChange={e => chooseDoor(e.target.value)}>
           <option value="">게임 끝</option>
           {exits.map((exit, i) => <option key={exit.id} value={exit.id} disabled={!!exit.opens && exit.opens !== 'task'}>{exitNames[i]} 문 열기{exit.opens && exit.opens !== 'task' && ' · 다른 조건 있음'}</option>)}
         </select>
