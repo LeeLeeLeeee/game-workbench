@@ -216,6 +216,8 @@ export interface AixelStrike {
   departure?: { before: number; after: number }
   warning?: { start: number; before: number; after: number }
   delay?: { before: number; after: number }
+  /** Times of its own that began with the skill; the import leaves them. */
+  windows?: { label: string; fromMs: number }[]
   before: { frame: number; feet: number; height?: number; ms?: number }
   after: { frame: number; feet: number; height?: number; ms?: number }
   /** The skill's cut once its cuts have followed their pictures; `follows` when that already moves it. */

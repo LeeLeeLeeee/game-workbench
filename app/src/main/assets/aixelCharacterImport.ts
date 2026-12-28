@@ -6,8 +6,9 @@ import type {
   AixelImportChoice, AixelImportPlan, AixelMotionPair, AixelMotionUse
 } from '../../shared/aixelImport'
 import { STRIKE_ACTION, trailPartName } from '../../shared/aixelImport'
-import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile } from '../../shared/characterSettings'
+import { CHARACTER_SETTINGS_FILE, readCharacterSettings, readCharacterSettingsFile } from '../../shared/characterSettings'
 import { readWeaponsFile, WEAPONS_FILE } from '../../shared/weapons'
+import { frameStart } from '../../shared/skillFeedback'
 import { characterMotionsForPlay } from '../characterMotions'
 import { renamedCharacterMotions } from '../characterSettings'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
@@ -98,23 +99,27 @@ function roomUsage(game: string, asset: string, read: (path: string) => Buffer |
   return result
 }
 
+function roomFolders(game: string, path: string) {
+  const folder = registrationPath(game, path)
+  if (!folder.stat?.isDirectory()) return []
+  return readdirSync(folder.path, { withFileTypes: true }).filter(entry => entry.isDirectory() && safeRegistrationPath(entry.name))
+    .map(entry => entry.name.normalize('NFC'))
+}
+
 // A versioned room stores the path in map.json. A published scene embeds the same map.
+function readRoomMap(file: string, read: (path: string) => Buffer | null): unknown {
+  const source = read(file)?.toString('utf8')
+  if (!source) return undefined
+  try {
+    const embedded = file.endsWith('.tscn') ? source.match(/^map_json = (.+)$/m)?.[1] : undefined
+    return JSON.parse(embedded ? JSON.parse(embedded) : source)
+  } catch { return undefined }
+}
+
 function pinnedRoomPictures(game: string, asset: string, read: (path: string) => Buffer | null) {
   const uses = new Map<string, { file: string; label: string }[]>()
-  const folders = (path: string) => {
-    const folder = registrationPath(game, path)
-    if (!folder.stat?.isDirectory()) return []
-    return readdirSync(folder.path, { withFileTypes: true }).filter(entry => entry.isDirectory() && safeRegistrationPath(entry.name))
-      .map(entry => entry.name.normalize('NFC'))
-  }
   const collect = (file: string, label: string) => {
-    const source = read(file)?.toString('utf8')
-    if (!source) return
-    let map: unknown
-    try {
-      const embedded = file.endsWith('.tscn') ? source.match(/^map_json = (.+)$/m)?.[1] : undefined
-      map = JSON.parse(embedded ? JSON.parse(embedded) : source)
-    } catch { return }
+    const map = readRoomMap(file, read)
     if (!isRecord(map) || !isRecord(map.actorAssets)) return
     const actor = map.actorAssets[asset]
     if (!isRecord(actor) || typeof actor.file !== 'string') return
@@ -122,10 +127,10 @@ function pinnedRoomPictures(game: string, asset: string, read: (path: string) =>
     entries.push({ file, label })
     uses.set(actor.file, entries)
   }
-  for (const room of folders('generated/rooms')) {
+  for (const room of roomFolders(game, 'generated/rooms')) {
     const dir = 'generated/rooms/' + room
     collect(dir + '/published.tscn', '방 · ' + room + ' (게시본)')
-    for (const version of folders(dir).filter(name => /^\d+$/.test(name))) {
+    for (const version of roomFolders(game, dir).filter(name => /^\d+$/.test(name))) {
       collect(dir + '/' + version + '/map.json', '방 · ' + room + ' (' + version + '판)')
     }
   }
@@ -141,20 +146,31 @@ function trailUses(bytes: Buffer | null, character: string, trail: MovementTrail
   } catch { return [] } // The game ignores a file it cannot read.
 }
 
-// A skill can be on a hero key and in an enemy's attack list at the same time.
-function strikeUsers(read: (path: string) => Buffer | null, asset: string, role: AixelGameValues['role']) {
+// A skill can be on a hero key and in an enemy's attack list at the same time. As in side_fight.gd, a room can give a boss
+// phases of its own, a hand fights for the body it is on, and an enemy without a list picks by itself.
+function strikeUsers(game: string, read: (path: string) => Buffer | null, asset: string, role: AixelGameValues['role']) {
   const json = (path: string): unknown => {
     const bytes = read(path)
     if (!bytes) return undefined
     try { return JSON.parse(bytes.toString('utf8')) } catch { return undefined } // The game ignores unreadable settings.
   }
-  const settings = readCharacterSettingsFile(json(CHARACTER_SETTINGS_FILE))[asset]
+  const all = readCharacterSettingsFile(json(CHARACTER_SETTINGS_FILE)), settings = all[asset]
+  const characters = relative(game, dirname(registeredDirectoryForWrite(game, 'room'))).split(sep).join('/')
+  const maps = [...roomFolders(game, 'generated/rooms').map(room => 'generated/rooms/' + room + '/published.tscn'),
+    ...roomFolders(game, characters).map(room => characters + '/' + room + '/map.json')].map(file => readRoomMap(file, read))
+  const foes = maps.flatMap(map => isRecord(map) && Array.isArray(map.actors) ? map.actors.filter(isRecord) : [])
+    .filter(actor => actor.asset === asset && (actor.tag === 'enemy' || actor.tag === 'boss'))
+  const phases = [settings?.phases, ...foes.filter(foe => foe.tag === 'boss' && isRecord(foe.override)).map(foe => readCharacterSettings(foe.override).phases)]
+  const fights = role === 'enemy' || role === 'boss' || foes.length > 0 ||
+    Object.values(all).some(body => body.parts?.some(part => part.character === asset))
   const player = new Set([...Object.values(settings?.keys ?? {}), settings?.auto,
     ...Object.values(readWeaponsFile(json(WEAPONS_FILE))).map(weapon => weapon.skill)])
-  const enemy = new Set([...(settings?.attacks ?? []), ...(settings?.phases ?? []).flatMap(phase => phase.attacks)].map(attack => attack.skill))
-  return (id: string) => player.has(id) || enemy.has(id)
-    ? { player: player.has(id), enemy: enemy.has(id) }
-    : { player: role === 'player', enemy: role === 'enemy' || role === 'boss' }
+  const enemy = new Set([...(settings?.attacks ?? []), ...phases.flatMap(list => list ?? []).flatMap(phase => phase.attacks)].map(attack => attack.skill))
+  return (id: string) => {
+    const known = player.has(id) || enemy.has(id)
+    return { player: known ? player.has(id) : role === 'player',
+      enemy: enemy.has(id) || fights && !settings?.attacks || !known && role !== 'player' }
+  }
 }
 
 const trailSetChoice = 'file:trail-kinds'
@@ -351,7 +367,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
           incoming.ref.frameWidth === next.motion.frameWidth && incoming.ref.frameHeight === next.motion.frameHeight) {
         const keepsCuts = retouched || row.state === 'unchanged' && row.game !== row.bundle
-        users ??= strikeUsers(read, gameAsset, keptValues.role)
+        users ??= strikeUsers(game, read, gameAsset, keptValues.role)
         const strikes = compareStrikes(usedBy, users,
           { sheet: gamePicture, motion: local, times: gameDurations, smooth: current?.display === 'smooth', base: readDirections(current?.directions)?.base },
           { sheet: incoming, motion: retouched ? { ...local, frameIntents: next.motion.frameIntents } : next.motion,
@@ -861,14 +877,17 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       const path = context.skills.find(skill => skill.id === strike.id)!.path
       const raw = skillEdits.get(path)!
       const before = JSON.stringify(raw)
-      applyStrike(raw, strike, pick, motion.frameCount)
+      const joined = applyStrike(raw, strike, pick, motion.frameCount, motion.durations)
       if (before !== JSON.stringify(raw)) received.push(strike.name + ' 스킬을 새 타격 그림에 맞췄습니다.')
       // The next import does not ask again, so say what is left and where to change it.
       const cut = Number(strike.kind === 'projectile' || strike.kind === 'area' ? raw.activeStart : raw.hitFrame), left = [
         ...(cut !== strike.after.frame ? [`${STRIKE_ACTION[strike.kind]} ${cut + 1}컷(새 그림은 ${strike.after.frame + 1}컷)`] : []),
         ...(strike.warning && pick.warning !== true ? [`공격 예고 끝 ${strike.warning.before}ms`] : []),
         ...(strike.range && pick.range !== true ? [`공격 범위 ${strike.range.before}px(새 그림은 ${strike.range.after}px)`] : [])]
+      const start = motion.durations && frameStart(motion.durations, Number(raw.activeStart))
+      for (const { label, fromMs } of strike.windows ?? []) if (fromMs !== start) left.push(`${label} 시작 ${fromMs}ms`)
       if (left.length) kept.push(`${strike.name} 스킬의 ${left.join(', ')} · 스킬 화면에서 맞출 수 있습니다.`)
+      if (joined) kept.push(`${strike.name} 스킬의 판정 ${joined.count}개가 ${joined.frame + 1}컷에 모였습니다 · 스킬 화면에서 나눌 수 있습니다.`)
     }
     const body = plan.bodyBoxes?.[bundleName]
     const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)

@@ -38,6 +38,7 @@ function measure(source: Source, cut: number | undefined, scale: number, view: C
   return boxForBody(reach, view, smooth)
 }
 
+const WINDOWS = [['safe', '안 맞음'], ['guard', '막음'], ['trail', '잔상']] as const
 const edge = (box: CombatBox) => box.x + box.width
 const sameBox = (a: CombatBox, b: CombatBox) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.turn === b.turn
@@ -86,7 +87,8 @@ export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, users
       custom: boxes.length !== 1 || ![previous, measure(game, undefined, scale, view), defaultAttackBox(view)].some(made => sameBox(box, made)) } : undefined
     const retimed = before.ms !== undefined && after.ms !== undefined && before.ms !== after.ms
     if (!range && (follow(frame) ?? frame) === next && !retimed) return []
-    const start = follow(skill.activeStart) ?? skill.activeStart
+    // A start whose cut is gone keeps its lead over the strike.
+    const start = Math.max(0, Math.min(skillFrame, follow(skill.activeStart) ?? skillFrame - (saved - skill.activeStart)))
     const movedStart = Math.max(0, start + next - skillFrame)
     const departure = kind === 'dash' && start !== skillFrame ? { before: start, after: movedStart } : undefined
     // Only offer to move a warning that used to end exactly at activation. Keep its start (including negative lead).
@@ -96,34 +98,57 @@ export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, users
     const warning = enemy && warn && game.times && warn.toMs === frameStart(game.times, skill.activeStart) &&
       endMs !== undefined && endMs !== warn.toMs && endMs - warn.fromMs >= MIN_WINDOW_MS && endMs <= MAX_WINDOW_MS
       ? { start: warn.fromMs, before: warn.toMs, after: endMs } : undefined
+    // What a dash or an area does from its start on the clock, such as being safe, does not follow the cuts.
+    const from = game.times && frameStart(game.times, skill.activeStart)
+    const windows = (kind === 'dash' || kind === 'area' ? WINDOWS : []).flatMap(([key, label]) => {
+      const fromMs = skill.combat?.[key]?.fromMs
+      return fromMs !== undefined && fromMs === from ? [{ label, fromMs }] : []
+    })
     const lead = Math.max(0, -(warn?.fromMs ?? 0))
     const was = game.times && frameStart(game.times, saved)
     const delay = player && was !== undefined && after.ms !== undefined && was !== after.ms
       ? { before: lead + was, after: lead + after.ms } : undefined
-    return [{ id, name, kind, before, after, skillFrame, departure, warning, delay, ...(skillFrame !== saved && { follows: true as const }), scale, boxes, range }]
+    return [{ id, name, kind, before, after, skillFrame, departure, warning, delay, ...(windows.length && { windows }), ...(skillFrame !== saved && { follows: true as const }), scale, boxes, range }]
   })
 }
 
-/** Apply after ordinary cut-ID moves, to the same staged file. Projectiles and areas spawn on activeStart. */
-export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, pick: AixelStrikePicks[string], count: number) {
+/**
+ * Apply after ordinary cut-ID moves, to the same staged file. Projectiles and areas spawn on activeStart.
+ * Returns the cut that hits of different cuts now share because the sheet ends there.
+ */
+export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, pick: AixelStrikePicks[string], count: number, times?: readonly number[]) {
   const boxes = Array.isArray(raw.hitboxes) ? raw.hitboxes.filter(isRecord) : []
   const hit = raw.hitFrame
   const start = raw.activeStart
   const target = change.after.frame
+  let joined: { count: number; frame: number } | undefined
   if (pick.timing === true && typeof hit === 'number' && typeof start === 'number') {
     const spawned = change.kind === 'projectile' || change.kind === 'area'
     const from = spawned ? start : hit
     const delta = target - from
     const parsed = parseSkill(raw)
     const move = (n: number) => Math.max(0, Math.min(count - 1, n + delta))
-    const linked = (frame: unknown) => frame === hit || frame === from ? target :
-      change.kind === 'dash' && frame === start ? move(start) : undefined
+    // Dropping lost cuts can put the start on the hit; the lead shown on the card still counts.
+    const moved = change.departure && start === hit ? change.departure.after : move(start)
+    // Other cuts of a dash or an area stay, unless that would put them on the other side of the start or the strike.
+    const linked = (frame: number) => frame === hit || frame === from ? target :
+      change.kind !== 'dash' && change.kind !== 'area' ? undefined :
+      frame === start ? moved :
+      frame < start ? Math.min(frame, moved) :
+      frame < hit ? Math.max(moved, Math.min(frame, target)) : Math.max(frame, target)
     raw.hitFrame = target
-    raw.activeStart = move(start)
+    raw.activeStart = moved
+    const spread = new Set(boxes.map(box => box.from)).size
     if (typeof raw.activeEnd === 'number') raw.activeEnd = move(raw.activeEnd)
     for (const box of boxes) {
       if (typeof box.from === 'number') box.from = move(box.from)
       if (typeof box.to === 'number') box.to = move(box.to)
+    }
+    const cuts = new Map<unknown, number>()
+    for (const box of boxes) cuts.set(box.from, (cuts.get(box.from) ?? 0) + 1)
+    if (cuts.size < spread) {
+      const [frame, together] = [...cuts].reduce((most, cut) => cut[1] > most[1] ? cut : most)
+      joined = { count: together, frame: Number(frame) }
     }
     for (const refs of [raw.effects, raw.sounds]) {
       if (!Array.isArray(refs)) continue
@@ -141,7 +166,7 @@ export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, p
       if (!isRecord(event) || typeof event.frame !== 'number') continue
       const to = linked(event.frame)
       if (to === undefined) continue
-      if (typeof event.anchor === 'string') places.push({ name: event.anchor, from: event.frame, to })
+      if (typeof event.anchor === 'string' && (to !== event.frame || to === target)) places.push({ name: event.anchor, from: event.frame, to })
       event.frame = to
     }
     for (const { name, from, to } of places) {
@@ -152,9 +177,11 @@ export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, p
       keys.sort((a, b) => a.frame - b.frame)
     }
   }
-  if (pick.warning === true && change.warning && raw.activeStart === (change.departure?.after ?? target) &&
-      isRecord(raw.combat) && isRecord(raw.combat.warn)) raw.combat.warn.toMs = change.warning.after
-  if (pick.range !== true || !change.range) return
+  // The warning ends where the skill is active, wherever the answers about lost cuts left that.
+  const end = times && frameStart(times, Number(raw.activeStart))
+  if (pick.warning === true && change.warning && end !== undefined && end - change.warning.start >= MIN_WINDOW_MS && end <= MAX_WINDOW_MS &&
+      isRecord(raw.combat) && isRecord(raw.combat.warn)) raw.combat.warn.toMs = end
+  if (pick.range !== true || !change.range) return joined
   // The same boxes as in the preview, wherever a dropped box left them in the list. Their back edge and height stay.
   const hitFrame = Number(raw.hitFrame)
   const targets = raw.version === 1 ? [raw.hitbox] :
@@ -162,4 +189,5 @@ export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, p
   for (const box of targets) {
     if (isRecord(box) && Number(box.x) + Number(box.width) === change.range.before) box.width = change.range.after - Number(box.x)
   }
+  return joined
 }
