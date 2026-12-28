@@ -184,6 +184,19 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
     const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = hurtArt === cast.targetIdle ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
     const { frameWidth } = hurtArt.motion.sheet, flash = feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor)
     const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = plain ? undefined : victim.status, look = held && statusArt(hurtArt)
+    if (victim.hp > 0 && victim.flight?.returning) {
+      ctx.save()
+      const half = hurtArt.feet * target.scale / 2
+      ctx.beginPath()
+      ctx.arc(x, victim.y - half, half + 5, 0, Math.PI * 2)
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = 5
+      ctx.stroke()
+      ctx.strokeStyle = '#087f9a'
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.restore()
+    }
     if (held && look) {
       ctx.save()
       ctx.globalAlpha = victim.hp > 0 || victim.flight ? 1 : 0.35

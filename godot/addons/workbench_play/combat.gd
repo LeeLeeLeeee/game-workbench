@@ -1,7 +1,7 @@
 extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
 const HIT_MS_API := 1
-const LAUNCH_API := 1
+const LAUNCH_API := 2
 const NEAR_MISS_API := 1 # Tests near misses against the player hurt shape.
 ## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
 const SHOT_IDS := 1000000
@@ -44,17 +44,32 @@ static func flight(launch: Dictionary, velocity: Vector2, id: String, chain := {
 	return {"velocity": velocity, "left": float(launch.ms), "launch": launch, "chain": chain}
 
 ## The whole chain shares its count. Two bodies that travel together cannot keep hitting each other.
-static func transfer(f: Dictionary, id: String) -> Dictionary:
+## old: the flight this one replaces. The last direct hit still returns after another body bumps it.
+static func transfer(f: Dictionary, id: String, old := {}) -> Dictionary:
 	var hit: Dictionary = f.launch.hit
 	f.chain.count += 1
 	f.chain.seen[id] = true
-	return flight(f.launch, f.velocity * (hit["pass"] / 100.0), id, f.chain)
+	var next := flight(f.launch, f.velocity * (hit["pass"] / 100.0), id, f.chain)
+	if old.has("primary") and f.launch.get("again", {}).get("returning") == "last":
+		next.primary = true
+	return next
+
+## The last direct hit takes over even if the previous one is already on its way back.
+## A transferred flight shares the chain, not the right to return.
+static func select_return(f: Dictionary, targets: Array) -> void:
+	if f.launch.get("wall") != "return" or f.launch.get("again", {}).get("returning") != "last" or f.chain.count > 0:
+		return
+	for target in targets:
+		var old: Dictionary = target.get("flight", {})
+		if old.erase("primary"):
+			old.erase("miss")
+	f.primary = true
 
 static func rebound(f: Dictionary, to_hero: Vector2, wall_x: bool, wall_y: bool) -> void:
 	if f.launch.wall == "stop":
 		f.left = 0
 		return
-	if f.launch.wall == "return" and to_hero != Vector2.ZERO:
+	if f.launch.wall == "return" and to_hero != Vector2.ZERO and (f.has("primary") or f.launch.get("again", {}).get("returning") != "last"):
 		f.miss = f.launch.get("again", {}).get("missHurts", 0)
 		f.velocity = to_hero.normalized() * f.velocity.length()
 		return
@@ -415,6 +430,7 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 						if not t.has("roomLaunch"):
 							var floor_y: float = t.get("flight", {}).get("floor", t.y)
 							t.flight = flight(c.launch, way * c.launch.speed, t.id)
+							select_return(t.flight, s.targets)
 							t.flight.merge({"cast":cast,"cause":contact_seq,"floor":floor_y})
 					else:
 						t.knock = {"age":0,"wall":false,"delta":away*force,"cast":cast}
@@ -454,7 +470,7 @@ func _step_flight(t: Dictionary, targets: Array) -> void:
 		if f.chain.count >= hit.most: break
 		if other.hp <= 0 or f.chain.seen.has(other.id) or other.defense == "invincible" and runtime.state.time < other.invincibleMs: continue
 		if (other.x - t.x) ** 2 + (other.y - t.y) ** 2 > 256: continue
-		var next := transfer(f, other.id)
+		var next := transfer(f, other.id, other.get("flight", {}))
 		var before: int = other.hp
 		other.hp = maxi(0, before - int(hit.damage))
 		other.hits += 1

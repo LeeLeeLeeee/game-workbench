@@ -30,7 +30,13 @@ describe('values added to a skill', () => {
     expect(file(read(raw)).combat.launch).toEqual(launch)
     raw.combat.launch = { ...launch, again: { missHurts: 1 } }
     expect(file(read(raw)).combat.launch.again).toEqual({ missHurts: 1 })
-    raw.combat.launch.again.missHurts = -1
+    for (const returning of ['all', 'last']) {
+      raw.combat.launch.again = { returning, missHurts: 0 }
+      expect(file(read(raw)).combat.launch.again).toEqual({ returning, missHurts: 0 })
+    }
+    raw.combat.launch.again = { returning: 'first', missHurts: 1 }
+    expect(parseSkill(raw).ok).toBe(false)
+    raw.combat.launch.again = { missHurts: -1 }
     expect(parseSkill(raw).ok).toBe(false)
   })
 

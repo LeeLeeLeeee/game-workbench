@@ -395,8 +395,12 @@ export function SkillStage(props: SkillStageProps) {
     }
     const spot = at instanceof Element ? at.getBoundingClientRect() : null
     const area = stage.current?.getBoundingClientRect()
-    if (what.kind === 'box' && area && area.width >= 1160) {
+    if ((what.kind === 'box' || what.kind === 'knock') && area && area.width >= 1160) {
       setOpen({ what, label, above: false, x: area.right - 294, y: area.top + area.height / 3 })
+      return
+    }
+    if (what.kind === 'knock' && area) {
+      setOpen({ what, label, above: false, x: area.right, y: area.top + floor + 60 })
       return
     }
     setOpen({ what, label, above, x: spot ? spot.left + spot.width / 2 : (at as { x: number }).x, y: spot ? above ? spot.top - 8 : spot.bottom + 8 : (at as { y: number }).y })
@@ -712,6 +716,8 @@ export function SkillStage(props: SkillStageProps) {
         if (launch) {
           const set = (patch: Partial<typeof launch>): void => change((from) => edit.setCombat(from, { launch: { ...launch, ...patch } }))
           const miss = launch.again?.missHurts ?? 0
+          const returning = launch.again?.returning
+          const choose = (mode: 'all' | 'last'): void => set({ wall: 'return', again: { ...launch.again, returning: mode } })
           const hit = (key: keyof typeof launch.hit, label: string, unit: string, max: number): ReactNode =>
             <StageNumber text={`${label} ${launch.hit[key]}${unit}`} value={launch.hit[key]} label={label}
               onValue={(n) => set({ hit: { ...launch.hit, [key]: clamp(round(n), 0, max) } })} />
@@ -724,9 +730,15 @@ export function SkillStage(props: SkillStageProps) {
             {hit('damage', '충돌 피해', '', 9999)}{hit('most', '최대', '마리', 100)}{hit('pass', '넘길 힘', '%', 100)}
             {keep('벽에서 멈춤', () => set({ wall: 'stop' }), launch.wall === 'stop')}
             {keep('튕김', () => set({ wall: 'bounce' }), launch.wall === 'bounce')}
-            {!side && keep('나에게 돌아옴', () => set({ wall: 'return' }), launch.wall === 'return')}
-            {launch.wall === 'return' && <StageNumber text={miss ? `놓치면 하트 ${miss}개 잃음` : '놓쳐도 안전'} value={miss} label="놓치면 잃는 하트 수 (0은 안전)"
-              onValue={(n) => set({ again: round(n) > 0 ? { missHurts: Math.min(round(n), 99) } : undefined })} />}
+            {!side && keep('나에게 돌아옴', () => choose(returning ?? 'all'), launch.wall === 'return')}
+            {launch.wall === 'return' && <div className="ss-pop-row ss-pop-line">
+              돌아오는 적
+              {keep('모두', () => choose('all'), returning !== 'last')}
+              {keep('마지막으로 친 하나', () => choose('last'), returning === 'last')}
+              <StageNumber text={miss ? `놓치면 하트 ${miss}개 잃음` : '놓쳐도 안전'} value={miss} label="놓치면 잃는 하트 수 (0은 안전)"
+                onValue={(n) => set({ again: { returning, missHurts: clamp(round(n), 0, 99) } })} />
+              <span>{returning ? '돌아올 때 동그라미 표시' : '지금은 표시 없음 · 다시 고르면 동그라미 표시'}</span>
+            </div>}
             {act('밀림으로 바꾸기', () => change((from) => {
               const next = edit.setCombat(from, {})
               delete next.combat!.launch
