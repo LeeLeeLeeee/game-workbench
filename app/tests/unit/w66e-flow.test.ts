@@ -73,7 +73,7 @@ it('after 한꺼번에 가져오기 the detail of the picked bundle is compared 
     aixelApply: vi.fn(async (_game: string, request: Parameters<typeof applyImport>[1]) => applyImport(torch.game, request)),
     aixelAffectedRooms: vi.fn(async () => []), aixelPlacedActors: vi.fn(async () => [])
   }
-  vi.stubGlobal('window', { wb: new Proxy(api, { get: (target, key: string) => target[key] ?? (async () => null) }) })
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { wb: new Proxy(api, { get: (target, key: string) => target[key] ?? (async () => null) }) }))
   let tree: unknown
   const render = (): void => {
     hooks.cursor = 0
