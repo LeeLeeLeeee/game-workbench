@@ -145,11 +145,11 @@ export function registerMigrationIpc(ctx: MainContext) {
     return root
   })
   handle('migrationPickLibrary', async (gameId, root) => {
-    const folder = await pick('이전에 쓸 aixel 라이브러리 고르기')
+    const folder = await pick('이전에 쓸 aixel 보관함 고르기')
     if (!folder) return
     const game = getGame(gameId)
     const { copies, copy } = approved(game, root)
-    if (busy.has(root)) throw new Error('진행 중에는 라이브러리를 바꿀 수 없습니다.')
+    if (busy.has(root)) throw new Error('진행 중에는 보관함을 바꿀 수 없습니다.')
     requireLibrary(folder, game, copy.source, copies)
     const info = readLibraryInfo(folder)
     if ('why' in info) throw new Error(info.why)
@@ -179,7 +179,7 @@ export function registerMigrationIpc(ctx: MainContext) {
       return Promise.all(command.copies.map(({ source, withoutStyle }) => perform(source.root, async () => {
         const game = getGame(gameId)
         const { copies, copy } = approved(game, source.root, true)
-        if (!copy.library) throw new Error('이전에 쓸 aixel 라이브러리를 고르세요.')
+        if (!copy.library) throw new Error('이전에 쓸 aixel 보관함을 고르세요.')
         requireLibrary(copy.library.root, game, copy.source, copies)
         await service.survey({ source: copy.source, library: copy.library,
           ...(copy.source.mode === 'game' && withoutStyle === true ? { withoutStyle } : {}) })

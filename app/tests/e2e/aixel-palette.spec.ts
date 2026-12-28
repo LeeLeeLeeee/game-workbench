@@ -60,7 +60,7 @@ test('aixel 팔레트를 고르고 새 판을 알림에서 갱신한다', async 
     }, library)
     const profiles = join(library, 'profiles')
     writeFileSync(profiles, 'blocks the profile directory')
-    await dialog.getByRole('button', { name: 'aixel 라이브러리 연결', exact: true }).click()
+    await dialog.getByRole('button', { name: 'aixel 보관함 연결', exact: true }).click()
     await expect(dialog.getByRole('alert').filter({ hasText: /게임 프로필 저장 실패 · .+/ })).toBeVisible()
     await expect(dialog.getByLabel('aixel 팔레트 고르기')).toBeVisible()
     rmSync(profiles)

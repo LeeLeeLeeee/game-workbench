@@ -10,7 +10,7 @@ export function profileWriteText(result: AixelProfileWrite, gameName: string): s
   const palette = 'paletteProblem' in result && result.paletteProblem ? ` · ${result.paletteProblem} · 게임 팔레트 다시 고르기` : ''
   if (result.status === 'written') return `${gameName} 프로필 ${result.version}판 · aixel에 저장됨${palette}`
   if (result.status === 'unchanged') return `${gameName} 프로필 ${result.version}판 · 변경 없음${palette}`
-  if (result.status === 'no-library') return 'aixel 라이브러리 미연결'
+  if (result.status === 'no-library') return 'aixel 보관함 미연결'
   return `게임 프로필 저장 실패 · ${result.why}`
 }
 
@@ -90,7 +90,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       await reload()
       const profile = picked.profile
       const text = profile ? profileWriteText(profile, gameName)
-        : `aixel 라이브러리 연결됨${picked.palette ? ` · ${picked.palette} · 게임 팔레트 다시 고르기` : ''}`
+        : `aixel 보관함 연결됨${picked.palette ? ` · ${picked.palette} · 게임 팔레트 다시 고르기` : ''}`
       setMessage(text)
       setProfileProblem(profile?.status === 'failed' ? text : null)
       return null
@@ -126,7 +126,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
     try { await window.wb.aixelSetProfileAuto(gameId, on) } catch (e) { setMessage(errorText(e)) }
   }
   return { pickLibrary, profileProblem, library: <div className="field wide">
-    <label htmlFor={`${id}-library`} className="field-label">aixel 라이브러리</label>
+    <label htmlFor={`${id}-library`} className="field-label">aixel 보관함</label>
     {links.length > 1 ? links.map((link, index) => <div key={link.path} className="path-row">
       <span title={link.path}>{link.label}{link.why && ' · 연결 확인'}</span>
       <input id={index === 0 ? id + '-library' : undefined} aria-label={link.label} className="input mono" readOnly value={link.path} />
@@ -135,7 +135,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       <Button onClick={() => void unlink(link.path)}>연결 해제</Button>
     </div>) : <div className="path-row">
       <input id={id + '-library'} className="input mono" type="text" readOnly value={library ?? ''} placeholder="고르지 않음" />
-      <Button onClick={() => void pickLibrary()}>{library ? '라이브러리 바꾸기' : 'aixel 라이브러리 연결'}</Button>
+      <Button onClick={() => void pickLibrary()}>{library ? '보관함 바꾸기' : 'aixel 보관함 연결'}</Button>
       {library && <Button onClick={() => void unlink(library)}>연결 해제</Button>}
     </div>}
     {library && <div className="path-row">

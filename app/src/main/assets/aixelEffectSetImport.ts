@@ -29,7 +29,7 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
   const previous = readSet(game, gameAsset, setBytes)
   const setCheck = { path: setPath, hash: setBytes === null ? null : sha256(setBytes) }
   if (previous?.source.libraryId !== undefined && previous.source.libraryId !== source.libraryId) {
-    throw new Error('다른 라이브러리에서 들인 같은 묶음 ID입니다.')
+    throw new Error('다른 보관함에서 들인 같은 묶음 ID입니다.')
   }
   if (!previous && setBytes !== null) throw new Error('같은 ID의 스킬 그림 묶음이 이미 있습니다. ' + dir)
   const version = previous?.source.exportVersion ?? 0

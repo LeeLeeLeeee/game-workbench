@@ -110,7 +110,7 @@ test('두 보관함에서 이름이 같은 소품을 받아 새 판과 연결을
     expect(await updates()).toEqual([dot.assetId])
     await expect(tabs).toHaveCount(0)
     await page.getByRole('button', { name: '게임 설정', exact: true }).click()
-    await expect(settings.getByRole('button', { name: '라이브러리 바꾸기' })).toBeVisible()
+    await expect(settings.getByRole('button', { name: '보관함 바꾸기' })).toBeVisible()
     await expect(promote).toHaveCount(0)
     await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
     await expect(page.locator('.ai-compare-tag.ai-right')).toHaveText('aixel 묶음')

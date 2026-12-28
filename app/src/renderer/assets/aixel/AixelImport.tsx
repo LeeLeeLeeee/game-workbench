@@ -1614,7 +1614,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     void task.finally(() => { if (nameSave.current === task) nameSave.current = null })
   }
 
-  const libraryLabel = view?.state === 'ready' ? `라이브러리 「${view.libraryName}」` : ''
+  const libraryLabel = view?.state === 'ready' ? `보관함 「${view.libraryName}」` : ''
   const profileLabel = view?.state === 'ready' && view.profile?.summary ? `게임 프로필 · ${view.profile.summary}` : ''
   const crumbs = <><header className="ai-top">
     <b>aixel에서 가져오기</b>
@@ -1641,10 +1641,10 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     const reason = libraryProblem ?? (view?.state === 'unreadable' ? view.why : null)
     return <div className="ai-screen">{crumbs}
       <div className="ai-empty"><section className="ai-empty-card">
-        <h2 role="status">{missing ? 'aixel 라이브러리 없음' : reason !== null ? '라이브러리 읽기 실패' : '라이브러리 읽는 중'}</h2>
+        <h2 role="status">{missing ? 'aixel 보관함 없음' : reason !== null ? '보관함 읽기 실패' : '보관함 읽는 중'}</h2>
         {reason !== null && <ErrorDetails reason={reason} />}
         {reason !== null && <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => void read()}>다시 시도</button>}
-        {view && <button type="button" className="ai-go" onClick={() => void pickLibrary()}>{missing ? 'aixel 라이브러리 고르기' : '다른 폴더 고르기'}</button>}
+        {view && <button type="button" className="ai-go" onClick={() => void pickLibrary()}>{missing ? 'aixel 보관함 고르기' : '다른 폴더 고르기'}</button>}
       </section></div>
     </div>
   }
@@ -1798,7 +1798,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
           : <p className="ai-empty-line">{rows.length === 0 ? '해당 에셋 없음' : '에셋 선택 필요'}{' '}
             {filter !== 'all' && <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => pickFilter('all')}>모두 {counts.all} 보기</button>}</p>)}
         {libraryProblem !== null && <div className="ai-empty-line">
-          <b role="status">라이브러리 읽기 실패</b><ErrorDetails reason={libraryProblem} />
+          <b role="status">보관함 읽기 실패</b><ErrorDetails reason={libraryProblem} />
         </div>}
         {entry && !planFits && (planProblem !== null ? <section className="ai-empty-line">
           <b role="status">묶음 읽기 실패</b>

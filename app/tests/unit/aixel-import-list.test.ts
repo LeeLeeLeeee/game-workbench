@@ -102,7 +102,7 @@ describe('palette field without a readable library (W99 g1 review 8)', () => {
       why: '읽을 수 없음', linked: { paletteId: 'dotori', version: 3 }, disabled: false, busy: false, message: null,
       onLink: () => undefined, onUnlink: () => undefined
     }))
-    expect(html).toContain('게임 팔레트 「dotori」 3판 참조 · 라이브러리를 읽을 수 없음')
+    expect(html).toContain('게임 팔레트 「dotori」 3판 참조 · 보관함을 읽을 수 없음')
     expect(html).toContain('참조 해제 (GPL 유지)')
     const none = renderToStaticMarkup(createElement(AixelPaletteNoLibrary, {
       linked: undefined, disabled: false, busy: false, message: null, onLink: () => undefined, onUnlink: () => undefined

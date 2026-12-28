@@ -88,9 +88,9 @@ export function AixelStyleField({ gameId, chosen, disabled, onUsed, onLinkLibrar
   if (choices === null) return <p className="caption" role="status">{message ?? <><Spinner />aixel 화풍 읽는 중…</>}</p>
   if (choices.library === null) {
     return <div className="path-row">
-      <span className="field-help" role="status">{message ?? 'aixel 라이브러리 미연결'}</span>
+      <span className="field-help" role="status">{message ?? 'aixel 보관함 미연결'}</span>
       {choices.why && <details className="field-help"><summary>오류 자세히</summary>{choices.why}</details>}
-      <Button disabled={disabled || busy} onClick={() => void run(onLinkLibrary)}>aixel 라이브러리 연결</Button>
+      <Button disabled={disabled || busy} onClick={() => void run(onLinkLibrary)}>aixel 보관함 연결</Button>
     </div>
   }
   const state = choices.chosen
@@ -107,7 +107,7 @@ export function AixelStyleField({ gameId, chosen, disabled, onUsed, onLinkLibrar
   ]
   const folder = choices.library.split(/[\\/]/).filter(Boolean).at(-1) ?? choices.library
   return <div className="aixel-style">
-    <p className="field-help" title={choices.library}>라이브러리 「{folder}」 · 화풍 {choices.styles.length}개</p>
+    <p className="field-help" title={choices.library}>보관함 「{folder}」 · 화풍 {choices.styles.length}개</p>
     <p className="field-help">새 에셋부터 적용 · 만든 에셋 그대로</p>
     <Dropdown id={`${id}-style`} aria-label="게임 화풍 고르기" value={state?.styleId ?? NONE} options={options} disabled={disabled || busy}
       onChange={(value) => void use(value === NONE ? null : value, false)} />
@@ -115,7 +115,7 @@ export function AixelStyleField({ gameId, chosen, disabled, onUsed, onLinkLibrar
       <p className="aixel-style-line" role="alert">화풍 목록 읽기 실패</p>
       <details className="field-help"><summary>오류 자세히</summary>{choices.failed}</details>
       <Button disabled={disabled || busy} onClick={read}>다시 읽기</Button>
-    </div> : choices.styles.length === 0 && state === null && <p className="aixel-style-line" role="status">화풍 없음 · aixel 라이브러리에서 화풍을 만드세요.</p>}
+    </div> : choices.styles.length === 0 && state === null && <p className="aixel-style-line" role="status">화풍 없음 · aixel 보관함에서 화풍을 만드세요.</p>}
     {state && <div className="path-row">
       <p className="aixel-style-line" role="status">{chosenText(state)}</p>
       {newer && <Button disabled={disabled || busy} onClick={() => void use(state.styleId, true)}>{state.latest}판으로 갱신</Button>}

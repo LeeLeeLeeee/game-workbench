@@ -180,7 +180,7 @@ export function requireStyleVersion(library: string, ref: AixelStyleRef, isCopy 
   let latest: StyleVersion | null
   try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
   if (!availableStyleVersion(library, ref, latest)) {
-    const fix = isCopy ? '「화풍 없이 이전」을 선택하거나 해당 판이 있는 라이브러리로 바꿔 다시 조사하세요.'
+    const fix = isCopy ? '「화풍 없이 이전」을 선택하거나 해당 판이 있는 보관함으로 바꿔 다시 조사하세요.'
       : '게임 설정에서 사용할 화풍을 다시 고르세요.'
     throw new Error(`화풍 「${ref.name}」 ${ref.version}판을 읽을 수 없습니다. ${fix}`)
   }

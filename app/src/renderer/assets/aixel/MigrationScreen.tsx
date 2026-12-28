@@ -120,7 +120,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
   }
   const surveyReason = busy ? '처리 중…' : picked.length === 0 ? '이전 대상 미선택'
     : pickedNeedsBackup ? backupReason
-    : picked.some(copy => !copy.library) ? 'aixel 라이브러리 미연결'
+    : picked.some(copy => !copy.library) ? 'aixel 보관함 미연결'
     : picked.some(copy => inProgress(copy.source.root)) ? '이전 진행 중' : null
 
   return <main className="mg-screen" aria-label="aixel 일괄 이전">
@@ -143,9 +143,9 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
             <strong>{folderName(copy.source.root)}</strong> · {sourceLabels[copy.source.mode]}
             <span className="mg-path">{copy.source.root}</span>
           </label>
-          <div><div className="mg-path">{copy.library?.root ?? 'aixel 라이브러리 미연결'}</div>
+          <div><div className="mg-path">{copy.library?.root ?? 'aixel 보관함 미연결'}</div>
             <Button disabled={busy || inProgress(copy.source.root)} disabledReason={busy ? "처리 중…" : "이전 진행 중"}
-              onClick={() => void act(() => window.wb.migrationPickLibrary(gameId, copy.source.root))}>{copy.library ? '라이브러리 바꾸기' : 'aixel 라이브러리 연결'}</Button>
+              onClick={() => void act(() => window.wb.migrationPickLibrary(gameId, copy.source.root))}>{copy.library ? '보관함 바꾸기' : 'aixel 보관함 연결'}</Button>
             {copy.source.mode === 'game' && copy.library && <label><input type="checkbox"
               disabled={busy || inProgress(copy.source.root)} checked={withoutStyle.includes(copy.source.root)}
               onChange={event => {

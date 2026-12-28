@@ -166,7 +166,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     }, otherPalette)
     const colors = dialog.getByRole('list', { name: '게임 팔레트 색상' }).getByRole('listitem')
     // Without an aixel library the aixel choice says where to link one; the file choice stays while games move over.
-    await expect(dialog.getByRole('button', { name: 'aixel 라이브러리 연결' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'aixel 보관함 연결' })).toBeVisible()
     await dialog.getByRole('radio', { name: '파일' }).check()
     await dialog.getByRole('button', { name: '팔레트 파일 고르기' }).click()
     await expect(colors).toHaveCount(2)

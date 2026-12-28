@@ -44,7 +44,7 @@ const MENU: readonly { id: TabId; label: string }[] = [
 const MENU_HELP: Record<TabId | 'start', ScreenHelp> = {
   // Before a game is added: what comes after 「게임 폴더 추가」 (the start screen already says what each folder gives).
   start: { items: [
-    '게임 폴더 추가 → 게임 설정에서 aixel 라이브러리 고르기 → 「할 일」에서 aixel에서 가져오기 또는 새 방'
+    '게임 폴더 추가 → 게임 설정에서 aixel 보관함 고르기 → 「할 일」에서 aixel에서 가져오기 또는 새 방'
   ], topic: 'start' },
   todo: { items: [], topic: 'start' },
   assets: { items: [], topic: 'make' },

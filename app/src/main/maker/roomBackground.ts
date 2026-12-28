@@ -60,7 +60,7 @@ export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixe
   view?: Extract<RoomPictureFrom, { background: string }>): RoomPictureImport {
   try {
     const found = readBackgrounds(game).find(({ source }) => source.assetId === assetId)
-    if (!found) throw new Error('라이브러리에서 이 배경을 찾을 수 없습니다. aixel에서 다시 보내세요.')
+    if (!found) throw new Error('보관함에서 이 배경을 찾을 수 없습니다. aixel에서 다시 보내세요.')
     const bundle = readAixelBundle(found.folder)
     if (bundle.kind !== 'background') throw new Error('배경 묶음이 아닙니다.')
     const result = importRoomPicture(game.path, name, { bytes: bundle.picture, pixel: bundle.pixel,

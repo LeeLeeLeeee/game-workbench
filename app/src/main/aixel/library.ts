@@ -256,7 +256,7 @@ function gameOnly(gamePath: string, installed: InstalledAixel[]): string[] {
 function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefined): Pick<AixelLibraryEntry, 'status' | 'blockedWhy'> {
   if (!installed) return { status: 'new', blockedWhy: null }
   if (installed.source.libraryId !== bundle.source.libraryId) {
-    return { status: 'blocked', blockedWhy: '같은 에셋 ID를 다른 라이브러리에서 이미 들였습니다.' }
+    return { status: 'blocked', blockedWhy: '같은 에셋 ID를 다른 보관함에서 이미 들였습니다.' }
   }
   if (installed.kind !== bundle.kind) return { status: 'blocked', blockedWhy: '이미 들인 에셋과 종류가 다릅니다.' }
   const from = installed.source.exportVersion

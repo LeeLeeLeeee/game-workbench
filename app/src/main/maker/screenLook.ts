@@ -94,7 +94,7 @@ export function installUiSet(game: Game, basic: string, key: string): string {
     return BASIC.folder
   }
   const found: LibraryBundle | undefined = readUiInterfaces(game).find(({ source }) => key === `aixel:${source.assetId}`)
-  if (!found) throw new Error('라이브러리에서 이 UI를 찾을 수 없습니다. aixel에서 다시 보내세요.')
+  if (!found) throw new Error('보관함에서 이 UI를 찾을 수 없습니다. aixel에서 다시 보내세요.')
   const { source: { assetId, exportVersion }, name } = found
   const bundle = uiBundle(found.folder)
   const folder = aixelFolder(assetId, exportVersion)
