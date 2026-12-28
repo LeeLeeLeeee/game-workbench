@@ -61,11 +61,12 @@ it.each([
   { marker: 'GROUND_MOTION_API', outsideFloor: true, roomPictures: true },
   { marker: 'QUARTER_FLOOR_API', outsideFloor: true, roomPictures: true },
   { marker: 'SHADOW_FREE_ROOM_API', outsideFloor: true, roomPictures: true },
+  { marker: 'FLAT_SHADOW_API', outsideFloor: true, roomPictures: true },
   { marker: 'SHADOW_LIFT_API', outsideFloor: true, roomPictures: true }
 ])('reads map loader features independently without $marker', ({ marker, outsideFloor, roomPictures }) => {
   const map = join(addon, 'map.gd')
   writeFileSync(map, readFileSync(map, 'utf8').replace(new RegExp(`^const ${marker} := .*\n`, 'm'), ''))
-  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', groundMotion: marker !== 'GROUND_MOTION_API', roomGoal: marker !== 'ROOM_GOAL_API', roomSound: marker !== 'ROOM_SOUND_API', trail: marker !== 'TRAIL_API', walk: marker !== 'WALK_API', trailViews: marker !== 'TRAIL_VIEWS_API', quarterFloor: marker !== 'QUARTER_FLOOR_API', shadowFreeRoom: marker !== 'SHADOW_FREE_ROOM_API', shadowLift: marker !== 'SHADOW_LIFT_API', old: ['map.gd'] })
+  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', groundMotion: marker !== 'GROUND_MOTION_API', roomGoal: marker !== 'ROOM_GOAL_API', roomSound: marker !== 'ROOM_SOUND_API', trail: marker !== 'TRAIL_API', walk: marker !== 'WALK_API', trailViews: marker !== 'TRAIL_VIEWS_API', quarterFloor: marker !== 'QUARTER_FLOOR_API', shadowFreeRoom: marker !== 'SHADOW_FREE_ROOM_API', shadowLift: marker !== 'SHADOW_LIFT_API', flatShadows: marker !== 'FLAT_SHADOW_API', old: ['map.gd'] })
 })
 
 it('M38: reads layer effect support from workbench_play.gd', () => {

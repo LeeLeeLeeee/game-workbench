@@ -12,6 +12,7 @@ var _clip := false
 var _surface: Texture2D
 var _smooth: Image
 var _last_foot := Vector2.INF
+var _flat_scale := Vector2.ZERO
 var _body_height := 0.0
 var _factor := 1.0
 var _shapes: Dictionary
@@ -21,7 +22,7 @@ var _to: Rect2
 var _turn := 0.0
 const TURN_SECONDS := 0.1
 
-func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false, lift := false) -> void:
+func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false, lift := false, flat := false) -> void:
 	_clip = clip and room.view == "side"
 	name = "Shadow"
 	show_behind_parent = true
@@ -38,11 +39,20 @@ func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false, lift
 		if picture.flip_h:
 			anchor.x = image.get_width() - anchor.x
 		radius = _smooth_radius(image, body, anchor, collision_radius)
+		if flat and room.view == "top-down":
+			_flat_scale = picture.scale.abs()
+			radius = _flat_radius(radius)
 	picture.add_child(self)
 	if smooth:
 		_smooth = _ellipse(Vector2i((radius * picture.scale.abs()).round()).maxi(1), _clip)
 		if not _clip:
 			_surface = ImageTexture.create_from_image(_smooth)
+
+# Limit each endpoint in game pixels before blending. A turn or hop scales both axes together.
+func _flat_radius(r: Vector2) -> Vector2:
+	var pixels := (r * _flat_scale).round().maxf(1.0)
+	pixels.y = minf(pixels.y, maxf(1.0, floorf(pixels.x * 0.4)))
+	return pixels / _flat_scale
 
 # Same four horizontal slices per pixel as roomFootShadow.ts. Keep the mask while walking.
 static func _ellipse(r: Vector2i, lower_only: bool) -> Image:
@@ -120,6 +130,8 @@ func _face(delta: float) -> void:
 	var motion: Dictionary = _motions.get(picture.get_meta(&"workbench_motion", ""), {})
 	var shape: Dictionary = _shapes.get(motion.get("dir", ""), _shapes.base)
 	var target := Rect2(-shape.x if picture.flip_h else shape.x, shape.y, shape.rx, shape.ry)
+	if _flat_scale != Vector2.ZERO:
+		target.size = _flat_radius(target.size)
 	if _to != target:
 		_from = Rect2(position, radius)
 		_to = target

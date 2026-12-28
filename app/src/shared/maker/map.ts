@@ -224,6 +224,8 @@ export interface MapV2 extends MapLayout {
   footShadows?: boolean
   /** Older rooms keep a fixed shadow. */
   shadowLift?: boolean
+  /** Cap smooth top-down shadows independently of motion and height. */
+  flatShadows?: boolean
   hazard?: { hero: number; enemy: 'fall'; effect?: string; sound?: string }
   walls: (string | null)[][]
   wallPieces: number[][]
@@ -565,6 +567,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.hazard !== undefined && (!isRecord(v.hazard) || !validArrival(v.hazard) || !integer(v.hazard.hero) || v.hazard.hero < 0 || v.hazard.enemy !== 'fall')) return false
   if (v.footShadows !== undefined && typeof v.footShadows !== 'boolean') return false
   if (v.shadowLift !== undefined && typeof v.shadowLift !== 'boolean') return false
+  if (v.flatShadows !== undefined && typeof v.flatShadows !== 'boolean') return false
   if (v.brightOutside !== undefined && (s.view !== 'quarter' || typeof v.brightOutside !== 'boolean')) return false
   if (v.lowFrontWalls !== undefined && (s.view !== 'quarter' || typeof v.lowFrontWalls !== 'boolean')) return false
   const quarterBoxes = new Set<string>()

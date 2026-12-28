@@ -428,6 +428,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
     }
     let pinned: ReturnType<typeof pinnedRoomPictures> | undefined
+    const base = readDirections(current?.directions)?.base
+    const removed = new Map<string, Extract<AixelImportChoice, { kind: 'removed-motion' }>>()
     for (const [name, id] of oldMotions) {
       if (motions.some(pair => pair.motionId === id)) continue
       const count = frameCount(current?.motions[name])
@@ -435,7 +437,10 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       motions.push({ motionId: id, state: 'removed', gameName: name, bundleName: null, gameFrames: count, bundleFrames: null, frameMap: null,
         ...(isModel(current?.motions[name]) && { gameModel: true }) })
       if (rejoin.retained.has(id)) continue
-      const uses = skills.filter(skill => skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
+      const local = current?.motions[name]
+      const parent = typeof local?.of === 'string' && isDirectionId(local.dir) ? local.of : name
+      const facing = isDirectionId(local?.dir) ? local.dir : base
+      const uses = skills.filter(skill => skill.motion === parent || skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
       if (isRecord(current?.reactions)) {
         for (const [key, motion] of Object.entries(current.reactions)) {
           if (motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })
@@ -443,7 +448,17 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
       pinned ??= pinnedRoomPictures(game, gameAsset, read)
       uses.push(...(pinned.get('res://' + dir + '/' + name + '.png') ?? []))
-      choices.push({ kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: name, uses, ...(isModel(current?.motions[name]) && { model: true }) })
+      let choice = removed.get(parent)
+      if (!choice) {
+        choice = { kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: parent, uses: [], ...(isModel(local) && { model: true }) }
+        removed.set(parent, choice)
+        choices.push(choice)
+      }
+      if (!isModel(local)) delete choice.model
+      if (facing) (choice.directions ??= []).push({ motionId: id, dir: facing })
+      for (const use of uses) {
+        if (!choice.uses.some(old => old.file === use.file && old.label === use.label)) choice.uses.push(use)
+      }
     }
     const oldDirections = readDirections(previous?.oldLayout?.directions)
     for (const direction of oldDirections?.drawn ?? []) {
@@ -693,6 +708,12 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   const priorDirections = readDirections(current?.directions)
   const directions = bundle.directions && structuredClone(bundle.directions)
   const removedDirections = plan.choices.filter(choice => choice.kind === 'removed-direction')
+  const removalChoices = new Map<string, string>()
+  for (const choice of plan.choices) {
+    if (choice.kind !== 'removed-motion') continue
+    removalChoices.set(choice.motionId, choice.id)
+    for (const direction of choice.directions ?? []) removalChoices.set(direction.motionId, choice.id)
+  }
 
   const writes = new Map<string, RegistrationWrite>()
   const files: RegistrationV2['files'] = {}
@@ -761,8 +782,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     if (!motionId) continue
     const old = gameName ? current?.motions[gameName] : undefined
     if (!bundleName && gameName) {
-      const answer = answers['removed:' + motionId]
-      if (answer?.pick === 'delete') {
+      const removal = removalChoices.get(motionId)
+      if (removal && answers[removal]?.pick === 'delete') {
         delete layout.motions[gameName]
         add(gameName + '.png', null)
         received.push(gameName + ' 동작을 지웠습니다.')

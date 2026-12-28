@@ -78,6 +78,7 @@ export function characterRoom(game: string, character: string): CharacterRoom | 
       const read = (): CharacterRoom => {
         const { png, origin: [left, top] } = roomPicture(game, name, bytes, origin)
         const room: CharacterRoom = { image: `data:image/png;base64,${png.toString('base64')}`, at: [found.at[0] + left, found.at[1] + top],
+          ...(map.view === 'top-down' && map.flatShadows === true && { flatShadows: true }),
           ...(smoothRoom(dirname(registeredDirectory(game, name)), map) && { display: 'smooth' }) }
         const ground = passage(game, map, [left, top])
         if (ground) room.ground = ground

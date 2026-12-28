@@ -7,7 +7,7 @@ import type { EffectFile, EffectPalettes, SkillEffect, SkillFile } from '../../.
 import { effectLayers, effectLife, withEffectLayers, type EffectLayer } from '../../../shared/playAssets'
 import { feedbackFlash, feedbackShake, screenFlash, tremorAt } from '../../../shared/screenFeel'
 import { weaponTipPosition } from '../../../shared/weapon'
-import type { Art, CharacterArt } from '../../assets/character/characterArt'
+import { previewShadow, type Art, type CharacterArt } from '../../assets/character/characterArt'
 import { combatCastEnd, combatEffectEvents, combatLayerOptions, feedbackEffects, flashRgb } from '../../gym/combatPlayback'
 import { sprite, type ActorSprite } from '../../gym/effectsDraw'
 import { actorSprite } from '../../gym/heldWeapon'
@@ -93,7 +93,7 @@ export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusA
 }
 
 const NO_EFFECTS: Cast['effects'] = new Map()
-export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { gap?: { point: ArenaPoint; edge: ArenaPoint } | null; testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
+export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { flatShadows?: boolean; gap?: { point: ArenaPoint; edge: ArenaPoint } | null; testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
   const { skill, durations, view, fight, attack, idle, attacker, target, sheets, palettes, weapon } = cast
   const plain = extra.hide?.effects === true, bare = extra.asGame || extra.hide?.ranges, effects = plain ? NO_EFFECTS : cast.effects
   const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = plain ? [] : fight.events.filter((event) => event.time <= state.time)
@@ -123,9 +123,9 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   }
   const shadow = (x: number, y: number, of: CharacterArt): void => {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+    const { rx, ry } = previewShadow(of, extra.flatShadows)
     if (extra.asGame) {
       // character_shadow.gd: whole rows of pixels.
-      const { rx, ry } = of.shadow
       for (let row = 0; row < Math.floor(ry) * 2; row++) {
         const half = Math.round(rx * Math.sqrt(1 - ((row + 0.5) / ry - 1) ** 2))
         ctx.fillRect(Math.round(x) - half, Math.round(y - ry) + row, half * 2, 1)
@@ -133,7 +133,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
       return
     }
     ctx.beginPath()
-    ctx.ellipse(x, y, of.shadow.rx, of.shadow.ry, 0, 0, Math.PI * 2)
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
     ctx.fill()
   }
   const at = (when: number): ArenaState => stateAt(fight.states, when)

@@ -48,6 +48,7 @@ export interface PlayAddonState {
   follow: boolean
   slip: boolean
   shadowLift: boolean
+  flatShadows: boolean
   launch: boolean
   statusEffect: boolean
   /** workbench_play.gd shakes and flashes as a skill says. */

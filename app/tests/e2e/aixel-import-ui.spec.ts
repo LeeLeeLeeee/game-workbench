@@ -508,7 +508,7 @@ test('an open asset gets the new version notice; the update names the values it 
   await expect(page.locator('.ai-lead')).toContainText(/ · 게임 2번째 묶음 /)
   await expect(page.getByText('고른 대로 일부는 새 묶음에서 받고 일부는 게임 것을 남겼습니다', { exact: false })).toHaveCount(0)
   await expect(page.getByText('게임에서 만든 동작')).toBeVisible()
-  await expect(page.getByText(/게임 연결 · 대기 idle · 이동 walk/)).toBeVisible()
+  await expect(page.getByText(/대기 idle · 이동 walk/)).toBeVisible()
   await shot('4-4-fail-real-or-imported')
 })
 
@@ -761,7 +761,9 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
       { kind: 'lost-frames', id: 'lost:attack', motionId: 'm-attack', gameName: '공격', gameFrames: 8, bundleFrames: 6, lostFrames: [6, 7], gameEditedSheet: false,
         values: [{ id: 'hurtbox:attack:hit', where: 'skill-hitbox', file: 'skills/fire.json', label: '공격이 닿는 범위', from: 6, to: 6 },
           { id: 'skill:fire:sound:attack', where: 'skill-sound', file: 'skills/fire.json', label: '휘두르는 소리', from: 7, to: 7 }] },
-      { kind: 'removed-motion', id: 'removed:roar', motionId: 'm-roar', gameName: '포효 동작', uses: [{ file: 'rooms/arena.json', label: '용암 결투장에서 보스가 나타날 때' }] },
+      { kind: 'removed-motion', id: 'removed:roar', motionId: 'm-roar', gameName: '포효 동작',
+        directions: [{ motionId: 'm-roar', dir: 'n' }, { motionId: 'm-roar-w', dir: 'w' }],
+        uses: [{ file: 'skills/roar.json', label: '스킬 · 불꽃 포효' }, { file: 'rooms/arena.json', label: '용암 결투장에서 보스가 나타날 때' }] },
       { kind: 'hand', id: 'hand:attack', motionId: 'm-attack', gameName: '공격', gameChange: '오른손을 2px 내렸고', keepGameDisabledReason: '게임의 손 위치는 8컷 것이라 6컷인 aixel 묶음에 맞지 않습니다' }
     ],
     gameKeeps: { displayName: '용암 주술사', role: 'boss', gameScale: 1, rooms: { rooms: 1, placements: 1 } },
@@ -782,7 +784,7 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await expect(page.getByText('묶음 읽기 실패', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '다시 시도', exact: true }).click()
-  await expect(page.getByText('선택 4개 남음')).toBeVisible()
+  await expect(page.getByText('선택 3개 남음')).toBeVisible()
   await shot('4-1-import-conflict')
 
   await page.getByRole('button', { name: /^aixel 묶음으로 바꾸기/ }).click()
@@ -797,7 +799,15 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
   // Each value moves to its own cut of the new sheet.
   await page.getByRole('button', { name: '「휘두르는 소리」 → aixel 묶음 6번 컷' }).click()
   await expect(page.getByText('「공격이 닿는 범위」 → aixel 묶음 5번, 「휘두르는 소리」 → aixel 묶음 6번', { exact: false })).toBeVisible()
-  await page.getByRole('button', { name: '게임에 남기기' }).click()
+  const removed = page.locator('.ai-ask').filter({ hasText: '포효 동작' })
+  await expect(removed).toContainText('위·왼쪽')
+  await expect(removed).toContainText('스킬 · 불꽃 포효')
+  const keep = removed.getByRole('button', { name: '게임에 남기기' })
+  await expect(keep).toHaveAttribute('aria-pressed', 'true')
+  await removed.getByRole('button', { name: '지우기' }).click()
+  await expect(keep).toHaveAttribute('aria-pressed', 'false')
+  await keep.click()
+  await shot('removed-directions')
   await expect(page.getByRole('region', { name: '빠진 동작과 손 위치' }).getByRole('button', { name: '게임 쪽 유지', exact: true })).toBeDisabled()
   await expect(page.getByText('게임 쪽 유지 불가 · 게임의 손 위치는 8컷 것이라 6컷인 aixel 묶음에 맞지 않습니다')).toBeVisible()
   await page.getByRole('button', { name: 'aixel 묶음 값으로 바꾸기' }).click()

@@ -302,6 +302,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.hazard) layout.push({ hazard: map.hazard })
   if (map.footShadows !== undefined) layout.push({ footShadows: map.footShadows })
   if (map.shadowLift !== undefined) layout.push({ shadowLift: map.shadowLift })
+  if (map.flatShadows !== undefined) layout.push({ flatShadows: map.flatShadows })
   if (map.brightOutside) layout.push({ brightOutside: true })
   if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   const details = readTerrainDetailEdits(map.terrainDetailEdits, map.size)
@@ -340,7 +341,8 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
   const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, task, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
-    ...withoutMapHeight(map), footShadows: true, shadowLift: true, ...(source.view === 'quarter' && { lowFrontWalls: true, brightOutside: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
+    ...withoutMapHeight(map), footShadows: true, shadowLift: true, ...(source.view === 'top-down' && { flatShadows: true }),
+    ...(source.view === 'quarter' && { lowFrontWalls: true, brightOutside: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
     preview: { size: mapCanvas({ ...source, size }), origin: [0, 0] }
   }, {})

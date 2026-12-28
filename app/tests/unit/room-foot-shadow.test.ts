@@ -38,12 +38,44 @@ it('centers a long foot, caps its depth and leaves the old shadow and collision 
   const base = standingShadow(hero.image, 6, 10, true)!
   expect(base).toEqual({ x: 4, y: 10, rx: 12, ry: 8 })
   hero.shadowShapes = { base }
+  expect(shade('actor')).toMatchObject({ x: 40, y: 150, width: 24, height: 8 })
+  delete map.flatShadows
   expect(shade('actor')).toMatchObject({ x: 40, y: 146, width: 24, height: 16 })
   map.actors[0].facing = 'left'
   expect(shade('actor')?.x).toBe(32)
   delete map.shadowLift
   expect(shade('actor')).toMatchObject({ x: 36, y: 141, width: 24, height: 6 })
   expect(actorShadowWidth(hero.image, 1)).toBe(24)
+})
+
+it.each(['top-down', 'quarter', 'side'] as const)('only flattens smooth top-down feet, after scaling (%s)', view => {
+  const { map, room, shade } = sample(view, 112, 97)
+  expect(map.flatShadows).toBe(view === 'top-down' ? true : undefined)
+  if (view === 'side') map.pass[10] = '#'.repeat(20)
+  const hero = room.actors.hero
+  hero.anchor = [56, 60]
+  map.actors[0].scale = 4 / 3
+  hero.image.data.fill(0)
+  for (let y = 16; y < 70; y++) {
+    const half = y < 55 ? 17 : 11
+    hero.image.data.fill(255, (y * 112 + 56 - half) * 4, (y * 112 + 56 + half) * 4)
+  }
+  delete map.flatShadows
+  const dot = shade('actor'), prop = shade('prop')
+  hero.display = 'smooth'
+  const before = shade('actor')
+  expect(before).toMatchObject({ width: 42, height: view === 'side' ? 19 : 38 })
+  map.flatShadows = false
+  expect(shade('actor')).toEqual(before)
+  map.flatShadows = true
+  if (view === 'top-down') {
+    expect(shade('actor')).toMatchObject({ width: 42, height: 16, x: 27, y: 136 })
+    delete map.shadowLift
+    expect(shade('actor')?.height).toBe(16)
+  } else expect(shade('actor')).toEqual(before)
+  hero.display = undefined
+  expect(shade('actor')).toEqual(dot)
+  expect(shade('prop')).toEqual(prop)
 })
 
 it('includes separated paws on both sides of a quadruped', () => {
@@ -164,7 +196,8 @@ it('measures separated smooth feet without the lantern, keeping the old collisio
 })
 
 it.each(['one foot', 'skirt', 'floating', 'empty'])('keeps the old dimensions without clear feet (%s)', pose => {
-  const { room, shade } = sample('top-down', 80, 100)
+  const { map, room, shade } = sample('top-down', 80, 100)
+  delete map.flatShadows
   const hero = room.actors.hero
   hero.anchor = [40, 100]
   const { data } = hero.image

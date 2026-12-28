@@ -367,7 +367,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     // The view goes up with a high jump, so the hero and its health stay in sight.
     const rise = hero ? Math.max(0, Math.min(-mine.y * zoom, (compact ? 144 : 158) - (floor + (mine.y - art.tall) * zoom))) : 0
-    const layout: StageLayout = { width: size.width, height: size.height, floor: Math.round(floor + rise), zoom }
+    const layout: StageLayout = { flatShadows: room?.flatShadows, width: size.width, height: size.height, floor: Math.round(floor + rise), zoom }
     drawGround(ctx, layout, cell, camera, room, mine.home)
     if (hero) drawFootpath(ctx, steps.current, settings.footpath, layout, mine.x, side && mine.y < 0, clock.now, cell, stamp)
     if (!settings.footpath?.enabled && !showing && !fitting) drawTreads(ctx, treads.current, layout, camera, clock.now)
