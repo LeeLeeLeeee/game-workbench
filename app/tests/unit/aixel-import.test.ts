@@ -2205,6 +2205,42 @@ it.each([
   }
 })
 
+it.each(['keep', 'delete', 'partial'] as const)('asks once for removed attack directions (%s)', pick => {
+  const dirs = ['s', 'e', 'n', 'w']
+  const ids = dirs.map(() => randomUUID())
+  const send = (exportVersion: number, count: number) => {
+    const motions = { ...layout.motions } as Record<string, unknown>
+    const refs = { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } as Record<string, unknown>
+    const entries: Record<string, Buffer | string> = {}
+    const directions = { set: 'top-down', base: 's', drawn: dirs, flip: {} }
+    for (const [i, dir] of dirs.entries()) {
+      if (i) entries['기준그림-' + dir + '.png'] = readFileSync(join(bundle, png))
+      if (i >= count) continue
+      const name = i ? 'attack-' + dir : 'attack'
+      motions[name] = { frameWidth: 2, frameHeight: 2, frameCount: 1, durations: [75], ...(i && { of: 'attack', dir }) }
+      refs[name] = { motionId: ids[i], cutIds: ['hit'] }
+      entries[name + '.png'] = flatPicture(2, 2, 90)
+    }
+    writeManifest({ version: 2, exportVersion, motions: refs })
+    addBundleFiles({ ...entries, 'asset.json': JSON.stringify({ ...layout, motions, directions }) })
+  }
+  send(1, 4)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  writeFileSync(skillFile(), JSON.stringify({ version: 1, name: '망치 내려치기', character: shortName, motion: 'attack' }))
+  const kept = pick === 'partial' ? 2 : 0
+  send(2, kept)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices).toMatchObject([{ kind: 'removed-motion', gameName: 'attack', uses: [{ label: '스킬 · 망치 내려치기' }],
+    directions: dirs.slice(kept).map((dir, i) => ({ dir, motionId: ids[i + kept] })) }])
+  expect(apply(plan, { [plan.choices[0].id]: { kind: 'removed-motion', pick: pick === 'keep' ? 'keep' : 'delete' } }).status).toBe('updated')
+  const dir = join(game, destination)
+  const saved = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+  for (const [i, name] of ['attack', 'attack-e', 'attack-n', 'attack-w'].entries()) {
+    expect(existsSync(join(dir, name + '.png'))).toBe(pick === 'keep' || i < kept)
+    expect(Object.hasOwn(saved.motions, name)).toBe(pick === 'keep' || i < kept)
+  }
+})
+
 it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists the skill that uses it', pick => {
   writeMotionEdition(1, 'attack', 4)
   importAixelBundle(bundle, game)

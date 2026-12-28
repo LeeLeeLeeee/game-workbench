@@ -40,6 +40,20 @@ describe('carryAnswers', () => {
     expect(Object.keys(carryAnswers(plan(), next, answers))).toEqual(['lost:m', 'hand:m'])
   })
 
+  it('drops a grouped deletion if another direction changed on reload', () => {
+    const before = plan(p => {
+      p.motions.push({ ...p.motions[0], motionId: 'west', gameName: 'attack-w' })
+      p.files.push({ ...p.files[2], path: 'attack-w.png', motion: 'attack-w' })
+      p.choices = [{ kind: 'removed-motion', id: 'removed:m', motionId: 'm', gameName: 'attack', uses: [],
+        directions: [{ motionId: 'm', dir: 's' }, { motionId: 'west', dir: 'w' }] }]
+    })
+    const remove = { 'removed:m': { kind: 'removed-motion', pick: 'delete' } } as const
+    const next = structuredClone(before)
+    expect(carryAnswers(before, next, remove)).toEqual(remove)
+    next.files[3].game = 'new'
+    expect(carryAnswers(before, next, remove)).toEqual({})
+  })
+
   it('drops a move when the values it moved changed, and keep-game on a hand that no longer fits', () => {
     const next = plan((p) => {
       const lost = p.choices[1]

@@ -323,6 +323,8 @@ export type AixelImportChoice =
       motionId: string
       gameName: string
       uses: AixelMotionUse[]
+      /** Only the directions missing from this edition share the decision. */
+      directions?: { motionId: string; dir: DirectionId }[]
       /** A 모형: aixel's ordinary bundles carry drawn pictures only, so it stays unless deleting is picked. */
       model?: true
     }

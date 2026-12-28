@@ -889,12 +889,15 @@ function AskRows({ plan, choices, answers, onAnswer }: {
         : choice.kind === 'removed-motion' && choice.model ? `아직 그림이 없는 모형 · ${sender} ${v}은 확정한 그림만 담아 게임의 모형을 남깁니다`
         : choice.kind === 'removed-trail' ? `${sender} ${v}에는 기본 동작만 있습니다 · ${choice.uses.length
           ? `게임에서 「${choice.uses[0].label}」를 켜 두었습니다 · 지우면 ${choice.walk ? '몸통·윗다리·아랫다리' : '머리·몸통·꼬리'} 그림이 사라지고 기본 동작으로 움직입니다` : `지우면 ${choice.walk ? '몸통·윗다리·아랫다리' : '머리·몸통·꼬리'} 그림이 사라집니다`}`
-        : `${sender} ${v}에 없습니다${choice.kind === 'removed-motion' && choice.uses.length ? ` · 게임에서는 ${choice.uses.map((use) => use.label).join(', ')}에 씁니다` : ''}`
+        : `${sender} ${v}에 없습니다`
+      const missing = choice.kind === 'removed-motion' && choice.directions?.map(d => DIRECTION_LABELS[d.dir]).join('·')
+      const uses = choice.kind === 'removed-motion' && choice.uses.map(use => use.label).join(', ')
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
         <b>{choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
-        <span>{text}{offWhy && <span className="ai-warn ai-block">게임 쪽 유지 불가 · {offWhy}</span>}</span>
+        <span>{missing && <strong>{missing} · </strong>}{text}{uses && ` · ${uses}`}
+          {offWhy && <span className="ai-warn ai-block">게임 쪽 유지 불가 · {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
           const off = offWhy !== null && opt.answer.kind === 'hand' && opt.answer.pick === 'keep-game'
@@ -1310,6 +1313,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       const kept = carryAnswers(before.plan, next, before.answers)
       for (const choice of next.choices) {
         if (choice.kind === 'item-made-for') kept[choice.id] ??= { kind: 'item-made-for', pick: 'keep-game' }
+        if (choice.kind === 'removed-motion' && choice.directions) kept[choice.id] ??= { kind: 'removed-motion', pick: 'keep' }
       }
       setStrikes({})
       setAnswers(kept)
