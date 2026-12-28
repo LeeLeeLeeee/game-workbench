@@ -1363,6 +1363,8 @@ func _walk(enemy: Dictionary, dx: float) -> bool:
 		var y := at.y - 1.0 - minf(i * tile, maxf(enemy.height - 1.0, 0.0))
 		if room.pass_at(room.cell_at(Vector2(front.x, y))) == "block":
 			return false
+	if room.side_prop_top(at + Vector2(dx, 0), enemy.body.box_cells) < INF:
+		return false
 	enemy.node.position.x += dx
 	return true
 

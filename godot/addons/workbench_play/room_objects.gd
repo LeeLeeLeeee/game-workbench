@@ -364,7 +364,7 @@ func _drop_spot(entry: Dictionary) -> Vector2:
 	for cells: Array[Vector2i] in [own, around]:
 		var best := Vector2.INF
 		for cell in cells:
-			if _room.pass_at(cell) != "walk" or _room.hazard_at(cell):
+			if _room.pass_at(cell) != "walk" or _room.hazard_at(cell) or _room._prop_blocks.has(cell):
 				continue
 			var spot := _room.cell_center(cell)
 			if _room.view == "side":

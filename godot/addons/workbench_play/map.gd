@@ -116,6 +116,8 @@ var _blocked_exits: Dictionary = {}
 var _collision_layer := 1
 var _prop_blocks := {}
 var _expanded_blocks := {}
+var _prop_passages := {} # Exits and painted cells, where no prop closes the way.
+var _tight := {} # By feet, then by pair of cells: whether a prop stops those feet between the two centres.
 var hero_radius := Vector2.ZERO
 var _side_blocks: Array[Rect2] = []
 var _ledges: Array[Rect2] = []
@@ -149,7 +151,7 @@ var _outside_below := 0.0
 var _lights: Array[PointLight2D] = []
 var _levels: Array[PackedByteArray] = []
 # next_step's shared way: the goal cell it was searched for, and each cell's next cell towards it.
-var _flow_goal := Vector2i(-1, -1)
+var _flows := {} # By feet, the goal and its ways: enemies of different sizes take turns every frame.
 var _flow := {}
 var _flow_searches := 0
 var _stairs: Dictionary[Vector2i, String] = {}
@@ -279,7 +281,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_platform_thickness = platform_thickness
 	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
 	_read_heights(data if version == 3 else {})
-	_flow_goal = Vector2i(-1, -1)
+	_flows.clear()
 	for actor in _lifted.keys():
 		_lift(actor)
 	y_sort_enabled = view != "side"
@@ -440,22 +442,22 @@ func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false, radius 
 	if not bounds.has_point(start) or not bounds.has_point(goal):
 		return to
 	# The flow never crosses a partial cell. Join it from the open part at either end.
-	if _prop_blocks.has(start) or _prop_blocks.has(goal):
+	if _partial(start, radius) or _partial(goal, radius):
 		if can_move(from, to, radius):
 			return to
-		if _prop_blocks.has(goal):
+		if _partial(goal, radius):
 			goal = _open_neighbour(to, radius)
-			if _prop_blocks.has(goal):
+			if _partial(goal, radius):
 				return from
-		if _prop_blocks.has(start):
-			_flow_to(goal)
+		if _partial(start, radius):
+			_flow_to(goal, radius)
 			var exit := _open_neighbour(from, radius, true)
 			return from if exit == start else cell_center(exit)
 		if start == goal:
 			return cell_center(goal)
 	elif start == goal:
 		return to
-	_flow_to(goal)
+	_flow_to(goal, radius)
 	if not _flow.has(start):
 		return from if stop_if_unreachable else to
 	var next: Vector2i = _flow[start]
@@ -474,7 +476,7 @@ func _open_neighbour(at: Vector2, radius: Vector2, on_route := false) -> Vector2
 	var distance := INF
 	for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 		var other: Vector2i = cell + step
-		if _prop_blocks.has(other) or (on_route and not _flow.has(other)):
+		if _partial(other, radius) or (on_route and not _flow.has(other)):
 			continue
 		var point := cell_center(other)
 		var d := at.distance_squared_to(point)
@@ -484,11 +486,14 @@ func _open_neighbour(at: Vector2, radius: Vector2, on_route := false) -> Vector2
 	return best
 
 ## Every cell's next cell on its shortest way to `goal` (the goal maps to itself; cells with no way are absent).
-func _flow_to(goal: Vector2i) -> void:
-	if goal == _flow_goal:
+func _flow_to(goal: Vector2i, radius := Vector2.ZERO) -> void:
+	if _prop_blocks.is_empty():
+		radius = Vector2.ZERO
+	if _flows.has(radius) and _flows[radius][0] == goal:
+		_flow = _flows[radius][1]
 		return
-	_flow_goal = goal
 	_flow = {goal: goal}
+	_flows[radius] = [goal, _flow]
 	_flow_searches += 1
 	var bounds := Rect2i(Vector2i.ZERO, size)
 	var queue: Array[Vector2i] = [goal]
@@ -496,10 +501,25 @@ func _flow_to(goal: Vector2i) -> void:
 		var cell: Vector2i = queue.pop_front()
 		for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 			var other: Vector2i = cell + step
-			if _flow.has(other) or _prop_blocks.has(other) or not bounds.has_point(other) or not _edge_open(other, cell):
+			if _flow.has(other) or not bounds.has_point(other) or _partial(other, radius) or not _edge_open(other, cell) or _too_tight(other, cell, radius):
 				continue
 			_flow[other] = cell
 			queue.append(other)
+
+## A cell the ways leave out for these feet: a prop's area is in it, or reaches its centre.
+func _partial(cell: Vector2i, radius: Vector2) -> bool:
+	return _prop_blocks.has(cell) or _too_tight(cell, cell, radius)
+
+func _too_tight(a: Vector2i, b: Vector2i, radius: Vector2) -> bool:
+	if _prop_blocks.is_empty() or radius == Vector2.ZERO:
+		return false
+	if not _tight.has(radius):
+		_tight[radius] = {}
+	var known: Dictionary = _tight[radius]
+	var key := Rect2i(a, b - a)
+	if not known.has(key):
+		known[key] = hits_prop(cell_center(a), cell_center(b), radius)
+	return known[key]
 
 ## Why can_move(from, to) is false: "blocked" (a cell that is not walkable), "cliff" (a height step without a stair),
 ## "stair_side" (the side or wrong end of a stair); "" when the move is open.
@@ -642,11 +662,13 @@ func _build_prop_blocks(data: Dictionary) -> void:
 	_prop_blocks.clear()
 	_side_blocks.clear()
 	_expanded_blocks.clear()
+	_tight.clear()
 	var excluded := {}
 	for edit: Dictionary in data.get("passEdits", []):
 		excluded[Vector2i(int(edit.x), int(edit.y))] = true
 	for door: Dictionary in data.get("exits", []):
 		excluded[Vector2i(_point(door.cell))] = true
+	_prop_passages = excluded
 	for prop: Dictionary in data.get("props", []):
 		if prop.get("blockBy") != "collision" or prop.get("pass", "block") != "block":
 			continue
@@ -728,7 +750,7 @@ func hits_prop(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> bool:
 					var corners := PackedVector2Array()
 					for point in piece:
 						corners.append_array(_box_outline(Rect2(point - radius, 2.0 * radius)))
-					blocks[cell].append(Geometry2D.convex_hull(corners))
+					blocks[cell].append_array(_beside_passages(cell, Geometry2D.convex_hull(corners)))
 			for piece: PackedVector2Array in blocks[cell]:
 				# Match the cell convention: the right and bottom edges belong to the next pixel.
 				var bounds := Rect2(piece[0], Vector2.ZERO)
@@ -742,6 +764,24 @@ func hits_prop(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> bool:
 					if Geometry2D.segment_intersects_segment(from, to, piece[i - 1], piece[i]) != null:
 						return true
 	return false
+
+## Feet as wide as a cell must still fit through an exit or a painted cell: nothing is widened toward one.
+func _beside_passages(cell: Vector2i, piece: PackedVector2Array) -> Array[PackedVector2Array]:
+	var pieces: Array[PackedVector2Array] = [piece]
+	var outline := _cell_outline(cell)
+	var steps: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+	for i in 4:
+		if not _prop_passages.has(cell + steps[i]):
+			continue
+		var a := outline[i]
+		var along := (outline[(i + 1) % 4] - a) * 100.0
+		var away := (cell_center(cell + steps[i]) - cell_center(cell)) * 100.0
+		var beyond := PackedVector2Array([a - along, a + along, a + along + away, a - along + away])
+		var rest: Array[PackedVector2Array] = []
+		for part in pieces:
+			rest.append_array(Geometry2D.clip_polygons(part, beyond))
+		pieces = rest
+	return pieces
 
 func prop_stops_body(actor: Node2D, from: Vector2, to: Vector2) -> bool:
 	if view == "side":
@@ -814,7 +854,7 @@ func _pass_again(cells: Array[Vector2i]) -> void:
 		values[cell] = terrains[_map_data.terrain[cell.y][cell.x]]
 	for prop: Dictionary in _map_data.props:
 		var value: Variant = prop.get("pass", null if view == "side" else "block")
-		if value == null or prop.get("blockBy") == "collision":
+		if value == null or (value == "block" and prop.get("blockBy") == "collision"):
 			continue
 		for cell in prop_cells(prop):
 			if values.has(cell):
@@ -852,7 +892,7 @@ func _pass_again(cells: Array[Vector2i]) -> void:
 		_read_heights(_map_data)
 		_build_height_edges()
 	_blocked_exits = closed
-	_flow_goal = Vector2i(-1, -1)
+	_flows.clear()
 	passage_changed.emit()
 
 func _set_collision(layer: TileMapLayer, cell: Vector2i) -> void:
@@ -1064,7 +1104,7 @@ func _exit_cells(id: String) -> Array[Vector2i]:
 	return cells
 
 func _block_cell(cell: Vector2i, blocked: bool) -> void:
-	_flow_goal = Vector2i(-1, -1) # next_step's ways change with the gate.
+	_flows.clear() # next_step's ways change with the gate.
 	if not blocked:
 		var previous: StaticBody2D = _blocked_exits[cell]
 		previous.collision_layer = 0

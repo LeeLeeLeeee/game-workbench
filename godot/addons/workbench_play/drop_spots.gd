@@ -27,7 +27,7 @@ static func spots(room: MapLoader, from: Vector2, count: int, hero: Vector2, bod
 static func _under(room: MapLoader, at: Vector2) -> Vector2:
 	if room.view != "side":
 		var here := room.cell_at(at)
-		return at if room.pass_at(here) == "walk" and not room.hazard_at(here) else NOWHERE
+		return at if room.pass_at(here) == "walk" and not room.hazard_at(here) and not room.hits_prop(at, at, room.hero_radius) else NOWHERE
 	var tile := float(room.tile_size)
 	var cell := room.cell_at(at - Vector2(0, 0.001)) # Feet on a cell's top edge stand in the cell above.
 	if _pass(room, cell + Vector2i.DOWN) == "walk":
@@ -57,7 +57,7 @@ static func _floor_cell(room: MapLoader, cell: Vector2i) -> Vector2i:
 static func _pass(room: MapLoader, cell: Vector2i) -> String:
 	if cell.x >= 0 and cell.x < room.size.x and (cell.y < 0 or cell.y >= room.size.y):
 		return "walk"
-	return room.pass_at(cell)
+	return "block" if room._prop_blocks.has(cell) else room.pass_at(cell)
 
 static func _nearest(room: MapLoader, from: Vector2, hero: Vector2, body: Object) -> Vector2:
 	var best := hero
@@ -79,7 +79,7 @@ static func _reached_on_foot(room: MapLoader, hero: Vector2) -> Array:
 			if not seen.has(next) and room._edge_open(cell, next) and not room.hazard_at(next):
 				seen[next] = true
 				queue.append(next)
-	return seen.keys().filter(func(cell: Vector2i) -> bool: return room.pass_at(cell) == "walk" and not room.hazard_at(cell))
+	return seen.keys().filter(func(cell: Vector2i) -> bool: return room.pass_at(cell) == "walk" and not room.hazard_at(cell) and not room._prop_blocks.has(cell))
 
 ## Up, across and down: the cells the hero can stand in, going by how high and far side_body.gd jumps.
 static func _reached_by_jumps(room: MapLoader, hero: Vector2, body: Object) -> Array:

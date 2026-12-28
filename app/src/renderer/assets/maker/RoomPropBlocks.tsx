@@ -1,3 +1,4 @@
+import { heightCellRise } from './roomEdits'
 import { mapCellKey, mapCellPosition, mapTileHeight, type MapProp } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { roomPropFoot, type RoomPlacement, type RoomPropImage, type RoomSnapshot } from '../../../shared/maker/room'
@@ -64,7 +65,7 @@ export function PropBlockGuide({ map, prop, art, zoom }: {
   return cells.map(([i, j]) => {
     const [x, y] = mapCellPosition(map, i, j)
     return <span key={i + ',' + j} className="room-prop-block" style={{
-      left: x * zoom, top: y * zoom, width: w * zoom, height: h * zoom,
+      left: x * zoom, top: (y - heightCellRise(map, [i, j])) * zoom, width: w * zoom, height: h * zoom,
       clipPath: map.view === 'quarter' ? 'polygon(50% 0,100% 50%,50% 100%,0 50%)' : undefined
     }}>
       <span style={box ? { left: (box.x - x) * zoom, top: (box.y - y) * zoom, width: box.width * zoom, height: box.height * zoom } : { inset: 0 }} />
