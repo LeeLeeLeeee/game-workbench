@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { added, flatRectangle, threatenedItems, timedLabels } from '../../src/renderer/assets/maker/roomEdits'
+import { added, flatRectangle, threatenedItems, timedAreas, timedLabel } from '../../src/renderer/assets/maker/roomEdits'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { writeMapOutput } from '../../src/shared/maker/map'
 import { roomCellFoot, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
@@ -48,7 +48,7 @@ it('keeps blocking for a small thing standing on the floor and for anything from
   expect(place({ ...ice, image: pot }, 'top-down')[2].pass).toBeUndefined()
 })
 
-it('lays a whole strip in one edit and groups times by shared edges', () => {
+it('lays a whole strip in one edit and groups equal times across shared edges and corners', () => {
   const map = blankRoom({ view: 'quarter', tileSize: 32, size: [32, 32] }, {}, null)
   const strip = flatRectangle(map, 'ice', ice, [22, 20], [9, 19])!
   expect(map.props).toHaveLength(0)
@@ -58,8 +58,17 @@ it('lays a whole strip in one edit and groups times by shared edges', () => {
   const timed = (x: number, y: number, seconds: number) => ({ name: 'ice', x, y, timedChange: { to: 'broken' as const, seconds } })
   const props = strip.props.map(p => timed(p.x, p.y, 8))
   props.push(timed(8, 18, 8), timed(9, 18, 22), timed(10, 18, 22))
-  const marks = timedLabels(props, { ice: [1, 1] }, new Map(props.map((p, i) => [i, [p.x * 12, p.y * 6]])))
-  expect([...marks.values()]).toEqual([8, 8, 22])
+  const areas = timedAreas({ ...strip, props }, { ice: [1, 1] })
+  expect(areas.map(a => [a.seconds, a.area.length])).toEqual([[8, 29], [22, 2]])
+  const centers = new Map(props.map((p, i) => [i, [p.x * 12, p.y * 6] as [number, number]]))
+  const bounds = { width: 400, height: 200 }
+  // The quarter cells do not line up with these made-up middles. Leave only the middles to choose from.
+  const onStage = (): [number, number] => [-1, -1]
+  const first = timedLabel(areas[0], centers, [], bounds, 32, 20, onStage)!
+  const second = timedLabel(areas[1], centers, [first], bounds, 32, 20, onStage)!
+  expect(second.x + second.width).toBeLessThan(first.x)
+  expect(timedLabel(areas[0], centers, [first], bounds, 32, 20, onStage)).not.toEqual(first)
+  expect(timedLabel(areas[0], centers, [{ x: 0, y: 0, ...bounds }], bounds, 32, 20, onStage)).toBeUndefined()
 })
 
 it('소품이 바뀌면 위험하거나 막히는 칸의 열쇠와 아이템만 알리고 옮기지 않는다', () => {
@@ -92,4 +101,58 @@ it('이미 위험하거나 막힌 칸, 나중에 놓은 소품이 통행을 정�
   expect(count({ name: 'gate', ...at, pass: 'block', blockBy: 'collision', change: { to: 'open', pass: 'block' } })).toBe(0)
   expect(count({ ...melts, x: 6 })).toBe(0)
   expect(count({ ...melts, timedChange: undefined })).toBe(0)
+})
+
+it('여러 시각은 숫자와 색으로 나누고 때리면 바뀌는 소품은 그대로 둔다', () => {
+  const map = blankRoom({ view: 'quarter', tileSize: 32, size: [32, 32] }, {}, null)
+  map.props = [8, 22, 34, 39, 45, 59, 60, 8].map((seconds, i) => ({
+    name: 'ice', x: i * 2, y: 1, timedChange: { to: 'broken', seconds },
+  }))
+  map.props.push({ name: 'pot', x: 16, y: 1, change: { to: 'broken' } },
+    { ...map.props[0], x: 17, change: { to: 'broken' } })
+  const before = structuredClone(map)
+  const areas = timedAreas(map, { ice: [2, 1], pot: [1, 1] })
+  expect(areas.map(a => a.seconds)).toEqual([8, 22, 34, 39, 45, 59, 60, 8])
+  expect(new Set(areas.map(a => a.color)).size).toBe(7)
+  expect(areas[0].color).toEqual(areas[7].color)
+  expect(areas[0].outline.match(/M/g)).toHaveLength(6)
+  expect(map).toEqual(before)
+})
+
+it('큰 소품의 가운데를 캐릭터가 가려도 남은 칸에 시각을 적는다', () => {
+  const map = blankRoom({ view: 'top-down', tileSize: 32, size: [32, 32] }, {}, null)
+  map.props = [{ name: 'raft', x: 2, y: 3, timedChange: { to: 'broken', seconds: 8 } }]
+  const [area] = timedAreas(map, { raft: [6, 4] })
+  const hero = { x: 144, y: 128, width: 32, height: 64 }
+  const box = timedLabel(area, new Map([[0, [160, 160]]]), [hero], { width: 640, height: 480 }, 32, 20, at => at)!
+  expect(box.x + box.width <= hero.x || box.x >= hero.x + hero.width).toBe(true)
+  expect(box.x >= 64 && box.y >= 96 && box.x + box.width <= 256 && box.y + box.height <= 224).toBe(true)
+})
+
+it('테두리는 옆뷰, 탑뷰, 쿼터뷰에서 큰 소품의 칸과 맞고 높이가 다른 칸 사이에도 그린다', () => {
+  const box = (path: string) => {
+    const points = [...path.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(([, x, y]) => [+x, +y])
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1])
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  }
+  const timedChange = { to: 'broken' as const, seconds: 8 }
+  for (const view of ['side', 'top-down', 'quarter'] as const) {
+    const map = blankRoom({ view, tileSize: 32, size: [16, 12] }, {}, null)
+    for (const swapFootprint of [false, true]) {
+      map.props = [{ name: 'raft', x: 4, y: 3, timedChange, ...(swapFootprint && { swapFootprint }) }]
+      const [w, h] = swapFootprint ? [2, 3] : [3, 2]
+      const [area] = timedAreas(map, { raft: [3, 2] })
+      expect(area.area).toHaveLength(6)
+      expect(area.outline.match(/M/g)).toHaveLength(10)
+      expect(box(area.outline)).toEqual(view === 'quarter'
+        ? [(4 - 3 - h + 12) * 16, 7 * 8, (4 + w - 3 + 12) * 16, (7 + w + h) * 8]
+        : [128, 96, 128 + w * 32, 96 + h * 32])
+    }
+  }
+  const flat = blankRoom({ view: 'quarter', tileSize: 32, size: [16, 12] }, {}, null)
+  const heights = Array.from({ length: 12 }, (_, y) => Array.from({ length: 16 }, (_, x) => y === 3 && x === 5 ? '1' : '0').join(''))
+  const map = { ...flat, version: 3, heightStep: 16, heights, stairs: [], heightFaces: '',
+    props: [4, 5].map(x => ({ name: 'ice', x, y: 3, timedChange })) } as unknown as RoomPlacement
+  const [area] = timedAreas(map, { ice: [1, 1] })
+  expect(area.outline.match(/M/g)).toHaveLength(8)
 })
