@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { fixturePng } from '../fixtures/png'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -125,6 +127,31 @@ describe('effect/skill file store', () => {
     writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets', defaultFps: 10 }))
   })
   afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+  it.each([undefined, 'smooth'])('registers a baked projectile at creation for display %s', display => {
+    const layer = { ...newEffectLayer('layer-1', TEMPLATES.ring), ...TEMPLATES.ring }
+    expect(createEffect(game, withEffectLayers(ring, [layer]))).toEqual({ ok: true, id: ring.id })
+    const dir = join(game, 'assets/effects', ring.id)
+    const sourceHash = 'a'.repeat(64)
+    const effectFileHash = createHash('sha256').update(readFileSync(join(dir, 'effect.json'))).digest('hex')
+    const baked = join(dir, 'baked', sourceHash)
+    mkdirSync(baked, { recursive: true })
+    writeFileSync(join(dir, 'baked/latest.json'), JSON.stringify({ sourceHash, effectFileHash }))
+    writeFileSync(join(baked, 'manifest.json'), JSON.stringify({ sourceHash, effectId: ring.id, layers: [{ id: layer.id }] }))
+    for (const ext of ['png', 'tres']) writeFileSync(join(baked, 'layer-1.' + ext), '')
+    const attack = { frameWidth: 16, frameHeight: 16, frameCount: 3 }
+    mkdirSync(join(game, 'assets/hero'))
+    writeFileSync(join(game, 'assets/hero/asset.json'), JSON.stringify({ version: 1, kind: 'character', display, motions: { attack } }))
+    writeFileSync(join(game, 'assets/hero/attack.png'), fixturePng(48, 16, data => data.fill(255)))
+    const skill = newSkill('new', '발사', 'hero', 'attack', 3, 1, 'projectile')
+    Object.assign(skill.combat!.delivery!, { bodyEffect: ring.id })
+    const file = join(game, 'workbench-skills.json')
+    writeFileSync(file, JSON.stringify({ version: 1, skills: {}, projectileEffects: [] }))
+    expect(createSkill(game, skill).ok).toBe(false)
+    writeFileSync(file, JSON.stringify({ version: 1, skills: {} }))
+    expect(createSkill(game, skill)).toEqual({ ok: true, id: 'skill-1' })
+    expect(JSON.parse(readFileSync(file, 'utf8')).projectileEffects).toEqual({ 'skill-1': ring.id })
+  })
 
   it('creates with fresh IDs, protects referenced effects and lists a broken file without rewriting it', () => {
     const layer = { ...newEffectLayer('layer-1', TEMPLATES.ring), ...TEMPLATES.ring }

@@ -1,3 +1,4 @@
+import type { SpriteSheet } from './contracts/assets'
 import { DEFAULT_COMBAT, MAX_BOX, type AnchorKey, type AttackBox, type CombatBox, type CombatSettings, type CombatView, type Delivery, type Feedback, type SkillEffect, type SkillFile, type SkillShots, type SkillSound, type SkillWindow } from './play/types'
 import { attackBoxes, castLead, deliveryOf, shotsOf } from './play/combatPrimitives'
 import { groundAt } from './arenaCombat'
@@ -229,11 +230,32 @@ export const lostContactRef = (ref: SkillEffect, hitFrame: number): boolean => (
 
 // ── The size a new attack starts with ──
 
+/** Bounds in frame pixels, across the motion or just its striking cut. */
+export function paintedBounds(data: Uint8Array | Uint8ClampedArray | null, bitmap: { width: number; height: number },
+  { frameWidth, frameHeight, frameCount }: Pick<SpriteSheet, 'frameWidth' | 'frameHeight' | 'frameCount'>, cut?: number) {
+  const start = cut === undefined ? 0 : cut * frameWidth
+  const end = Math.min(cut === undefined ? frameWidth * frameCount : start + frameWidth, bitmap.width)
+  const box = { x0: frameWidth, y0: frameHeight, x1: 0, y1: 0 }
+  for (let y = 0; data && y < Math.min(frameHeight, bitmap.height); y++) {
+    for (let x = start; x < end; x++) {
+      // A smooth strike can have nearly transparent specks well past the visible hand.
+      if (data[(y * bitmap.width + x) * 4 + 3] < (cut === undefined ? 1 : 16)) continue
+      const at = x % frameWidth
+      if (at < box.x0) box.x0 = at
+      if (at >= box.x1) box.x1 = at + 1
+      if (y < box.y0) box.y0 = y
+      box.y1 = y + 1
+    }
+  }
+  return box.x1 > box.x0 ? box : { x0: 0, y0: 0, x1: frameWidth, y1: frameHeight }
+}
+
 /** The painted part of the attack's picture in front of the body, from the feet, in game px. */
 export interface PaintedReach { front: number; top: number; bottom: number }
-export function boxForBody({ front, top, bottom }: PaintedReach, view: CombatView): CombatBox {
-  // A weapon's own swing is often a separate effect, so the picture alone says too little about how far it goes.
-  const x = 2, width = clamp(Math.round(Math.max(front, (bottom - top) * 0.8)) - x, 12, MAX_BOX)
+export function boxForBody({ front, top, bottom }: PaintedReach, view: CombatView, smooth = false): CombatBox {
+  // Allow a little past the hand. Keep a minimum for a weapon drawn as a separate effect.
+  const reach = smooth ? Math.max(front * 1.2, (bottom - top) / 4) : Math.max(front, (bottom - top) * 0.8)
+  const x = 2, width = clamp(Math.round(reach) - x, 12, MAX_BOX)
   if (view === 'top') { const deep = clamp(Math.round(width * 0.8), 12, MAX_BOX); return { x, y: -Math.round(deep / 2), width, height: deep } }
   const inset = Math.min(4, Math.max(0, (bottom - top) / 8)), y = clamp(Math.round(top + inset), -MAX_BOX, 0)
   return { x, y, width, height: clamp(Math.round(bottom - inset / 2) - y, 8, MAX_BOX) }

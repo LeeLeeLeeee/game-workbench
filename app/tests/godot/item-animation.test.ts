@@ -34,7 +34,16 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
       mkdirSync(join(root, name))
       write(`${name}/item.json`, JSON.stringify({ size: 16, grip: null, animation: name === 'smooth' ? animation(name, true) : values[name], display: name === 'smooth' ? 'smooth' : undefined }))
       png(`${name}/${name}.png`, 16, 16)
-      if (name !== 'still') png(`${name}/${name}.animation.png`, 48, 16)
+      if (name === 'loop') write(`${name}/${name}.animation.png`, fixturePng(48, 16, pixels => {
+        pixels.fill(0)
+        for (const [cut, top] of [6, 1, 4].entries()) {
+          for (let y = top; y < top + 6; y++) {
+            const start = (y * 48 + cut * 16 + 2) * 4
+            pixels.fill(255, start, start + 8 * 4)
+          }
+        }
+      }))
+      else if (name !== 'still') png(`${name}/${name}.animation.png`, 48, 16)
     }
     fixtureEffect(root)
     write('workbench-characters.json', JSON.stringify({ version: 1, characters: { hero: { landEffect: 'burst' } },
@@ -61,7 +70,7 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
       loop: { ...same, plays: true, cuts: cuts(false) }, once: { ...same, plays: true, cuts: cuts(true) },
       still: { ...same, plays: false, cuts: [] }, broken: { ...same, plays: false, cuts: [] },
       smooth: [true, true, true, true], runs: 3, stays: 32, taken: 1,
-      flashes: [1, 1, 2, 0], atItem: true,
+      flashes: [1, 1, 2, 0], atItem: true, smoothCenter: true,
       ...view === 'side' ? { landings: [0, 1], atFeet: true, reaches: [false, true, false, false], landed: [true, 1, 0] } : { behind: [true, false] }
     })
   } finally {

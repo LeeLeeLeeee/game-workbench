@@ -72,6 +72,7 @@ describe('the boxes', () => {
     expect('hits' in stage.setDamage(hurt, 1, rush.damage)).toBe(false)
   })
   it('takes a box as large as a boss, and one the size of a small body', () => {
+    expect(stage.boxForBody({ front: 6, top: -320, bottom: 0 }, 'side', true).width).toBe(78)
     const boss = stage.boxForBody({ front: 300, top: -264, bottom: 0 }, 'side')
     expect(boss).toEqual({ x: 2, y: -260, width: 298, height: 258 })
     valid(stage.setBox(strike(), strike().hitboxes![0].id, boss))

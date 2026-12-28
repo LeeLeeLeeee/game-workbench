@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CombatBox, CombatView } from '../../../shared/play/types'
-import { boxForBody, paintedReach } from '../../../shared/skillStage'
+import { boxForBody, paintedBounds, paintedReach } from '../../../shared/skillStage'
+import { defaultHitFrame } from '../../../shared/playAssets'
 import { motionMs } from '../../../shared/characterStage'
 import { isBasePicture } from '../../../shared/animation'
 import { idleMotion } from '../../../shared/motionUse'
@@ -30,22 +31,6 @@ export interface CharacterArt {
   shadow: { rx: number; ry: number }
 }
 
-function painted(data: Uint8ClampedArray | null, bitmap: ImageBitmap, motion: MotionView): Art['box'] {
-  const { frameWidth, frameHeight, frameCount } = motion.sheet
-  const box = { x0: frameWidth, y0: frameHeight, x1: 0, y1: 0 }
-  for (let y = 0; data && y < Math.min(frameHeight, bitmap.height); y++) {
-    for (let x = 0; x < Math.min(frameWidth * frameCount, bitmap.width); x++) {
-      if (data[(y * bitmap.width + x) * 4 + 3] === 0) continue
-      const at = x % frameWidth
-      if (at < box.x0) box.x0 = at
-      if (at >= box.x1) box.x1 = at + 1
-      if (y < box.y0) box.y0 = y
-      box.y1 = y + 1
-    }
-  }
-  return box.x1 > box.x0 ? box : { x0: 0, y0: 0, x1: frameWidth, y1: frameHeight }
-}
-
 /** The same ellipse the game draws: from how wide the lowest quarter of the base picture is painted. */
 function shadowOf(base: Art, scale: number): CharacterArt['shadow'] {
   const { box, bitmap, motion } = base
@@ -64,10 +49,13 @@ export const basePicture = <T extends { name: string; sheet: { frameCount: numbe
   motions.find((motion) => motion.sheet.frameCount === 1 && isBasePicture(motion.name))
 
 /** The box a new close attack starts with: as large as the body its motion draws. */
-export function attackBoxOf(art: CharacterArt | null, motion: string, view: CombatView): CombatBox | undefined {
+export function attackBoxOf(art: CharacterArt | null, motion: string, view: CombatView, cut?: number): CombatBox | undefined {
   const drawn = art?.all.get(motion)
   if (!art || !drawn) return undefined
-  return boxForBody(paintedReach(drawn.box, drawn.motion.sheet.frameWidth, drawn.feet, art.scale), view)
+  const { sheet, frameIntents } = drawn.motion
+  const smooth = sheet.display === 'smooth'
+  const box = smooth ? paintedBounds(readPixels(drawn.bitmap), drawn.bitmap, sheet, cut ?? defaultHitFrame(sheet.frameCount, frameIntents)) : drawn.box
+  return boxForBody(paintedReach(box, sheet.frameWidth, drawn.feet, art.scale), view, smooth)
 }
 
 /** Where a new shot leaves, from the feet in game px: the hand on this cut, else the middle of the body, or of the
@@ -75,6 +63,7 @@ export function attackBoxOf(art: CharacterArt | null, motion: string, view: Comb
 export function shotStartOf(art: CharacterArt | null, motion: string, cut: number, hold?: ItemHold, theirs = Infinity): { x: number; y: number } | undefined {
   if (!art) return undefined
   const drawn = art.all.get(motion), hand = itemHandFrame(drawn?.motion.hand, cut, hold)
+  if (!hand && drawn?.motion.sheet.display === 'smooth') return { x: 0, y: -art.tall / 2 }
   if (!drawn || !hand) return { x: 0, y: -Math.min(art.tall / 2, theirs) }
   return { x: (hand.at[0] + 0.5 - drawn.motion.sheet.frameWidth / 2) * art.scale, y: (hand.at[1] + 0.5 - drawn.feet) * art.scale }
 }
@@ -83,7 +72,7 @@ async function artOf(view: CharacterView): Promise<CharacterArt | null> {
   const loaded = await Promise.all(view.motions.map(async (motion): Promise<Art | null> => {
     const bitmap = await decodeSheet(motion.sheet.image, motion.weaponless).catch(() => null)
     if (!bitmap) return null
-    const data = readPixels(bitmap), box = painted(data, bitmap, motion), feet = motion.groundY ?? motion.sheet.frameHeight
+    const data = readPixels(bitmap), box = paintedBounds(data, bitmap, motion.sheet), feet = motion.groundY ?? motion.sheet.frameHeight
     return { motion, bitmap, ms: motionMs(motion), box, feet, soles: solesOf(data, bitmap.width, motion.sheet, Math.min(feet, box.y1 - 1)) }
   }))
   const list = loaded.filter((item) => item !== null)

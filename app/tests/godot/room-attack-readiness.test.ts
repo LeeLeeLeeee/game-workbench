@@ -3,8 +3,8 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createRoomPlayerAttack, readMotionNameRules, roomPlayerAttack } from '../../src/main/assets/playAssets'
-import { newSkill } from '../../src/shared/playAssets'
+import { createRoomPlayerAttack, readMotionNameRules, readSkill, roomPlayerAttack } from '../../src/main/assets/playAssets'
+import { defaultAttackBox, newSkill } from '../../src/shared/playAssets'
 import { fixturePng } from '../fixtures/png'
 import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
@@ -35,6 +35,33 @@ function runGodot(project: string, ...args: string[]) {
   return output
 }
 
+it.each(['side', 'top'] as const)('uses the smooth striking cut and game scale for a new %s attack', view => inProject((project, write) => {
+  const attack = { frameWidth: 160, frameHeight: 100, frameCount: 3, directionGroundY: 90 }
+  write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', display: 'smooth', gameScale: 2, motions: { attack } }))
+  write('assets/hero/attack.png', fixturePng(480, 100, data => {
+    data.fill(0)
+    data[(160 + 159) * 4 + 3] = 1 // Invisible fringe on the strike.
+    data[159 * 4 + 3] = 255 // The backswing should not enlarge the hit.
+    for (let y = 10; y < 90; y++) data.fill(255, (480 * y + 160 + 65) * 4, (480 * y + 160 + 155) * 4)
+  }))
+  expect(createRoomPlayerAttack(project, 'hero', view, rules)).toEqual({ ok: true, id: 'skill-1' })
+  const box = view === 'side' ? { y: -156, height: 154 } : { y: -71, height: 142 }
+  expect(readSkill(project, 'skill-1').skill?.hitboxes?.[0].box).toEqual({ x: 2, width: 178, ...box })
+}))
+
+it.each(['side', 'top'] as const)('starts a smooth %s shot halfway up the visible body', view => inProject((project, write) => {
+  const shoot = { frameWidth: 16, frameHeight: 100, frameCount: 3, directionGroundY: 90 }
+  write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', display: 'smooth', gameScale: 2, motions: { shoot } }))
+  write('assets/hero/shoot.png', fixturePng(48, 100, data => {
+    data.fill(0)
+    data.fill(255, 48 * 10 * 4, 48 * 90 * 4)
+  }))
+  expect(createRoomPlayerAttack(project, 'hero', view, rules)).toEqual({ ok: true, id: 'skill-1' })
+  const skill = readSkill(project, 'skill-1').skill
+  if (view === 'top') return expect(skill?.combat?.shotHeight).toBe(80)
+  expect(skill?.anchors?.muzzle).toEqual([{ frame: 0, x: 0, y: -80 }])
+}))
+
 it('does not offer a wholly transparent attack sheet, but accepts visible pixels', () => inProject((project, write) => {
   write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions: { attack: appearance } }))
   write('assets/hero/attack.png', fixturePng(96, 16, data => data.fill(0)))
@@ -52,6 +79,7 @@ it('assigns Z to an available attack when older skills declare unusable sheets',
   write('assets/hero/attack.png', fixturePng(96, 16, data => data.fill(255)))
   write('assets/skills/skill-1/skill.json', JSON.stringify(newSkill('skill-1', 'short', 'hero', 'short', 6, 4, 'melee', 'top')))
   expect(createRoomPlayerAttack(project, 'hero', 'top', rules)).toEqual({ ok: true, id: 'skill-2' })
+  expect(readSkill(project, 'skill-2').skill?.hitboxes?.[0].box).toEqual(defaultAttackBox('top'))
   write('assets/skills/skill-0/skill.json', JSON.stringify(newSkill('skill-0', 'blank', 'hero', 'blank', 6, 4, 'melee', 'top')))
   const check = (output: string) => {
     expect.soft(output).toContain('Z_AFTER_SHORT skill-2')

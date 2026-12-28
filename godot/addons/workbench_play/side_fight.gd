@@ -6,6 +6,7 @@ extends Node2D
 const RoomPlay = preload("workbench_play.gd")
 const PLAY := "res://addons/workbench_play/workbench_play.gd"
 const Assets = preload("assets.gd")
+const PixelScreen = preload("pixel_screen.gd")
 const SideBody = preload("side_body.gd")
 const Directions = preload("directions.gd")
 const CharacterMotion = preload("character_motion.gd")
@@ -1775,13 +1776,30 @@ func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 	return false
 
 ## How far over the feet the health bar is: over the body, not over the canvas it is drawn on.
+func _bar_units(enemy: Dictionary) -> int:
+	if enemy.asset.get("display") != "smooth":
+		return 1
+	return PixelScreen.world_ui_units(get_viewport_rect().size.y)
+
 func _bar_height(enemy: Dictionary) -> float:
 	if not enemy.has("body_height"):
 		enemy.body_height = _body_height(enemy)
-	return enemy.body_height + BAR_GAP
+	return enemy.body_height + BAR_GAP * _bar_units(enemy)
 
 func _body_height(enemy: Dictionary) -> float:
 	var painted := _painted_height(enemy)
+	if enemy.asset.get("display") == "smooth":
+		# The room may place the idle cut instead. Clear both heads once, without following the animation.
+		var basis: Variant = enemy.motions.get("기준그림")
+		if not basis is Dictionary or enemy.base_motion == "기준그림":
+			return painted
+		var size := Vector2i(int(basis.get("frameWidth", 0)), int(basis.get("frameHeight", 0)))
+		var cuts := Assets.smooth_sheet(enemy.folder.path_join("기준그림.png"), size, 1)
+		if cuts.is_empty():
+			return painted
+		var bounds := cuts[0].get_image().get_used_rect()
+		var feet := Directions.picture_anchor(basis, basis, Vector2(0, size.y))
+		return maxf(painted, (feet.y - bounds.position.y) * float(enemy.mark.get("scale", 1.0))) if bounds.has_area() else painted
 	if enemy.height - painted <= BAR_GAP:
 		return enemy.height # The picture fills its canvas, so the bar was over it already.
 	# From above the boxes lie on the floor under the body, so only a side room's say how tall it is.
@@ -1823,6 +1841,7 @@ func _draw() -> void:
 	for enemy in enemies:
 		if (enemy.has("standin") and player_plays.is_empty()) or not is_instance_valid(enemy.node) or (hud != null and hud.shows_boss(enemy)):
 			continue
-		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8, _bar_height(enemy))
-		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2)), Color("d94b4b"))
+		var units := _bar_units(enemy)
+		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8 * units, _bar_height(enemy))
+		draw_rect(Rect2(top, Vector2(16, 2) * units), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2) * units), Color("d94b4b"))

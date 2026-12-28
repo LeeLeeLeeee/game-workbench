@@ -39,7 +39,7 @@ import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
 import { RoomPlayerAttack } from './RoomPlayerAttack'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
-import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
+import { pickupCenter, RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomImportNotices, RoomSavedPanel } from './RoomVersionsPanel'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
@@ -727,7 +727,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [soundRole, setSoundRole] = useState<RoomSoundRole>('music')
   const pickups = useWorkbenchQuery(wb => wb.pickupEffects(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
   const pickupClock = useEffectClock()
-  const [flash, setFlash] = useState<{ id: string; start: number; index: number } | null>(null)
+  const [flash, setFlash] = useState<{ id: string; start: number; index: number; at: Point } | null>(null)
   const roomSounds = useRoomSounds(gameId, soundListed && tool === 'place' ? soundRole : null, map)
   // Its 멈추기 is only on the stage of 놓기.
   useEffect(() => { if (tool !== 'place') { for (const state of Object.values(roomSounds)) state.stop(); setSoundListed(false) } }, [tool])
@@ -2480,7 +2480,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const spot = toCell && roomCellFoot(stageMap, toCell)
   if (spot && toCell) spot[1] -= heightCellRise(stageMap, toCell) + (map.view === 'side' ? map.tileSize / 2 : 0)
   const arrivalProp = !goalShow.showing || goalProp < 0 ? undefined : frame.sprites.find(sprite => sprite.kind === 'prop' && sprite.index === goalProp)
-  const pickupAt = item?.kind === 'item' && flash?.index === item.index && selectedSprite?.screenAt
+  const pickupAt = item?.kind === 'item' && flash?.index === item.index && selectedSprite && flash.at
   const center: Point | undefined = pickupAt || (arrivalProp ? [arrivalProp.x + arrivalProp.width / 2, arrivalProp.y + arrivalProp.height / 2] : spot)
   const burst = pickupAt && flash ? initial.effects?.[flash.id] : goalShow.showing && arrival?.effect && initial.effects?.[arrival.effect]
   useEffect(() => {
@@ -3646,7 +3646,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               label="고른 것" onKeyDown={shortcuts}>
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
             pickupEffect={item.kind === 'item' && <PickupEffect query={pickups} room={initial} gameId={gameId} asset={map.items?.[item.index]?.asset}
-              disabled={locked} onNotice={setNotice} preview={id => setFlash(id ? { id, start: performance.now(), index: item.index } : null)} />}
+              disabled={locked} onNotice={setNotice} preview={id => setFlash(id && selectedSprite ? {
+                id, start: performance.now(), index: item.index, at: pickupCenter(selectedSprite, showMotion ? motionClock.time() : undefined)
+              } : null)} />}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints))} nudge={nudge}
             change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}

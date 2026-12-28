@@ -30,6 +30,7 @@ const body = (box: object) => [{ id: 'body', from: 0, to: 0, box: { x: -8, width
 /** `rows`: the first painted row of the 48px canvas. The body's head is at row 20 in all of them. */
 const enemies = {
   plain: { rows: 20 },
+  smooth: { rows: 8, hurtboxes: body({ y: -28, height: 28 }) },
   spear: { rows: 8, hurtboxes: body({ y: -28, height: 28 }) },
   tight: { rows: 3, hurtboxes: body({ y: -28, height: 28 }) },
   floor: { rows: 20, hurtboxes: body({ y: -8, height: 16, turn: false }) },
@@ -56,7 +57,7 @@ it('puts the health bar and the damage numbers over the body and lets an enemy s
         기준그림: { ...frame, frameCount: 1, durations: [100], ...('hurtboxes' in made && { hurtboxes: made.hurtboxes }) },
         공격: { ...frame, loop: false }, ...('idle' in made && { 대기: frame, 걷기: frame })
       }
-      write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'character', motions }))
+      write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'character', display: name === 'smooth' ? 'smooth' : undefined, motions }))
       for (const [motion, entry] of Object.entries(motions)) png(`assets/characters/${name}/${motion}.png`, WIDTH * entry.frameCount, HEIGHT, made.rows)
       write(`assets/skills/skill-${name}/skill.json`, JSON.stringify(skill(`skill-${name}`, name)))
     }

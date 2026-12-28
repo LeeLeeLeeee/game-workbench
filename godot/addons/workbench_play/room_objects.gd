@@ -246,15 +246,18 @@ func _read_changing(props: Array) -> void:
 		elif _is_hit(change):
 			_add_thing(entry, placed)
 
+func _painted(sprite: Sprite2D) -> Rect2:
+	var image := sprite.texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	return Rect2(image.get_used_rect())
+
 ## The whole picture of a jar can be hit. A raised floor lifts the picture only, so it is measured from the ground point.
 func _add_thing(entry: Dictionary, placed: Dictionary) -> void:
 	var sprite: Sprite2D = placed.sprite
 	if sprite.texture == null:
 		return
-	var image := sprite.texture.get_image()
-	if image.is_compressed():
-		image.decompress()
-	var painted := Rect2(image.get_used_rect())
+	var painted := _painted(sprite)
 	var node := Node2D.new()
 	node.position = placed.spot
 	_room.add_child(node)
@@ -600,6 +603,16 @@ func _use_object(player: Node2D, at: Vector2) -> void:
 	used_at = Engine.get_physics_frames()
 	_change(near[0])
 
+# Sample the current cut once, before the pickup fades or its next cut moves.
+func _pickup_center(picture: Node2D) -> Vector2:
+	var sprite := picture as Sprite2D
+	if sprite == null or sprite.texture == null:
+		return picture.global_position
+	var ink := _painted(sprite)
+	if not ink.has_area():
+		return _rect(sprite).get_center()
+	return sprite.to_global(sprite.get_rect().position + ink.get_center())
+
 ## The hero gets it: gone from the floor, remembered and counted (room_links.gd item_received). Until then it lies there.
 func _take(pickup: Dictionary) -> void:
 	_pickups.erase(pickup)
@@ -618,7 +631,7 @@ func _take(pickup: Dictionary) -> void:
 	var effect: Variant = pickup_effects.get(pickup.asset, pickup_effects.get("@default"))
 	if effect != null:
 		var picture: Node2D = pickup.get("sprite", pickup.node)
-		var flash := RoomEffects.once(_room, effect, picture.global_position)
+		var flash := RoomEffects.once(_room, effect, _pickup_center(picture))
 		if flash and not _goal().is_empty():
 			flash.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_taken += 1
