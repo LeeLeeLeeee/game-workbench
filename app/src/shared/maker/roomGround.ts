@@ -9,7 +9,7 @@ import { roomResizeSource, roomResizeSteps } from './roomResize'
 import { chooseTilesetVariant, diamondPixel, normalizeBlob, type QuarterSides, type TilesetLayout, type TilesetSide } from './tileset'
 import rules from './tilesetRules.json'
 
-export interface RoomImage { display?: 'smooth'; width: number; height: number; data: Uint8Array; floor?: QuarterFloor }
+export interface RoomImage { smoothCliff?: QuarterSides; display?: 'smooth'; width: number; height: number; data: Uint8Array; floor?: QuarterFloor }
 export type RegisteredRoomGround = RoomImage & {
   hiddenTerrains: string[]
   designBackground?: boolean
@@ -177,6 +177,30 @@ const opaqueTiles = (set: RoomTiles): boolean => [...Object.values(set.tiles), s
 const corners = [{ dx: -1, dy: -1, bit: 1 }, { dx: 0, dy: -1, bit: 2 }, { dx: 0, dy: 0, bit: 4 }, { dx: -1, dy: 0, bit: 8 }]
 const pairKey = (ids: Iterable<string>): string => JSON.stringify([...new Set(ids)].sort())
 const upperTile = (set: RoomTiles, frame: RoomTileFrame = set): RoomImage => frame.tiles[set.layout === 47 ? 255 : 15]
+
+// A saved pair takes precedence even if it matches the two placeholder colors.
+export function smoothCliff(ground: RoomImage | undefined, map: RoomPlacement, fallback?: MapV3['heightFaceColors']) {
+  if (map.version !== 3 || map.heightFaces || ground?.floor) return
+  if (!map.autoHeightColors && (map.heightFaceColors || fallback)) return
+  return ground?.smoothCliff
+}
+
+// A smooth pair has no material labels. Sample both pure diamonds, even when only grass is painted.
+function soilColor(sets: RoomTiles[]): string | undefined {
+  for (const set of sets) for (const { data } of [upperTile(set), set.lowerImage]) {
+    let r = 0, g = 0, b = 0, count = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue
+      r += data[i]
+      g += data[i + 1]
+      b += data[i + 2]
+      count++
+    }
+    // Only warm browns and sandy ochres. Keep neutral stone, grass and water out.
+    if (!count || r - g < 10 * count || g - b < 10 * count) continue
+    return '#' + [r, g, b].map(sum => Math.round(sum / count).toString(16).padStart(2, '0')).join('')
+  }
+}
 
 function pureTile(set: RoomTiles, frame: RoomTileFrame, side: TilesetSide, seed: number, x: number, y: number): RoomImage {
   const variants = frame.variants?.[side]
@@ -961,6 +985,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (smooth?.light && [...sources].some(set => set?.display !== 'smooth')) smoothStop = 'mixed'
     else if (smooth?.light) {
       image.display = 'smooth'
+      if (map.heights && !settings.floorThickness && ![...sources].some(set => set?.quarterSides)) {
+        const color = soilColor(sets.filter(set => sources.has(set)))
+        image.smoothCliff = { left: 86, right: 66, drop: Math.floor(w / 20), ...(color && { color }) }
+      }
       lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY)
       // Without plain cells the outside is copies of this picture: nothing lies under its edge.
       if (outsideCells({ ...settings, ...map }).length) softenRim(image, w, originX, originY, cols, rows, !!floor, map)

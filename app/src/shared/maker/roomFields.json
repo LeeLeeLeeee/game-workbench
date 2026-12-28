@@ -36,6 +36,7 @@
   "stairs": "game",
   "heightFaces": "game",
   "heightFaceColors": "game",
+  "autoHeightColors": "game",
   "missingTilesets": "derived",
   "junctions": "derived",
   "preview": "derived",

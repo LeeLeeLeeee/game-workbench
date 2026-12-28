@@ -20,7 +20,7 @@ KEPT = {
     "doodleApplied": {"ref": {"revision": 1}, "manifestSha256": "0" * 64, "pass": [], "exits": []},
 }
 ELSEWHERE = {
-    **dict.fromkeys(("version", "heightStep", "heights", "stairs", "heightFaces", "heightFaceColors"),
+    **dict.fromkeys(("version", "heightStep", "heights", "stairs", "heightFaces", "heightFaceColors", "autoHeightColors"),
                     "test_map.py test_height_room_keeps_layout_across_terrain_changes"),
     **dict.fromkeys(("size", "tileSize", "view"), "from the settings"),
     **dict.fromkeys(("missingTilesets", "junctions", "preview", "ground", "pass", "terrains", "wallPieces"), "worked out again"),

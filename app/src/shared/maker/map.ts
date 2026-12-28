@@ -227,7 +227,7 @@ export interface MapV2 extends MapLayout {
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
   seed: number
-  ground: { file: 'map-ground.png'; display?: 'smooth'; smoothOutside?: true; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
+  ground: { file: 'map-ground.png'; display?: 'smooth'; smoothOutside?: true; smoothCliff?: QuarterSides; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
   /** What fills the empty space, under the room's light. Missing: the game's own color, unlit. Top-down rooms are lit only with it. */
@@ -459,12 +459,13 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   if (v.version === 3 && !readMapHeight(v, s)) return null
   // Leave older floor and wall shadow data out of the working placement.
-  const { shadowPalette: _legacyPalette, wallShades: _legacyWallShades, heightFaceColors, terrainDetailEdits, ...map } = v
+  const { shadowPalette: _legacyPalette, wallShades: _legacyWallShades, heightFaceColors, autoHeightColors, terrainDetailEdits, ...map } = v
   const detailEdits = v.version === 1 ? undefined : readTerrainDetailEdits(terrainDetailEdits, s.size)
   if (detailEdits === null || (detailEdits && [...detailEdits.hidden ?? [], ...detailEdits.pinned ?? []].some(({ terrain }) => !ids.has(terrain)))) return null
   if (detailEdits) map.terrainDetailEdits = detailEdits
   const colors = v.version === 3 ? readHeightFaceColors(heightFaceColors) : undefined
   if (colors) map.heightFaceColors = colors
+  if (v.version === 3 && autoHeightColors === true) map.autoHeightColors = true
   if (map.pictures === undefined) return map as unknown as MapOutput
   const pictures = v.version === 1 ? [] : readMapPictures(v.pictures)
   if (!pictures) return null
@@ -597,6 +598,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!isRecord(v.ground)) return false
   const size = mapCanvas(s)
   if (v.ground.display !== undefined && (s.view !== 'quarter' || v.ground.display !== 'smooth')) return false
+  if (v.ground.smoothCliff !== undefined && (v.ground.display !== 'smooth' || !isQuarterSides(v.ground.smoothCliff))) return false
   const floor = v.ground.floor
   if (floor !== undefined) {
     if (s.view !== 'quarter' || !isRecord(floor) || !validFloorThickness(floor.thickness) || floor.thickness === 0 ||

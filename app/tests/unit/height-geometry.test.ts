@@ -24,6 +24,38 @@ const grid = heightGrid(map)
 const tiles = heightTileSurfaces(map)
 
 describe('shared height fixtures', () => {
+  it('joins side shadows to the rear rim and never stacks them at stairs or two-level corners', () => {
+    const ground = roomImage(...map.ground.size)
+    ground.data.fill(255)
+    ground.smoothCliff = { left: 86, right: 66, drop: 1 }
+    const heights = [...map.heights]
+    heights[4] = '0000001220000000'
+    const { ground: base } = roomHeightImages(ground, { ...map, heights, heightFaces: '' }, {})
+    const [x, y] = projectHeight(map, [9, 4], 0)
+    const shade = (dx: number) => base.data[((y - map.heightStep) * base.width + x + dx) * 4]
+    expect([shade(0), shade(4), shade(9)]).toEqual([214, 242, 255])
+    let darkest = 255
+    for (let i = 0; i < base.data.length; i += 4) {
+      if (base.data[i + 3]) darkest = Math.min(darkest, base.data[i])
+    }
+    expect(darkest).toBe(214)
+  })
+
+  it('keeps the original pixels for explicit faces and saved paint, even the placeholder pair', () => {
+    const ground = roomImage(...map.ground.size)
+    ground.data.fill(255)
+    const smooth = { ...ground, display: 'smooth' as const, smoothCliff: { left: 86, right: 66, drop: 1, color: '#e2bf85' } }
+    const pixels = (image: typeof ground, layout: MapV3) => roomHeightImages(image, layout, {}).sprites
+      .map(sprite => createHash('sha256').update(sprite.image.data).digest('hex'))
+    const plain = { ...map, heightFaces: '', heightFaceColors: undefined }
+    expect(pixels(smooth, plain)).not.toEqual(pixels(ground, plain))
+    const wall = { ...plain, heightFaces: 'wall' }
+    const saved: MapV3 = { ...plain, heightFaceColors: ['#262626', '#e6e6e6'] }
+    expect(pixels(smooth, { ...saved, autoHeightColors: true })).toEqual(pixels(smooth, plain))
+    expect(pixels(ground, { ...saved, autoHeightColors: true })).toEqual(pixels(ground, saved))
+    for (const protectedMap of [wall, saved]) expect(pixels(smooth, protectedMap)).toEqual(pixels(ground, protectedMap))
+  })
+
   it.each([
     { cell: [0, 3] as Point, inner: [1, 3] as Point, blocked: undefined },
     { cell: [3, 0] as Point, inner: [3, 1] as Point, blocked: undefined },

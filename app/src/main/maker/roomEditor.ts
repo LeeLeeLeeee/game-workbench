@@ -27,7 +27,7 @@ import { gameRoom } from '../../shared/maker/roomFields'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { roomExitHeightBlocks } from '../../shared/maker/heightGeometry'
 import { isLoweringHeight, mapHeight, paletteHeightFaceColors, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
-import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
+import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGround, smoothCliff, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
@@ -448,7 +448,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
       designBackground: hasDesignBackground(fallback.version === 1 ? undefined : fallback.pictures),
       ...(fallback.version !== 1 && fallback.ground.floor && { floor: fallback.ground.floor }),
-      ...(fallback.version !== 1 && fallback.ground.display && { display: fallback.ground.display }),
+      ...(fallback.version !== 1 && fallback.ground.display && { display: fallback.ground.display, smoothCliff: fallback.ground.smoothCliff }),
       hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id), side }
     : null
   const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
@@ -470,8 +470,10 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const sets = placement.tilesets.flatMap(({ name, upper, lower }) => resources.tiles[name] ? [{ ...resources.tiles[name], upper, lower }] : [])
   const floor = quarterFloor(renderSettings, placement, sets)
   // An app from before smooth floors bakes these same files without light, so the material hashes cannot tell. One pixel is enough to ask.
-  const display = sets.some(set => set.display)
-    ? renderRoomGround(renderSettings, placement, sets, undefined, resources.materials, { bounds: [0, 0, 1, 1] }).image.display : undefined
+  const litGround = sets.some(set => set.display)
+    ? renderRoomGround(renderSettings, placement, sets, undefined, resources.materials, { bounds: [0, 0, 1, 1] }).image : undefined
+  const display = litGround?.display
+  const cliff = smoothCliff(litGround, placement, faceColors)
   const sceneDiffers = isRecord(inGame) && inGame.version !== 1 && !matchesInstalledScene(game, files, inGame, configured)
   const savedVersions = roomVersions(game, name, settings)
   const installed = inGame === undefined || savedVersions.inGame !== undefined
@@ -491,6 +493,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     }, { ...placement, unusedTilesets: undefined, unusedWallSets: undefined })),
     inGame: !sceneDiffers && isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
       isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor) &&
+      isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.smoothCliff : undefined, cliff) &&
       (isRecord(inGame.ground) ? inGame.ground.display : undefined) === display &&
       (!display || (isRecord(inGame.ground) && inGame.ground.smoothOutside === true)),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
@@ -552,7 +555,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
   const visible = ({ singleBackground: _, ...picture }: MapPicture) => picture
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
-  const heights = ['heightStep', 'heights', 'stairs', 'heightFaces', 'heightFaceColors'] as const
+  const heights = ['heightStep', 'heights', 'stairs', 'heightFaces', 'heightFaceColors', 'autoHeightColors'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => isDeepStrictEqual(a[key], b[key])) &&
     isDeepStrictEqual(a.terrainOrder, b.terrainOrder) &&
     isDeepStrictEqual(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
@@ -1749,8 +1752,10 @@ export function saveRoom(game: string, name: string, session: string, revision: 
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }
 }
 
-function bakedGround({ width, height, floor, display }: RoomImage) {
-  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }), ...(display && { display, smoothOutside: true as const }) }
+function bakedGround(image: RoomImage, map: RoomPlacement, colors: RoomSnapshot['heightFaceColors']) {
+  const { width, height, floor, display } = image
+  const cliff = smoothCliff(image, map, colors)
+  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }), ...(cliff && { smoothCliff: cliff }), ...(display && { display, smoothOutside: true as const }) }
 }
 
 function encodePng(image: RoomImage): Buffer {
@@ -1780,7 +1785,7 @@ export function installedFilmRoom(game: string, name: string) {
   if (!map || map.version === 1) throw new Error('방을 게임에 넣은 다음 보내 주세요.')
   const room = inspectRoomLayout(game, name, 'installed')
   if (room.warnings.length) throw new Error(room.warnings.join(' '))
-  const ground: RoomImage = { ...readInstalledGround(game, files.inGame('map-ground.png')), floor: map.ground.floor, ...(map.ground.smoothOutside && { display: map.ground.display }) }
+  const ground: RoomImage = { ...readInstalledGround(game, files.inGame('map-ground.png')), floor: map.ground.floor, ...(map.ground.smoothOutside && { display: map.ground.display, smoothCliff: map.ground.smoothCliff }) }
   const placement = { ...room.placement, actors: [] }
   const motion = map.ground.motion
   return { ...drawRoomPreview(room, placement, ground, room.heightFaceColors), ground, placement, props: room.props,
@@ -1816,7 +1821,7 @@ export function emptyRoomPicture(game: string, name: string): EmptyRoomPicture |
   let picture: EmptyRoomPicture | null = null
   if (!room.warnings.length) {
     const { width, height, data } = readInstalledGround(game, files.inGame('map-ground.png'))
-    const ground: RoomImage = { width, height, data: new Uint8Array(data), ...(map.ground.floor && { floor: map.ground.floor }), ...(map.ground.smoothOutside && { display: map.ground.display }) }
+    const ground: RoomImage = { width, height, data: new Uint8Array(data), ...(map.ground.floor && { floor: map.ground.floor }), ...(map.ground.smoothOutside && { display: map.ground.display, smoothCliff: map.ground.smoothCliff }) }
     const { image, geometry } = drawRoomPreview(room, { ...room.placement, actors: [] }, ground, room.heightFaceColors)
     picture = { png: encodePng(image), origin: geometry.origin }
   }
@@ -2008,10 +2013,10 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const motion = original ? null : roomGroundMotion(room.settings, map,
         map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []),
         room.materials, ground.image)
-      const stillGround = bakedGround(image)
       const { made, inGame } = readRoomData(files)
       const legacyMap = keepLegacyShadowFields(keepLegacyShadowFields(map, made), inGame)
       const faceColors = map.version === 3 ? map.heightFaceColors ?? legacyHeightFaceColors(game, legacyMap) : undefined
+      const stillGround = bakedGround(image, map, faceColors)
       const preview = drawRoomPreview(room, map, image, faceColors)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
@@ -2321,7 +2326,8 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
       cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
     const sides = room.settings.floorThickness && set?.quarterSides ? [room.settings.floorThickness, set.quarterSides] : []
     return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion, ...sides,
-      ...(set.light ? [set.light] : [])]
+      ...(set.light ? [set.light] : []),
+      ...(set.light && map.version === 3 && !map.heightFaces && (!room.heightFaceColors || map.autoHeightColors) && !room.settings.floorThickness && !set.quarterSides ? ['smoothCliff'] : [])]
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]
@@ -2396,8 +2402,15 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   if (map.brightOutside && addonApi(loader, 'BRIGHT_OUTSIDE_API') < 1 && !readMapCompatibility(game).ownRoomLoader) throw new Error(roomOutsideOldMessage)
   // An older map.gd leaves nothing under a smooth ground's translucent edge, so the game's background shows through.
   const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
-  if (sets.some(({ display }) => display) && addonApi(loader, 'SMOOTH_OUTSIDE_API') < 1 && !readMapCompatibility(game).ownRoomLoader &&
-    renderRoomGround(room.settings, map, sets, undefined, room.materials, { bounds: [0, 0, 1, 1] }).image.display) throw new Error(smoothOutsideOldMessage)
+  if (!sets.some(({ display }) => display)) return
+  const oldOutside = addonApi(loader, 'SMOOTH_OUTSIDE_API') < 1
+  const oldCliff = addonApi(loader, 'SMOOTH_CLIFF_API') < 1
+  if ((!oldOutside && !oldCliff) || readMapCompatibility(game).ownRoomLoader) return
+  const { image } = renderRoomGround(room.settings, map, sets, undefined, room.materials, { bounds: [0, 0, 1, 1] })
+  if (oldOutside && image.display) throw new Error(smoothOutsideOldMessage)
+  if (oldCliff && smoothCliff(image, map, room.heightFaceColors)) {
+    throw new RoomWallAddonError('매끈한 단의 옆면을 그리려면 새 실행 애드온이 필요합니다.')
+  }
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {
@@ -2603,7 +2616,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const ground = original ?? renderRoomGround(room.settings, map, sets, undefined, room.materials).image
       const motion = original ? null : roomGroundMotion(room.settings, map,
         map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []), room.materials, ground)
-      const stillGround = bakedGround(ground)
+      const stillGround = bakedGround(ground, map, room.heightFaceColors)
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)

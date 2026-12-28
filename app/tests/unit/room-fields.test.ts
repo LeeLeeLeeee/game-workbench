@@ -52,7 +52,7 @@ beforeAll(() => {
     ambience: { sound: 'rain', volume: 30 }, pickupSound: { sound: 'coin', volume: 80 },
     pass: flat.pass.map((row, y) => y === at[1] ? row.replaceAll('.', '#') : row), passEdits: [{ x: at[0], y: at[1], pass: 'block' }], seed: flat.seed + 1,
     brightness: 40, backdrop: '#102030',
-    heightStep: 16, heights: flat.terrain.map((row) => '1'.repeat(row.length)), stairs: [{ cell: at, up: 'N' }], heightFaces: 'rock', heightFaceColors: ['#102030', '#203040'],
+    heightStep: 16, heights: flat.terrain.map((row) => '1'.repeat(row.length)), stairs: [{ cell: at, up: 'N' }], heightFaces: 'rock', heightFaceColors: ['#102030', '#203040'], autoHeightColors: true,
     missingTilesets: [{ a: ground.id, b: 'sand' }], junctions: 3, preview: { size: [1, 1], origin: [0, 0] },
     ground: { file: 'map-ground.png', size: [1, 1] }, wallPieceOverrides: [at],
     passCheck: 'needed', terrainEdits: [{ x: at[0], y: at[1], terrain: 'sand' }], terrainMigratedFrom: '0'.repeat(64), terrainMigrationCount: 2,
@@ -89,7 +89,7 @@ it('puts everything but the editor\'s own fields in the game', () => {
 
 /** Not merged field by field. */
 const UNMERGED: Partial<Record<RoomField, string>> = {
-  version: 'height', heightStep: 'height', heights: 'height', stairs: 'height', heightFaces: 'height', heightFaceColors: 'height',
+  version: 'height', heightStep: 'height', heights: 'height', stairs: 'height', heightFaces: 'height', heightFaceColors: 'height', autoHeightColors: 'height',
   size: 'the whole room is chosen', resizeChanges: 'the whole room is chosen', tileSize: 'fixed in the settings', view: 'fixed in the settings',
   pass: 'worked out again', nextOrder: 'worked out again', passCheck: 'asked again',
   terrainMigratedFrom: 'not changed in the editor', terrainMigrationCount: 'not changed in the editor', propPassageMigrated: 'not changed in the editor',

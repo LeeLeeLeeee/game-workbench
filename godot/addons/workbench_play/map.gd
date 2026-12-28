@@ -18,6 +18,7 @@ const PROP_BLOCK_API := 1
 const BRIGHT_OUTSIDE_API := 1
 # Draws the outside floor under the translucent edge of a smooth ground (ground.smoothOutside).
 const SMOOTH_OUTSIDE_API := 1
+const SMOOTH_CLIFF_API := 1
 const BRIGHT_OUTSIDE_FADE: Array[float] = [0.68, 0.6176, 0.573, 0.5409, 0.518, 0.5016, 0.4898, 0.4813, 0.4753, 0.471, 0.4678]
 const OUTSIDE_HASH := Vector2i(92821, 68917)
 # The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
@@ -3049,6 +3050,33 @@ func _height_rims(data: Dictionary) -> Array[Color]:
 			light_luma = luma
 	return [lightest, darkest]
 
+# Match heightImage.shadeEdge. Never darken a shared pixel twice.
+func _shade_pixel(base: Image, source: Image, x: int, y: int, d: int) -> void:
+	if x < 0 or x >= base.get_width() or y < 0 or y >= base.get_height() or d >= 9:
+		return
+	var light := 500 - (9 - d) * (9 - d)
+	var at := base.get_pixel(x, y)
+	var original := source.get_pixel(x, y)
+	base.set_pixel(x, y, Color8(mini(at.r8, (original.r8 * light + 250) / 500),
+		mini(at.g8, (original.g8 * light + 250) / 500), mini(at.b8, (original.b8 * light + 250) / 500), at.a8))
+
+func _shade_edge(base: Image, source: Image, a: Vector2, b: Vector2, direction: int, rise := 0) -> void:
+	var left := maxi(0, ceili(minf(a.x, b.x) - 0.5))
+	var right := mini(base.get_width(), ceili(maxf(a.x, b.x) - 0.5))
+	for x in range(left, right):
+		var edge := a.y + (x + 0.5 - a.x) * (b.y - a.y) / (b.x - a.x)
+		var start := ceili(edge - 0.5) + (-1 if direction < 0 else 0)
+		for d in 9:
+			_shade_pixel(base, source, x, start + d * direction, d)
+	if rise == 0:
+		return
+	var bottom := ceili(b.y - 0.5)
+	for dx in 9:
+		var x := right + dx if b.x > a.x else left - 1 - dx
+		for dy in range(-rise - 8, 9):
+			var gap := maxi(maxi(dy, -rise - dy), 0)
+			_shade_pixel(base, source, x, bottom + dy, floori(sqrt(dx * dx + gap * gap)))
+
 func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 	_height_pieces.clear()
 	_pieces_by_cell.clear()
@@ -3060,7 +3088,8 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 	if floor_image.is_compressed():
 		floor_image.decompress()
 	# A thin raised floor can leave a gap. Clear its former footprint after taking the sample.
-	var base: Image = floor_image.duplicate() if not _floor_styles.is_empty() else null
+	var cliff: Dictionary = data.ground.get("smoothCliff", {})
+	var base: Image = floor_image.duplicate() if not _floor_styles.is_empty() or not cliff.is_empty() else null
 	var corner: Image = null
 	if not faces.is_empty():
 		var atlas: Image = faces.texture.get_image()
@@ -3081,7 +3110,7 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 			var stair: String = _stairs.get(cell, "")
 			if level == 0 and stair.is_empty():
 				continue
-			if base != null:
+			if not _floor_styles.is_empty():
 				var center := cell_center(cell)
 				for py in range(floori(center.y - tile_size / 4.0), ceili(center.y + tile_size / 4.0)):
 					for px in range(int(center.x) - tile_size / 2, int(center.x) + tile_size / 2):
@@ -3097,6 +3126,16 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 			for surface: Dictionary in probe._surfaces():
 				if not bands.has(probe.band_of(surface)):
 					bands.append(probe.band_of(surface))
+				if cliff.is_empty():
+					continue
+				var p: Array = surface.points
+				if surface.kind != "top":
+					if surface.low == 0:
+						_shade_edge(base, floor_image, p[2], p[3], 1, surface.rise)
+					continue
+				for edge: int in surface.rims:
+					if edge in [0, 3]:
+						_shade_edge(base, floor_image, p[edge], p[(edge + 1) % 4], -1)
 			probe.free()
 			bands.sort()
 			var top := bands.back() as int
@@ -3108,6 +3147,7 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 				piece.floor_image = floor_image
 				piece.corner = corner
 				piece.rims = rims
+				piece.cliff = cliff
 				piece.stair = stair
 				piece.band = band
 				piece.position = Vector2(0, cell_center(cell).y + band * HEIGHT_SORT_RATIO)
@@ -3301,6 +3341,7 @@ class HeightPiece extends Node2D:
 	var floor_image: Image
 	var corner: Image
 	var rims: Array
+	var cliff: Dictionary
 	var stair := ""
 	## The step band this piece draws: surfaces from `band` to `band` + step px above the ground (-1: all of them).
 	var band := -1
@@ -3441,7 +3482,7 @@ class HeightPiece extends Node2D:
 		var image := Image.create_empty(maxi(_size.x, 1), maxi(_size.y, 1), false, Image.FORMAT_RGBA8)
 		var t: int = room.tile_size
 		var step: int = room._height_step
-		var style: Dictionary = {} if not stair.is_empty() and room._hidden_floor.has(cell) else room._floor_styles.get(cell, {})
+		var style: Dictionary = {} if not stair.is_empty() and room._hidden_floor.has(cell) else room._floor_styles.get(cell, cliff)
 		for surface: Dictionary in surfaces:
 			if band >= 0 and band_of(surface) != band:
 				continue
@@ -3468,9 +3509,14 @@ class HeightPiece extends Node2D:
 						for edge: int in surface.rims:
 							var a: Vector2 = points[edge]
 							var b: Vector2 = points[(edge + 1) % 4]
-							if absf((b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x)) <= a.distance_to(b):
+							if absf((b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x)) > a.distance_to(b):
+								continue
+							if cliff.is_empty():
 								color = rims[0] if edge in [1, 2] else rims[1]
-								rise = 0
+							else:
+								var top := floor_image.get_pixel(x, sy)
+								color = Color8(roundi(top.r8 * 0.8) + 51, roundi(top.g8 * 0.8) + 51, roundi(top.b8 * 0.8) + 51, top.a8)
+							rise = 0
 						var index := (sy - _floor_origin.y) * t + x - _floor_origin.x
 						if _rise[index] > 0:
 							upper_tread[Vector2i(x, sy)] = _rise[index]

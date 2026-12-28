@@ -126,3 +126,19 @@ it('keeps the edge opaque where nothing continues under it, and the sides of a t
   }
   expect(side).toBeGreaterThan(0)
 })
+
+it('only borrows soil from a used pair on an unconfigured smooth step', () => {
+  const raised = { terrain, terrains, heights: ['10000000', ...Array<string>(7).fill('00000000')] }
+  const soil = tile(197)
+  for (let i = 2; i < soil.data.length; i += 4) soil.data[i] = 82
+  const pair = { ...smooth, lowerImage: soil }
+  const style = { left: 86, right: 66, drop: 0 }
+  const cliff = (sets: RoomTiles[], floorThickness = 0) =>
+    renderRoomGround({ ...settings, floorThickness }, raised, sets).image.smoothCliff
+  expect(cliff([pixel])).toBeUndefined()
+  expect(cliff([pair], 4)).toBeUndefined()
+  expect(cliff([{ ...pair, quarterSides: style }])).toBeUndefined()
+  expect(cliff([smooth, { ...pair, upper: 'stone', lower: 'sand' }])).toEqual(style)
+  expect(cliff([pair])).toEqual({ ...style, color: '#c58052' })
+  expect(cliff([{ ...smooth, tiles: { ...smooth.tiles, 255: soil } }])).toEqual({ ...style, color: '#c58052' })
+})
