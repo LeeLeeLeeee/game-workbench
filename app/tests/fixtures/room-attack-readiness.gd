@@ -14,6 +14,8 @@ class ShotPlay extends Node2D:
 
 class RetryPlay extends Node2D:
 	signal hit_received
+	var skill := {}
+	var durations: Array = []
 
 class RetryHost extends Node2D:
 	var room
@@ -23,6 +25,9 @@ class RetryHost extends Node2D:
 class RetryFight extends "res://addons/workbench_play/top_fight.gd":
 	func _fighter(actor: Dictionary, _data: Dictionary) -> Dictionary:
 		return actor
+
+	func _reach(_skill: Dictionary, _durations: Array) -> float:
+		return 0.0
 
 	func _play(_actor: Dictionary, skill_id: String) -> Node2D:
 		if skill_id == "skill-0":
