@@ -150,7 +150,7 @@ export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NO
     ctx.canvas.height = Math.round(height * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     // Nearest-neighbor below one device pixel per sprite pixel would keep 1 of every few pixels; average them instead.
-    ctx.imageSmoothingEnabled = sourceRect !== undefined || scale * dpr < 1
+    ctx.imageSmoothingEnabled = sheet.display === 'smooth' || sourceRect !== undefined || scale * dpr < 1
     ctx.imageSmoothingQuality = 'high'
     if (!bitmap) return
     const { frameWidth: fw, frameHeight: fh } = sheet

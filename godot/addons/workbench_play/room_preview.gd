@@ -282,6 +282,12 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	sprite.texture = texture
 	sprite.region_enabled = true
 	sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
+	var display := asset if registration.is_empty() else registration
+	if display.get("display") == "smooth":
+		var cuts := CharacterMotion.Assets.smooth_frames(texture.get_image(), Vector2i(sprite.region_rect.size), 1)
+		if not cuts.is_empty():
+			sprite.texture = cuts[0]
+			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sprite.offset = -anchor
 	if mark.get("facing", "right") == "left":
 		# The room editor's 「보는 쪽: 왼쪽」: the same picture mirrored about its foot point.

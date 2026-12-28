@@ -56,6 +56,10 @@ exports/<assetId>/
 
 Workbench는 기준 그림과 묶음에 든 동작 시트를 함께 설치합니다. `durations`, `loop`, `hand`, `frameIntents`는 기존 동작 형식으로 읽습니다. (`app/src/main/assets/layout.ts:114`)
 
+## 캐릭터 그림 표시
+
+매끄러운 캐릭터는 `asset.json` 최상위에 `"display": "smooth"`를 적습니다. 기준 그림, 동작과 표정에 함께 적용합니다. `"pixel"`이거나 생략하면 도트로 표시합니다. 그 밖의 값은 받지 않습니다. 다시 보낼 때는 `export.json.files`의 `asset.json` 해시도 갱신합니다. 표시 방식만 바꾸어도 새 묶음의 설정을 따릅니다.
+
 ## v2: 컷 ID
 
 v2 묶음은 동작마다 `cutIds`에 컷의 고정 ID를 PNG의 왼쪽부터 순서대로 적습니다. 기준 그림도 한 컷짜리 동작이라 ID 하나를 씁니다.

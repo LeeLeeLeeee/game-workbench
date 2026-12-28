@@ -107,6 +107,7 @@ export type AssetRegistrationMetadata = Pick<AssetManifest, 'role' | 'gameScale'
 
 /** `<characterDir>/<asset>/asset.json`; each motion can have a different canvas and frame count. */
 export interface AssetManifest {
+  display?: 'smooth'
   version: 1
   kind?: ReadyAssetKind
   displayName?: string
@@ -192,6 +193,7 @@ export interface OffPaletteColor {
 }
 
 export interface SpriteSheet {
+  display?: 'smooth'
   /** `data:image/png;base64,...` of the whole sheet (frames laid out horizontally). */
   image: string
   sheetWidth: number

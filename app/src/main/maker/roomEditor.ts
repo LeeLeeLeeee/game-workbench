@@ -2330,7 +2330,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const actors = [...roomActorNames(map)].map((name) => {
     const actor = room.actors[name]
-    return actor && [actor.file, actor.anchor, imageKey(actor.image), ...(actor.portrait ? [portraitData(map, name, actor)] : [])]
+    return actor && [actor.file, actor.anchor, imageKey(actor.image), ...(actor.display ? [actor.display] : []), ...(actor.portrait ? [portraitData(map, name, actor)] : [])]
   })
   const pictures = map.pictures?.length ? [[PICTURE_API, map.pictures.map(({ id }) => room.pictures?.[id]?.hash)]] : []
   const outside = outsideFloor ? [{ outsideApi: OUTSIDE_API }] : []
@@ -2419,6 +2419,7 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
     if (!actor && map.actors.every(({ asset, spawn }) => asset !== name || spawn)) return []
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor,
+      ...(actor.display && { display: actor.display }),
       ...(actor.standin && { standin: actor.standin }),
       ...(actor.portrait && portraitData(map, name, actor)) }]]
   }))

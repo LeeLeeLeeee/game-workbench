@@ -14,7 +14,7 @@ function Picture({ motion, frame, crop, flip = false, scale = 1 }: {
 }) {
   const s = motion.sheet
   const [x, y, w, h] = crop ?? [0, 0, s.frameWidth, s.frameHeight]
-  return <span className="pt-picture" style={{ width: w * scale, height: h * scale, transform: flip ? 'scaleX(-1)' : undefined,
+  return <span className="pt-picture" style={{ imageRendering: s.display === 'smooth' ? 'auto' : undefined, width: w * scale, height: h * scale, transform: flip ? 'scaleX(-1)' : undefined,
     backgroundImage: 'url(' + s.image + ')', backgroundPosition: (-frame * s.frameWidth - x) * scale + 'px ' + -y * scale + 'px',
     backgroundSize: s.sheetWidth * scale + 'px ' + s.sheetHeight * scale + 'px' }} />
 }

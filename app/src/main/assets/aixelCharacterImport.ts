@@ -891,6 +891,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
 
   if (bundle.bakedShadow) layout.bakedShadow = true
   else delete layout.bakedShadow
+  if (bundle.smooth) layout.display = 'smooth'
+  else delete layout.display
   const layoutBytes = registrationJsonBytes(layout)
   add('asset.json', layoutBytes)
   const marker = previous?.marker ?? migrated?.marker

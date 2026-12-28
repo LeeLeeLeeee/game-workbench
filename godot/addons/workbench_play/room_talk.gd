@@ -3,6 +3,7 @@ extends Node
 ## keys go on, and the last line closes it. The game stands still meanwhile: the hero, enemies, shots and swings.
 ## The box goes over the health and other lines, on the side of the screen with more room above or below the hero and speaker.
 
+const Assets = preload("assets.gd")
 const CharacterShadow = preload("character_shadow.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const UiLook = preload("ui_look.gd")
@@ -32,6 +33,9 @@ var _speaker_rect: Rect2
 var _speaker_body: Rect2
 var _speakers: Array[Dictionary] = []
 var _faces := {}
+var _smooth_faces := {}
+var _portrait_cuts: Array[Texture2D] = []
+var _smooth_face: Sprite2D
 var _portraits := {}
 var _actor := {}
 var _left := true
@@ -68,13 +72,22 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 		var talk: Dictionary = actor.mark.talk
 		_speakers.append({"sprite": actor.sprite, "talk": talk})
 		var asset: Dictionary = assets.get(talk.get("face", ""), {})
+		if asset.is_empty() or _faces.has(talk.face) or _portraits.has(talk.face):
+			continue
+		var path: String = asset.file.get_base_dir().path_join("asset.json")
+		if FileAccess.file_exists(path):
+			asset = asset.duplicate()
+			asset.display = Assets.read(path).get("display")
 		if asset.has("portrait"):
 			_portraits[talk.face] = asset
 			continue
-		if talk.has("face") and assets.has(talk.face) and not _faces.has(talk.face):
-			var face := _face(assets[talk.face].file, assets[talk.face].size)
-			if face != null:
-				_faces[talk.face] = face
+		var smooth: bool = asset.get("display") == "smooth"
+		var face := _face(asset.file, asset.size, smooth)
+		if face == null:
+			continue
+		if smooth:
+			_smooth_faces[talk.face] = true
+		_faces[talk.face] = face
 	if _speakers.is_empty():
 		set_process(false)
 		set_physics_process(false)
@@ -98,13 +111,20 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.add_theme_color_override("font_color", _ink())
 	_box.add_child(_label)
+	# A separate sampler keeps the dialogue frame and lettering pixel sharp.
+	_smooth_face = Sprite2D.new()
+	_smooth_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_smooth_face.centered = false
+	_smooth_face.region_enabled = true
+	_smooth_face.region_filter_clip_enabled = true
+	_box.add_child(_smooth_face)
 
 func _exit_tree() -> void:
 	if not _talk.is_empty():
 		get_tree().paused = false
 
 ## The head and shoulders: a square from the top of the painted picture.
-static func _face(file: String, size: Array) -> Texture2D:
+static func _face(file: String, size: Array, smooth: bool) -> Texture2D:
 	var source: Image
 	if ResourceLoader.exists(file, "Texture2D"):
 		source = (load(file) as Texture2D).get_image()
@@ -121,7 +141,10 @@ static func _face(file: String, size: Array) -> Texture2D:
 	var head := image.get_region(Rect2i(body.position, Vector2i(body.size.x, ceili(body.size.y / 4.0)))).get_used_rect()
 	var side := mini(mini(body.size.x, body.size.y), FACE_SIZE)
 	var left := clampi(body.position.x + head.get_center().x - side / 2, body.position.x, body.end.x - side)
-	return ImageTexture.create_from_image(image.get_region(Rect2i(left, body.position.y, side, side)))
+	var cut := image.get_region(Rect2i(left, body.position.y, side, side))
+	if smooth:
+		cut.generate_mipmaps()
+	return ImageTexture.create_from_image(cut)
 
 # Both, because either can be the first to see a press.
 func _physics_process(_delta: float) -> void:
@@ -189,6 +212,7 @@ func _start() -> void:
 	_speaker_body = _body(near[0].sprite)
 	_index = 0
 	_texture = null
+	_portrait_cuts.clear()
 	_actor = _portraits.get(_talk.get("face", ""), {})
 	_frame = 0
 	_hold = 0
@@ -249,6 +273,11 @@ func _set_expression(name_on_line: String) -> void:
 		motion = {}
 		_texture = _portrait_texture(_actor.file)
 	_durations = motion.get("durations", [100])
+	_portrait_cuts.clear()
+	if _texture != null and _actor.get("display") == "smooth":
+		_portrait_cuts = Assets.smooth_frames(_texture.get_image(), Vector2i(_actor.size[0], _actor.size[1]), _durations.size())
+		if not _portrait_cuts.is_empty():
+			_texture = _portrait_cuts[0]
 	_hold = int(motion.get("hold", _durations.size() - 1))
 	_frame = 0 if _index == 0 else mini(1, _hold)
 	_elapsed = 0.0
@@ -345,7 +374,8 @@ func _portrait_position() -> Vector2:
 func _draw_portrait() -> void:
 	var face: Array = _actor.portrait.face
 	var source := Rect2(0, 0, _actor.size[0], _actor.size[1]) if _large else Rect2(face[0], face[1], face[2], face[3])
-	source.position.x += _frame * _actor.size[0]
+	if _portrait_cuts.is_empty():
+		source.position.x += _frame * _actor.size[0]
 	var pos := _portrait_position()
 	var flip: bool = _actor.portrait.facing == ("left" if not _large or _left else "right")
 	var screen := Rect2((_area.position - _box.position) / _units, _area.size / _units)
@@ -357,6 +387,9 @@ func _draw_portrait() -> void:
 		offset.x = source.size.x - visible.size.x - offset.x
 	source = Rect2(source.position + offset, visible.size)
 	pos = visible.position
+	if not _portrait_cuts.is_empty():
+		_show_face(_portrait_cuts[_frame], source, pos * _units, _units, flip, _large)
+		return
 	if flip:
 		pos.x += source.size.x
 	_box.draw_set_transform(pos * _units, 0, Vector2(-1 if flip else 1, 1) * _units)
@@ -455,7 +488,17 @@ func _draw_bubble() -> void:
 		var tip := _box.size - Vector2(_label.position.y + 2.0 * _units, _label.position.y)
 		_box.draw_colored_polygon([tip + Vector2(-3, -4) * _units, tip + Vector2(3, -4) * _units, tip], _bubble_ink())
 
+func _show_face(texture: Texture2D, source: Rect2, pos: Vector2, units: float, flip: bool, behind: bool) -> void:
+	_smooth_face.texture = texture
+	_smooth_face.region_rect = source
+	_smooth_face.position = pos
+	_smooth_face.scale = Vector2.ONE * units
+	_smooth_face.flip_h = flip
+	_smooth_face.show_behind_parent = behind
+	_smooth_face.show()
+
 func _draw_box() -> void:
+	_smooth_face.hide()
 	if _bubble:
 		_draw_bubble()
 		return
@@ -471,6 +514,9 @@ func _draw_box() -> void:
 	var side := _face_side()
 	if _texture != null and not _large:
 		_draw_portrait()
+	elif side > 0.0 and _smooth_faces.has(_talk.face):
+		var face: Texture2D = _faces[_talk.face]
+		_show_face(face, Rect2(Vector2.ZERO, face.get_size()), Vector2(padding, padding), side / face.get_width(), false, false)
 	elif side > 0.0:
 		_box.draw_texture_rect(_faces[_talk.face], Rect2(padding, padding, side, side), false)
 	var corner := _box.size - Vector2(padding, padding)

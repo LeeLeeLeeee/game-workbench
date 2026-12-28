@@ -243,6 +243,9 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   }
   const ids = motionIds(manifest.motions)
   const raw = readAixelLayout(layout)
+  if (raw.display !== undefined && raw.display !== 'pixel' && raw.display !== 'smooth') {
+    throw new Error('asset.json의 display에는 pixel 또는 smooth만 쓸 수 있어요.')
+  }
   if (raw.kind !== 'character' || Object.keys(raw.motions).length !== ids.size ||
       [...ids.keys()].some(name => !Object.hasOwn(raw.motions, name))) {
     throw new Error('asset.json과 export.json의 캐릭터 동작 목록이 달라요.')
@@ -340,7 +343,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
   const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
   return { ...common, kind, hash, hashes, inputs, motions, palette, portrait, directions, directionPictures, baseDirectionGroundY, cutIds,
-    trail: trail?.trail ?? null, goal, bakedShadow, groundY, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
+    trail: trail?.trail ?? null, goal, bakedShadow, smooth: raw.display === 'smooth', groundY, bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 
 /** Identify the publication even when a later content check fails. */

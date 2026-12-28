@@ -421,9 +421,10 @@ export function roomResources(game: string, settings: MapSettings,
         const sheetWidth = frameWidth * frameCount
         if (bytes.length < 24 || bytes.readUInt32BE(16) !== sheetWidth || bytes.readUInt32BE(20) !== frameHeight) return []
         return [{ name, file: join(from, path), hold, durations: durations ?? Array<number>(frameCount).fill(100),
-          sheet: { frameWidth, frameHeight, frameCount, sheetWidth, sheetHeight: frameHeight, image: 'data:image/png;base64,' + bytes.toString('base64') } }]
+          sheet: { ...(meta.display === 'smooth' && { display: 'smooth' as const }), frameWidth, frameHeight, frameCount, sheetWidth, sheetHeight: frameHeight, image: 'data:image/png;base64,' + bytes.toString('base64') } }]
       })
       actors[name] = {
+        ...(meta.display === 'smooth' && { display: 'smooth' as const }),
         ...(settingsOf[name]?.footpath?.stitch?.enabled && { stitch: settingsOf[name].footpath.stitch }),
         ...(settingsOf[name]?.shadow && { shadow: true }),
         ...(settingsOf[name]?.fly || meta.bakedShadow === true ? { skipShadow: true } : {}),

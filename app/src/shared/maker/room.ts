@@ -43,6 +43,7 @@ export interface RoomPropImage { display?: 'smooth'; skipShadow?: boolean; image
 /** layers: an item's own cuts as one layer (item.json `animation`). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
 export interface RoomActorImage extends RoomItemImage {
+  display?: 'smooth'
   stitch?: PathStyle
   shadow?: boolean; skipShadow?: boolean
   file: string
@@ -665,7 +666,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     if (!actor) return
     const foot = roomActorFoot(map, entry.asset, actor.anchor)
     const left = entry.facing === 'left'
-    placed.push({ ...sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
+    placed.push({ ...sprite(left ? { image: mirroredRoomImage(actor.image), display: actor.display } : actor, entry.at,
       left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, side && entry.tag === 'player' ? HERO_ORDER : entry.order, 0, 'actor', index, height?.at(entry.at)) })
     const body = placed[placed.length - 1]
     if (entry.tag === 'player') return
@@ -675,7 +676,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
       if (!hand) return
       const mirrored = left !== (facing === 'left'), grip = roomActorFoot(map, character, hand.anchor)
       const at: Point = [entry.at[0] + (left ? -x : x) * entry.scale, entry.at[1] + y * entry.scale]
-      placed.push({ ...sprite(mirrored ? { image: mirroredRoomImage(hand.image) } : hand, at, mirrored ? [hand.image.width - grip[0], grip[1]] : grip,
+      placed.push({ ...sprite(mirrored ? { image: mirroredRoomImage(hand.image), display: hand.display } : hand, at, mirrored ? [hand.image.width - grip[0], grip[1]] : grip,
         entry.scale, entry.order, 0, 'actor', index, height?.at(at)), sortY: Math.max(body.sortY, at[1]) + 0.01 * (i + 1) })
     })
   })

@@ -34,7 +34,7 @@ func _person(empty: int) -> Sprite2D:
 	sprite.position = Vector2(240, 200)
 	return sprite
 
-func _open(empty: int, line: String, feet := 200, x := 240) -> Node:
+func _open(empty: int, line: String, feet := 200, x := 240, portrait := "") -> Node:
 	var host := Host.new()
 	root.add_child(host)
 	var speaker := _person(empty)
@@ -45,13 +45,40 @@ func _open(empty: int, line: String, feet := 200, x := 240) -> Node:
 	host.add_child(hero)
 	var talk := RoomTalk.new()
 	host.add_child(talk)
-	talk.setup(host, [{"sprite": speaker, "mark": {"talk": {"lines": [line], "lineMotions": [{"line": line, "motion": null, "bubble": true}]}}}], {}, hero, -32.0)
+	var words := {"lines": [line], "lineMotions": [{"line": line, "motion": "happy", "bubble": portrait.is_empty()}]}
+	var assets := {}
+	if not portrait.is_empty():
+		words.face = "actor"
+		words.portrait = portrait
+		assets.actor = {"file": "res://face.png", "size": [16, 16], "portrait": {"face": [1, 1, 14, 14], "bottom": 15, "facing": "left"},
+			"motions": {"happy": {"durations": [100, 100], "file": "res://face.png"}}}
+	talk.setup(host, [{"sprite": speaker, "mark": {"talk": words}}], assets, hero, -32.0)
 	_press(talk)
 	return talk
+
+## A published room still has the old metadata when just the sampling mode is reimported.
+func _check_portrait() -> void:
+	var image := Image.create_empty(32, 16, false, Image.FORMAT_RGBA8)
+	image.fill(Color.RED)
+	image.fill_rect(Rect2i(16, 0, 16, 16), Color.GREEN)
+	image.save_png("res://face.png")
+	var file := FileAccess.open("res://asset.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"display": "smooth"}))
+	file.close()
+	for mode in ["large", "box"]:
+		var talk := _open(0, "안녕!", 200, 240, mode)
+		talk._frame = 1
+		talk._draw_portrait()
+		var face: Sprite2D = talk._smooth_face
+		assert(face.texture.get_image().get_pixel(0, 0) == Color.GREEN)
+		assert(face.show_behind_parent == (mode == "large"))
+		talk.get_parent().free()
+		paused = false
 
 func _run() -> void:
 	root.size = Vector2i(480, 270)
 	await process_frame
+	_check_portrait()
 	var gaps := []
 	for empty: int in [0, 8, 24]:
 		var talk := _open(empty, "안녕!")

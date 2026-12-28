@@ -757,6 +757,25 @@ it('suggests a role only on the first install and ignores the goal in the bundle
   expect(installed).not.toHaveProperty('roleWhy')
 })
 
+it('applies character display changes even when the sheet stays the same', () => {
+  const send = (exportVersion: number, display?: string) => {
+    const bytes = Buffer.from(JSON.stringify({ ...layout, display }))
+    writeFileSync(join(bundle, 'asset.json'), bytes)
+    writeManifest({ exportVersion, files: { ...fixture.files, 'asset.json': sha256(bytes) } })
+  }
+  const installed = join(game, destination, 'asset.json')
+  send(1, 'linear')
+  expect(() => readAixelBundle(bundle)).toThrow('display')
+  send(1, 'smooth')
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  expect(JSON.parse(readFileSync(installed, 'utf8')).display).toBe('smooth')
+  for (const [i, value] of ['pixel', 'smooth', undefined].entries()) {
+    send(i + 2, value)
+    expect(importAixelBundle(bundle, game).status).toBe('updated')
+    expect(JSON.parse(readFileSync(installed, 'utf8')).display).toBe(value === 'smooth' ? value : undefined)
+  }
+})
+
 it('keeps the bundle digest when the baked hint changes and installs or clears the hint on newer editions', () => {
   expect(planAixelImport(bundle, game).shadowChange).toBeUndefined()
   const digest = readAixelBundle(bundle).hash

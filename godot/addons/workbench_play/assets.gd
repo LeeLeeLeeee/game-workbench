@@ -8,6 +8,23 @@ static func read(path: String) -> Dictionary:
 	var value = JSON.parse_string(text(path))
 	return value if value is Dictionary else {}
 
+## Isolate cuts before mipmapping. Filtering across a sheet would mix adjacent poses.
+static func smooth_frames(image: Image, size: Vector2i, count: int) -> Array[Texture2D]:
+	var frames: Array[Texture2D] = []
+	if image == null or image.is_empty() or size.x <= 0 or size.y <= 0:
+		return frames
+	if image.is_compressed() and image.decompress() != OK:
+		return frames
+	var columns := floori(float(image.get_width()) / size.x)
+	if columns * floori(float(image.get_height()) / size.y) < count:
+		return frames
+	for i in count:
+		var at := Vector2i(i % columns, floori(float(i) / columns)) * size
+		var cut := image.get_region(Rect2i(at, size))
+		cut.generate_mipmaps()
+		frames.append(ImageTexture.create_from_image(cut))
+	return frames
+
 ## 대응표(res://workbench-skills.json)에서 skill.json 경로를 읽습니다. 없거나 틀리면 "".
 static func skill_path(name: String) -> String:
 	if RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}$").search(name) == null: return ""

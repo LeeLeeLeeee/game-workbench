@@ -244,6 +244,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
       image: `data:image/png;base64,${bytes.toString('base64')}`,
       sheetWidth: image.width,
       sheetHeight: image.height,
+      ...(smooth && { display: 'smooth' as const }),
       frameWidth: analysis.frameWidth,
       frameHeight: analysis.frameHeight,
       frameCount: analysis.frameCount
@@ -306,8 +307,8 @@ function readMotions(ctx: AssetContext, character: string, detail?: { kind: Read
   const shade = wallShadeSize(readSheetMetadata(join(dir, 'wall.json')))
   // A large room can have millions of off-palette pixels. The viewer finds them on the decoded image when selected.
   const kind = detail?.kind ?? readAssetInfo(dir).kind ?? assetKind(ctx.gamePath, character)
-  const prop = kind === 'prop' ? readSheetMetadata(join(dir, 'prop.json')) : null
-  const mode = isRecord(prop) && prop.display === 'smooth' ? 'smooth' : kind === 'map' ? 'illustration' : 'dot'
+  const meta = kind === 'prop' ? readSheetMetadata(join(dir, 'prop.json')) : kind === 'character' ? layout : null
+  const mode = isRecord(meta) && meta.display === 'smooth' ? 'smooth' : kind === 'map' ? 'illustration' : 'dot'
   const order = Object.keys(layout.motions)
   const registered = order.filter(name => hasMotionPicture(dir, name))
   return [...registered, ...loosePictures(ctx.charRoot, character, layout)].flatMap((motion) => {

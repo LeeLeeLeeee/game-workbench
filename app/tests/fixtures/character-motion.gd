@@ -377,7 +377,19 @@ func _check_reactions(path: String, hit: String, defeat: String, name: String) -
 	pictures.free()
 	sprite.free()
 
+func _check_smooth_cuts() -> void:
+	var sheet := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color.RED)
+	sheet.fill_rect(Rect2i(16, 0, 16, 16), Color.GREEN)
+	var cuts := Assets.smooth_frames(sheet, Vector2i(16, 16), 2)
+	for i in 2:
+		var image := cuts[i].get_image()
+		_check(image.has_mipmaps(), "smooth cut has smaller levels")
+		var data := image.get_data()
+		_check(data.decode_u32(data.size() - 4) == [0xff0000ff, 0xff00ff00][i], "1px mip excludes adjacent cut")
+
 func _run() -> void:
+	_check_smooth_cuts()
 	for view in ["top-down", "quarter", "side"]:
 		await _check_room(view)
 		await _check_skill_during_hit(view)

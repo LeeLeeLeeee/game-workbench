@@ -10,6 +10,7 @@ var motions: Dictionary = {}
 var base_motion := "기준그림"
 var _target: Node2D
 var _weapon: Sprite2D
+var _weapon_cuts: Array[Texture2D] = []
 var _hand: Sprite2D
 var _folder: String
 var _sheets := {}
@@ -47,7 +48,7 @@ func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Spr
 	_weapon.centered = false
 	_weapon.region_enabled = true
 	_weapon.region_filter_clip_enabled = true
-	_weapon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_weapon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if _character.get("display") == "smooth" else CanvasItem.TEXTURE_FILTER_NEAREST
 	_weapon.hide()
 	_mouth = mouth
 	if mouth == null:
@@ -57,7 +58,7 @@ func setup(sprite: Node2D, character_path: String, item_path: String, mouth: Spr
 		_hand.use_parent_material = true
 		_hand.region_enabled = true
 		_hand.region_filter_clip_enabled = true
-		_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_hand.texture_filter = _weapon.texture_filter
 		_hand.hide()
 		sprite.add_child(_hand)
 	else:
@@ -72,6 +73,7 @@ func set_item(path: String) -> void:
 	_weapon.hide()
 	_restore()
 	_weapon.texture = null
+	_weapon_cuts.clear()
 	_poses = {}
 	_hold = {}
 	if path.is_empty():
@@ -100,8 +102,10 @@ func set_item(path: String) -> void:
 			texture = ImageTexture.create_from_image(image)
 	if texture == null or texture.get_width() != 4 * int(size) or texture.get_height() != int(size):
 		return
-	_weapon.texture = texture
 	_size = int(size)
+	if _character.get("display") == "smooth":
+		_weapon_cuts = Assets.smooth_frames(texture.get_image(), Vector2i(_size, _size), 4)
+	_weapon.texture = texture if _weapon_cuts.is_empty() else _weapon_cuts[0]
 	_poses = poses
 	var hold: Variant = item.get("hold")
 	if hold is Dictionary:
@@ -155,7 +159,10 @@ func _pair(animation: String) -> Dictionary:
 		var image := Image.new()
 		if bytes.is_empty() or image.load_png_from_buffer(bytes) != OK or image.get_size() != size:
 			return {}
-		pair[part] = ImageTexture.create_from_image(image)
+		if _character.get("display") == "smooth" and _target is Sprite2D:
+			pair[part] = Assets.smooth_frames(image, Vector2i(entry.frameWidth, entry.frameHeight), int(entry.frameCount))
+		else:
+			pair[part] = ImageTexture.create_from_image(image)
 	_sheets[key] = pair
 	return pair
 
@@ -227,6 +234,12 @@ func _process(_delta: float) -> void:
 		var origin := sprite.offset - size * 0.5 if sprite.centered else sprite.offset
 		_place(sprite.animation, sprite.frame, Rect2(origin, size), sprite.flip_h, sprite.flip_v)
 
+func _weapon_pose(cell: int) -> void:
+	if not _weapon_cuts.is_empty():
+		_weapon.texture = _weapon_cuts[cell]
+		cell = 0
+	_weapon.region_rect = Rect2(cell * _size, 0, _size, _size)
+
 ## In the mouth: at the front of the painted picture and under it, pointing ahead. Of the motion that plays unseen only the
 ## swing counts, as its hand turns the weapon from how it is held; that hand's place is one on another picture.
 func _bite(animation: String, frame: int) -> void:
@@ -235,7 +248,7 @@ func _bite(animation: String, frame: int) -> void:
 	if bite.is_empty():
 		return
 	var pose: Dictionary = bite.pose
-	_weapon.region_rect = Rect2(int(pose.cell) * _size, 0, _size, _size)
+	_weapon_pose(int(pose.cell))
 	_weapon.offset = -Vector2(pose.grip[0] + 0.5, pose.grip[1] + 0.5)
 	_weapon.position = _jaw
 	_weapon.rotation = bite.angle
@@ -269,6 +282,8 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 		return
 	var pair := _pair(animation)
 	if _target is Sprite2D:
+		if not pair.is_empty() and pair.body is Array:
+			pair = {"body": pair.body[frame], "hand": pair.hand[frame]} if frame < pair.body.size() else {}
 		if not pair.is_empty() and pair.body.get_size() == _target.texture.get_size():
 			if _target.texture != pair.body:
 				_target.set_meta(&"workbench_original", _target.texture)
@@ -293,7 +308,7 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 		y = rect.size.y - _size - y
 	# The child uses the same local transform as the character canvas item.
 	_weapon.position = (rect.position + Vector2(x + 0.5, y + 0.5)).floor()
-	_weapon.region_rect = Rect2(int(cell) * _size, 0, _size, _size)
+	_weapon_pose(int(cell))
 	_weapon.flip_h = flip_h
 	_weapon.flip_v = flip_v
 	_weapon.self_modulate = _target.self_modulate
@@ -301,7 +316,8 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	_weapon.show()
 	if layer == "front" and not pair.is_empty():
 		_hand.texture = pair.hand
-		_hand.region_rect = Rect2(Vector2(frame * rect.size.x, 0), rect.size)
+		var cell_x := 0.0 if _hand.texture.get_width() == rect.size.x else frame * rect.size.x
+		_hand.region_rect = Rect2(Vector2(cell_x, 0), rect.size)
 		_hand.position = rect.position
 		_hand.flip_h = flip_h
 		_hand.flip_v = flip_v

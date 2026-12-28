@@ -453,6 +453,25 @@ it('prefers the registered base picture to walking when there is no idle motion'
   expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([51, 58])
 })
 
+it('keeps smooth sampling on a mirrored actor and its published picture', () => {
+  const folder = registeredRoomPath(game, 'smooth_knight')
+  mkdirSync(folder)
+  cpSync(join(registeredRoomPath(game, 'knight'), 'idle.png'), join(folder, '기준그림.png'))
+  writeJsonAtomic(join(folder, 'asset.json'), {
+    version: 1, kind: 'character', display: 'smooth', motions: { 기준그림: { frameWidth: 80, frameHeight: 64, frameCount: 1 } }
+  })
+  const room = openRoom(game, legacyRoom)
+  const at = roomCellFoot(room.placement, [7, 5])
+  const map: RoomPlacement = { ...room.placement, actors: [{ asset: 'smooth_knight', at, scale: 1, tag: '', order: 0, facing: 'left' }] }
+  expect(roomSprites(map, {}, room.actors).find(({ kind }) => kind === 'actor')?.prop.display).toBe('smooth')
+  const saved = saveRoom(game, legacyRoom, randomUUID(), room.revision, map, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const scene = makeRoomScene(game, legacyRoom, saved.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const sceneMap = JSON.parse(readFileSync(join(game, scene.scene.path, '../map.json'), 'utf8'))
+  expect(sceneMap.actorAssets.smooth_knight.display).toBe('smooth')
+})
+
 it('uses the imported foot row for actor previews and scenes and lets the room override it', () => {
   const folder = registeredRoomPath(game, 'still_knight')
   mkdirSync(folder)

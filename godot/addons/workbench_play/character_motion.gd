@@ -441,7 +441,12 @@ func _load_sheet(name: String) -> Dictionary:
 		if not (duration is int or duration is float) or duration <= 0:
 			return {}
 		total += float(duration)
-	return {"name": name, "texture": texture, "size": Vector2(width, height), "count": count,
+	var cuts: Array[Texture2D] = []
+	if _asset.get("display") == "smooth":
+		cuts = Assets.smooth_frames(texture.get_image(), Vector2i(width, height), count)
+		if not cuts.is_empty():
+			texture = null
+	return {"name": name, "texture": texture, "cuts": cuts, "size": Vector2(width, height), "count": count,
 		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true),
 		"strides": Stride.strides_of(entry, count), "grounded": Stride.grounded_of(entry, count),
 		"sounds": _sounds_of(entry, count)}
@@ -480,8 +485,9 @@ func _show_frame(frame: int, driven := false) -> void:
 	var flip: bool = _sheet.flip
 	var cut := clampi(frame, 0, _sheet.count - 1)
 	sprite.remove_meta(&"workbench_original")
-	sprite.texture = _sheet.texture
-	if driven:
+	var isolated: bool = not _sheet.cuts.is_empty()
+	sprite.texture = _sheet.cuts[cut] if isolated else _sheet.texture
+	if driven and not isolated:
 		sprite.region_enabled = false
 		sprite.hframes = _sheet.columns
 		sprite.vframes = _sheet.rows
@@ -490,8 +496,9 @@ func _show_frame(frame: int, driven := false) -> void:
 		sprite.hframes = 1
 		sprite.vframes = 1
 		sprite.region_enabled = true
-		var row := floori(cut / float(_sheet.columns))
-		sprite.region_rect = Rect2(Vector2(cut % _sheet.columns, row) * size, size)
+		var cell := 0 if isolated else cut
+		var row := floori(cell / float(_sheet.columns))
+		sprite.region_rect = Rect2(Vector2(cell % _sheet.columns, row) * size, size)
 	sprite.set_meta(&"workbench_motion", _sheet.name)
 	sprite.set_meta(&"workbench_cut", cut)
 	_place(size, flip, _sheet.ground)

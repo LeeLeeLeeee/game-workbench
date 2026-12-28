@@ -55,6 +55,7 @@ function readPortrait(value: unknown, motions: AssetManifest['motions']): Portra
 }
 
 interface LayoutFile {
+  display?: 'smooth'
   portrait?: PortraitInfo
   motions: AssetManifest['motions']
   issue: string | null
@@ -240,7 +241,7 @@ export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile 
     const directions = readDirections(raw.directions)
     const trail = readMovementTrail(raw.trail)
     const portrait = readPortrait(raw.portrait, motions)
-    return { motions, issue: null, ...(portrait && { portrait }), ...(directions ? { directions } : {}),
+    return { motions, issue: null, ...(raw.display === 'smooth' && { display: 'smooth' as const }), ...(portrait && { portrait }), ...(directions ? { directions } : {}),
       ...(trail ? { trail } : raw.trail !== undefined ? { trailIssue: trailToCheck(raw.trail) + ' 읽을 수 없습니다. aixel에서 다시 보낸 뒤 가져오세요.' } : {}),
       ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
   } catch {

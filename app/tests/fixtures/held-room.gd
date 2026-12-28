@@ -56,13 +56,32 @@ func key(code: Key, down: bool) -> void:
 func _run() -> void:
 	root.size = Vector2i(640, 360)
 	root.add_child(drawn)
+	for smooth in [false, true]:
+		await _rooms(smooth)
+	if not failed:
+		print("HELD ROOM OK")
+	quit()
+
+func _rooms(smooth: bool) -> void:
+	const path := "res://assets/characters/hero/asset.json"
+	var asset: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if smooth:
+		asset.display = "smooth"
+		FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(asset))
 	for view: String in ["side", "top"]:
 		var scene: Node2D = load("res://rooms/%s/room.tscn" % view).instantiate()
 		root.add_child(scene)
 		await drawn.ready_to_draw
 		await drawn.ready_to_draw
 		var hero := sprite_of(scene, "hero")
-		var asset: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/hero/asset.json"))
+		if smooth:
+			for picture in [hero, weapon_of(hero)]:
+				check(picture.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, view + " smooth filter")
+				check(picture.texture.get_width() == 16 and picture.texture.get_image().has_mipmaps(), view + " isolated picture")
+			var copy := Sprite2D.new()
+			preload("res://addons/workbench_play/screen_feel.gd").copy_picture(hero, copy)
+			check(copy.texture == hero.texture and copy.texture_filter == hero.texture_filter, view + " smooth ghost and flash")
+			copy.free()
 		check(gap(hero, asset) < 0.01, "%s standing %s" % [view, gap(hero, asset)])
 		check(gap(sprite_of(scene, "guard"), asset) < 0.01, view + " guard")
 		for name: String in ["lost", "plain", "handless"]:
@@ -92,6 +111,3 @@ func _run() -> void:
 		if weapon_of(hero) != null:
 			check(is_equal_approx(weapon_of(hero).self_modulate.a, hero.self_modulate.a), view + " weapon blinks with the body")
 		scene.free()
-	if not failed:
-		print("HELD ROOM OK")
-	quit()
