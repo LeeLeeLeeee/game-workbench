@@ -12,8 +12,8 @@ const SCALES = [1, 2, 4] as const
 interface Note { text: string; bad?: boolean; /** Without the room it can be saved. */ plain?: boolean }
 
 /** Beside the GIF's picture: how large, with the room or not, and saving it. Its range is on the timeline. */
-export function GifPanel({ cast, camera, times, room, targetLeft, hasRoom, onRoom, onClose }: {
-  cast: Cast; camera: Camera; times: Span; room: Backdrop | null; targetLeft: boolean
+export function GifPanel({ cast, camera, times, room, flatShadows, targetLeft, hasRoom, onRoom, onClose }: {
+  cast: Cast; camera: Camera; times: Span; room: Backdrop | null; flatShadows?: boolean; targetLeft: boolean
   hasRoom: boolean; onRoom: (on: boolean) => void; onClose: () => void
 }) {
   const [scale, setScale] = useState<typeof SCALES[number]>(2)
@@ -28,10 +28,10 @@ export function GifPanel({ cast, camera, times, room, targetLeft, hasRoom, onRoo
     setFrames(null)
     // The range is still being pulled.
     const wait = setTimeout(() => {
-      void gifFrames((ctx, time) => drawGif(ctx, cast, time, camera, room, targetLeft), camera, { from, to }, () => gone).then((made) => { if (!gone) setFrames(made) })
+      void gifFrames((ctx, time) => drawGif(ctx, cast, time, camera, room, targetLeft, flatShadows), camera, { from, to }, () => gone).then((made) => { if (!gone) setFrames(made) })
     }, 150)
     return () => { gone = true; clearTimeout(wait) }
-  }, [cast, camera, room, targetLeft, from, to])
+  }, [cast, camera, room, flatShadows, targetLeft, from, to])
 
   // What was said, and a save under way, hold until something is changed: the files being read again changes nothing.
   const shown = useMemo(() => JSON.stringify([cast.skill, cast.fight.scene, cast.target.view.name, cast.fight.states.find(({ targets }) => targets[0]?.status)?.targets[0].status?.look]), [cast])
@@ -48,7 +48,7 @@ export function GifPanel({ cast, camera, times, room, targetLeft, hasRoom, onRoo
     const where = clock < 0 ? '기다리는 동안' : clock >= length ? '동작이 끝난 뒤' : `${cutAt(cast.durations, clock) + 1}번 컷에서`
     const many = `${where} 한 그림의 색이 ${result.colors}개라 저장할 수 없습니다. GIF는 256개까지 담습니다.`
     if (!room) return { bad: true, text: `${many} 겹쳐 보이는 이펙트의 색이 많습니다.` }
-    const plain = await gifFrames((ctx, time) => drawGif(ctx, cast, time, camera, null, targetLeft), camera, times, () => stop.aborted)
+    const plain = await gifFrames((ctx, time) => drawGif(ctx, cast, time, camera, null, targetLeft, flatShadows), camera, times, () => stop.aborted)
     if (plain && (await encodeAway(camera, plain, 1, stop))?.ok) return { bad: true, plain: true, text: `${many} 방 배경의 색이 많기 때문입니다. 배경을 빼면 저장할 수 있습니다.` }
     return { bad: true, text: `${many} 배경을 빼도 색이 넘칩니다. 겹쳐 보이는 이펙트의 색이 많습니다.` }
   }

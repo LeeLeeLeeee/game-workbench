@@ -277,7 +277,7 @@ export function SkillStage(props: SkillStageProps) {
       ctx.canvas.height = round(size.height * dpr)
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft))
+    if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft, room?.flatShadows))
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
       if (lane && scene) drawLane(ctx, scene, lane, { map: mapBitmap, prop: propBitmap }, camera)
@@ -826,7 +826,7 @@ export function SkillStage(props: SkillStageProps) {
           : gif || mode?.kind === 'layers' && status ? null : <>{lane && scene && <LaneHandles lane={lane} scene={scene} at={(x) => X(x - scene.attackerX)} floor={floor} zoom={zoom} tall={art?.tall ?? 40} pull={pullScene}
             onAttacker={(node) => press({ kind: 'lane', what: 'skill' }, '스킬 고르기', node)} onProp={(node) => press({ kind: 'lane', what: 'prop' }, '소품 고르기', node)} onWall={(node) => press({ kind: 'lane', what: 'wall' }, '벽', node)} />}{targetLayer}{!lane && coverLayer()}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
       </div>
-      {gif && cast ? <GifPanel cast={cast} camera={gif.camera} times={gif.times} room={gif.room} targetLeft={props.facesLeft} hasRoom={room !== null}
+      {gif && cast ? <GifPanel cast={cast} camera={gif.camera} times={gif.times} room={gif.room} flatShadows={room?.flatShadows} targetLeft={props.facesLeft} hasRoom={room !== null}
         onRoom={(on) => setMode((was) => was?.kind === 'gif' ? { ...was, room: on } : was)} onClose={() => setMode(null)} /> : <>
       <div className="ss-name">
         <button type="button" className="ss-motion" aria-label={lane ? `스킬 ${now.name}` : `동작 ${now.motion}`} title={lane ? '스킬 고르기' : now.motion} disabled={locked !== null && !lane} onClick={(event) => press(lane ? { kind: 'lane', what: 'skill' } : { kind: 'motion' }, lane ? '스킬 고르기' : '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>

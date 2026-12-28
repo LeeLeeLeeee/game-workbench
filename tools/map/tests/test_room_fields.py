@@ -58,6 +58,23 @@ def test_drawing_a_room_again_keeps_its_fields(map_dir):
     assert not [key for key in output if fields.get(key) == "editor"]
 
 
+@pytest.mark.parametrize("view", ["top-down", "quarter"])
+def test_only_a_new_top_down_room_starts_with_flat_shadows(map_dir, view):
+    settings(map_dir, {**SETTINGS, "view": view})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    assert read(map_dir / "map.json").get("flatShadows") is (True if view == "top-down" else None)
+    # Drawing again leaves an older room without it, and one where it was turned off, as they are.
+    for value in (None, False):
+        placement = {key: entry for key, entry in read(path).items() if key != "flatShadows"}
+        status.write_json_atomic(path, placement if value is None else {**placement, "flatShadows": value})
+        decide(map_dir, "redo")
+        status.prepare(map_dir)
+        assert map_tool.run(map_dir, no_props=True) == 0
+        assert read(path).get("flatShadows") is value and read(map_dir / "map.json").get("flatShadows") is value
+
+
 @pytest.mark.parametrize("value, ok", [
     ({"sound": "rain", "volume": 0}, True), ({"sound": "rain", "volume": 100}, True), ("rain", False), (None, False), ({"sound": "rain"}, False),
     ({"sound": "../x", "volume": 30}, False), ({"sound": "rain", "volume": 101}, False), ({"sound": "rain", "volume": True}, False)])

@@ -2241,6 +2241,51 @@ it.each(['keep', 'delete', 'partial'] as const)('asks once for removed attack di
   }
 })
 
+it('deletes only the directions named in the row, with those kept earlier when their base picture goes', () => {
+  const ids = new Map<string, string>()
+  const send = (exportVersion: number, names: string[]) => {
+    const motions = { ...layout.motions } as Record<string, unknown>
+    const refs = { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] } } as Record<string, unknown>
+    const entries: Record<string, Buffer | string> = {}
+    const drawn = ['s', 'e', 'n', 'w']
+    for (const dir of drawn.slice(1)) entries['기준그림-' + dir + '.png'] = readFileSync(join(bundle, png))
+    for (const name of names) {
+      const [, of, dir] = /^(.*)-([enw])$/.exec(name) ?? []
+      if (!ids.has(name)) ids.set(name, randomUUID())
+      motions[name] = { frameWidth: 2, frameHeight: 2, frameCount: 1, durations: [75], ...(of && { of, dir }) }
+      refs[name] = { motionId: ids.get(name), cutIds: ['hit'] }
+      entries[name + '.png'] = flatPicture(2, 2, 90)
+    }
+    writeManifest({ version: 2, exportVersion, motions: refs })
+    addBundleFiles({ ...entries, 'asset.json': JSON.stringify({ ...layout, motions, directions: { set: 'top-down', base: 's', drawn, flip: {} } }) })
+  }
+  const file = join(game, destination, 'asset.json')
+  const left = () => Object.keys(JSON.parse(readFileSync(file, 'utf8')).motions).filter(name => !name.startsWith('기준그림')).sort()
+  const answer = (pick: 'keep' | 'delete') => {
+    const plan = planAixelImport(bundle, game)
+    expect(apply(plan, Object.fromEntries(plan.choices.map(({ id }) => [id, { kind: 'removed-motion', pick }]))).status).toBe('updated')
+    return plan.choices
+  }
+  const others = ['attack-new', 'attack2', 'attack2-n']
+  send(1, ['attack', 'attack-e', 'attack-n', 'attack-w', ...others, 'fall'])
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), reactions: { hit: 'attack' } }))
+  send(2, ['attack', 'attack-e', 'attack-w', ...others])
+  const [north, fall] = answer('keep')
+  expect(north).toMatchObject({ gameName: 'attack', directions: [{ dir: 'n' }], uses: [{ label: '반응 · hit' }] })
+  // One picture for every direction: there is no direction to name.
+  expect(fall).toMatchObject({ gameName: 'fall' })
+  expect(fall).not.toHaveProperty('directions')
+  send(3, ['attack', 'attack-e', ...others])
+  expect(answer('delete')).toMatchObject([{ gameName: 'attack', directions: [{ dir: 'w' }] }])
+  expect(left()).toEqual(['attack', 'attack-e', 'attack-n', ...others, 'fall'])
+  send(4, others)
+  const [last, ...more] = answer('delete')
+  expect(more).toEqual([])
+  expect(last.kind === 'removed-motion' && last.directions?.map(({ dir }) => dir).sort()).toEqual(['e', 'n', 's'])
+  expect(left()).toEqual([...others, 'fall'])
+})
+
 it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists the skill that uses it', pick => {
   writeMotionEdition(1, 'attack', 4)
   importAixelBundle(bundle, game)

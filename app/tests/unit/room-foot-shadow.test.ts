@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { scaleRoomSprite } from '../../src/shared/maker/roomLight'
-import { actorShadowWidth, roomFootShadow, standingShadow } from '../../src/shared/maker/roomFootShadow'
+import { actorShadowWidth, flattensShadows, roomFootShadow, standingShadow } from '../../src/shared/maker/roomFootShadow'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomSprites, type RoomSnapshot } from '../../src/shared/maker/room'
 
@@ -76,6 +76,19 @@ it.each(['top-down', 'quarter', 'side'] as const)('only flattens smooth top-down
   hero.display = undefined
   expect(shade('actor')).toEqual(dot)
   expect(shade('prop')).toEqual(prop)
+})
+
+it('asks for the flat shadow add-on only where a smooth character casts one', () => {
+  const { map, room: { actors } } = sample('top-down')
+  expect(flattensShadows(map, actors)).toBe(false)
+  actors.hero.display = 'smooth'
+  expect(flattensShadows(map, actors)).toBe(true)
+  expect(flattensShadows({ ...map, view: 'quarter' }, actors)).toBe(false)
+  expect(flattensShadows({ ...map, footShadows: false }, actors)).toBe(false)
+  expect(flattensShadows({ ...map, flatShadows: undefined }, actors)).toBe(false)
+  expect(flattensShadows({ ...map, actors: [{ ...map.actors[0], noFootShadow: true }] }, actors)).toBe(false)
+  actors.hero.skipShadow = true
+  expect(flattensShadows(map, actors)).toBe(false)
 })
 
 it('includes separated paws on both sides of a quadruped', () => {

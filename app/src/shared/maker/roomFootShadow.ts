@@ -135,6 +135,11 @@ export function flatShadowHeight(rx: number, ry: number) {
   return Math.min(ry, Math.max(1, Math.floor(rx * 0.4)))
 }
 
+/** Whether the flat option changes anything here: pixel art keeps its shadow, and needs no newer add-on for it. */
+export const flattensShadows = (map: Pick<RoomPlacement, 'view' | 'footShadows' | 'flatShadows' | 'actors'>, actors: RoomSnapshot['actors']): boolean =>
+  map.view === 'top-down' && !!map.footShadows && !!map.flatShadows &&
+  map.actors.some(({ asset, noFootShadow }) => !noFootShadow && actors[asset]?.display === 'smooth' && !actors[asset].skipShadow)
+
 export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'actors' | 'props'>,
   { kind, index, at, screenAt, scale }: ReturnType<typeof roomSprites>[number], ground: RoomImage) {
   if (kind !== 'actor' && kind !== 'prop') return null

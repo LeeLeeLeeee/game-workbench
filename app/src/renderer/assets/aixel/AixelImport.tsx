@@ -896,7 +896,7 @@ function AskRows({ plan, choices, answers, onAnswer }: {
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
         <b>{choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
-        <span>{missing && <strong>{missing} · </strong>}{text}{uses && ` · ${uses}`}
+        <span>{missing && <strong>{missing} · </strong>}{text}{uses && ` · 게임에서는 ${uses}에 씁니다`}
           {offWhy && <span className="ai-warn ai-block">게임 쪽 유지 불가 · {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
@@ -1313,7 +1313,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       const kept = carryAnswers(before.plan, next, before.answers)
       for (const choice of next.choices) {
         if (choice.kind === 'item-made-for') kept[choice.id] ??= { kind: 'item-made-for', pick: 'keep-game' }
-        if (choice.kind === 'removed-motion' && choice.directions) kept[choice.id] ??= { kind: 'removed-motion', pick: 'keep' }
+        if (choice.kind === 'removed-motion') kept[choice.id] ??= { kind: 'removed-motion', pick: 'keep' }
       }
       setStrikes({})
       setAnswers(kept)

@@ -430,20 +430,28 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     let pinned: ReturnType<typeof pinnedRoomPictures> | undefined
     const base = readDirections(current?.directions)?.base
     const removed = new Map<string, Extract<AixelImportChoice, { kind: 'removed-motion' }>>()
+    const parentOf = (name: string) => {
+      const motion = current?.motions[name]
+      return typeof motion?.of === 'string' && isDirectionId(motion.dir) ? motion.of : name
+    }
+    const drawnAround = new Set(Object.keys(current?.motions ?? {}).filter(name => parentOf(name) !== name).map(parentOf))
+    // Motions this bundle leaves out for the first time. Those kept from an earlier one are not asked about again.
+    const leaving = new Set([...oldMotions].filter(([, id]) => !rejoin.retained.has(id) && !motions.some(pair => pair.motionId === id)).map(([name]) => name))
     for (const [name, id] of oldMotions) {
       if (motions.some(pair => pair.motionId === id)) continue
       const count = frameCount(current?.motions[name])
       file(name + '.png', name + '.png', name, count, null)
       motions.push({ motionId: id, state: 'removed', gameName: name, bundleName: null, gameFrames: count, bundleFrames: null, frameMap: null,
         ...(isModel(current?.motions[name]) && { gameModel: true }) })
-      if (rejoin.retained.has(id)) continue
       const local = current?.motions[name]
-      const parent = typeof local?.of === 'string' && isDirectionId(local.dir) ? local.of : name
-      const facing = isDirectionId(local?.dir) ? local.dir : base
+      const parent = parentOf(name)
+      // A direction kept earlier has no motion to belong to once its base picture goes, so it goes or stays with it.
+      if (!leaving.has(name) && !leaving.has(parent)) continue
+      const facing = isDirectionId(local?.dir) ? local.dir : drawnAround.has(name) ? base : undefined
       const uses = skills.filter(skill => skill.motion === parent || skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
       if (isRecord(current?.reactions)) {
         for (const [key, motion] of Object.entries(current.reactions)) {
-          if (motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })
+          if (motion === parent || motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })
         }
       }
       pinned ??= pinnedRoomPictures(game, gameAsset, read)
