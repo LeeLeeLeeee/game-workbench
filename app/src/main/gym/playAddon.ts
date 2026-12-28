@@ -236,6 +236,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const state: PlayAddonState = {
     goalTime: addonApi(loader, 'ROOM_GOAL_API') >= 3,
     task: addonApi(loader, 'TASK_API') >= 1,
+    waves: addonApi(loader, 'TASK_API') >= 2,
     actionEffect: addonApi(loader, 'ACTION_EFFECT_API') >= 1,
     threadSound: addonApi(loader, 'ROOM_SOUND_API') >= 2,
     stitch: addonApi(loader, 'STITCH_API') >= 1,

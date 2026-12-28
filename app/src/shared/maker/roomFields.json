@@ -24,6 +24,7 @@
   "effects": "game",
   "goal": "game",
   "task": "game",
+  "waveWaitMs": "game",
   "exits": "game",
   "pictures": "game",
   "rest": "game",

@@ -622,6 +622,8 @@ func _ready() -> void:
 			player_top = (CharacterShadow.image_of(player_picture).get_used_rect().position.y + player_picture.offset.y) * player_picture.scale.y
 			player_room_feet = actor.room_feet
 			player_settings = character_settings.get(mark.asset, {})
+	if data.has("waveWaitMs"):
+		spawns.group_waves(data.waveWaitMs)
 	var stitch: Dictionary = player_settings.get("footpath", {}).get("stitch", {})
 	if stitch.get("enabled", false):
 		var guide := preload("stitch.gd").new()

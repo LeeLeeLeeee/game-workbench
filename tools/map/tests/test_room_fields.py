@@ -12,6 +12,7 @@ KEPT = {
     "effects": [{"asset": "rain", "at": [40, 40], "order": 3, "front": False, "when": "near", "radius": 32, "repeat": True}],
     "items": [{"asset": "key", "at": [40, 40], "order": 2, "pickup": False, "still": True}],
     "task": {"seconds": 45, "fell": 40, "end": "win"},
+    "waveWaitMs": [500, 300],
     "goal": {"item": "key", "count": 3, "area": [1, 1, 2, 2], "prop": 4, "sound": "tick", "collectedSound": {"sound": "all-in", "volume": 70}}, "exits": [{"id": "west", "cell": [0, 5]}],
     "rest": [30, 40], "passEdits": [{"x": 2, "y": 2, "pass": "block"}], "seed": 7, "music": {"sound": "song", "volume": 40},
     "ambience": {"sound": "rain", "volume": 30}, "pickupSound": {"sound": "coin", "volume": 80}, "brightness": 40, "backdrop": "#102030",

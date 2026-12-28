@@ -160,7 +160,14 @@ export const canEndGame = (tag: string): boolean => tag === 'enemy' || tag === '
 export const actorEndsGame = ({ tag, end }: { tag: string; end?: true }): boolean => !!end && canEndGame(tag)
 /** Characters that come in one after another, the same one named as often as it comes. */
 export interface RoomTask { fell?: number; seconds?: number; end: 'win' | 'lose' }
-export interface MapSpawn { list: string[]; gapMs: number; nextWhenLeft?: number }
+export interface MapSpawn {
+  list: string[]
+  gapMs: number
+  nextWhenLeft?: number
+  /** One-based, parallel to list. Keep the independent line only if editing the grid changes it. */
+  waveNos?: number[]
+  beforeWaves?: { list: string[]; nextWhenLeft?: number }
+}
 export const MAX_SPAWNS = 30
 export const SPAWN_GAP = { min: 500, max: 8000, step: 500 } as const
 export interface TalkAfter {
@@ -243,6 +250,7 @@ export interface MapV2 extends MapLayout {
   items?: { asset: string; at: Point; order: number; role?: 'key'; pickup?: false; still?: true }[]
   goal?: RoomGoal
   task?: RoomTask
+  waveWaitMs?: number[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
@@ -529,9 +537,14 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
     (value.light === undefined || value.light === 'on' || value.light === 'off') &&
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
-  const spawnList = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
-    integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0 &&
+  const spawnBase = (value: unknown) => isRecord(value) && Array.isArray(value.list) && value.list.length >= 1 && value.list.length <= MAX_SPAWNS && value.list.every(name) &&
     (value.nextWhenLeft === undefined || (integer(value.nextWhenLeft) && value.nextWhenLeft >= 0))
+  const spawnList = (value: unknown) => isRecord(value) && spawnBase(value) &&
+    integer(value.gapMs) && value.gapMs >= SPAWN_GAP.min && value.gapMs <= SPAWN_GAP.max && value.gapMs % SPAWN_GAP.step === 0 &&
+    (value.beforeWaves === undefined || spawnBase(value.beforeWaves)) &&
+    (value.waveNos === undefined || (Array.isArray(value.waveNos) && value.waveNos.every(integer)))
+  if (v.waveWaitMs !== undefined && (!Array.isArray(v.waveWaitMs) || !v.waveWaitMs.length ||
+    !v.waveWaitMs.every(ms => integer(ms) && ms >= 0))) return false
   const motion = (value: unknown) => value === undefined || (typeof value === 'string' && !!value.trim())
   const after = (value: unknown) => isRecord(value) && motion(value.speakerIdle) &&
     (value.hero === undefined || (isRecord(value.hero) && name(value.hero.asset) && motion(value.hero.idle) && motion(value.hero.move)))

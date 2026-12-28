@@ -1,0 +1,45 @@
+.room-stage-column:has(.room-wave-grid) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(57%, 730px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.room-stage-column:has(.room-wave-grid) .room-under { display: contents; }
+.room-stage-column:has(.room-wave-grid) .room-stage-shell { grid-column: 1; grid-row: 2; }
+.room-under:has(.room-wave-grid) > .room-dock { grid-column: 2; grid-row: 1 / 4; height: auto; overflow: auto; border-left: 1px solid var(--graphite); }
+.room-under:has(.room-wave-grid) > .room-hints { grid-column: 1; grid-row: 3; height: auto; max-height: 140px; }
+.room-wave-title { display: flex; align-items: center; gap: 14px; padding: 16px; font-size: 13px; }
+.room-wave-title b, .room-wave-grid b { padding: 6px 10px; background: #18352b; color: #78efae; border-radius: 6px; }
+.room-wave-pin { position: absolute; width: 48px; height: 48px; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid #145c39; box-shadow: 0 0 0 1px white; }
+.room-wave-pin b { position: absolute; left: -6px; top: -6px; text-align: center; width: 22px; line-height: 22px; border-radius: 50%; color: white; background: #145c39; }
+.room-wave-pin[data-off=true] { border-color: #53595e; border-style: dashed; background: #b9bdc4bb; }
+.room-wave-pin[data-off=true] b { background: #53595e; }
+.room-wave-grid { margin: 0; padding: 0 6px; border: 0; color: var(--white); font-size: 12px; min-width: 0; }
+.room-wave-grid :is(button, select, input) { color: inherit; background: var(--graphite); border: 1px solid var(--iron); border-radius: 6px; padding: 6px 9px; font: inherit; cursor: pointer; }
+.room-wave-grid :is(button, select):hover { background: var(--iron); }
+.room-wave-grid button:disabled { opacity: .45; }
+.room-wave-grid button[aria-pressed=true], .room-wave-grid select { color: var(--room-accent); background: #18352b; }
+.room-wave-grid :is(nav, div) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.room-wave-grid select, .room-wave-grid small { margin-left: auto; }
+.room-wave-grid small, .room-wave-grid p { font: inherit; font-weight: 400; color: var(--fog); }
+.room-wave-grid nav { border-bottom: 1px solid var(--graphite); font-weight: 600; gap: 22px; }
+.room-wave-grid nav button, .room-wave-grid table button { background: transparent; border: none; padding: 0; }
+.room-wave-grid nav strong { padding: 12px 0; color: var(--room-accent); border-bottom: 2px solid; }
+.room-wave-grid input { width: 57px; box-sizing: border-box; text-align: center; padding: 5px 2px; cursor: text; }
+.room-wave-grid section { overflow: auto; max-height: 45vh; margin-bottom: 12px; border: 1px solid var(--iron); border-radius: 8px; }
+.room-wave-grid table { width: 100%; border-spacing: 0; white-space: nowrap; }
+.room-wave-grid :is(td, th) { padding: 0; height: 52px; min-width: 65px; background: #101013; text-align: center; border: 1px solid transparent; border-right-color: var(--graphite); border-bottom-color: var(--graphite); }
+.room-wave-grid tr > th:first-child { position: sticky; left: 0; z-index: 1; min-width: 112px; text-align: left; padding: 0 12px; background: #17171a; }
+.room-wave-grid :is(thead, tfoot) { position: sticky; z-index: 2; top: 0; bottom: 0; }
+.room-wave-grid :is(thead, tfoot) :is(td, th) { background: #19191c; }
+.room-wave-grid thead small { display: block; margin-top: 4px; }
+.room-wave-grid tbody small { float: right; }
+.room-wave-grid b { padding: 4px 7px; border-radius: 50%; margin-right: 8px; }
+.room-wave-grid table button { display: grid; place-content: center; width: 100%; height: 100%; }
+.room-wave-grid table button > span:not(.room-thumb) { color: var(--fog); border: 1px dashed var(--iron); font-size: 16px; border-radius: 6px; width: 28px; line-height: 28px; }
+.room-wave-grid table [data-current=true] { background: #13261d; border-inline-color: var(--room-accent); color: var(--room-accent); }
+.room-wave-grid thead [data-current=true] { border-top-color: var(--room-accent); }
+.room-wave-grid tfoot [data-current=true] { border-bottom-color: var(--room-accent); }
+.room-wave-grid table .room-thumb { background: transparent; }
+.room-wave-grid table button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--room-accent); background: #24563d; }
+.room-wave-grid select { max-width: 50%; }
+.room-under:has(.room-wave-grid) .room-hints > p { display: none; }

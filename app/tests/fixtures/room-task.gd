@@ -188,6 +188,61 @@ func _run() -> void:
 	await _frames(115)
 	_check(fight.enemies.size() == 6, "spots without the number keep their own time: %d" % fight.enemies.size())
 
+	await _open("groups")
+	paused = true
+	await _frames(18)
+	_check(scene.spawns.left() == 5, "pause stops the first wave")
+	paused = false
+	scene.talk._start()
+	await _frames(18)
+	_check(paused and scene.spawns.left() == 5, "a conversation also stops the wave clock")
+	scene.talk._advance_line()
+	scene.talk._read_keys()
+	await _frames(14)
+	_check(not paused and fight.enemies.size() == 2, "first two arrive together after the conversation")
+	_throw(fight.enemies[0], Vector2(40, 0), 500)
+	fight.enemies[1].node.position = Vector2(184, 72)
+	await _frames(22)
+	_check(links.task_felled.size() == 1 and scene.spawns.left() == 3, "drowning counts once, a live flying enemy keeps the wave waiting")
+	_kill(fight.enemies[0])
+	await _frames(10)
+	_check(scene.spawns.left() == 3, "the break starts only once the count falls")
+	await _frames(12)
+	_check(fight.enemies.size() == 1 and scene.spawns.left() == 2, "only the first spot joins wave two")
+	_kill(fight.enemies[0])
+	await _frames(15)
+	for enemy in fight.enemies.duplicate():
+		_kill(enemy)
+	await _frames(3)
+	_check(scene.ending.won and links.task_felled.size() == 5, "the last two fall in one frame")
+	scene.life.start_over()
+	await _frames(18)
+	_use(current_scene)
+	_check(not links.task_done and scene.spawns.left() == 3 and fight.enemies.size() == 2, "start over repeats the first wave")
+	await _open("oneLeft")
+	await _frames(30)
+	_check(fight.enemies.size() == 2, "two enemies block the next wave")
+	_kill(fight.enemies[0])
+	await _frames(16)
+	_check(fight.enemies.size() == 2 and scene.spawns.left() == 2, "one left allows wave two")
+	for enemy in fight.enemies.duplicate():
+		_kill(enemy)
+	await _frames(16)
+	_check(fight.enemies.size() == 2 and scene.spawns.left() == 0, "two deaths together trigger just one wave")
+	await _open("short")
+	links.task_left = STEP
+	await _frames(25)
+	_check(scene.ending.won and fight.enemies.is_empty(), "surviving wins before the first wave")
+	await _open("through")
+	links._run.hasRest = true
+	links.task_left = STEP
+	await _frames(25)
+	_check(links.task_done and scene.spawns.left() == 0 and fight.enemies.is_empty(), "holding out opens the door and cancels all waves")
+	set_meta(links.ARRIVAL, {"path": scene.scene_file_path, links.RUN: links._run})
+	await _open("through")
+	await _frames(25)
+	_check(links.task_done and scene.spawns.left() == 0 and fight.enemies.is_empty(), "returning to a cleared room keeps its waves gone")
+
 	# With a campfire in the game.
 	await _open("camp")
 	links._run.hasRest = true

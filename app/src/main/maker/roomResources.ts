@@ -100,7 +100,7 @@ export function visibleBounds({ width, data }: PNG) {
     left = Math.min(left, x)
     right = Math.max(right, x + 1)
   }
-  return top === -1 ? null : { left, right, height: bottom - top + 1 }
+  return top === -1 ? null : { top, left, right, height: bottom - top + 1 }
 }
 
 /** Cuts every tile, lower tile and variant out of the motion/ strips. Cut k is the k-th band from the top. */

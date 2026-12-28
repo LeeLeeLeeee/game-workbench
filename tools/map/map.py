@@ -1330,6 +1330,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 output["effects"] = layout["effects"]
             if "goal" in layout:
                 output["goal"] = layout["goal"]
+            if "waveWaitMs" in layout:
+                output["waveWaitMs"] = layout["waveWaitMs"]
             if "task" in layout:
                 output["task"] = layout["task"]
             picture_outputs, pictures = [], []

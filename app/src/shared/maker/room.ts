@@ -56,7 +56,7 @@ export interface RoomActorImage extends RoomItemImage {
   gameScale?: number
   /** The hands the game puts on this body when it is an enemy or boss. */
   parts?: CharacterPart[]
-  visibleBounds: { left: number; right: number; height: number } | null
+  visibleBounds: { top?: number; left: number; right: number; height: number } | null
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export interface RoomPictureImage { image: RoomImage; hash: string; copiedAt?: number; chooseBackground?: boolean }
@@ -312,6 +312,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.items?.length) layout.push({ items: map.items })
   if (map.goal) layout.push({ goal: map.goal })
   if (map.task) layout.push({ task: map.task })
+  if (map.waveWaitMs) layout.push({ waveWaitMs: map.waveWaitMs })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
   if (map.version === 3) {
     layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
@@ -339,7 +340,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, task, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, task, waveWaitMs, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), footShadows: true, shadowLift: true, ...(source.view === 'top-down' && { flatShadows: true }),
     ...(source.view === 'quarter' && { lowFrontWalls: true, brightOutside: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),

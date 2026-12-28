@@ -1,3 +1,4 @@
+import { validWaves, startWaves } from './waveEdit'
 import { useState } from 'react'
 import { actorEndsGame, canEndGame, type RoomTask } from '../../../shared/maker/map'
 import type { RoomPlacement } from '../../../shared/maker/room'
@@ -8,9 +9,15 @@ export function taskTitle(task?: RoomTask): string {
 }
 
 function totalEnemies(map: RoomPlacement, seconds = Infinity): number {
+  let elapsed = 0
+  const times = seconds !== Infinity && validWaves(map) ? map.waveWaitMs?.map((ms, i) => {
+    if (map.actors.some(a => a.spawn?.waveNos?.includes(i + 1))) elapsed += ms
+    return elapsed
+  }) : undefined
   return map.actors.reduce((sum, { tag, spawn }) => {
     if (tag !== 'spawn' || !spawn) return sum + Number(canEndGame(tag))
     if (seconds === Infinity) return sum + spawn.list.length
+    if (times && spawn.waveNos) return sum + spawn.waveNos.filter(n => times[n - 1] <= seconds * 1000).length
     return sum + spawn.list.filter((_, index) => 800 + index * spawn.gapMs <= seconds * 1000).length
   }, 0)
 }
@@ -66,11 +73,14 @@ function Count({ label, value, min = 1, max, change, ready }: {
     }} />
 }
 
-function Waves({ map, update }: { map: RoomPlacement; update: (room: RoomPlacement) => void }) {
+function Waves({ map, update, open }: { open: () => void; map: RoomPlacement; update: (room: RoomPlacement) => void }) {
   const spots = map.actors.filter(a => a.tag === 'spawn' && a.spawn)
   const [selection, select] = useState<number[]>([])
   const [pending, setPending] = useState(false)
   if (!spots.length) return <div><strong>다음 무리</strong>「놓기」에서 적이 차례로 나올 곳을 먼저 정하세요.</div>
+  if (validWaves(map)) return <div><strong>다음 무리</strong><button type="button" onClick={open}>무리 {map.waveWaitMs?.length}개 편집</button></div>
+  const group = <button type="button" onClick={() => { update(startWaves(map)); open() }}>무리로 나누기</button>
+  if (map.waveWaitMs) return <div><strong>다음 무리</strong>등장 위치가 바뀌었어요. 현재 줄로 다시 나눠 주세요.{group}</div>
   const selected = spots.filter(a => selection.includes(a.order))
   const targets = selected.length ? selected : spots
   const values = new Set(targets.map(a => a.spawn?.nextWhenLeft))
@@ -107,10 +117,12 @@ function Waves({ map, update }: { map: RoomPlacement; update: (room: RoomPlaceme
     </span>
     {pending || left !== undefined ? <><Count label="남은 적 수" min={0} max={MAX_ENEMIES} value={left} change={apply} />마리 이하일 때</>
       : values.size > 1 && '위치마다 다름'}
+    {group}
   </div>
 }
 
-export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDoor }: {
+export function RoomTaskDock({ openWaves, map, exitNames, disabled, update, arrival, warnDoor }: {
+  openWaves: () => void
   map: RoomPlacement; exitNames: string[]; disabled: boolean; update: (room: RoomPlacement) => void; arrival: () => void; warnDoor: () => void
 }) {
   const { task, exits } = map
@@ -167,7 +179,7 @@ export function RoomTaskDock({ map, exitNames, disabled, update, arrival, warnDo
         </select>
         {doors.length > 1 && `${doors.length}곳 · 출입구에서 변경`}
       </div>
-      <Waves map={map} update={update} />
+      <Waves open={openWaves} map={map} update={update} />
     </fieldset>
   </div>
 }

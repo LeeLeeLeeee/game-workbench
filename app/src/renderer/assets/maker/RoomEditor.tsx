@@ -71,6 +71,8 @@ import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, side
 import { added, flatProp, flatRectangle, threatenedItems, timedAreas, timedLabel, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
+import { RoomWaveGrid } from './RoomWaveGrid'
+import { validWaves, waveSpots } from './waveEdit'
 import { RoomTaskDock, taskTitle, TaskPreview } from './RoomTask'
 import { ArrivalFields, ArrivalHero, effectPicks, soundPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
 import { ColorInput } from '../../ui/ColorInput'
@@ -125,7 +127,7 @@ function placementBox(sprite: ReturnType<typeof roomSprites>[number], layers?: R
 }
 
 /** Moves the names over the characters apart: up from the character, past other names and past the other characters' pictures. */
-function spaceActorLabels(overlay: HTMLDivElement) {
+function spaceActorLabels(overlay: HTMLDivElement, fitWidth: boolean) {
   const labels = [...overlay.querySelectorAll<HTMLElement>('[data-actor-label]')]
   for (const label of labels) label.style.translate = ''
   const bounds = overlay.getBoundingClientRect()
@@ -155,7 +157,8 @@ function spaceActorLabels(overlay: HTMLDivElement) {
     const top = past !== null && start - past <= 3 * (rect.height + gap) ? past
       : free(entry, start, -1, placed) ?? free(entry, start, 1, placed) ?? start
     placed.push({ left: rect.left, right: rect.right, top, bottom: top + rect.height })
-    if (top !== rect.top) label.style.translate = `0 ${top - rect.top}px`
+    const shift = fitWidth ? Math.max(bounds.left - rect.left, Math.min(0, bounds.right - rect.right)) : 0
+    if (shift || top !== rect.top) label.style.translate = `${shift}px ${top - rect.top}px`
   }
 }
 
@@ -659,6 +662,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [marquee, setMarquee] = useState<{ pointer: number; from: Point; to: Point } | null>(null)
   /** What is chosen of a goal that cannot be saved yet: it needs an item and a place. */
   const [goalDraft, setGoalDraft] = useState<Partial<RoomGoal> | null>(null)
+  const [wave, setWave] = useState<number | null>(null)
   const [goalMode, setGoalMode] = useState<'arrival' | 'task'>()
   const taskMode = tool === 'goal' && (goalMode ?? (map.goal && !map.task ? 'arrival' : 'task')) === 'task'
   const warnedTaskDoor = useRef(false)
@@ -899,6 +903,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsTimedPropsAddon ? ['timedProps' as const] : []),
     ...(needsPropLightAddon ? ['propLight' as const] : []),
     ...(needsRoomEffectsAddon ? ['roomEffects' as const] : []),
+    ...(map.waveWaitMs && missingLoaderFeature('waves') ? ['waves' as const] : []),
     ...((map.task || map.actors.some(a => a.spawn?.nextWhenLeft !== undefined)) && missingLoaderFeature('task') ? ['task' as const] : []),
     ...(map.goal?.showMs && missingLoaderFeature('goalTime') ? ['goalTime' as const] : []),
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
@@ -1947,6 +1952,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return !!(active || picture || drag || detail || pulling || edgePull || shortPictures?.map === map)
   }
   function chooseTool(next: RoomTool) {
+    setWave(null)
     setMeasuring(undefined)
     cancelPointerEdit()
     setSelectedCell(null)
@@ -2346,8 +2352,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
   const draggedPickup = draggedItem?.kind === 'item' ? transient.items?.[draggedItem.index] : undefined
   const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? draggedPickup?.at ?? pictureMove?.at
-  const visual = useMemo(() => transient === map ? stageMap : r ? turnView(transient)
+  const baseVisual = useMemo(() => transient === map ? stageMap : r ? turnView(transient)
     : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient, [transient, map, stageMap, flatView, r, turnView])
+  const activeWave = taskMode && wave && validWaves(map) ? Math.min(wave, map.waveWaitMs!.length) : null
+  const visual = useMemo(() => !activeWave ? baseVisual : { ...baseVisual, actors: baseVisual.actors.map(actor => {
+    const asset = actor.spawn?.list[actor.spawn.waveNos?.indexOf(activeWave) ?? -1]
+    return asset ? { ...actor, asset } : actor
+  }) }, [activeWave, baseVisual])
   const goal = map.goal ?? goalDraft ?? undefined
   const arrival = tool === 'goal' && !taskMode ? goal : tool === 'exit' ? exit?.arrival : undefined
   const goalProp = goalPropIndex(map.props, arrival?.prop)
@@ -2946,7 +2957,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       foot: stageBox(sprite.screenAt[0], sprite.screenAt[1], 0, 0), size: roomActorHeight(initial, actor.asset, actor.scale) }]
   }).sort((a, b) => a.sprite.index - b.sprite.index) : []
   useLayoutEffect(() => {
-    if (marksShown && actorOverlays.current) spaceActorLabels(actorOverlays.current)
+    if (marksShown && actorOverlays.current) spaceActorLabels(actorOverlays.current, !!activeWave)
   }, [marksShown, actorLayerVisible, nameTags, displayed, visual, stageView, zoom, initial])
   // Keep the existing character/exit labels in place. Measure them after spaceActorLabels.
   useLayoutEffect(() => {
@@ -3583,6 +3594,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }) })
             }} />} />
         })()}
+        {activeWave && <div className="room-wave-title"><b>무리 {activeWave}</b>
+          등장 위치 {waveSpots(map).length}곳 중 {waveSpots(map).filter(a => a.spawn.waveNos?.includes(activeWave)).length}곳</div>}
         <div className="room-stage-shell">
           {!aligning && checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
             <Button aria-pressed={showLedges} onClick={() => setShowLedges(!showLedges)}>
@@ -3874,6 +3887,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               return box && visibleBox(box) && <span key={`spawn:${sprite.index}`} className="room-holder" data-over={joining === sprite.index || undefined}
                 style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
                 {joining === sprite.index ? <span className="room-holder-note">차례에 넣기</span>
+                  : line && activeWave ? <span className="room-wave-pin" data-off={!line.waveNos?.includes(activeWave)}>
+                    <b>{waveSpots(visual).findIndex(a => a.spawn === line) + 1}</b>
+                  </span> : line && map.waveWaitMs ? <span className="room-held-mark room-spawn-mark">{line.list.length}마리 · 무리</span>
                   : line && <span className="room-held-mark room-spawn-mark" title="차례로 나오는 적">{line.list.length}마리 · {line.nextWhenLeft === undefined ? `${line.gapMs / 1000}초마다` : `최소 ${line.gapMs / 1000}초`}</span>}
                 {talk && <span className="room-held-mark" title={talk.lines[0]}>💬 {talk.lines.length}</span>}
                 {ends && <span className="room-held-mark" title="쓰러뜨리면 게임 끝">🏁 게임 끝</span>}
@@ -3920,7 +3936,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
-              {tool === 'place' && item ? <RoomItemFields changePreview={{ showing: showChange, toggle: () => setShowChange(value => !value) }}
+              {tool === 'place' && item ? <RoomItemFields onWaves={() => { chooseTool('goal'); setGoalMode('task'); setWave(1) }} changePreview={{ showing: showChange, toggle: () => setShowChange(value => !value) }}
                 onTalk={setTalkOpen} key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
             pickupEffect={item.kind === 'item' && <PickupEffect query={pickups} room={initial} gameId={gameId} asset={map.items?.[item.index]?.asset}
               disabled={locked} onNotice={setNotice} preview={id => setFlash(id && selectedSprite ? {
@@ -4230,7 +4246,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </RoomDoorDock>
         </div>}
         {tool === 'goal' && <div className="room-dock" onKeyDown={shortcuts}>
-          {taskMode ? <RoomTaskDock map={map} exitNames={exitNames} disabled={locked} update={updatePlacement} warnDoor={warnTaskDoor}
+          {activeWave ? <RoomWaveGrid map={map} room={initial} wave={activeWave} select={setWave} disabled={locked} update={updatePlacement}
+            arrival={() => { setWave(null); setGoalMode('arrival'); if (!goal) setGoalDraft({}) }} />
+          : taskMode ? <RoomTaskDock openWaves={() => setWave(1)} map={map} exitNames={exitNames} disabled={locked} update={updatePlacement} warnDoor={warnTaskDoor}
             arrival={() => { setGoalMode('arrival'); if (!goal) setGoalDraft({}) }} /> :
           <RoomGoalDock map={map} room={initial} goal={goal} show={goalShow} disabled={locked}
             onStart={() => setGoalDraft({})} onChange={changeGoal} onRemove={removeGoal} />}

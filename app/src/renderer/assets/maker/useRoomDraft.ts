@@ -1,3 +1,4 @@
+import { includeNewSpawns } from './waveEdit'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DoorReturns, PlayerChange } from '../../../shared/contracts/maker'
 import { duplicateExitCells, exitLinks, mapCellKey, wallView, writeMapOutput } from '../../../shared/maker/map'
@@ -175,7 +176,7 @@ export function useRoomDraft({ gameId, name, initial, footprints, setNotice, set
   function checkedEdit(current: RoomPlacement, placement: RoomPlacement) {
     if (save.current.blocked || duplicateExitCells(placement.exits).length) return null
     // Adding, hiding or removing a terrain keeps the layer order (new ids on top, hidden ids at the bottom).
-    const next = keepRoomOrder(current, withSyncedTerrainOrder(writeMapOutput(placement, footprints)))
+    const next = keepRoomOrder(current, withSyncedTerrainOrder(writeMapOutput(includeNewSpawns(current, placement), footprints)))
     if (next.doodleApplied) next.doodleApplied = cleanRoomDoodleApplied(next, next.doodleApplied)
     const problem = roomHeightProblem(next, footprints, initial.wallSets, !isLoweringHeight(current, next))
     if (!problem) return next

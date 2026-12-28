@@ -387,7 +387,8 @@ export function EffectZone({ x, y, view, radius, zoom, disabled, change }: {
   </div>
 }
 
-export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, noAttack, onPlayer }: {
+export function RoomItemFields({ onWaves, changePreview, onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, noAttack, onPlayer }: {
+  onWaves: () => void
   changePreview?: ChangePreview
   onTalk: (open: boolean) => void
   pickupEffect: ReactNode
@@ -615,7 +616,8 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
         {actions}
       </div>
       {actor?.tag === 'spawn' && (actor.spawn
-        ? <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />
+        ? map.waveWaitMs ? <Button disabled={disabled} onClick={onWaves}>무리 {actor.spawn.waveNos?.join(' · ')} 편집</Button>
+        : <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />
         : <Button disabled={disabled} onClick={() => setActor(withSpawn(actor, newSpawn(actor.asset)))}>이 적부터 차례로 나오게</Button>)}
     </div>}
     {placedNote && <span className="room-reason" role="status">{placedNote}</span>}

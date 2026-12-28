@@ -438,6 +438,10 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
+  let waits = current.waveWaitMs
+  mergeItem('waveWaitMs', '무리별 쉬는 시간', base.waveWaitMs, waits, placement.waveWaitMs,
+    (value) => value?.map(ms => ms / 1000 + '초').join(', ') ?? '위치마다',
+    (value) => { waits = value })
   let task = current.task
   mergeItem('task', '쓰러뜨리기 · 시간', base.task, task, placement.task,
     ({ fell, seconds, end }) => [fell && `${fell}마리`, seconds && `${seconds}초 ${end === 'win' ? '버티기' : '안에 끝내기'}`].filter(Boolean).join(' · '),
@@ -563,6 +567,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.goal
   // One window took the goal away while another tied a door to it. Such a door is not valid without the goal.
   if (next.exits.some(({ opens }) => opens === 'task')) task ??= placement.task ?? base.task
+  if (waits) next.waveWaitMs = waits
+  else delete next.waveWaitMs
   if (task) next.task = task
   else delete next.task
   if (hazard) next.hazard = hazard

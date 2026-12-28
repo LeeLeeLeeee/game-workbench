@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { includeNewSpawns, setWaves, startWaves, stopWaves, validWaves, waveCells, waveSpots } from '../../src/renderer/assets/maker/waveEdit'
 import { setRoomEffect } from '../../src/renderer/assets/maker/roomEdits'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
 import { createBlankRoom, openRoom, sameRegisteredRoom } from '../../src/main/maker/roomEditor'
@@ -50,6 +51,7 @@ beforeAll(() => {
     effects: [{ asset: 'rain', at: [100, 50], order: 0, front: false, when: 'always', repeat: true }],
     feet: { hero: [8, 30] }, items: [{ asset: 'key', at: [200, 100], order: 0, pickup: false, still: true }],
     task: { seconds: 45, fell: 40, end: 'win' },
+    waveWaitMs: [500, 300],
     goal: { item: 'key', count: 3, area: [14, 8, 3, 2], prop: 0, sound: 'tick', collectedSound: { sound: 'all-in', volume: 70 } }, exits: [...flat.exits, { id: 'east', cell: [19, 9] }],
     pictures: [{ id: 'sky', file: 'pictures/sky.png', at: [0, 0], layer: 'back', order: 0 }], rest: [240, 150], music: { sound: 'sound-2', volume: 40 },
     ambience: { sound: 'rain', volume: 30 }, pickupSound: { sound: 'coin', volume: 80 },
@@ -115,6 +117,31 @@ it('makes a smaller room of one that has everything, which opens and has nothing
   for (const field of ['props', 'actors', 'items', 'effects', 'exits', 'pictures', 'rest', 'goal', 'task', 'terrainDetailEdits', 'passEdits'] as const) {
     expect(made[field] ?? [], field).toEqual([])
   }
+})
+
+it('keeps independent queues byte for byte and recovers them after changing a group', () => {
+  const actor = { ...change(flat, 'actors').actors[0], tag: 'spawn' }
+  const original = { ...flat, actors: [
+    { ...actor, spawn: { list: [actor.asset, 'wolf'], gapMs: 1500 } },
+    { ...actor, order: 1, spawn: { list: [actor.asset], gapMs: 500, nextWhenLeft: 1 } }
+  ] }
+  expect(readMapOutput(JSON.parse(JSON.stringify(gameRoom(original))), settings)).not.toBeNull()
+  const bytes = JSON.stringify(gameRoom(original))
+  expect(bytes).not.toMatch(/waveWaitMs|waveNos|beforeWaves/)
+  expect(JSON.stringify(gameRoom(stopWaves(startWaves(original))))).toBe(bytes)
+  const grouped = setWaves(startWaves(original), [500, 250, 0], [['', 'wolf', 'fox'], ['wolf', '', '']], 0)
+  const saved = JSON.parse(JSON.stringify(gameRoom(grouped)))
+  expect(readMapOutput(saved, settings)).toMatchObject({ waveWaitMs: [500, 250, 0], actors: grouped.actors })
+  expect(waveCells(waveSpots(saved), saved.waveWaitMs)).toEqual([['', 'wolf', 'fox'], ['wolf', '', '']])
+  expect(JSON.stringify(gameRoom(stopWaves(grouped)))).toBe(bytes)
+  expect(readMapOutput({ ...saved, waveWaitMs: [-1] }, settings)).toBeNull()
+  saved.actors[0].spawn.waveNos = [2, 2]
+  expect(validWaves(saved)).toBe(false)
+  expect(readMapOutput(saved, settings)).not.toBeNull()
+  const added = includeNewSpawns(grouped, { ...grouped, actors: [...grouped.actors, { ...original.actors[0], order: 2 }] })
+  expect(validWaves(added)).toBe(true)
+  expect(added.actors[2].spawn?.waveNos).toEqual([1, 2])
+  expect(includeNewSpawns(grouped, { ...grouped, actors: [] })).not.toHaveProperty('waveWaitMs')
 })
 
 it('round trips challenges and conditional spawns without adding them to old rooms', () => {
