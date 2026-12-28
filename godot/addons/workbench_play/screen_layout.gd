@@ -2,6 +2,7 @@ extends RefCounted
 
 const START_API := 1
 const PAUSE_API := 1
+const TALK_HEALTH_API := 1
 const HIDDEN_COUNTERS_API := 1
 const SMOOTH_UI_API := 1
 const UI_EXTRAS_API := 1
@@ -25,7 +26,7 @@ static func parse(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or not _whole(raw.get("version"), 1) or raw.version != 1:
 		return {}
 	for key: String in raw:
-		if key == "version" or (key in ["damageNumbers", "pause"] and is_same(raw[key], true)):
+		if key == "version" or (key in ["damageNumbers", "pause", "hideHealthInTalk"] and is_same(raw[key], true)):
 			continue
 		var piece: Variant = raw[key]
 		if key == "ui" or key == "font":

@@ -62,6 +62,9 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", 
 	_hearts.pixel_screen = host.get("pixel_screen") != null
 	hud.add_child(_hearts)
 
+func show_hearts_outside(box: Rect2) -> void:
+	_hearts.visible = not box.intersects(_hearts.get_rect())
+
 func hide_default_hearts() -> void:
 	_hearts.hide()
 

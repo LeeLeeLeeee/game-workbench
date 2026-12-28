@@ -440,7 +440,7 @@ export function registerConfigIpc(
       id: reuse ? candidate : randomUUID(), path: folder, name,
       godotPath: null, suggestFirstPalette: made ? true : undefined, ...preset
     }
-    if (made) writeFileSync(join(folder, GAME_SCREEN_FILE), JSON.stringify({ version: 1, pause: true }) + '\n', { flag: 'wx' })
+    if (made) writeFileSync(join(folder, GAME_SCREEN_FILE), JSON.stringify({ version: 1, pause: true, hideHealthInTalk: true }) + '\n', { flag: 'wx' })
     saveGameIdentity(folder, game.id)
     saveConfig({ ...current, games: [...current.games, game] })
     const addonProblems: string[] = []

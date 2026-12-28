@@ -6,6 +6,7 @@ const RoomTalk = preload("res://addons/workbench_play/room_talk.gd")
 class Host extends Node2D:
 	var room := {"tile_size": 16, "view": "top-down"}
 	var life: Variant = null
+	var screen_hud: Node
 	var pixel_screen: Variant = null
 	var info_label: Label = null
 	var exit_label: Label = null
@@ -330,10 +331,42 @@ func _check_after() -> void:
 	talk.get_parent().free()
 	links.free()
 
+func _check_health() -> void:
+	var talk := _open(0, "안녕!", 200, 240, "box")
+	var host := talk.get_parent()
+	var layer := CanvasLayer.new()
+	host.add_child(layer)
+	var life := preload("res://addons/workbench_play/player_life.gd").new()
+	host.add_child(life)
+	life.setup(host, layer, talk._picture)
+	var hud := preload("res://addons/workbench_play/screen_hud.gd").new()
+	host.screen_hud = hud
+	hud.setup({"version": 1}, null, life, false, {})
+	layer.add_child(hud)
+	talk._lay_out()
+	assert(paused and not life.can_process() and life._hearts.visible)
+	hud.layout.hideHealthInTalk = true
+	life._hearts.position.y = talk._box.get_rect().end.y
+	talk._lay_out()
+	assert(life._hearts.visible)
+	life._hearts.position.y -= 1
+	talk._lay_out()
+	assert(not life._hearts.visible)
+	talk._bubble = true
+	talk._lay_out()
+	assert(life._hearts.visible)
+	talk._bubble = false
+	talk._lay_out()
+	assert(not life._hearts.visible)
+	_press(talk)
+	assert(not paused and life._hearts.visible)
+	host.free()
+
 func _run() -> void:
 	root.size = Vector2i(480, 270)
 	await process_frame
 	_check_portrait()
+	_check_health()
 	_check_bodies()
 	_check_after()
 	var gaps := []

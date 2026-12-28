@@ -153,7 +153,7 @@ it('makes a game from a plan with its name, screen, view and mark', async () => 
   const made = await invoke('makePlannedGame', request)
   expect(made).toMatchObject({ game: { name: '등불지기', path: folder, genre: 'side-action', screen: { width: 480, height: 270, scale: 3 } } })
   const read = (name: string): unknown => JSON.parse(readFileSync(join(folder, name), 'utf8'))
-  expect(read('workbench-screen.json')).toEqual({ version: 1, pause: true })
+  expect(read('workbench-screen.json')).toEqual({ version: 1, pause: true, hideHealthInTalk: true })
   expect(read('.workbench/planned.json')).toEqual({ version: 1, plan: 'plan-1', rooms: {} })
   expect(read('.workbench/settings.json')).toMatchObject({ view: 'side' })
   expect(read('art/make/_game.json')).toMatchObject({ view: 'side', tileSize: 16, characterHeightRatio: 3 })

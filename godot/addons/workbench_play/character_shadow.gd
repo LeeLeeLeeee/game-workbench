@@ -10,15 +10,40 @@ var radius := Vector2(4, 2)
 var _room: Node2D
 var _clip := false
 var _surface: Texture2D
+var _smooth: Image
 var _last_foot := Vector2.INF
 
-func setup(room: Node2D, picture: Sprite2D, clip := false) -> void:
+func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false) -> void:
 	_clip = clip and room.view == "side"
 	name = "Shadow"
 	show_behind_parent = true
 	_room = room
 	radius = foot_radius(picture)
 	picture.add_child(self)
+	if smooth:
+		_smooth = _ellipse(Vector2i((radius * picture.scale.abs()).round()).maxi(1), _clip)
+		if not _clip:
+			_surface = ImageTexture.create_from_image(_smooth)
+
+# Same four horizontal slices per pixel as roomFootShadow.ts. Keep the mask while walking.
+static func _ellipse(r: Vector2i, lower_only: bool) -> Image:
+	var center := 0 if lower_only else r.y
+	var image := Image.create(2 * r.x, center + r.y, false, Image.FORMAT_RGBA8)
+	for y in r.y:
+		var spans: Array[float] = []
+		for offset: float in [0.125, 0.375, 0.625, 0.875]:
+			spans.append(r.x * sqrt(1.0 - pow((y + offset) / r.y, 2.0)))
+		for x in ceili(spans[0]):
+			var fill := 0.0
+			for half in spans:
+				fill += clampf(half - x, 0.0, 1.0)
+			var color := Color8(0, 0, 0, roundi(102 * fill / 4))
+			image.set_pixel(r.x + x, center + y, color)
+			image.set_pixel(r.x - 1 - x, center + y, color)
+			if not lower_only:
+				image.set_pixel(r.x + x, center - 1 - y, color)
+				image.set_pixel(r.x - 1 - x, center - 1 - y, color)
+	return image
 
 static func foot_radius(picture: Sprite2D) -> Vector2:
 	var image := image_of(picture)
@@ -52,7 +77,7 @@ func _process(_delta: float) -> void:
 	_last_foot = foot.round()
 	global_position = foot.round()
 	if moved or _surface == null:
-		_surface = _room.surface_shadow(global_position, radius * global_scale.abs())
+		_surface = _room.surface_shadow(global_position, radius * global_scale.abs(), _smooth)
 		queue_redraw()
 
 func _floor_under(feet: Vector2) -> float:
@@ -62,12 +87,11 @@ func _floor_under(feet: Vector2) -> float:
 			return row * tile
 	return INF
 
-## Whole rows of pixels, as the pictures are.
 func _draw() -> void:
-	if _clip:
+	if _clip or _smooth != null:
 		if _surface != null:
 			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE / global_scale)
-			draw_texture(_surface, Vector2(-_surface.get_width() * 0.5, 0))
+			draw_texture(_surface, Vector2(-_surface.get_width() * 0.5, 0 if _clip else -_surface.get_height() * 0.5))
 		return
 	for row in int(radius.y) * 2:
 		var half := roundf(radius.x * sqrt(1.0 - pow((row + 0.5) / radius.y - 1.0, 2.0)))
