@@ -90,6 +90,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   startRoom?: ReactNode
   onMark: (mark: RoomCheckMark) => void
 }) {
+  const [showAlerts, setShowAlerts] = useState(false)
   const [memo, setMemo] = useState<string | null>(null)
   const check = current?.check
   const tried = check?.tried
@@ -105,9 +106,14 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   return <section className="room-godot" aria-label="Godot에서 해 보기">
     <div className="room-godot-status">
       <p className="room-godot-headline" role="status" title={headline}>{headline}</p>
-      <div className="room-godot-line">{alerts}</div>
-      {playerStartAlert}
-      {problem && <p className="room-godot-line" role="alert"><span className="room-chip" data-warn>문제</span> {problem}</p>}
+      <Button className="room-godot-toggle" aria-expanded={showAlerts} onClick={() => setShowAlerts(!showAlerts)}>
+        {showAlerts ? '알림 닫기' : '알림 보기'}
+      </Button>
+      <div className="room-godot-notes" data-open={showAlerts || undefined}>
+        <div className="room-godot-line">{alerts}</div>
+        {playerStartAlert}
+        {problem && <p className="room-godot-line" role="alert"><span className="room-chip" data-warn>문제</span> {problem}</p>}
+      </div>
       {canMark && memo === null && <p className="room-godot-line">
         <Button disabled={disabled} aria-pressed={tried?.result === 'ok'} onClick={() => onMark({ tried: 'ok' })}>문제 없음</Button>
         <Button disabled={disabled} aria-pressed={tried?.result === 'problem'} onClick={() => setMemo(tried?.result === 'problem' ? tried.note : '')}>문제 있음</Button>
@@ -128,7 +134,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
       {publish ? <>
         <Button variant={!approvalPending && publishFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
           aria-describedby={publish.describedBy} onClick={publish.onClick}>{publish.label}</Button>
-        {(publish.reason || (disabled && disabledReason)) && <p className="room-reason">{publish.reason || disabledReason}</p>}
+        {(publish.reason || (disabled && disabledReason)) && <p className="room-reason" title={publish.reason || disabledReason}>{publish.reason || disabledReason}</p>}
       </> : <p className="room-reason">{disabled && disabledReason ? disabledReason : publishNote}</p>}
       {startRoom}
     </div>

@@ -133,6 +133,23 @@
 .room-godot-line .input { max-width: 100%; min-width: 0; height: auto; }
 .room-godot-line button, .room-godot-actions button { flex: none; min-height: 28px; height: auto; border-radius: 6px; white-space: normal; }
 .room-godot-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.room-godot .room-godot-toggle { display: none; }
+.room-godot-notes { display: contents; }
+@media (max-width: 1400px) {
+  .room-godot-status { position: relative; flex-wrap: nowrap; overflow: visible; gap: 8px; }
+  .room-godot-headline, .room-godot-actions .room-reason { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room-godot-actions { max-width: 55%; }
+  .room-godot-status > .room-godot-line { flex-wrap: nowrap; }
+  .room-godot .room-godot-toggle { display: inline-flex; flex: none; }
+  .room-godot-status:has([role="alert"], [data-warn], .room-player-start:not(.room-player-attack)) .room-godot-toggle { color: var(--room-warn); }
+  .room-godot-notes { display: none; }
+  .room-godot-notes > .room-godot-line > .room-reason:not(:only-child) { display: none; }
+  .room-godot-notes[data-open] {
+    display: grid; gap: 8px; position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 10;
+    width: fit-content; max-width: min(760px, 90vw); max-height: 40vh; overflow: auto;
+    padding: 12px; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal);
+  }
+}
 
 .room-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px; border-radius: 8px; background: var(--charcoal); font-size: 12px; }
 .room-card h2 small { margin-left: 6px; color: var(--fog); font-size: 12px; font-weight: 400; }
