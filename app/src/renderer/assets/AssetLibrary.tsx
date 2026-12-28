@@ -57,12 +57,12 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
   const [grouped, setGrouped] = useState(true)
   useScreenHelp(HELP)
   const search = query.trim().toLocaleLowerCase()
-  const playState = (entry: EffectEntry | SkillEntry): MakeListState => entry.problem || ('missing' in entry && (entry.removedMotion || entry.missing.length || entry.missingSounds?.length)) ? 'attention' : 'ready'
+  const playState = (entry: EffectEntry | SkillEntry): MakeListState => entry.problem || ('missing' in entry && (entry.motionIssue || entry.missing.length || entry.missingSounds?.length)) ? 'attention' : 'ready'
   const playMatch = (entryKind: 'effect' | 'skill', name: string, entry: EffectEntry | SkillEntry): boolean =>
     name.toLocaleLowerCase().includes(search) && (kind === 'all' || kind === entryKind) && (state === 'all' || state === playState(entry))
   const visibleEffects = (plays?.effects ?? []).filter((entry) => playMatch('effect', `${entry.id} ${entry.effect?.name ?? ''}`, entry))
   const visibleSkills = (plays?.skills ?? []).filter((entry) => playMatch('skill', `${entry.id} ${entry.skill?.name ?? ''}`, entry))
-  const missingSkills = visibleSkills.filter(entry => entry.removedMotion)
+  const missingSkills = visibleSkills.filter(entry => entry.motionIssue)
   const effects = new Map(plays?.effects.map((entry) => [entry.id, entry]))
   const characterById = new Map(characters.map((row) => [row.name, row]))
   const all = [...(plays?.effects ?? []), ...(plays?.skills ?? [])]
@@ -107,14 +107,14 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
           {missingSkills.length > 1 && <div className="al-notice removed-motion" role="status">
-            <strong>쓰던 동작이 없어요 · 스킬 {missingSkills.length}개</strong>
+            <strong>동작이 없어요 · 스킬 {missingSkills.length}개</strong>
             {state !== 'attention' && <Button onClick={() => setState('attention')}>문제 있음 보기</Button>}
           </div>}
           {missingSkills.length === 1 && motionNotice?.(missingSkills[0])}
           <h3 className="al-group">스킬 <span>{visibleSkills.length}</span></h3>
           {view === 'list' && skillTable ? skillTable(visibleSkills, grouped) : <div className="al-items">
             {visibleSkills.map((entry) => {
-              const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.removedMotion ? { text: '동작 없음', tier: 'attention' } : entry.missing.length ? { text: '이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일 없음', tier: 'attention' } : null
+              const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.motionIssue ? { text: entry.motionIssue === 'png' ? 'PNG 없음' : '동작 없음', tier: 'attention' } : entry.missing.length ? { text: '이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일 없음', tier: 'attention' } : null
               const thumb = entry.skill && skillEffectIds(entry.skill).map((id) => effects.get(id)).find((item) => item?.effect)
               const actor = entry.skill && characterById.get(entry.skill.character)
               const sheet = actor?.thumb

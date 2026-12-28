@@ -70,8 +70,8 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
     const view: CharacterView | null | undefined = views[skill.character]
     const motion = findSkillMotion(view?.motions, skill.motion)
     const durations = motion ? motionDurations(motion) : null
-    const motionNote = view === undefined ? '불러오는 중' : !view ? '캐릭터 없음' : !motion ? `${skill.motion} 동작 없음` : null
-    return { entry, skill, character: display(skill.character), timing: durations ? timingOf(skill, durations) : null, motionNote }
+    const motionNote = entry.motionIssue === 'png' ? '동작 PNG 없음' : entry.motionIssue ? '동작 없음' : view === undefined ? '불러오는 중' : !view ? '캐릭터 없음' : !motion ? `${skill.motion} 동작 없음` : null
+    return { entry, skill, character: display(skill.character), timing: durations && !entry.motionIssue ? timingOf(skill, durations) : null, motionNote }
   })
 
   const value = (row: Row, key: SortKey): number | string => {

@@ -346,6 +346,10 @@ export interface SkillEntry {
   missing: string[]
   missingSounds?: string[]
   removedMotion?: boolean
+  /** Skip for implicit controls, even when an unused draft needs no warning. */
+  unavailableMotion?: true
+  motionIssue?: 'motion' | 'png'
+  enemyUse?: true
   /** Names from workbench-skills.json. Optional until the list reader supplies them. */
   gameNames?: string[]
   playerKeys?: import('../characterSettings').SkillKey[]
@@ -353,5 +357,6 @@ export interface SkillEntry {
   playerUse?: ('auto' | 'weapon')[]
 }
 
-export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[]; effectSets?: import('../aixelImport').InstalledAixelEffectSet[] }
+export interface MissingSkillKeys { character: string; id: string; keys: import('../characterSettings').SkillKey[] }
+export interface PlayAssetList { missingSkillKeys?: MissingSkillKeys[]; effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[]; effectSets?: import('../aixelImport').InstalledAixelEffectSet[] }
 export type PlaySaveResult = { ok: true; id: string; message?: string; autoRun?: AutoRun } | { ok: false; message: string }

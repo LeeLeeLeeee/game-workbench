@@ -1,6 +1,9 @@
 import { firstStrikeBox } from '../../shared/strikePicture'
 import { removedMotions, restoreRemovedMotion } from './removedMotion'
 import { characterSettingsOf, saveCharacterSettings } from '../characterSettings'
+import { registeredDirectory } from './registeredDirectory'
+import { registrationJson, registrationPath } from './registrationOutput'
+import { SKILL_KEYS, type SkillKey } from '../../shared/characterSettings'
 import { skillKeys } from '../../shared/characterStage'
 import { weaponArms } from '../weapons'
 import { saveTiming } from './timing'
@@ -214,7 +217,38 @@ export function skillEntries(game: string): SkillEntry[] {
   return ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
 }
 
-export function repairSkillMotion(game: string, id: string, character: string, motion: string, action: 'restore' | 'unbind'): ActionResult {
+function attackPicture(rows: Record<string, unknown>, name: string) {
+  // Keep the runtime's order: direct timing first, then the first directional timing in asset.json.
+  return attackTimingLength(rows[name]) > 0 ? name : Object.keys(rows).find(key => {
+    const row = rows[key]
+    return isRecord(row) && row.of === name && isDirectionId(row.dir) && attackTimingLength(row) > 0
+  })
+}
+
+// Read only the layout and file presence, once per character. Import history is local to one computer.
+function missingPictures(game: string, character: string, names: string[]) {
+  const issues = new Map<string, 'motion' | 'png'>()
+  let dir = '', rows: Record<string, unknown> = {}
+  try {
+    dir = relative(game, registeredDirectory(game, character)).split(sep).join('/')
+    const asset = registrationJson(game, dir + '/asset.json')
+    if (isRecord(asset) && isRecord(asset.motions)) rows = asset.motions
+  } catch { /* A missing or unreadable layout has no playable motions. */ }
+  for (const name of new Set(names)) {
+    const picture = attackPicture(rows, name)
+    if (!picture || /[\\/\0]/.test(picture)) {
+      issues.set(name, 'motion')
+      continue
+    }
+    try {
+      if (registrationPath(game, dir + '/' + picture + '.png').stat?.isFile()) continue
+    } catch { /* Unreadable or unsafe path. */ }
+    issues.set(name, 'png')
+  }
+  return issues
+}
+
+export function repairSkillMotion(game: string, id: string, character: string, motion: string, action: 'restore' | 'unbind' | 'rebind', expected?: SkillKey[]): ActionResult {
   try {
     const entries = skillEntries(game)
     const skill = entries.find(row => row.id === id)?.skill
@@ -226,11 +260,19 @@ export function repairSkillMotion(game: string, id: string, character: string, m
     }
     const settings = characterSettingsOf(game)[character] ?? {}
     // Without keys of its own the game already gives Z to the next attack: writing an empty list would take that away.
-    if (action !== 'unbind' || !settings.keys || !removedMotions(game, character, [motion]).has(motion))
-      return { ok: false, message: '동작을 다시 확인하세요.' }
-    const bound = skillKeys(entries, character, settings.keys).get(id)
-    if (!bound?.length) return { ok: false, message: '이미 키에서 빠졌습니다.' }
+    const stale = { ok: false as const, message: '키 설정이 바뀌었습니다. 캐릭터에서 확인하세요.' }
+    if (!settings.keys || (expected !== undefined && (!Array.isArray(expected) || !expected.length || !expected.every(key => SKILL_KEYS.includes(key))))) return stale
     const keys = { ...settings.keys }
+    if (action === 'rebind') {
+      if (!expected || expected.some(key => keys[key])) return stale
+      for (const key of expected) keys[key] = id
+      return saveCharacterSettings(game, character, { ...settings, keys })
+    }
+    if (action !== 'unbind' || !missingPictures(game, character, [motion]).has(motion))
+      return { ok: false, message: '동작을 다시 확인하세요.' }
+    const bound = skillKeys(entries, character, keys).get(id)
+    if (!bound?.length) return { ok: false, message: '이미 키에서 빠졌습니다.' }
+    if (expected ? bound.join() !== expected.join() : !removedMotions(game, character, [motion]).has(motion)) return stale
     for (const key of bound) delete keys[key]
     return saveCharacterSettings(game, character, { ...settings, keys })
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
@@ -247,19 +289,39 @@ export function listPlayAssets(game: string): PlayAssetList {
   const settings = new Map(Object.entries(characterSettingsOf(game)))
   const armed = new Set(Object.values(weaponArms(game).weapons).map((arms) => arms.skill))
   const bindings = new Map<string, ReturnType<typeof skillKeys>>()
-  const removed = new Map<string, ReturnType<typeof removedMotions>>()
+  const missingSkillKeys: NonNullable<PlayAssetList['missingSkillKeys']> = []
+  for (const [character, config] of settings) {
+    if (!config.keys) continue
+    const assigned = skillKeys(skills, character, config.keys)
+    bindings.set(character, assigned)
+    for (const [id, keys] of assigned) {
+      if (!skills.some(row => row.id === id && row.skill?.character === character)) missingSkillKeys.push({ character, id, keys })
+    }
+  }
+  for (const character of new Set(skills.flatMap(row => row.skill ? [row.skill.character] : []))) {
+    const own = skills.filter(row => row.skill?.character === character)
+    const names = own.flatMap(row => row.skill?.motion ? [row.skill.motion] : [])
+    const issues = missingPictures(game, character, names)
+    const config = settings.get(character)
+    const assigned = bindings.get(character)
+    let removed: ReturnType<typeof removedMotions> | undefined
+    try { removed = removedMotions(game, character, names) }
+    catch { /* A broken or inaccessible import history must not hide the other skills. */ }
+    for (const row of own) {
+      const motion = row.skill?.motion
+      if (!motion) continue
+      const issue = issues.get(motion)
+      if (!issue) continue
+      row.unavailableMotion = true
+      if (removed?.has(motion)) row.removedMotion = true
+      if (config?.attacks?.some(a => a.skill === row.id) || config?.phases?.some(p => p.attacks.some(a => a.skill === row.id))) row.enemyUse = true
+      if (row.removedMotion || assigned?.has(row.id) || config?.auto === row.id || armed.has(row.id) || row.enemyUse) row.motionIssue = issue
+    }
+    if (!assigned) bindings.set(character, skillKeys(own, character, undefined))
+  }
   for (const skill of skills) {
     if (!skill.skill) continue
-    const { character, motion } = skill.skill
-    if (!bindings.has(character)) {
-      const names = skills.flatMap(row => row.skill?.character === character && row.skill.motion ? [row.skill.motion] : [])
-      try { removed.set(character, removedMotions(game, character, names)) }
-      catch { /* A broken or inaccessible import history must not hide the other skills. */ }
-      const keys = settings.get(character)?.keys, gone = removed.get(character)
-      // As the game does: an attack without its motion is passed over for Z unless a person set the keys.
-      bindings.set(character, skillKeys(keys ? skills : skills.filter(row => !gone?.has(row.skill?.motion ?? '')), character, keys))
-    }
-    if (removed.get(character)?.has(motion)) skill.removedMotion = true
+    const { character } = skill.skill
     const keys = bindings.get(character)?.get(skill.id)
     if (keys) skill.playerKeys = keys
     const use = [...(settings.get(character)?.auto === skill.id ? ['auto' as const] : []), ...(armed.has(skill.id) ? ['weapon' as const] : [])]
@@ -270,7 +332,7 @@ export function listPlayAssets(game: string): PlayAssetList {
     for (const effect of effects) if (refs.includes(effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
   }
   const effectSets = readImportedEffectSets(game).map(({ id, name, phases }) => ({ id, name, phases }))
-  return { effects, skills, ...(sounds.length ? { sounds } : {}), ...(effectSets.length ? { effectSets } : {}) }
+  return { effects, skills, ...(missingSkillKeys.length ? { missingSkillKeys } : {}), ...(sounds.length ? { sounds } : {}), ...(effectSets.length ? { effectSets } : {}) }
 }
 
 function freshId(game: string, kind: PlayKind, prefix: string): string {
@@ -385,11 +447,7 @@ function roomAttackChoices(game: string, actor: ReturnType<typeof getCharacter>,
     ? manifest.value.motions
     : {}
   const ready = (name: string) => {
-    // Keep the runtime's order: direct timing first, then the first directional timing in asset.json.
-    const chosen = attackTimingLength(rows[name]) > 0 ? name : Object.keys(rows).find(key => {
-      const row = rows[key]
-      return isRecord(row) && row.of === name && isDirectionId(row.dir) && attackTimingLength(row) > 0
-    })
+    const chosen = attackPicture(rows, name)
     if (chosen === undefined) return undefined
     const motion = motions.find(motion => motion.name === chosen)
     if (!motion || motion.expectedFrames === null || motion.expectedFrames > motion.sheet.frameCount ||

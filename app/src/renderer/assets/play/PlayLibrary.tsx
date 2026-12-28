@@ -1,4 +1,5 @@
 import type { CombatLabStart } from '../../gym/CombatLab'
+import { skillKeyLabel, type SkillKey } from '../../../shared/characterSettings'
 import { isCharacter } from '../../../shared/maker/kinds'
 import type { RequestMotion } from '../AssetsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -53,6 +54,8 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
   /** 자유 실험 (no skill file). */
   onFree: () => void
 }) {
+  const [unbound, setUnbound] = useState<{ id: string; character: string; motion: string; name: string; keys: SkillKey[] } | null>(null)
+  const [keyError, setKeyError] = useState('')
   const [needsCharacter, setNeedsCharacter] = useState(false)
   const [play, setPlay] = useState<PlayOpen | null>(initial)
   const { data: plays, error: playsError, reload: loadPlays } = useWorkbenchQuery((wb) => wb.listPlayAssets(gameId), [gameId], { gameId, scopes: ['effects', 'assets', 'settings', 'characterSettings'] })
@@ -161,11 +164,44 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
   }
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); loadPlays() }
 
+  const undoKeys = async () => {
+    if (!unbound || working) return
+    setWorking(true)
+    try {
+      const { id, character, motion, keys } = unbound
+      const result = await window.wb.repairSkillMotion(gameId, id, character, motion, 'rebind', keys)
+      if (!result.ok) return setKeyError(result.message)
+      setUnbound(null)
+      loadPlays()
+    } catch (error) { setKeyError(errorText(error)) } finally { setWorking(false) }
+  }
+  const missingKeys = plays?.missingSkillKeys ?? []
+  const missing = missingKeys[0]
+  const owner = missing && rows.find(row => row.name === missing.character)
   if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => void newSkill()}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
     motionNotice={entry => <RemovedMotionNotice key={entry.id} gameId={gameId}
-      entry={entry} onChanged={loadPlays} onPick={() => setPlay({ kind: 'skill', id: entry.id, pickMotion: true })} />}
+      entry={entry} onChanged={keys => {
+        if (keys && entry.skill) {
+          const { character, motion, name } = entry.skill
+          setUnbound({ id: entry.id, character, motion, name, keys })
+          setKeyError('')
+        }
+        loadPlays()
+      }} onPick={() => setPlay({ kind: 'skill', id: entry.id, pickMotion: true })} />}
     skillNotice={<>
+      {unbound && <div className="al-notice removed-motion" role="status">
+        <span>{unbound.name} · {unbound.keys.map(skillKeyLabel).join(', ')} 키에서 뺐어요</span>
+        <Button disabled={working} onClick={() => void undoKeys()}>키에서 빼기 취소</Button>
+        {keyError && <span role="alert">{keyError}</span>}
+        <Button onClick={() => setUnbound(null)}>닫기</Button>
+      </div>}
+      {missing && <div className="al-notice removed-motion" role="status">
+        <strong>키에 연결한 스킬이 없어요</strong>
+        <span>{owner?.displayName ?? missing.character} · {missing.keys.map(skillKeyLabel).join(', ')} · {missing.id}</span>
+        {missingKeys.length > 1 && <span>외 {missingKeys.length - 1}개</span>}
+        {owner && <Button onClick={() => onShowCharacter(missing.character)}>캐릭터에서 키 고치기</Button>}
+      </div>}
       {needsCharacter && <div className="al-notice" role="status">스킬을 만들려면 동작이 있는 캐릭터를 먼저 가져오세요.
         <Button onClick={() => onNewSkill(null)}>aixel에서 가져오기</Button></div>}
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}

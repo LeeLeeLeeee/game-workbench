@@ -116,7 +116,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('addSoundFiles', async (gameId, id, files, replace) => addSoundFiles(getGame(gameId).path, id, files ?? await chooseSounds(), replace))
   handle('saveMotionSounds', (gameId, character, motion, sounds) => saveMotionSounds(getGame(gameId).path, character, motion, sounds))
   handle('listPlayAssets', (gameId) => listPlayAssets(getGame(gameId).path))
-  handle('repairSkillMotion', (gameId, id, character, motion, action) => repairSkillMotion(getGame(gameId).path, id, character, motion, action))
+  handle('repairSkillMotion', (gameId, id, character, motion, action, expected) => repairSkillMotion(getGame(gameId).path, id, character, motion, action, expected))
   handle('effectBakeStatus', (gameId, input) => effectBakeStatus(getGame(gameId).path, input))
   handle('labList', (gameId) => labList(getGame(gameId).path))
   handle('labSave', (gameId, draft) => labSave(getGame(gameId).path, draft))
