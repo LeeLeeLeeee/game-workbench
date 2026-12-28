@@ -81,6 +81,7 @@
 .ai-option[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
 .ai-option-title { font-weight: 700; font-size: 13px; }
 .ai-option-body { font-size: 12px; line-height: 17px; color: var(--pearl); }
+.ai-strike-skills { flex-wrap: wrap; }
 .ai-strike { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
 .ai-strike .ai-cut > svg { background: var(--midnight); border-radius: 6px; }
 .ai-strike rect { fill: #ffbe472e; stroke: #ffca68; stroke-width: 1.5; }

@@ -1,6 +1,7 @@
 import type { AixelStrike, AixelStrikePicks } from '../../shared/aixelImport'
 import type { DirectionId } from '../../shared/contracts/assets'
 import { attackBoxes, attackBoxToFeet, defaultAttackBox, parseSkill } from '../../shared/playAssets'
+import { MAX_WINDOW_MS, MIN_WINDOW_MS } from '../../shared/combat'
 import { groundAt } from '../../shared/arenaCombat'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { MAX_BOX, type CombatBox, type CombatView } from '../../shared/play/types'
@@ -45,7 +46,8 @@ const sameBox = (a: CombatBox, b: CombatBox) =>
  * Only a real incoming 타격 note can offer a change. A skill's middle-frame fallback is not one.
  * `at` is where the import itself moves the skill's cuts (by cut ID), so the picks start from the moved numbers.
  */
-export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, game: Source, bundle: Source,
+export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, users: (id: string) => { player: boolean; enemy: boolean },
+  game: Source, bundle: Source,
   scale: number, view: CombatView, follow: FrameAt): AixelStrike[] {
   const nexts = markers(bundle)
   if (!nexts.length) return []
@@ -57,9 +59,10 @@ export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, game:
     if (!parsed.ok) return []
     const skill = parsed.value
     const kind = deliveryOf(skill)?.kind ?? 'melee'
-    if (kind !== 'melee' && kind !== 'projectile') return []
-    const projectile = kind === 'projectile'
-    const saved = projectile ? skill.activeStart : skill.hitFrame
+    const spawned = kind === 'projectile' || kind === 'area'
+    const entries = spawned ? [] : attackBoxes(skill)
+    if (kind === 'dash' && !entries.length) return [] // A roll has no strike.
+    const saved = spawned ? skill.activeStart : skill.hitFrame
     // The strike of a combo that this skill uses.
     const which = Math.max(0, olds.findLastIndex(cut => cut <= saved))
     const frame = olds[which] ?? saved
@@ -68,7 +71,6 @@ export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, game:
     const before = at(frame, game), after = at(next, bundle)
     const fresh = measure(bundle, next, scale, view)
     const skillFrame = follow(saved) ?? saved
-    const entries = projectile ? [] : attackBoxes(skill)
     const boxes = entries.map(({ box }) => skill.version === 1 && view === 'top' ? attackBoxToFeet(box) : box)
     const previous = measure(game, frame, scale, view)
     // Only the boxes that end the reach on the hit cut change; other hits and boxes behind them stay.
@@ -84,23 +86,38 @@ export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, game:
       custom: boxes.length !== 1 || ![previous, measure(game, undefined, scale, view), defaultAttackBox(view)].some(made => sameBox(box, made)) } : undefined
     const retimed = before.ms !== undefined && after.ms !== undefined && before.ms !== after.ms
     if (!range && (follow(frame) ?? frame) === next && !retimed) return []
-    return [{ id, name, projectile, before, after, skillFrame, ...(skillFrame !== saved && { follows: true as const }), scale, boxes, range }]
+    const start = follow(skill.activeStart) ?? skill.activeStart
+    const movedStart = Math.max(0, start + next - skillFrame)
+    const departure = kind === 'dash' && start !== skillFrame ? { before: start, after: movedStart } : undefined
+    // Only offer to move a warning that used to end exactly at activation. Keep its start (including negative lead).
+    const warn = skill.combat?.warn
+    const endMs = bundle.times && frameStart(bundle.times, movedStart)
+    const { player, enemy } = users(id)
+    const warning = enemy && warn && game.times && warn.toMs === frameStart(game.times, skill.activeStart) &&
+      endMs !== undefined && endMs !== warn.toMs && endMs - warn.fromMs >= MIN_WINDOW_MS && endMs <= MAX_WINDOW_MS
+      ? { start: warn.fromMs, before: warn.toMs, after: endMs } : undefined
+    const lead = Math.max(0, -(warn?.fromMs ?? 0))
+    const was = game.times && frameStart(game.times, saved)
+    const delay = player && was !== undefined && after.ms !== undefined && was !== after.ms
+      ? { before: lead + was, after: lead + after.ms } : undefined
+    return [{ id, name, kind, before, after, skillFrame, departure, warning, delay, ...(skillFrame !== saved && { follows: true as const }), scale, boxes, range }]
   })
 }
 
-/** Apply after ordinary cut-ID moves, to the same staged file. A projectile leaves on activeStart. */
+/** Apply after ordinary cut-ID moves, to the same staged file. Projectiles and areas spawn on activeStart. */
 export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, pick: AixelStrikePicks[string], count: number) {
   const boxes = Array.isArray(raw.hitboxes) ? raw.hitboxes.filter(isRecord) : []
   const hit = raw.hitFrame
   const start = raw.activeStart
   const target = change.after.frame
   if (pick.timing === true && typeof hit === 'number' && typeof start === 'number') {
-    const from = change.projectile ? start : hit
+    const spawned = change.kind === 'projectile' || change.kind === 'area'
+    const from = spawned ? start : hit
     const delta = target - from
-    // A shot leaves on its start, which need not be its hit cut.
-    const onStrike = (frame: unknown) => frame === hit || frame === from
     const parsed = parseSkill(raw)
     const move = (n: number) => Math.max(0, Math.min(count - 1, n + delta))
+    const linked = (frame: unknown) => frame === hit || frame === from ? target :
+      change.kind === 'dash' && frame === start ? move(start) : undefined
     raw.hitFrame = target
     raw.activeStart = move(start)
     if (typeof raw.activeEnd === 'number') raw.activeEnd = move(raw.activeEnd)
@@ -112,26 +129,31 @@ export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, p
       if (!Array.isArray(refs)) continue
       for (const ref of refs) {
         if (!isRecord(ref) || ref.at !== 'frame' || typeof ref.frame !== 'number') continue
-        if (onStrike(ref.frame) || ref.when === 'hit' && ref.frame < target) ref.frame = target
+        const at = linked(ref.frame) ?? ref.frame
+        ref.frame = ref.when === 'hit' ? Math.max(target, at) : at
       }
     }
     // Motion events on the strike, and the places they and the shot are read from.
-    const places = new Set<string>()
+    const places = new Array<{ name: string; from: number; to: number }>()
     const origin = parsed.ok ? deliveryOf(parsed.value)?.origin : undefined
-    if (change.projectile && origin) places.add(origin)
+    if (spawned && origin) places.push({ name: origin, from, to: target })
     for (const event of Array.isArray(raw.motionEvents) ? raw.motionEvents : []) {
-      if (!isRecord(event) || !onStrike(event.frame)) continue
-      event.frame = target
-      if (typeof event.anchor === 'string') places.add(event.anchor)
+      if (!isRecord(event) || typeof event.frame !== 'number') continue
+      const to = linked(event.frame)
+      if (to === undefined) continue
+      if (typeof event.anchor === 'string') places.push({ name: event.anchor, from: event.frame, to })
+      event.frame = to
     }
-    for (const name of places) {
+    for (const { name, from, to } of places) {
       const keys = isRecord(raw.anchors) ? raw.anchors[name] : undefined
       const point = parsed.ok ? groundAt(parsed.value, from, name) : null
-      if (!Array.isArray(keys) || !point || keys.some(key => isRecord(key) && key.frame === target)) continue
-      keys.push({ frame: target, x: point.x, y: point.y })
+      if (!Array.isArray(keys) || !point || keys.some(key => isRecord(key) && key.frame === to)) continue
+      keys.push({ frame: to, x: point.x, y: point.y })
       keys.sort((a, b) => a.frame - b.frame)
     }
   }
+  if (pick.warning === true && change.warning && raw.activeStart === (change.departure?.after ?? target) &&
+      isRecord(raw.combat) && isRecord(raw.combat.warn)) raw.combat.warn.toMs = change.warning.after
   if (pick.range !== true || !change.range) return
   // The same boxes as in the preview, wherever a dropped box left them in the list. Their back edge and height stay.
   const hitFrame = Number(raw.hitFrame)

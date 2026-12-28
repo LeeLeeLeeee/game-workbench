@@ -5,8 +5,9 @@ import type {
   AixelFileCompare, AixelGameValues, AixelImportApply,
   AixelImportChoice, AixelImportPlan, AixelMotionPair, AixelMotionUse
 } from '../../shared/aixelImport'
-import { trailPartName } from '../../shared/aixelImport'
+import { STRIKE_ACTION, trailPartName } from '../../shared/aixelImport'
 import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile } from '../../shared/characterSettings'
+import { readWeaponsFile, WEAPONS_FILE } from '../../shared/weapons'
 import { characterMotionsForPlay } from '../characterMotions'
 import { renamedCharacterMotions } from '../characterSettings'
 import { findMotionFor, gameConnection } from '../../shared/motionUse'
@@ -140,6 +141,22 @@ function trailUses(bytes: Buffer | null, character: string, trail: MovementTrail
   } catch { return [] } // The game ignores a file it cannot read.
 }
 
+// A skill can be on a hero key and in an enemy's attack list at the same time.
+function strikeUsers(read: (path: string) => Buffer | null, asset: string, role: AixelGameValues['role']) {
+  const json = (path: string): unknown => {
+    const bytes = read(path)
+    if (!bytes) return undefined
+    try { return JSON.parse(bytes.toString('utf8')) } catch { return undefined } // The game ignores unreadable settings.
+  }
+  const settings = readCharacterSettingsFile(json(CHARACTER_SETTINGS_FILE))[asset]
+  const player = new Set([...Object.values(settings?.keys ?? {}), settings?.auto,
+    ...Object.values(readWeaponsFile(json(WEAPONS_FILE))).map(weapon => weapon.skill)])
+  const enemy = new Set([...(settings?.attacks ?? []), ...(settings?.phases ?? []).flatMap(phase => phase.attacks)].map(attack => attack.skill))
+  return (id: string) => player.has(id) || enemy.has(id)
+    ? { player: player.has(id), enemy: enemy.has(id) }
+    : { player: role === 'player', enemy: role === 'enemy' || role === 'boss' }
+}
+
 const trailSetChoice = 'file:trail-kinds'
 const trailSetText = (trail: MovementTrail | null) => trail?.kind === 'walk' ? '보행 몸통·윗다리·아랫다리 그림과 연결점' : '뱀의 머리·몸통·꼬리 그림과 연결점'
 
@@ -246,6 +263,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     role: isAssetRole(current?.role) ? current.role : null,
     gameScale: isGameScale(current?.gameScale) ? current.gameScale : 1
   }
+  let users: ReturnType<typeof strikeUsers> | undefined
   const gameMake = () => getGameMake(productionSettings(game))
   let camera: ReturnType<typeof gameMake>['view'] | undefined
   try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
@@ -333,7 +351,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
           incoming.ref.frameWidth === next.motion.frameWidth && incoming.ref.frameHeight === next.motion.frameHeight) {
         const keepsCuts = retouched || row.state === 'unchanged' && row.game !== row.bundle
-        const strikes = compareStrikes(usedBy,
+        users ??= strikeUsers(read, gameAsset, keptValues.role)
+        const strikes = compareStrikes(usedBy, users,
           { sheet: gamePicture, motion: local, times: gameDurations, smooth: current?.display === 'smooth', base: readDirections(current?.directions)?.base },
           { sheet: incoming, motion: retouched ? { ...local, frameIntents: next.motion.frameIntents } : next.motion,
             times: next.motion.durations, smooth: !!bundle.smooth, base: bundle.directions?.base },
@@ -845,8 +864,9 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       applyStrike(raw, strike, pick, motion.frameCount)
       if (before !== JSON.stringify(raw)) received.push(strike.name + ' 스킬을 새 타격 그림에 맞췄습니다.')
       // The next import does not ask again, so say what is left and where to change it.
-      const cut = Number(strike.projectile ? raw.activeStart : raw.hitFrame), left = [
-        ...(cut !== strike.after.frame ? [`${strike.projectile ? '발사' : '타격'} ${cut + 1}컷(새 그림은 ${strike.after.frame + 1}컷)`] : []),
+      const cut = Number(strike.kind === 'projectile' || strike.kind === 'area' ? raw.activeStart : raw.hitFrame), left = [
+        ...(cut !== strike.after.frame ? [`${STRIKE_ACTION[strike.kind]} ${cut + 1}컷(새 그림은 ${strike.after.frame + 1}컷)`] : []),
+        ...(strike.warning && pick.warning !== true ? [`공격 예고 끝 ${strike.warning.before}ms`] : []),
         ...(strike.range && pick.range !== true ? [`공격 범위 ${strike.range.before}px(새 그림은 ${strike.range.after}px)`] : [])]
       if (left.length) kept.push(`${strike.name} 스킬의 ${left.join(', ')} · 스킬 화면에서 맞출 수 있습니다.`)
     }

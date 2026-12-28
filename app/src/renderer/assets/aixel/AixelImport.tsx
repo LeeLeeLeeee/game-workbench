@@ -12,7 +12,7 @@ import type {
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { findMotionFor, MOTION_USE_LABEL, motionUse } from '../../motionUse'
-import { aixelBundleLabel, TRAIL_KIND_LABEL, TRAIL_PART_LABEL, trailPartName, usesAixelRoomFormat, WALK_PART_LABEL } from '../../../shared/aixelImport'
+import { STRIKE_ACTION, aixelBundleLabel, TRAIL_KIND_LABEL, TRAIL_PART_LABEL, trailPartName, usesAixelRoomFormat, WALK_PART_LABEL } from '../../../shared/aixelImport'
 import { fitBodyBoxes } from '../../../shared/bodyBox'
 import type { FrameBox } from '../../../shared/combat'
 import { errorText } from '../../input'
@@ -671,15 +671,29 @@ function KindPreview({ gameId, picture, compareFile, stamp, detail, effectDurati
 
 const cutRange = (value: { from: number; to: number }): string => value.from === value.to ? `${value.from + 1}번` : `${value.from + 1}–${value.to + 1}번`
 
-function StrikeChoice({ gameId, file, strike, keepPicture, pick, onPick }: {
-  gameId: string; file: AixelFileCompare; strike: AixelStrike; keepPicture?: boolean
-  pick?: AixelStrikePicks[string]; onPick: (value: AixelStrikePicks[string]) => void
+function StrikeChoice({ gameId, file, skills, keepPicture, picks, onChange }: {
+  gameId: string; file: AixelFileCompare; skills: AixelStrike[]; keepPicture?: boolean
+  picks: AixelStrikePicks; onChange: (changes: AixelStrikePicks) => void
 }) {
+  const [selected, setSelected] = useState<string>()
+  const strike = skills.find(item => item.id === selected) ?? skills[0]
+  const pick = picks[strike.id]
+  const onPick = (value: AixelStrikePicks[string]) => onChange({ [strike.id]: value })
+  function matchAll() {
+    const changes: AixelStrikePicks = {}
+    for (const item of skills) {
+      changes[item.id] = { timing: item.skillFrame !== item.after.frame, warning: !!item.warning,
+        range: item.range?.custom ? picks[item.id]?.range : !!item.range }
+    }
+    onChange(changes)
+  }
   const old = useImage(gameId, file.images?.game ?? null, false, file.game)
   const fresh = useImage(gameId, file.images?.bundle ?? null, false, file.bundle)
-  const { name, projectile, before, after, skillFrame, follows, scale, boxes, range } = strike
+  const { name, kind, before, after, skillFrame, follows, scale, boxes, range, departure, warning } = strike
   const retimed = before.ms !== undefined && after.ms !== undefined && before.ms !== after.ms
-  const action = projectile ? '발사' : '타격'
+  const action = STRIKE_ACTION[kind]
+  const labelKind = { melee: '근접', dash: '돌진', projectile: '투사체', area: '장판' }
+  const needsTiming = skillFrame !== after.frame
   const label = (cut: AixelStrike['before']) => <span>{cut.frame + 1}컷{cut.ms !== undefined && ` · ${cut.ms}ms`}</span>
   // Both poses share the same foot origin and scale, even when the box reaches beyond the image.
   // Use the same vertical origin as the skill range editor for side-view attacks.
@@ -703,17 +717,27 @@ function StrikeChoice({ gameId, file, strike, keepPicture, pick, onPick }: {
       {areas.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.width} height={b.height} vectorEffect="non-scaling-stroke" />)}
     </svg>
   return <section className="ai-card" aria-label={`${name} 스킬 맞추기`}>
-    <header><b>{name}</b><span className="ai-sub">{choiceMotionLabel(file.motion)} · {projectile ? '투사체' : '근접'}</span>
+    <header><b>{choiceMotionLabel(file.motion)} · {skills.length > 1 ? '스킬 ' + skills.length + '개' : name}</b>
+      {skills.length === 1 && <span className="ai-sub">{labelKind[kind]}</span>}
       <span className="ai-state ai-warn">{before.frame !== after.frame ? '타격 컷이 바뀜' : retimed ? '타격 시각이 바뀜' : '닿는 거리가 바뀜'}</span></header>
+    {skills.length > 1 && <div className="ai-compare-modes ai-strike-skills">
+      {skills.map(item => <button className="ai-small" key={item.id} aria-pressed={strike === item}
+        onClick={() => setSelected(item.id)}>{item.name} · {labelKind[item.kind]}{Object.values(picks[item.id] ?? {}).some(Boolean) && ' ✓'}</button>)}
+      <button className="ai-small" onClick={matchAll}>모두 맞추기</button>
+    </div>}
     <div className="ai-strike">
       <div className="ai-cut"><span className="ai-sub">게임</span>{pose(old, before, original)}{label(before)}</div>
       <span aria-hidden>→</span>
       <div className="ai-cut"><span className="ai-sub">{keepPicture ? '게임 그림 · 새 컷' : '새 묶음'}</span>{pose(keepPicture ? old : fresh, after, pick?.range && range ? changed : kept)}{label(after)}</div>
       <div className="ai-cuts-col">
-        {skillFrame !== after.frame ? <label><input type="checkbox" checked={!!pick?.timing}
-          onChange={e => onPick({ ...pick, timing: e.target.checked })} /> 스킬도 새 컷에 맞추기 · {action} {skillFrame + 1} → {after.frame + 1}컷</label>
-          : <span>{projectile ? '발사는' : '타격은'} {follows ? `같은 그림을 따라 ${skillFrame + 1}컷으로 옮겨집니다.` : `이미 ${skillFrame + 1}컷입니다.`}{retimed && ' 시각은 새 컷 길이를 따릅니다.'}</span>}
-        {follows && skillFrame !== after.frame && <span className="ai-sub">고르지 않아도 같은 그림을 따라 {skillFrame + 1}컷으로 옮겨집니다.</span>}
+        {needsTiming ? <label><input type="checkbox" checked={!!pick?.timing}
+          onChange={e => onPick({ ...pick, timing: e.target.checked, warning: false })} /> 스킬도 새 컷에 맞추기 · {action} {skillFrame + 1} → {after.frame + 1}컷</label>
+          : <span>{action}{kind === 'projectile' ? '는' : '은'} {follows ? `같은 그림을 따라 ${skillFrame + 1}컷으로 옮겨집니다.` : `이미 ${skillFrame + 1}컷입니다.`}{retimed && ' 시각은 새 컷 길이를 따릅니다.'}</span>}
+        {departure && needsTiming && <span className="ai-sub">돌진 출발도 {departure.before + 1} → {departure.after + 1}컷으로 맞춥니다.</span>}
+        {warning && <label><input type="checkbox" disabled={needsTiming && !pick?.timing} checked={!!pick?.warning}
+          onChange={e => onPick({ ...pick, warning: e.target.checked })} /> 적의 공격 예고 시간 맞추기 · {warning.before - warning.start} → {warning.after - warning.start}ms</label>}
+        {strike.delay && <span className="ai-sub">주인공 스킬 · {needsTiming && '새 컷에 맞추면 '}버튼을 누른 뒤 {action}까지 {strike.delay.before} → {strike.delay.after}ms</span>}
+        {follows && needsTiming && <span className="ai-sub">고르지 않아도 같은 그림을 따라 {skillFrame + 1}컷으로 옮겨집니다.</span>}
         {range && <label><input type="checkbox" checked={!!pick?.range}
           onChange={e => onPick({ ...pick, range: e.target.checked })} /> 공격 범위 맞추기 · {range.before} → {range.after}px</label>}
         {range?.custom && <span className="ai-sub">게임에서 조정한 범위입니다. 고르지 않으면 그대로 둡니다.</span>}
@@ -1590,11 +1614,11 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     if (!pair.strikes || answers['frames:' + pair.motionId]?.pick === 'keep-game') return []
     const file = plan.files.find(f => f.path === pair.bundleName + '.png')
     if (!file || answers['file:' + file.path]?.pick === 'keep-game') return []
-    return pair.strikes.map(strike => ({ file, strike, keepPicture: pair.keepsStrikePicture }))
+    return [{ file, skills: pair.strikes, keepPicture: pair.keepsStrikePicture }]
   }) : []
-  const skillChanges = strikeCards.reduce((count, { strike }) => {
+  const skillChanges = strikeCards.flatMap(card => card.skills).reduce((count, strike) => {
     const pick = strikes[strike.id]
-    return count + Number(!!pick?.timing) + Number(!!pick?.range)
+    return count + Number(!!pick?.timing) + Number(!!pick?.range) + Number(!!pick?.warning)
   }, 0)
   const standsAs = findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')
   const standBody = plan?.bodyBoxes?.[standsAs?.name ?? '기준그림']
@@ -1771,8 +1795,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
           {!imported && plan.bundleSummary.trail && <TrailPreview gameId={gameId} plan={plan} trail={plan.bundleSummary.trail} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motionLabel(motion.gameName)).join(', ')}</p>}
-          {strikeCards.map(card => <StrikeChoice key={card.strike.id} gameId={gameId} {...card}
-            pick={strikes[card.strike.id]} onPick={value => setStrikes(all => ({ ...all, [card.strike.id]: value }))} />)}
+          {strikeCards.map(card => <StrikeChoice key={card.file.path} gameId={gameId} {...card}
+            picks={strikes} onChange={changes => setStrikes(all => ({ ...all, ...changes }))} />)}
           {!imported && plan.status === 'update' && modelChanges(plan)
             .map((pair) => <ModelChange key={pair.motionId} plan={plan} pair={pair} />)}
           {!imported && plan.status === 'update' && plan.choices.map((choice) => {
