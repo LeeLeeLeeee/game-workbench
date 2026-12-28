@@ -895,7 +895,7 @@ function AskRows({ plan, choices, answers, onAnswer }: {
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
-        <b>{choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
+        <b>{choice.kind === 'removed-direction' ? `${DIRECTION_LABELS[choice.direction]} 기준 그림` : choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
         <span>{missing && <strong>{missing} · </strong>}{text}{uses && ` · 게임에서는 ${uses}에 씁니다`}
           {offWhy && <span className="ai-warn ai-block">게임 쪽 유지 불가 · {offWhy}</span>}</span>
         {opts.map((opt) => {
@@ -1894,7 +1894,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷${'model' in m && m.model ? '(모형)' : ''}`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p></>}
 
           </>}
-          {!connected && values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
+          {!connected && values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">{!imported && '묶음의 '}게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
           </>}
         </>}
       </main>

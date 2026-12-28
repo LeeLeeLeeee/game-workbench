@@ -159,6 +159,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   const boxLanes = way !== 'melee' && way !== 'dash' ? null : boxes.map(({ id }, index) => {
     const entry = (now: SkillFile): { from: number; to: number } => attackBoxes(now).find((one) => one.id === id) ?? boxes[index]
     const { from, to, hitMs } = boxes[index], name = boxes.length > 1 ? `맞는 시간 ${index + 1}` : '맞는 시간'
+    if (!attack || to >= cuts) return null
     const slide = (now: SkillFile, cut: number): SkillFile => { const at = entry(now), long = at.to - at.from, first = clamp(cut, 0, cuts - 1 - long); return edit.setBoxCuts(now, id, first, first + long, cuts) }
     const open = (now: SkillFile, cut: number): SkillFile => edit.setHitStart(now, id, cut, durations)
     return lane(`box-${id}`, name, COLOR.hit, band({ key: `box-${index}`, what: { kind: 'box', id }, label: name, from: starts[from], to: boxEnd(boxes[index], starts), color: COLOR.hit,

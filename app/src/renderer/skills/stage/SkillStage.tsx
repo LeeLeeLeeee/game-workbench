@@ -648,7 +648,7 @@ export function SkillStage(props: SkillStageProps) {
     switch (what.kind) {
       case 'box': {
         const entry = boxes.find(({ id }) => id === what.id), index = boxes.findIndex(({ id }) => id === what.id), before = boxes[index - 1]
-        if (!entry) return null
+        if (!entry || !attack || entry.to >= durations.length) return null
         const start = starts[entry.from], end = boxEnd(entry, starts)
         const full = starts[entry.to + 1] - start, value = entry.hitMs ?? full
         const setTime = (ms: number | null) => change(from => edit.setHitMs(from, entry.id, ms))
