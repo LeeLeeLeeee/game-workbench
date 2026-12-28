@@ -1,3 +1,4 @@
+import { firstStrikeBox, type ReadCut } from '../../../shared/strikePicture'
 import { useEffect, useRef, useState } from 'react'
 import type { CombatBox, CombatView } from '../../../shared/play/types'
 import { boxForBody, paintedBounds, paintedReach } from '../../../shared/skillStage'
@@ -56,14 +57,30 @@ function shadowOf(base: Art, scale: number): CharacterArt['shadow'] {
 export const basePicture = <T extends { name: string; sheet: { frameCount: number } }>(motions: readonly T[]): T | undefined =>
   motions.find((motion) => motion.sheet.frameCount === 1 && isBasePicture(motion.name))
 
+export function cutReader(art: CharacterArt): ReadCut {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  return (motion, cut) => {
+    const drawn = art.all.get(motion.name)
+    if (!drawn || !ctx) return
+    const { frameWidth: width, frameHeight: height } = motion.sheet
+    canvas.width = width
+    canvas.height = height
+    ctx.drawImage(drawn.bitmap, -width * cut, 0)
+    return { width, height, feet: drawn.feet, data: ctx.getImageData(0, 0, width, height).data }
+  }
+}
+
 /** The box a new close attack starts with: as large as the body its motion draws. */
 export function attackBoxOf(art: CharacterArt | null, motion: string, view: CombatView, cut?: number): CombatBox | undefined {
   const drawn = art?.all.get(motion)
   if (!art || !drawn) return undefined
   const { sheet, frameIntents } = drawn.motion
   const smooth = sheet.display === 'smooth'
-  const box = smooth ? paintedBounds(readPixels(drawn.bitmap), drawn.bitmap, sheet, cut ?? defaultHitFrame(sheet.frameCount, frameIntents)) : drawn.box
-  return boxForBody(paintedReach(box, sheet.frameWidth, drawn.feet, art.scale), view, smooth)
+  const hit = cut ?? defaultHitFrame(sheet.frameCount, frameIntents)
+  const box = smooth ? paintedBounds(readPixels(drawn.bitmap), drawn.bitmap, sheet, hit) : drawn.box
+  const fallback = boxForBody(paintedReach(box, sheet.frameWidth, drawn.feet, art.scale), view, smooth)
+  return view === 'top' && art.view.directions ? firstStrikeBox(art.view, drawn.motion, hit, cutReader(art), fallback) : fallback
 }
 
 /** Where a new shot leaves, from the feet in game px: the hand on this cut, else the middle of the body, or of the

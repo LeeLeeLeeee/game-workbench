@@ -1639,6 +1639,7 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
   await expect.poll(hasWeapon).toBe(false)
   await goTo(2)
   await sideTab('에이전트')
+  await sheet().getByRole('button', { name: '그림에서 상자 찾기' }).click()
   const proposeWeapon = sheet().getByRole('button', { name: '무기에서 제안', exact: true })
   await expect(sheet().getByRole('button', { name: '부위에서 제안', exact: true })).toBeEnabled()
   // A part is pressed on the picture: first for the attack, then for where the character is hit.
@@ -1655,6 +1656,7 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
   await expect(sheet().getByRole('group', { name: '이 컷에 안 보이는 부위' }).getByRole('button', { name: '꼬리' })).toBeVisible()
   await goTo(2)
   if (process.env.WB_W232_SHOTS) await page.screenshot({ path: join(process.env.WB_W232_SHOTS, 'part.png') })
+  await sheet().getByRole('button', { name: '그림에서 상자 찾기' }).click()
   await proposeWeapon.click()
   await expect(sheet().getByRole('heading', { name: '바뀐 곳 · 무기에서 제안' })).toBeVisible()
   // The proposal of the cut being looked at lies on the stage, and its corner resizes it before it is taken.

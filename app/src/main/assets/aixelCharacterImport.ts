@@ -37,7 +37,7 @@ import {
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { trailWay } from '../../shared/characterStage'
 import { usesSmoothHeight } from '../aixel/links'
-import { applyStrike, compareStrikes } from './aixelStrike'
+import { applyStrike, compareStrikes, strikeMismatch } from './aixelStrike'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { motionReferences } from './aixelRoomMotions'
 import { registeredDirectoryForWrite } from './registeredDirectory'
@@ -271,6 +271,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   let trailKinds: ReturnType<typeof compareTrailKinds> = null
   const sendsModel = [...bundle.motions.values()].some(({ motion }) => isModel(motion))
   const trailChoices = new Map<string, Pick<Extract<AixelImportChoice, { kind: 'file' }>, 'trail' | 'keepGameDisabledReason'>>()
+  const mismatches = new Set<string>()
   const skills = prior && !previous?.same ? readAixelSkills(game, gameAsset, read) : []
   // Per motion ID: where the game's frames land and what that does to the skills on the motion.
   const frameMoves = new Map<string, { shift: ReturnType<typeof canvasShift>; mapping: ReturnType<typeof frameMapping>; skills: { path: string; frames: ReturnType<typeof lostSkillFrames> }[] }>()
@@ -364,6 +365,14 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       // A locally retouched sheet still receives new timing and intent if the layout fits.
       const retouched = row.state === 'game-changed' && !shadowChanged
       const incoming = retouched ? gamePicture : nextPicture
+      if (gamePicture && nextPicture && (row.state === 'bundle-changed' || row.state === 'both-changed')) {
+        const direction = next.motion.dir ?? bundle.directions?.base ?? 'e'
+        const base = typeof local?.of === 'string' ? local.of : oldName
+        for (const skill of skills) {
+          if (skill.motion !== base) continue
+          if (strikeMismatch(skill.raw, gamePicture, nextPicture, direction, keptValues.gameScale, mapping.byId ? mapping.at : frame => frame)) mismatches.add(skill.name)
+        }
+      }
       if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
           incoming.ref.frameWidth === next.motion.frameWidth && incoming.ref.frameHeight === next.motion.frameHeight) {
         const keepsCuts = retouched || row.state === 'unchanged' && row.game !== row.bundle
@@ -614,6 +623,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const goalWhy = bundle.goal === 'move' ? `움직임까지 · 걷기 ${walks ? '있음' : '없음'}` :
     bundle.goal === 'stand' ? '서 있기만' : '모름'
   const notes = previous?.handEditFiles.length ? [migrationHandEditNote] : []
+  for (const name of mismatches) notes.push(name + ' · 그림과 상자가 다릅니다.')
   const viewLabel = (id: string) => CAMERA_VIEWS.find((view) => view.id === id)?.label ?? id
   if (camera && bundle.sourceCamera && bundle.sourceCamera !== camera) {
     notes.push(`캐릭터와 현재 게임의 시점이 다릅니다 (${viewLabel(bundle.sourceCamera)} → ${viewLabel(camera)}).`)

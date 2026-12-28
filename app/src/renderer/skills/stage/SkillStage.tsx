@@ -1,3 +1,4 @@
+import { PictureProposal } from '../PictureProposal'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { arenaRules, hurtMiddle, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
@@ -72,6 +73,7 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 type Vars = CSSProperties & Record<`--${string}`, string | number>
 
 export interface SkillStageProps {
+  findBox?: { close: () => void; agent: () => void }
   onWeight?: (next: SkillFile, timing: MotionTiming) => void
   gameId: string; skill: SkillFile
   /** Null while the values may be changed, else why not. */
@@ -776,6 +778,7 @@ export function SkillStage(props: SkillStageProps) {
   // ── Keys ──
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
   keys.current = (event) => {
+    if (props.findBox) return
     if (comparing && event.key === 'Escape') setComparing(false)
     if (comparing && !locked) return
     if (isEditableTarget(event.target) || event.defaultPrevented) return
@@ -810,6 +813,8 @@ export function SkillStage(props: SkillStageProps) {
   }, [now, side, rules, fight, durations, view, stands, result, enemy, pointer, scene])
   const said = movementOnly ? '이동만 함' : fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · 표적이 이만큼 떨어져도 맞음 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}${scene && fight.events.some(({ kind }) => kind === 'wall') ? ' · 벽이나 소품에 막힘' : ''}`
   return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
+    {props.findBox && <PictureProposal {...props.findBox} art={art} attack={attack} skill={skill} view={view} selected={selected}
+      apply={(id, next) => change(from => edit.setBox(from, id, next))} />}
     <div className="ss-preview">
     <div ref={stage} className="ss-stage cs-stage" data-aim={lane ? undefined : now.combat?.aim}
       onPointerDown={(event) => {
