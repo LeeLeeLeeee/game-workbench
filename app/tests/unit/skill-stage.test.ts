@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { combatEffectEvents } from '../../src/renderer/gym/combatPlayback'
 import { alignPeaks, weighted, weights } from '../../src/renderer/skills/stage/weight'
-import { dragEffect, nextCastMs, runFight, standing, stateAt } from '../../src/renderer/skills/stage/skillFight'
+import { dragEffect, nextCastMs, runFight, standing, stateAt, swingEffect } from '../../src/renderer/skills/stage/skillFight'
 import { tremorAt } from '../../src/shared/screenFeel'
 import { boxEnd } from '../../src/shared/play/combatPrimitives'
 import { createArena, DEFAULT_ARENA } from '../../src/shared/arena'
@@ -364,6 +364,16 @@ describe('무게 비교', () => {
     sheet: { file: 'sheet.png', frameWidth: 32, frameHeight: 32, frameCount: 2, anchor: { x: 16, y: 16 }, loop: false, durations: [150, 100] } }
   const effects = new Map([[effect.id, effect]])
   const ref: SkillEffect = { effect: effect.id, at: 'frame', frame: 8, when: 'hit', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1, flip: false }
+  it('centres a swing on the active box and aligns its peak even while previewing a miss', () => {
+    const source = strike()
+    const skill = stage.setBox(source, source.hitboxes![0].id, { x: 2, y: -45, width: 36, height: 42 })
+    const rules = arenaRules('side', DEFAULT_SCENE)
+    const fight = runFight({ skill, durations: CUTS, view: 'side', rules, gap: 300, result: 'miss', enemy: false, pointer: null })
+    const made = swingEffect(skill, effect, fight, CUTS.length, 1)
+    expect(made).toMatchObject({ attach: 'attacker', flip: true, offsetX: 20, offsetY: -24, when: 'always',
+      at: 'frame', frame: 0, delayMs: 50, peak: { layer: 'layer-1', frame: 1 } })
+    valid({ ...skill, effects: [made] })
+  })
   it('맞는 때에서 8ms 안으로 끌거나 접촉점으로 돌려놓으면 늦추기를 지운다', () => {
     const cuts = Array(8).fill(60)
     const contact = { ...ref, at: 'hit', when: 'hit', attach: 'contact', frame: 4 } as const

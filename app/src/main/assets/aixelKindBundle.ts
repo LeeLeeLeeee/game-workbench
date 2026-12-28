@@ -125,7 +125,8 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
   }
   if (madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
   if (kind === 'prop') {
-    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'bakedShadow', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states', 'animation', 'display']) ||
+    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'bakedShadow', 'platform', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states', 'animation', 'display']) ||
+        json.platform !== undefined && (json.platform !== true || json.exitFrame !== undefined) ||
         json.bakedShadow !== undefined && typeof json.bakedShadow !== 'boolean' ||
         !propFits(json, width, height) || readExitFrameFields(json) === null || readExitLayer(json) === null ||
         json.layers !== undefined && (json.layers !== 1 || json.exitFrame !== undefined)) {

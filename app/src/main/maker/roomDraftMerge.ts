@@ -455,6 +455,9 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   let flatShadows = current.flatShadows
   mergeItem('flatShadows', '매끈한 그림자 납작하게', base.flatShadows, flatShadows, placement.flatShadows,
     (on) => on ? '켬' : '끔', (value) => { flatShadows = value })
+  let touchPickup = current.touchPickup
+  mergeItem('touchPickup', '그림이 닿으면 줍기', base.touchPickup, touchPickup, placement.touchPickup,
+    (on) => on ? '켬' : '끔', (value) => { touchPickup = value })
   let shadowLift = current.shadowLift
   mergeItem('shadowLift', '높이에 따라 줄이기', base.shadowLift, shadowLift, placement.shadowLift,
     (on) => on ? '켬' : '끔', (value) => { shadowLift = value })
@@ -577,6 +580,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else next.footShadows = footShadows
   if (flatShadows === undefined) delete next.flatShadows
   else next.flatShadows = flatShadows
+  if (touchPickup === undefined) delete next.touchPickup
+  else next.touchPickup = touchPickup
   if (shadowLift === undefined) delete next.shadowLift
   else next.shadowLift = shadowLift
   if (brightOutside !== !!current.brightOutside) {

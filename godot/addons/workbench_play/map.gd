@@ -51,6 +51,7 @@ const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
 const BOX_WALL_API := 2
 const SHADOW_FREE_ROOM_API := 1
+const TOUCH_PICKUP_API := 1
 const SHADOW_LIFT_API := 1
 const FLAT_SHADOW_API := 1
 const SLIP_API := 1

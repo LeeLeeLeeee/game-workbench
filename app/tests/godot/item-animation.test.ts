@@ -71,7 +71,7 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
       still: { ...same, plays: false, cuts: [] }, broken: { ...same, plays: false, cuts: [] },
       smooth: [true, true, true, true], runs: 3, stays: 32, taken: 1,
       flashes: [1, 1, 2, 0], atItem: true, smoothCenter: true, mirrored: true,
-      ...view === 'side' ? { landings: [0, 1], atFeet: true, reaches: [false, true, false, false], landed: [true, 1, 0] } : { behind: [true, false] }
+      ...view === 'side' ? { landings: [0, 1], atFeet: true, reaches: [false, true, false, false, false, true, false, false], landed: [true, 1, 0] } : { behind: [true, false] }
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

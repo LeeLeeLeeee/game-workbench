@@ -4,7 +4,9 @@ import { goalPropIndex } from '../../../shared/maker/roomGoal'
 import { mapCellAt, mapTerrainName, writeMapOutput } from '../../../shared/maker/map'
 import { heightGrid, roomCellReach, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
 import type { Point } from '../../../shared/maker/projection'
-import type { RoomPlacement } from '../../../shared/maker/room'
+import { roomActorFoot, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { JUMP_DEFAULTS, jumpRule } from '../../../shared/jump'
+import { FIGHTER_DEFAULTS } from '../../../shared/characterSettings'
 import { doorSpans } from '../../../shared/maker/roomStitch'
 import { cellLabel } from './roomEdits'
 
@@ -164,4 +166,52 @@ export function sideFooting(map: RoomPlacement, footprints: Readonly<Record<stri
   const pass = entry.pass ?? 'walk'
   const useDefault = pass === 'walk' && row.some((id, x) => id === entry.id && !overridden.has(x))
   return { id: entry.id, name: mapTerrainName(entry, index), pass: passLabels[pass], useDefault }
+}
+
+/** Warn only outside the jump envelope. Allow a running jump from either side of a gap. */
+export function highPickups(map: RoomPlacement, actors: RoomSnapshot['actors'], footprints: Readonly<Record<string, Point>> = {}) {
+  const high = new Set<number>()
+  if (map.view !== 'side' || !map.items?.length) return high
+  const player = map.actors.find(actor => actor.tag === 'player')
+  const hero = player && actors[player.asset]
+  if (!player || !hero) return high
+  const tile = map.tileSize
+  const { cells, riseMs, lateMs } = jumpRule(hero.jump)
+  const speed = hero.speed ?? FIGHTER_DEFAULTS.speed.player
+  const foot = roomActorFoot(map, player.asset, hero.anchor)
+  const height = (foot[1] - (hero.visibleBounds?.top ?? 0)) * player.scale
+  const above = map.touchPickup ? Math.max(tile / 2, height) : tile / 2
+  const side = map.touchPickup ? hero.image.width * player.scale : tile / 2
+  // The jump's gravity, up to the fastest fall. A drop from a high ledge lasts longer than a jump and carries further.
+  const gravity = 2 * cells * tile / riseMs ** 2, fastest = JUMP_DEFAULTS.fallCells * tile / 1000
+  const fallMs = (height: number) => height <= fastest ** 2 / (2 * gravity) ? Math.sqrt(2 * height / gravity)
+    : height / fastest + fastest / (2 * gravity)
+  // A prop that changes in play can become a floor, or open the way onto one.
+  const later = map.pass.map(row => [...row])
+  for (const prop of map.props) {
+    const change = prop.change ?? prop.timedChange
+    const pass = change?.pass ?? (change?.to === 'broken' ? 'walk' : undefined)
+    if (!pass) continue
+    const [cols, rows] = placedFootprint(prop, footprints[prop.name] ?? [1, 1])
+    for (let y = Math.max(0, prop.y); y < Math.min(map.size[1], prop.y + rows); y++) for (let x = Math.max(0, prop.x); x < Math.min(map.size[0], prop.x + cols); x++) {
+      later[y][x] = { walk: '.', block: '#', platform: '=', hazard: '!' }[pass]
+    }
+  }
+  const holds = (row: number, col: number) => [map.pass[row][col], later[row][col]].some(pass => pass === '#' || pass === '=')
+  const open = (row: number, col: number) => map.pass[row][col] !== '#' || later[row][col] !== '#'
+  map.items.forEach(({ at: [x, y], pickup }, index) => {
+    if (pickup === false) return
+    const last = Math.min(map.size[1] - 1, Math.floor((y + above) / tile + cells))
+    for (let row = last; row > 0; row--) {
+      const flight = riseMs + fallMs(Math.max(0, cells * tile + y + above - row * tile))
+      const dx = side + speed * (flight + lateMs) / 1000
+      const first = Math.max(0, Math.ceil((x - dx) / tile) - 1)
+      const end = Math.min(map.size[0] - 1, Math.floor((x + dx) / tile))
+      for (let col = first; col <= end; col++) {
+        if (holds(row, col) && open(row - 1, col)) return
+      }
+    }
+    high.add(index)
+  })
+  return high
 }

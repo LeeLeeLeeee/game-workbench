@@ -22,6 +22,13 @@ function place(prop: RoomPropImage, view: RoomPlacement['view'] = 'quarter') {
     { props: { ice: prop }, actors: {} }, { ice: prop.footprint }).next.props
 }
 
+it('starts only newly placed side-view platforms with platform passage', () => {
+  const prop = { ...ice, platform: true }
+  expect(place(prop, 'side').map(p => p.pass)).toEqual([undefined, 'block', 'platform'])
+  expect(place(prop, 'top-down')[2].pass).toBeUndefined()
+  expect(place(ice, 'side')[2].pass).toBeUndefined()
+})
+
 it('makes only the new ice walkable and keeps the broken state', () => {
   const props = place(ice)
   expect(props.map(prop => prop.pass)).toEqual([undefined, 'block', 'walk'])

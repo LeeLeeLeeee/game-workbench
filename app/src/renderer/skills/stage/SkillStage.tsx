@@ -668,7 +668,7 @@ export function SkillStage(props: SkillStageProps) {
   /** Following the pointer everywhere would turn the handles away from it, so the stage aims only when pressed. */
   const aimAt = ({ clientX, clientY }: { clientX: number; clientY: number }): void =>
     setPointer({ x: round((clientX - stageLeft() - home) / zoom), y: round((clientY - stageTop() - floor) / zoom + (side ? 0 : now.combat?.shotHeight ?? 0)) })
-  const popContext: PopContext = { skill: now, change, close, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, motion: attack?.motion ?? null, gameId,
+  const popContext: PopContext = { skill: now, change, close, fight, sheets: images, seek, result: gap === null ? result : fight.outcome, notes: attack?.motion.frameIntents, durations, hitAt: fight.hitAt, plays, effects, item, motion: attack?.motion ?? null, gameId,
     onPick: (what) => { if (what) setOpen((was) => was && { ...was, what }); else close() }, onNewEvent: setNewEvent,
     onGround: (frame) => { seek(edit.cutStarts(durations)[frame]); setMode({ kind: 'ground', frame }) },
     onOpenEffect: props.onOpenEffect, onOpenSound: props.onOpenSound }

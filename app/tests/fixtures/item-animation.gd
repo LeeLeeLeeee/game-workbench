@@ -86,6 +86,23 @@ func _run() -> void:
 		smooth.global_position = room.to_global(Vector2(144, 128))
 		var touches := func(): return objects._pickup_distance_squared(pickup, hero.position) < INF
 		result.reaches = [touches.call()]
+		objects._touch_pickup = true
+		smooth.global_position = room.to_global(Vector2(144, 96))
+		result.reaches.append(touches.call())
+		room._pass[3] = "...#...."
+		result.reaches.append(touches.call())
+		room._pass[3] = "........"
+		# A platform keeps what lies on it from below, and what hangs under it from above.
+		room._pass[2] = "========"
+		smooth.global_position = room.to_global(Vector2(144, 64))
+		result.reaches.append(touches.call())
+		hero.position.y = 64
+		smooth.global_position = room.to_global(Vector2(144, 76))
+		result.reaches.append(touches.call())
+		hero.position.y = 128
+		room._pass[2] = "........"
+		smooth.global_position = room.to_global(Vector2(144, 128))
+		objects._touch_pickup = false
 		objects.hero_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		result.reaches.append(touches.call())
 		room._pass[3] = "...#...."

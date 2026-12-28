@@ -1108,6 +1108,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             if first_layout:
                 layout["footShadows"] = True
                 layout["shadowLift"] = True
+                if s["view"] == "side":
+                    layout["touchPickup"] = True
                 if s["view"] == "top-down":
                     layout["flatShadows"] = True
             if not valid_terrain_order(layout):
@@ -1372,6 +1374,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 output["hazard"] = layout["hazard"]
             if "footShadows" in layout:
                 output["footShadows"] = layout["footShadows"]
+            if "touchPickup" in layout:
+                output["touchPickup"] = layout["touchPickup"]
             if "shadowLift" in layout:
                 output["shadowLift"] = layout["shadowLift"]
             if "flatShadows" in layout:

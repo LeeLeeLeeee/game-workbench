@@ -430,6 +430,7 @@ test('picks an effect by its picture, moves it on the stage with keys and a drag
   const pick = pop('이펙트 붙이기').getByRole('button', { name: '용암 접촉 파편' })
   await expect(pick.locator('canvas')).toBeVisible()
   await pick.click()
+  await pop('이펙트 붙이기').getByRole('button', { name: '맞았을 때', exact: true }).click()
   await expect.poll(() => file().effects.length).toBe(2)
   expect(file().effects[1]).toMatchObject({ effect: 'lava-impact', at: 'hit', offsetX: 0, offsetY: 0 })
   const spot = sheet().locator('[data-spot="effect:1"]')
