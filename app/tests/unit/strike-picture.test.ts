@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { strikeMismatch } from '../../src/main/assets/aixelStrike'
+import { newSkill } from '../../src/shared/playAssets'
 import type { CharacterView, MotionView } from '../../src/shared/contracts/assets'
 import { centeredBand, firstStrikeBox, pickedBox, strikePictures, strikeReach, weaponTip } from '../../src/shared/strikePicture'
 
@@ -53,4 +55,31 @@ it('seeds new attacks from both side pictures, not the right edge of the front p
   expect(strikeReach(strikePictures(actor, attack, 0, read))?.end).toBe(32)
   expect(firstStrikeBox(actor, attack, 0, read, current)).toEqual({ ...current, width: 30 })
   expect(firstStrikeBox(actor, attack, 0, () => undefined, current)).toEqual(current)
+  // A small tip near the feet must not leave a new attack almost without reach.
+  const small = (m: MotionView) => m.name === '기준그림' ? cut(34, 41) : cut(34, 46)
+  expect(firstStrikeBox(actor, attack, 0, small, current)).toEqual({ ...current, width: 12 })
+  // In a side room only the right-facing picture counts, at the distance it is drawn, also for a diagonal one.
+  const right = strikePictures(actor, attack, 0, read, false, true)
+  expect(right).toMatchObject([{ dir: 'e', motion: { dir: 'e' } }])
+  const quarter = { ...actor, directions: { ...actor.directions!, set: 'quarter' as const, base: 'se' as const } }
+  expect(strikeReach(strikePictures(quarter, attack, 0, m => m.name === '기준그림' ? cut(34, 46) : cut(34, 66), false, true))?.end).toBe(26)
+  // The left picture is compared with the standing picture the game mirrors, not with the right-facing one.
+  const mirror = { ...actor, directions: { ...actor.directions!, flip: { w: 'e' as const } }, motions: [...actor.motions, motion('기준그림-e', 'e')] }
+  const lean = (m: MotionView) => m.name === '기준그림-e' ? cut(34, 60) : m.dir === 'w' ? cut(8, 46) : cut(34, 66)
+  expect(strikePictures(mirror, attack, 0, lean).find(p => p.dir === 'w')?.tip?.right).toBeLessThanOrEqual(-25)
+})
+
+it('tells about a box only when the new picture moves away from it, and never by a picture a side room does not show', () => {
+  const skill = { ...newSkill('hit', '때리기', 'hero', '공격', 1, 0, 'melee', 'top') }
+  skill.hitboxes = [{ ...skill.hitboxes![0], box: { x: 2, y: -6, width: 8, height: 12 } }]
+  const sheet = (right: number) => {
+    const { data } = cut(20, right)
+    return { png: { width: 80, height: 12, data }, ref: { frameWidth: 80, frameHeight: 12, frameCount: 1 } } as unknown as Parameters<typeof strikeMismatch>[1]
+  }
+  const { hitbox: _, ...raw } = skill
+  const told = (before: number, after: number, dir: 'e' | 's', view: 'top' | 'side') => strikeMismatch(raw, sheet(before), sheet(after), dir, 1, view, frame => frame)
+  expect(told(50, 65, 'e', 'top')).toBe(true)
+  expect(told(75, 65, 'e', 'top')).toBe(false)
+  expect(told(50, 65, 's', 'top')).toBe(true)
+  expect(told(50, 65, 's', 'side')).toBe(false)
 })

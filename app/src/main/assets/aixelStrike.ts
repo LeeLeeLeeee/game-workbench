@@ -47,7 +47,8 @@ const sameBox = (a: CombatBox, b: CombatBox) =>
 /** A changed silhouette is a reason to inspect the box, never to move it.
  * Require both a visible change and a gap to the live box. Front/back pictures
  * can only tell us that something now sticks out sideways, not how high it is. */
-export function strikeMismatch(raw: Record<string, unknown>, before: Sheet, after: Sheet, dir: DirectionId, scale: number, follow: FrameAt) {
+export function strikeMismatch(raw: Record<string, unknown>, before: Sheet, after: Sheet, dir: DirectionId, scale: number, view: CombatView, follow: FrameAt) {
+  if (view === 'side' && !horizontal(dir)) return false // A side room never shows it.
   const parsed = parseSkill(raw)
   if (!parsed.ok) return false
   const skill = parsed.value
@@ -63,6 +64,8 @@ export function strikeMismatch(raw: Record<string, unknown>, before: Sheet, afte
   }
   const old = bounds(before, cut), now = bounds(after, next)
   const changed = (a: number, b: number, saved: number, lateral = false) => {
+    // A box kept apart on purpose is not reported again when the picture comes nearer to it.
+    if ((a - saved) * (b - saved) > 0 && Math.abs(b - saved) <= Math.abs(a - saved)) return false
     const tolerance = Math.max(8, Math.abs(saved) * 0.2)
     return Math.abs(a - b) >= tolerance && (lateral ? b - saved : Math.abs(b - saved)) >= tolerance
   }
@@ -72,7 +75,7 @@ export function strikeMismatch(raw: Record<string, unknown>, before: Sheet, afte
     const right = Math.max(...bands.map(b => dir === 's' ? -b.y : b.y + b.height))
     return changed(old.left, now.left, left, true) || changed(old.right, now.right, right, true)
   }
-  const cos = Math.cos(angles[dir] * Math.PI / 180)
+  const angle = Math.cos(angles[dir] * Math.PI / 180), cos = view === 'side' ? Math.sign(angle) : angle
   const distance = (extent: typeof old) => cos < 0 ? -extent.left / cos : extent.right / cos
   return changed(distance(old), distance(now), Math.max(...live.map(b => edge(b.box))))
 }

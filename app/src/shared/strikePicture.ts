@@ -108,20 +108,30 @@ export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number): Tip |
 export type ReadCut = (motion: MotionView, cut: number) => CutPixels | undefined
 export interface StrikePicture { dir: DirectionId; motion: MotionView; tip?: Tip }
 
-export function strikePictures(actor: CharacterView, attack: MotionView, cut: number, read: ReadCut, sidesOnly = false): StrikePicture[] {
+function mirrored(cut: CutPixels): CutPixels {
+  const { width, height } = cut
+  const from = new Uint32Array(cut.data.slice().buffer), to = new Uint32Array(from.length)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) to[y * width + x] = from[(y + 1) * width - 1 - x]
+  return { ...cut, data: new Uint8Array(to.buffer) }
+}
+
+/** `side`: a side room only shows the right-facing picture and mirrors it, and its distance is read as drawn. */
+export function strikePictures(actor: CharacterView, attack: MotionView, cut: number, read: ReadCut, sidesOnly = false, side = false): StrikePicture[] {
   const { motions, directions } = actor
   const base = motions.find(m => m.name === attack.of) ?? attack
-  const dirs: DirectionId[] = !directions ? ['e'] : directions.set === 'quarter' ? ['se', 'ne', 'nw', 'sw'] : ['s', 'e', 'n', 'w']
+  const dirs: DirectionId[] = !directions ? ['e'] : side ? [directions.set === 'quarter' ? 'se' : 'e'] : directions.set === 'quarter' ? ['se', 'ne', 'nw', 'sw'] : ['s', 'e', 'n', 'w']
   return dirs.flatMap(dir => {
     if (sidesOnly && !horizontal(dir)) return []
     const choice = directions && directionChoice(motions, base, directions, dir, false)
     if (choice && choice.source !== dir) return []
     const motion = choice?.motion ?? base
     if (cut >= motion.sheet.frameCount) return []
-    const idle = idleMotion(motions, directions, dir)
-    const hit = read(motion, cut), still = idle && read(idle, 0)
+    const plain = idleMotion(motions)
+    const stand = plain && directions ? directionChoice(motions.filter(m => !m.unregistered), plain, directions, dir, true) : plain && { motion: plain, flip: false }
+    const hit = read(motion, cut), pose = stand && read(stand.motion, 0)
+    const still = pose && stand.flip ? mirrored(pose) : pose
     const tip = hit && still && weaponTip(hit, still, actor.gameScale ?? 1)
-    return [{ dir, motion, tip }]
+    return [{ dir: side ? 'e' : dir, motion, tip }]
   })
 }
 
@@ -164,7 +174,7 @@ export function firstStrikeBox(actor: CharacterView, motion: MotionView, cut: nu
     return pixels
   }, true)
   const reach = strikeReach(pictures)
-  if (reach) return forwardBox(fallback, reach, false)
+  if (reach) return forwardBox(fallback, { ...reach, end: Math.max(14, reach.end) }, false)
   return edge ? forwardBox(fallback, { start: 2, end: Math.max(14, Math.ceil(edge * (actor.gameScale ?? 1))) }, false) : fallback
 }
 

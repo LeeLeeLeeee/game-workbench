@@ -76,7 +76,7 @@ export function PictureProposal({ art, attack, skill, view, selected, close, age
   const entry = boxes.find(b => b.id === id) ?? initial
   const cut = entry ? Math.max(entry.from, Math.min(entry.to, skill.hitFrame)) : skill.hitFrame
   const top = view === 'top'
-  const pictures = useMemo(() => art && attack ? strikePictures(art.view, attack.motion, cut, cutReader(art)) : [], [art, attack, cut])
+  const pictures = useMemo(() => art && attack ? strikePictures(art.view, attack.motion, cut, cutReader(art), false, !top) : [], [art, attack, cut, top])
   const saved = entry?.box ?? skill.hitbox
   const current = top && drawnAtBodyHeight(saved) ? attackBoxToFeet(saved) : saved
   const measured = strikeReach(pictures)

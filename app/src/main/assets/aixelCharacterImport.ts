@@ -370,7 +370,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
         const base = typeof local?.of === 'string' ? local.of : oldName
         for (const skill of skills) {
           if (skill.motion !== base) continue
-          if (strikeMismatch(skill.raw, gamePicture, nextPicture, direction, keptValues.gameScale, mapping.byId ? mapping.at : frame => frame)) mismatches.add(skill.name)
+          if (strikeMismatch(skill.raw, gamePicture, nextPicture, direction, keptValues.gameScale, readSettings(game).view ?? 'side', mapping.byId ? mapping.at : frame => frame)) mismatches.add(skill.name)
         }
       }
       if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
