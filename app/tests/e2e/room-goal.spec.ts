@@ -89,7 +89,7 @@ function arrivalAssets(): void {
   expect(bakeEffect(game, { effectId: 'burst', seed: 1, sampleMs: 20 })).toMatchObject({ ok: true })
 }
 
-async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge' | 'full') {
+async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge' | 'full' | 'large') {
   const view = arrival ?? 'side'
   root = mkdtempSync(join(tmpdir(), 'wb-room-goal-'))
   game = join(root, 'game')
@@ -133,6 +133,7 @@ async function setup(arrival?: CameraView, variant?: 'props' | 'blocked' | 'edge
     effects: [{ asset: 'burst', at: roomCellFoot(placement, [3, 4]), when: 'prop', prop: 0, order: 5, front: false, repeat: false }],
     goal: { item: null, count: 0, area: [24, 10, 3, 2], prop: 3 }
   } : { ...placement, nextOrder: 20,
+    ...(variant === 'large' && { task: { fell: 12000, seconds: 7200, end: 'win' as const } }),
     items: [3, 5, 7, 9, 11].map((x, order) => ({ asset: 'gear', at: [x * 16 + 8, 12 * 16], order })),
     // Without an order, as rooms made before it was written.
     props: [{ name: 'wall_clock', x: 25, y: 11 }, { name: 'tower_clock', x: 22, y: 11 }] }, false)
@@ -196,6 +197,17 @@ test('처치 수와 시간을 저장하고 버티기를 제한 시간으로 바�
   await expect.poll(() => saved().task).toEqual({ fell: 40, seconds: 45, end: 'lose' })
   await button('목표 빼기').click()
   await expect.poll(() => saved().task).toBeUndefined()
+})
+
+test('옛 방의 처치 수와 시간이 한계를 넘어도 다른 조건을 바꿀 때 그대로 둔다', async () => {
+  await setup(undefined, 'large')
+  await tool('목표').click()
+  const count = room().getByRole('spinbutton', { name: '쓰러뜨릴 수' })
+  await expect(count).toHaveValue('12000')
+  await expect(room().getByRole('spinbutton', { name: '목표 시간' })).toHaveValue('7200')
+  await count.click()
+  await button('안에 끝내기').click()
+  await expect.poll(() => saved().task).toEqual({ fell: 12000, seconds: 7200, end: 'lose' })
 })
 
 test('1280×800에서 다 모은 소리와 도착 연출을 모두 정해도 목표 패널이 넘치지 않는다', async () => {
