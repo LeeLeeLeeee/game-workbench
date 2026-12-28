@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { added } from '../../src/renderer/assets/maker/roomEdits'
+import { added, flatRectangle, timedLabels } from '../../src/renderer/assets/maker/roomEdits'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import type { RoomPlacement, RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
@@ -45,4 +45,18 @@ it('keeps blocking for a small thing standing on the floor and for anything from
   for (const image of [bottle, box]) expect(place({ ...ice, image })[2].pass).toBeUndefined()
   const pot = picture(32, 32, (x, y) => (x - 0.5) ** 2 + (y - 0.5) ** 2 < 0.24)
   expect(place({ ...ice, image: pot }, 'top-down')[2].pass).toBeUndefined()
+})
+
+it('lays a whole strip in one edit and groups times by shared edges', () => {
+  const map = blankRoom({ view: 'quarter', tileSize: 32, size: [32, 32] }, {}, null)
+  const strip = flatRectangle(map, 'ice', ice, [22, 20], [9, 19])!
+  expect(map.props).toHaveLength(0)
+  expect(strip.props).toHaveLength(28)
+  expect(strip.props.every(p => p.pass === 'walk' && p.change?.to === 'broken')).toBe(true)
+  expect(flatRectangle(strip, 'ice', ice, [9, 19], [22, 19])!.props).toEqual(strip.props)
+  const timed = (x: number, y: number, seconds: number) => ({ name: 'ice', x, y, timedChange: { to: 'broken' as const, seconds } })
+  const props = strip.props.map(p => timed(p.x, p.y, 8))
+  props.push(timed(8, 18, 8), timed(9, 18, 22), timed(10, 18, 22))
+  const marks = timedLabels(props, { ice: [1, 1] }, new Map(props.map((p, i) => [i, [p.x * 12, p.y * 6]])))
+  expect([...marks.values()]).toEqual([8, 8, 22])
 })

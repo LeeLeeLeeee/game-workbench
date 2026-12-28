@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { changeBy, changedBy, changeTo, putInto, withChangeLight, withHits, withPropChange } from '../../src/renderer/assets/maker/propChangeEdit'
+import { roomImage } from '../../src/shared/maker/roomGround'
+import { changeBy, changedBy, changeTo, looksAlike, putInto, withChangeLight, withHits, withPropChange, withPropChanges } from '../../src/renderer/assets/maker/propChangeEdit'
 
 const chest = { name: 'chest', x: 1, y: 2 }
 
@@ -34,4 +35,28 @@ describe('what comes out of a chest or a jar', () => {
   it('takes the change off without a trace', () => {
     expect(withPropChange({ props: [{ ...chest, change: { to: 'open' } }] }, 0, undefined).props[0]).toEqual(chest)
   })
+})
+
+it('keeps the light and contents of each timed prop but drops hit counts and stale conditions', () => {
+  const change = { to: 'open' as const, by: 'hit' as const, hp: 3, light: 'on' as const }
+  const drop = { asset: 'coin' }
+  const room = { props: [{ ...chest, change }, { ...chest, change: { ...change, drop } }, chest] }
+  const timed = withPropChanges(room, new Set([0, 1]), now => changedBy(now!, 'time'))
+  const timedChange = { to: 'open' as const, light: 'on' as const, seconds: 8 }
+  expect(timed.props).toEqual([{ ...chest, timedChange }, { ...chest, timedChange: { ...timedChange, drop } }, chest])
+  const both = { props: [{ ...chest, timedChange, change }] }
+  expect(withPropChanges(both, new Set([0]), now => now).props).toEqual([{ ...chest, change }])
+  expect(changedBy(timedChange, 'use')).toEqual({ to: 'open', light: 'on' })
+})
+
+it('warns about a small crack, ignoring empty padding, but distinguishes open water and a hole', () => {
+  const before = roomImage(32, 16), after = roomImage(32, 16)
+  for (let i = 0; i < 234; i++) before.data.set([145, 204, 234, 255], i * 4)
+  after.data.set(before.data)
+  after.data.fill(0, 0, 36 * 4)
+  expect(looksAlike(before, after)).toBe(true)
+  after.data.fill(0, 0, 60 * 4)
+  expect(looksAlike(before, after)).toBe(false)
+  for (let i = 0; i < 234; i++) after.data.set([37, 54, 113, 253], i * 4)
+  expect(looksAlike(before, after)).toBe(false)
 })

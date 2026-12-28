@@ -14,6 +14,7 @@ extends Node
 ## Whatever the hero gets is heard (map.json "pickupSound": {sound, volume}); the one that fills the goal's count sounds as
 ## goal.collectedSound instead. What was picked up before the room was opened again is not heard.
 
+const ScreenFeel = preload("screen_feel.gd")
 const RoomEffects = preload("room_effects.gd")
 var effects: RoomEffects
 const Footpath = preload("footpath.gd")
@@ -65,6 +66,8 @@ var _switches: Array[Dictionary] = []
 var _unswitched: Array[String] = []
 ## Props that change: {index, id, prop (map.json), change, sprite, done, exits: ids of the exits it opens}
 var _changing: Array[Dictionary] = []
+var _timed: Array[Dictionary] = []
+var _elapsed := 0.0
 var _links: RoomLinks
 var hide_counts := false
 var _label: Label
@@ -192,7 +195,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 			changing[0].exits.append(exit.id)
 	if not _switches.is_empty():
 		hint = "스위치 앞에서 ↑ 또는 Z"
-	elif _changing.any(func(entry: Dictionary) -> bool: return not entry.done and not _is_hit(entry.change)):
+	elif _changing.any(func(entry: Dictionary) -> bool: return not entry.done and not entry.change.has("seconds") and not _is_hit(entry.change)):
 		hint = "물건 앞에서 ↑ 또는 Z"
 	if not _unswitched.is_empty():
 		problem = "스위치가 방에 없어 %s을 열어 둡니다" % ("문" if missing.is_empty() else ", ".join(missing) + " 문")
@@ -240,11 +243,126 @@ func _read_changing(props: Array) -> void:
 		var placed := _room.placed_prop(index)
 		var entry := {"index": index, "id": id, "prop": prop, "change": change, "sprite": placed.sprite, "done": _links.changed(id), "exits": []}
 		_changing.append(entry)
+		if change.has("seconds"):
+			entry.done = false
+			entry.cells = _room.prop_cells(prop)
+			_timed.append(entry)
+			continue
 		if entry.done:
 			_room.change_prop(index)
 			if effects: effects.prop_changed(int(prop.get("order", index)), true)
 		elif _is_hit(change):
 			_add_thing(entry, placed)
+	if not _timed.is_empty():
+		var clock := FloorClock.new()
+		clock.process_physics_priority = 1 # After room_links resolves a simultaneous time limit.
+		clock.tick = _tick_floor
+		_room.add_child(clock)
+
+class FloorClock extends Node2D:
+	var tick: Callable
+
+	func _physics_process(delta: float) -> void:
+		tick.call(self, delta)
+
+const WARNING := 1.5
+
+func _outline(cell: Vector2i) -> PackedVector2Array:
+	var center := _room.cell_center(cell)
+	center.y -= _room.height_at(center)
+	var half := _room.tile_size * 0.5
+	var a := Vector2(-half, -half)
+	var b := Vector2(half, -half)
+	if _room.view == "quarter":
+		a = Vector2(-half, 0)
+		b = Vector2(0, -half * 0.5)
+	return PackedVector2Array([center + a, center + b, center - a, center - b, center + a])
+
+func _warn(entry: Dictionary, left: float) -> void:
+	var sprite: Sprite2D = entry.sprite
+	if not entry.has("lines"):
+		entry.lines = []
+		entry.x = sprite.position.x
+		entry.color = sprite.modulate
+		for cell: Vector2i in entry.cells:
+			var line := Line2D.new()
+			line.points = _outline(cell)
+			line.width = 1.5
+			line.default_color = Color("ff9127")
+			line.z_index = 8
+			_room.add_child(line)
+			entry.lines.append(line)
+	var pulse := 0.5 - 0.5 * cos((WARNING - left) * TAU * 2)
+	sprite.modulate = Color.WHITE.lerp(Color(2, 0.58, 0.16), 0.52 + 0.48 * pulse)
+	var shake := not ScreenFeel.less and left <= 0.5
+	sprite.position.x = entry.x + (signf(sin(left * TAU * 8)) if shake else 0.0)
+
+func _occupied(cells: Array[Vector2i], actor: Node2D) -> bool:
+	var at := actor.position
+	if _room.view != "side":
+		return _room.cell_at(at) in cells
+	var box := MapLoader.SIDE_BOX * _room.tile_size
+	var body := Rect2(at - Vector2(box.x * 0.5, box.y), box)
+	for cell in cells:
+		if body.intersects(Rect2(Vector2(cell) * _room.tile_size, Vector2.ONE * _room.tile_size)):
+			return true
+	return false
+
+func _busy(cells: Array[Vector2i]) -> bool:
+	if is_instance_valid(_host.player) and _occupied(cells, _host.player):
+		return true
+	for enemy: Dictionary in _host.fight.enemies:
+		if _occupied(cells, enemy.node):
+			return true
+	return false
+
+func _tick_floor(clock: FloorClock, delta: float) -> void:
+	if _links._changing or (_host.life != null and _host.life.down) or (_host.ending != null and (_host.ending.won or _host.ending.showing)):
+		return
+	_elapsed += delta
+	var due: Array[int] = []
+	var changed: Array[Dictionary] = []
+	var dry := {}
+	for entry in _timed:
+		var left := float(entry.change.seconds) - _elapsed
+		if left > WARNING + 0.000001:
+			continue
+		if left > 0.000001 or (entry.change.get("pass") == "block" and _busy(entry.cells)):
+			_warn(entry, left)
+			continue
+		if entry.has("lines"):
+			entry.sprite.position.x = entry.x
+			entry.sprite.modulate = entry.color
+			for line: Line2D in entry.lines:
+				line.queue_free()
+		entry.done = true
+		due.append(entry.index)
+		changed.append(entry)
+		for cell: Vector2i in entry.cells:
+			if not _room.hazard_at(cell):
+				dry[cell] = true
+	if due.is_empty():
+		return
+	_timed = _timed.filter(func(e: Dictionary) -> bool: return not e.done)
+	if _timed.is_empty():
+		clock.queue_free()
+	_room.change_props(due)
+	for entry in changed:
+		_after_change(entry)
+	_show()
+	var wet: Array[Vector2i] = []
+	for cell: Vector2i in dry:
+		if _room.hazard_at(cell):
+			wet.append(cell)
+	if wet.is_empty():
+		return
+	if is_instance_valid(_host.player) and (_host.life == null or not _host.life.sinking) and _occupied(wet, _host.player):
+		_host.fall_through_floor()
+	if _room.hazard.get("enemy") != "fall":
+		return
+	for enemy: Dictionary in _host.fight.enemies.duplicate():
+		if enemy.hp > 0 and not enemy.get("fly", false) and _occupied(wet, enemy.node):
+			_host.fight._drown(enemy, enemy.node.position, Vector2.DOWN)
 
 func _painted(sprite: Sprite2D) -> Rect2:
 	var image := sprite.texture.get_image()
@@ -277,14 +395,17 @@ func _change(entry: Dictionary) -> void:
 	entry.done = true
 	_links.remember_changed(entry.id)
 	_room.change_prop(entry.index)
-	if effects: effects.prop_changed(int(entry.prop.get("order", entry.index)), false)
 	_light_up(entry.sprite)
+	_after_change(entry)
+	_show()
+
+func _after_change(entry: Dictionary) -> void:
+	if effects: effects.prop_changed(int(entry.prop.get("order", entry.index)), false)
 	for id: String in entry.exits:
 		if _links.open_exit(id):
 			_notice = "%s을 열었습니다" % RoomLinks.door_name(id)
 			_notice_left = NOTICE_SECONDS
 	_drop(entry)
-	_show()
 
 ## Lays out what comes out of a changed prop, until the hero takes it.
 func _drop(entry: Dictionary) -> void:
@@ -590,7 +711,7 @@ func _use_object(player: Node2D, at: Vector2) -> void:
 	if used_at == Engine.get_physics_frames():
 		return
 	var near := _changing.filter(func(entry: Dictionary) -> bool:
-		if entry.done or _is_hit(entry.change):
+		if entry.done or entry.change.has("seconds") or _is_hit(entry.change):
 			return false
 		if rect.intersects(_rect(entry.sprite).grow_individual(reach, 0, reach, 0)):
 			return true

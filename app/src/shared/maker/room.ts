@@ -515,7 +515,7 @@ function mirroredProp(prop: RoomPropImage): RoomPropImage {
 
 /** Props drawn the same: names, places, cells, size, order, front and facing (pass and roles left out). */
 export function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
-  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right', swapFootprint, change }, index) =>
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right', swapFootprint, timedChange, change = timedChange }, index) =>
     [name, x, y, offset, scale, order ?? index, front, facing, swapFootprint === true, change?.light])
   return JSON.stringify(drawn(a)) === JSON.stringify(drawn(b))
 }
@@ -672,15 +672,15 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     if (!placedProp) return []
     const state = show?.index === index ? show.state : undefined
     const picture = state && placedProp.stateImages?.[state]
-    const changed = picture && state === entry.change?.to
+    const changed = picture && state === (entry.change ?? entry.timedChange)?.to
     const shown = picture ? { ...placedProp, image: picture, layers: undefined } : placedProp
-    const source = entry.change?.light === (changed ? 'off' : 'on') ? { ...shown, light: undefined } : shown
+    const source = (entry.change ?? entry.timedChange)?.light === (changed ? 'off' : 'on') ? { ...shown, light: undefined } : shown
     const prop = entry.facing === 'left' ? mirroredProp(source) : source
     const [x, y] = roomPropFoot(map, [entry.x, entry.y], placedFootprint(entry, prop.footprint))
     const [dx, dy] = entry.offset ?? [0, 0]
     const body = sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
       side ? (entry.front ? 1 : -2) : 0, 'prop', index, map.version === 3 ? heightLevel(map, entry.x, entry.y) * map.heightStep : 0)
-    return [entry.change?.light ? { ...body, switchedLight: true } : body]
+    return [(entry.change ?? entry.timedChange)?.light ? { ...body, switchedLight: true } : body]
   })]
   map.actors.forEach((entry, index) => {
     const actor = Object.hasOwn(actors, entry.asset) ? actors[entry.asset] : undefined

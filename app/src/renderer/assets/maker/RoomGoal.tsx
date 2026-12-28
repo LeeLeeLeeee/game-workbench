@@ -79,7 +79,7 @@ export function RoomGoalDock({ map, room, goal, show, disabled, onStart, onChang
   </section>
   const { item, count, area, collectedSound } = goal
   const kinds = [...new Set([...item ? [item] : [], ...(map.items ?? []).filter(canGather).map(({ asset }) => asset),
-    ...map.props.flatMap(({ change }) => change?.drop && change.drop.role !== 'key' ? [change.drop.asset] : [])])]
+    ...map.props.flatMap(({ timedChange, change = timedChange }) => change?.drop && change.drop.role !== 'key' ? [change.drop.asset] : [])])]
   const full = item !== undefined && area !== undefined && count !== undefined ? { ...goal, item, area, count } : undefined
   const problems = full ? goalProblems(map, full, room, show.sounds?.map(({ id }) => id)) : []
   const collect = (id: string) => {

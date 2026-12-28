@@ -99,6 +99,16 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 
 var _last_dry := Vector2.ZERO
 
+func fall_through_floor() -> void:
+	_stop_slide()
+	_hero_fell()
+	if life != null and life.sinking:
+		_walk_velocity = Vector2.ZERO
+		return
+	var start: Vector2 = side_body.start if side_body != null else walk_start
+	player.position = room.safe_spot(start, room.spot("player"))
+	_last_dry = player.position
+
 func _hero_fell() -> void:
 	if life != null and room.hazard.get("enemy") == "fall":
 		var direction := side_body.velocity.normalized() if side_body != null else _last_dry.direction_to(player.position)
@@ -520,6 +530,10 @@ func _ready() -> void:
 	if not data is Dictionary:
 		push_error("Cannot read the room snapshot: " + folder)
 		return
+	# Older previews ignore timedChange. In memory it uses the same pictures, light and drops.
+	for prop: Dictionary in data.get("props", []):
+		if prop.has("timedChange") and not prop.has("change"):
+			prop.change = prop.timedChange
 	var screen_layout := ScreenLayout.read()
 	UiLook.setup(screen_layout)
 	var game_canvas: Node = self
@@ -917,12 +931,9 @@ func _process(delta: float) -> void:
 	if not coasting:
 		character_motion.walked(moved.length())
 	if room.hazard_at(room.cell_at(player.position)):
-		_stop_slide()
-		_hero_fell()
+		fall_through_floor()
 		if life != null and life.sinking:
-			_walk_velocity = Vector2.ZERO
 			return
-		player.position = room.safe_spot(walk_start, room.spot("player"))
 	_last_dry = player.position
 	if links == null:
 		exit_label.text = room.exit_at(player.position)

@@ -11,7 +11,7 @@ export const canGather = ({ role, pickup }: Pick<PlacedItem, 'role' | 'pickup'>)
 
 /** How many of an item the room gives: placed, in a chest or a jar, or by a door. */
 export function goalItemCount({ items = [], props, exits }: Pick<GoalRoom, 'items' | 'props' | 'exits'>, item: string): number {
-  const given = [...props.flatMap(({ change }) => change?.drop ?? []), ...exits.flatMap(({ reward }) => reward ?? [])]
+  const given = [...props.flatMap(({ timedChange, change = timedChange }) => change?.drop ?? []), ...exits.flatMap(({ reward }) => reward ?? [])]
   return items.filter((entry) => entry.asset === item && canGather(entry)).length +
     given.filter(({ asset, role }) => asset === item && role !== 'key').length
 }
@@ -76,5 +76,6 @@ export function replaceStandinItem(room: RoomPlacement, asset: string): RoomPlac
   return { ...room, items: room.items?.map(replace),
     goal: room.goal?.item === STANDIN_ITEM ? { ...room.goal, item: asset } : room.goal,
     exits: room.exits.map(exit => exit.reward ? { ...exit, reward: replace(exit.reward) } : exit),
-    props: room.props.map(prop => prop.change?.drop ? { ...prop, change: { ...prop.change, drop: replace(prop.change.drop) } } : prop) }
+    props: room.props.map(prop => prop.change?.drop ? { ...prop, change: { ...prop.change, drop: replace(prop.change.drop) } } :
+      !prop.change && prop.timedChange?.drop ? { ...prop, timedChange: { ...prop.timedChange, drop: replace(prop.timedChange.drop) } } : prop) }
 }

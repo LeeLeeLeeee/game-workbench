@@ -394,3 +394,62 @@ export function endingPictures(before: RoomPlacement, after: RoomPlacement, pict
   })
   return box && { map: after, ids, box }
 }
+
+/** A snapped drag lays a whole rectangle. A drag along one cell axis lays a row. */
+export function flatRectangle(room: RoomPlacement, name: string, prop: RoomPropImage, from: Point, to: Point): RoomPlacement | null {
+  const [w, h] = prop.footprint
+  const occupied = new Set(room.props.filter(p => p.name === name).map(p => [p.x, p.y].join()))
+  const props = room.props.slice()
+  let order = roomNextOrder(room)
+  const change = newPropChange(prop.states)
+  for (let y = Math.min(from[1], to[1]); y <= Math.max(from[1], to[1]) && y + h <= room.size[1]; y += h) {
+    for (let x = Math.min(from[0], to[0]); x <= Math.max(from[0], to[0]) && x + w <= room.size[0]; x += w) {
+      if (occupied.has([x, y].join())) continue
+      if (props.length >= 1024) return null
+      props.push({ name, x, y, order: order++, pass: 'walk', ...(change && { change }) })
+    }
+  }
+  return { ...room, props }
+}
+
+/** One label per edge-connected area. Anchor on a real cell, including for rings and L shapes. */
+export function timedLabels(props: RoomPlacement['props'], footprints: Footprints, centers: Map<number, Point>) {
+  const used: Point[] = []
+  const cells = new Map<string, number>()
+  props.forEach((prop, index) => {
+    if (prop.change || !prop.timedChange) return
+    const [w, h] = placedFootprint(prop, footprints[prop.name])
+    for (let x = prop.x; x < prop.x + w; x++) {
+      for (let y = prop.y; y < prop.y + h; y++) cells.set([prop.timedChange.seconds, x, y].join(), index)
+    }
+  })
+  const labels = new Map<number, number>()
+  for (const [key, index] of cells) {
+    const [seconds, x, y] = key.split(',').map(Number)
+    const area = [{ x, y, index }]
+    cells.delete(key)
+    for (const cell of area) {
+      for (const [x, y] of [[cell.x + 1, cell.y], [cell.x - 1, cell.y], [cell.x, cell.y + 1], [cell.x, cell.y - 1]]) {
+        const next = [seconds, x, y].join()
+        const neighbor = cells.get(next)
+        if (neighbor === undefined) continue
+        cells.delete(next)
+        area.push({ x, y, index: neighbor })
+      }
+    }
+    const cx = area.reduce((sum, cell) => sum + cell.x, 0) / area.length
+    const cy = area.reduce((sum, cell) => sum + cell.y, 0) / area.length
+    const distance = (cell: typeof area[number]) => (cell.x - cx) ** 2 + (cell.y - cy) ** 2
+    // At fit zoom two neighboring strips are often closer than one label. Slide along the strip.
+    area.sort((a, b) => distance(a) - distance(b))
+    const clear = area.find(cell => {
+      const at = centers.get(cell.index)
+      return at && used.every(([x, y]) => Math.abs(x - at[0]) >= 40 || Math.abs(y - at[1]) >= 24)
+    })
+    const anchor = clear ?? area.find(cell => centers.has(cell.index))
+    if (!anchor) continue
+    used.push(centers.get(anchor.index)!)
+    labels.set(anchor.index, seconds)
+  }
+  return labels
+}

@@ -71,7 +71,7 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 export interface MapProp {
   /** Quarter left only. True exchanges the axes, false acknowledges the original cells. */
   swapFootprint?: boolean
-  blockBy?: 'collision'; noFootShadow?: true; name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange }
+  blockBy?: 'collision'; noFootShadow?: true; name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange; timedChange?: PropChange & { seconds: number } }
 export interface MapPicture extends DisplaySpec {
   /** Source of one independently placed copy. Only layered pictures move as a group. */
   singleBackground?: { slot?: string; libraryId: string; assetId: string; exportVersion: number; name: string }
@@ -205,7 +205,7 @@ export const MAX_GOAL_COUNT = 999
 /** The items a room needs pictures of: those placed, those its doors and props give and the one its goal counts. */
 export const roomItemNames = ({ items = [], exits = [], props = [], goal }: Partial<Pick<MapV2, 'items' | 'exits' | 'props' | 'goal'>>): Set<string> =>
   new Set([...items.map(({ asset }) => asset), ...goal?.item ? [goal.item] : [], ...exits.flatMap(({ reward }) => reward ? [reward.asset] : []),
-    ...props.flatMap(({ change }) => change?.drop ? [change.drop.asset] : [])])
+    ...props.flatMap(({ timedChange, change = timedChange }) => change?.drop ? [change.drop.asset] : [])])
 
 export type RoomEffect = { asset: string; at: Point; order: number; front: boolean; repeat: boolean } &
   ({ when: 'always' } | { when: 'near'; radius: number } | { when: 'prop'; prop: number })
@@ -520,7 +520,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const pass = (value: unknown) => value === 'walk' || value === 'block' || value === 'hazard' || (s.view === 'side' && value === 'platform')
   const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
   const reward = (value: unknown) => isRecord(value) && itemName(value.asset) && (value.role === undefined || value.role === 'key')
-  const propChange = (value: unknown) => isRecord(value) && PROP_STATES.some((state) => state === value.to) &&
+  const propChange = (value: unknown, timed = false) => isRecord(value) &&
+    (timed ? integer(value.seconds) && value.seconds >= 2 && Number.isSafeInteger(value.seconds) && value.hp === undefined && value.by === undefined : value.seconds === undefined) && PROP_STATES.some((state) => state === value.to) &&
     (value.by === undefined || value.by === 'use' || value.by === 'hit') && (value.hp === undefined || (integer(value.hp) && value.hp >= 1 && value.hp <= 99)) &&
     (value.light === undefined || value.light === 'on' || value.light === 'off') &&
     (value.pass === undefined || pass(value.pass)) && (value.drop === undefined || reward(value.drop))
@@ -553,7 +554,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (p.blockBy === undefined || p.blockBy === 'collision' && (p.pass ?? (s.view === 'side' ? undefined : 'block')) === 'block') &&
     (p.swapFootprint === undefined || (s.view === 'quarter' && p.facing === 'left' && typeof p.swapFootprint === 'boolean')) &&
     (p.noFootShadow === undefined || p.noFootShadow === true) &&
-    (p.facing === undefined || p.facing === 'left' || p.facing === 'right') && (p.change === undefined || propChange(p.change)))) return false
+    (p.facing === undefined || p.facing === 'left' || p.facing === 'right') && (p.change === undefined || propChange(p.change)) &&
+    (p.timedChange === undefined || propChange(p.timedChange, true)))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false

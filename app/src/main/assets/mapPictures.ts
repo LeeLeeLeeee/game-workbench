@@ -13,6 +13,7 @@ import { registrationBytes } from './registrationOutput'
 const magic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 export const pictureLoaderOldMessage = '게임의 Godot 애드온이 방 그림을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 export const valuesLoaderOldMessage = '게임의 Godot 애드온이 이 방에 정한 값(빈 곳의 색, 방 그림, 문, 바뀌는 소품, 차례로 나오는 적, 덮치기, 대화, 높은 단의 옆면)을 읽을 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+export const timedPropsOldMessage = '시간에 따라 소품이 바뀌려면 새 실행 애드온이 필요합니다.'
 export const propLightOldMessage = '소품이 바뀔 때 빛을 켜거나 끄려면 새 실행 애드온이 필요합니다.'
 export const roomPictureLoader = 'addons/workbench_play/map.gd'
 
@@ -52,7 +53,7 @@ export function checkRoomPictureLoader(game: string, version: number): { problem
 }
 
 const usesRoomValues = (map: Pick<EditableMap, 'backdrop' | 'pictures' | 'exits' | 'props' | 'actors'>): boolean =>
-  map.exits.some(({ tall, opens }) => tall && opens) || map.props.some(({ change }) => change) || map.actors.some(({ spawn, talk }) => spawn || talk) || map.backdrop !== undefined || !!map.pictures?.some(({ lit, repeat, crop, prop, parallax = 1 }) =>
+  map.exits.some(({ tall, opens }) => tall && opens) || map.props.some(({ timedChange, change = timedChange }) => change) || map.actors.some(({ spawn, talk }) => spawn || talk) || map.backdrop !== undefined || !!map.pictures?.some(({ lit, repeat, crop, prop, parallax = 1 }) =>
     lit !== undefined || repeat || crop || prop || parallax > 1)
 
 /** Whether the sides of raised floors use a box wall. map.json lists only the sets placed as walls. */
@@ -68,10 +69,13 @@ export function roomValuesProblem(game: string, map: EditableMap): string | unde
   const lunge = map.actors.some(actor => actor.lunge)
   const faces = map.version === 3 && (!map.heightFaces || boxFaces(game, map.heightFaces))
   if (!faces && !lunge && !dim && !usesRoomValues(map)) return undefined
-  const switched = map.props.some(prop => prop.change?.light)
+  const switched = map.props.some(prop => (prop.change ?? prop.timedChange)?.light)
   const own = readMapCompatibility(game).ownRoomLoader
+  const timed = map.props.some(p => !p.change && p.timedChange)
+  if (own && timed && !own.features.includes('timedProps')) return '게임의 방 로더가 시간에 따른 소품 변화를 지원하는지 확인할 수 없습니다.'
   if (own) return switched && !own.features.includes('propLight') ? '게임의 방 로더가 소품의 빛 전환을 지원하는지 확인할 수 없습니다.' : undefined
   const loader = registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? ''
+  if (timed && addonApi(loader, 'TIMED_PROPS_API') < 1) return timedPropsOldMessage
   if (switched && addonApi(loader, 'PROP_LIGHT_API') < 1) return propLightOldMessage
   return supportsRoomValues(loader, faces ? 4 : lunge ? 3 : dim ? 2 : 1) ? undefined : valuesLoaderOldMessage
 }

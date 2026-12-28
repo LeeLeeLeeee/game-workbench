@@ -79,6 +79,24 @@ func _run() -> void:
 	result.pushed = _at_point(floor_map.next_step(hazard, east, true))
 	result.top_safe_start = _at_point(top.get("room").safe_spot(hazard, Vector2(72, 72)))
 	result.top_safe_near = _at_point(top.get("room").safe_spot(hazard, hazard))
+	var objects: Node = top.get("objects")
+	var ice: Sprite2D = floor_map.placed_prop(0).sprite
+	var picture := ice.texture
+	walker.position = floor_map.cell_center(Vector2i(6, 3))
+	objects._elapsed = 1.9
+	await _frames(2)
+	result.warned = ice.modulate != Color.WHITE and not floor_map.hazard_at(Vector2i(3, 3))
+	var clock: float = objects._elapsed
+	paused = true
+	await _frames(6)
+	result.clock_stopped = objects._elapsed == clock
+	paused = false
+	await _frames(8)
+	result.changed = ice.modulate == Color.WHITE and ice.texture != picture and floor_map.hazard_at(Vector2i(3, 3)) and floor_map.hazard_at(Vector2i(5, 3))
+	result.waited = floor_map.pass_at(Vector2i(6, 3))
+	walker.position = Vector2(72, 72)
+	await _frames(2)
+	result.closed = floor_map.pass_at(Vector2i(6, 3))
 	var up := InputEventKey.new()
 	up.physical_keycode = KEY_UP
 	up.pressed = true

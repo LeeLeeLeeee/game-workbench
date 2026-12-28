@@ -34,7 +34,7 @@ import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets, smoothRoom } from '../assets/scan'
-import { checkRoomPictureLoader, pictureLoaderOldMessage, propLightOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader, roomValuesProblem, valuesLoaderOldMessage } from '../assets/mapPictures'
+import { checkRoomPictureLoader, pictureLoaderOldMessage, propLightOldMessage, timedPropsOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader, roomValuesProblem, valuesLoaderOldMessage } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -842,7 +842,7 @@ export function mapRooms(game: string, assets = registeredAssets(game).assets) {
 /** The items some room uses as a key, wherever the room gives them. */
 export function roomKeyItems(game: string): string[] {
   const given = mapRooms(game).flatMap(({ layout }) => layout ? [...layout.items ?? [], ...layout.exits.flatMap(({ reward }) => reward ?? []),
-    ...(layout.props ?? []).flatMap(({ change }) => change?.drop ?? [])] : [])
+    ...(layout.props ?? []).flatMap(({ timedChange, change = timedChange }) => change?.drop ?? [])] : [])
   return [...new Set(given.filter(({ role }) => role === 'key').map(({ asset }) => asset))]
 }
 
@@ -2114,7 +2114,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === idleLoaderOldMessage || message === afterLoaderOldMessage || message === bodyLoaderOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage || message === propLightOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === idleLoaderOldMessage || message === afterLoaderOldMessage || message === bodyLoaderOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage || message === propLightOldMessage || message === timedPropsOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2687,7 +2687,8 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)
       checkPortraitLoader(scripts, room)
-      if (map.props.some(prop => prop.change?.light) && addonApi(loaderText, 'PROP_LIGHT_API') < 1) throw new Error(propLightOldMessage)
+      if (map.props.some(p => !p.change && p.timedChange) && addonApi(loaderText, 'TIMED_PROPS_API') < 1) throw new Error(timedPropsOldMessage)
+      if (map.props.some(prop => (prop.change ?? prop.timedChange)?.light) && addonApi(loaderText, 'PROP_LIGHT_API') < 1) throw new Error(propLightOldMessage)
       checkWallLoader(room, loaderText)
       const pictures = (map.pictures ?? []).map(({ file, id }) => {
         const bytes = registrationBytes(game, files.sourcePicture(file))

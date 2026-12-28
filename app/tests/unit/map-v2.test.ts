@@ -29,6 +29,14 @@ const v2 = {
 }
 
 describe('map.json v2', () => {
+  it('stores a timed change apart from a manual change and leaves room for the warning', () => {
+    const timed = (extra: object) => ({ ...v2, props: [{ ...v2.props[0], timedChange: { to: 'broken', seconds: 2, pass: 'hazard', ...extra } }] })
+    expect(readMapOutput(timed({}), s)).toEqual(timed({}))
+    for (const extra of [{ seconds: 1 }, { seconds: 2.1 }, { seconds: '8' }, { by: 'hit' }, { hp: 2 }]) {
+      expect(readMapOutput(timed(extra), s)).toBeNull()
+    }
+  })
+
   it('keeps the v1 reader and upgrades to walkable terrain with blocking quarter-view props', () => {
     const original = { ...legacy, props: legacy.props.slice(0, 1) }
     const map = readMapOutput(original, s)

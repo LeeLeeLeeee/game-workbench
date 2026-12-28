@@ -349,7 +349,7 @@ export function roomResources(game: string, settings: MapSettings,
         } catch { return false }
       })
       if (states.length) props[name].states = states
-      for (const state of new Set(map.props.flatMap(({ name: placed, change }) => placed === name && change ? [change.to] : []))) {
+      for (const state of new Set(map.props.flatMap(({ name: placed, timedChange, change = timedChange }) => placed === name && change ? [change.to] : []))) {
         if (!states.includes(state)) notices.push(`${props[name].displayName ?? name}에 ${PROP_STATE_NAMES[state]} 그림이 없습니다. 게임에서는 원래 그림으로 보입니다.`)
       }
       if (installed && props[name].exitSet) {

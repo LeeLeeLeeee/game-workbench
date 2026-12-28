@@ -294,3 +294,12 @@ it('keeps the bar whole over a picture that fills the stage', () => {
   expect(place).toMatchObject({ top: 4 })
   expect(place.maxWidth).toBeGreaterThanOrEqual(560)
 })
+
+it('keeps a strip’s controls off the hero, the selected ice and the corner buttons', () => {
+  const strip = { x: 400, y: 196, width: 200, height: 95 }
+  const hero = { x: 609, y: 155, width: 42, height: 50 }
+  const corner = { x: 1100, y: 356, width: 170, height: 34 }
+  const { left, top } = popupPlace(strip, { width: 334, height: 292 }, { width: 1280, height: 400 }, corner, undefined, true, hero)
+  expect(left + 334).toBeLessThan(strip.x)
+  expect(top).toBeGreaterThanOrEqual(0)
+})

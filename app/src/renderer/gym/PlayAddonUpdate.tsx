@@ -51,6 +51,7 @@ const featureAddons = {
   threadSound: { missing: (state: PlayAddonState) => !state.threadSound, subject: '지나온 길 소리와 줍는 소리 음 높이기', particle: '를' },
   stitch: { missing: (state: PlayAddonState) => !state.stitch, subject: '다닐 칸 점선', particle: '을' },
   footpath: { missing: (state: PlayAddonState) => !state.footpath, subject: '지나온 길에 선 남기기', particle: '를' },
+  timedProps: { missing: (state: PlayAddonState) => !state.timedProps, subject: '시간에 따라 바뀌는 소품', particle: '을' },
   propLight: { missing: (state: PlayAddonState) => !state.propLight, subject: '소품의 빛 전환', particle: '을' },
   roomArrival: { missing: (state: PlayAddonState) => !state.roomArrival, subject: '도착 연출', particle: '을' },
   roomGoal: { missing: (state: PlayAddonState) => !state.roomGoal, subject: '방 목표와 아이템별 설정', particle: '을' },

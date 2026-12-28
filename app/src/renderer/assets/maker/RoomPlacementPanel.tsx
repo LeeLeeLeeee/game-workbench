@@ -11,7 +11,7 @@ import { RoomTalk } from './RoomTalk'
 import { RoomSpawnLine } from './RoomSpawnLine'
 import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
 import { newSpawn, withActorTag, withSpawn } from './spawnEdit'
-import { changeBy, changedBy, changeTo, withChangeLight, withHits, withPropChange } from './propChangeEdit'
+import { changeBy, changedBy, changeTo, looksAlike, withChangeLight, withHits, withPropChange, withPropChanges } from './propChangeEdit'
 import { PROP_STATE_NAMES, propSizeLabel, type PropChange, type PropState } from '../../../shared/maker/prop'
 import { newlyImportedActor } from './RoomVersionsPanel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -158,41 +158,101 @@ function PropChangeBar({ now, states, room, disabled, change, preview }: {
   </>
 }
 
-/** When it changes, and whether what is in it is a key. */
-function PropChangeDetail({ now, map, prop, room, disabled, change }: {
-  now: PropChange; map: RoomPlacement; prop: RoomPlacement['props'][number]; room: RoomSnapshot
-  disabled: boolean; change: (next: PropChange) => void
+function common<T>(values: T[]) {
+  return values.every(v => v === values[0]) ? values[0] : undefined
+}
+
+function PropChanges({ map, room, indexes, disabled, change }: {
+  map: RoomPlacement; room: RoomSnapshot; indexes: Set<number>; disabled: boolean; change: (next: RoomPlacement) => void
 }) {
-  const [w, h] = placedFootprint(prop, room.props[prop.name]?.footprint)
-  const painted = map.passEdits.some(({ x, y }) => x >= prop.x && x < prop.x + w && y >= prop.y && y < prop.y + h)
-  const drop = now.drop
-  return <>
-    <dt>바뀌는 때</dt>
-    <dd className="room-choices">
-      <span className="room-seg" role="group" aria-label="바뀌는 때">
-        {(['use', 'hit'] as const).map((by) => <button key={by} type="button" disabled={disabled} aria-pressed={changeBy(now) === by}
-          onClick={() => { if (changeBy(now) !== by) change(changedBy(now, by)) }}>{by === 'use' ? '앞에서 ↑나 Z' : '때리면'}</button>)}
-      </span>
-      {changeBy(now) === 'hit' && <StageValue label="맞는 횟수" value={now.hp ?? 1} text={`${now.hp ?? 1}번 맞으면`} disabled={disabled}
-        onChange={(value) => change(withHits(now, value))} />}
-    </dd>
-    <dt>바뀐 뒤 통행</dt>
-    <dd className="room-choices">
-      <select aria-label="바뀐 뒤 통행" disabled={disabled} value={now.pass ?? ''} onChange={event => {
-        const { pass: _, ...rest } = now
-        const pass = event.currentTarget.value as MapPass | ''
-        change(pass ? { ...rest, pass } : rest)
-      }}>
-        <option value="">{now.to === 'broken' ? '기본 · 다닐 수 있음' : '기본 · 그대로'}</option>
-        {(Object.keys(passes) as MapPass[]).filter(pass => map.view === 'side' || pass !== 'platform')
-          .map(pass => <option key={pass} value={pass}>{passes[pass]}</option>)}
-      </select>
-      {painted && <span className="room-tool-hint">직접 칠한 칸은 그 통행이 우선합니다.</span>}
-    </dd>
-    {drop && <><dt>안에 든 것</dt>
-      <dd><Button aria-pressed={drop.role === 'key'} disabled={disabled}
-        onClick={() => change({ ...now, drop: { asset: drop.asset, ...(drop.role !== 'key' && { role: 'key' as const }) } })}>열쇠</Button></dd></>}
-  </>
+  const selected = [...indexes].map(i => map.props[i])
+  const group = selected.length > 1
+  const states = (room.props[selected[0].name]?.states ?? []).filter(state => selected.every(p => room.props[p.name]?.states?.includes(state)))
+  const changes = selected.map(p => p.change ?? p.timedChange)
+  const update = (edit: (now: PropChange | undefined) => PropChange | undefined) => change(withPropChanges(map, indexes, edit))
+  const apply = (edit: (now: PropChange) => PropChange) => update(now => now && edit(now))
+  const to = common(changes.map(c => c?.to ?? ''))
+  const by = common(changes.map(c => c && changeBy(c)))
+  const seconds = common(changes.map(c => c?.seconds))
+  const pass = common(changes.map(c => c?.pass ?? ''))
+  const overrides = new Map(map.passEdits.map(edit => [[edit.x, edit.y].join(), edit.pass]))
+  const exits = new Set(map.exits.map(exit => exit.cell.join()))
+  const conflicts = new Set<string>()
+  for (const prop of selected) {
+    const next = prop.change ?? prop.timedChange
+    const after = next?.pass ?? (next?.to === 'broken' ? 'walk' : undefined)
+    if (!after) continue
+    const [w, h] = placedFootprint(prop, room.props[prop.name]?.footprint)
+    for (let y = prop.y; y < prop.y + h; y++) {
+      for (let x = prop.x; x < prop.x + w; x++) {
+        const cell = [x, y].join()
+        const forced = exits.has(cell) ? 'walk' : map.walls[y]?.[x] ? 'block' : overrides.get(cell)
+        if (forced && forced !== after) conflicts.add(cell)
+      }
+    }
+  }
+  const similar = pass === 'hazard' && to ? [...new Set(selected.map(p => p.name))].map(name => ({
+    before: room.props[name]?.image, after: room.props[name]?.stateImages?.[to]
+  })).find(({ before, after }) => after && looksAlike(before, after)) : undefined
+  const unavailable = selected.find(p => !room.props[p.name]?.states?.length)
+  const first = changes[0]
+  return <dl className="room-picked-rows">
+    {selected.some(p => p.change && p.timedChange) && <><dt>조건 겹침</dt><dd>기존 조건을 씁니다. 바뀌는 때를 다시 고르세요.</dd></>}
+    {group && <><dt>함께 바꾸기</dt><dd className="room-choices">
+      {!states.length ? <span>{unavailable ? roomAssetName(room, { kind: 'prop', name: unavailable.name }) : [...new Set(selected.map(p => p.name))].join(', ')} · 공통으로 바꿀 그림이 없습니다.</span> :
+        <select aria-label="바뀌는 모습" value={to ?? 'mixed'} disabled={disabled} onChange={event => {
+          const state = states.find(s => s === event.currentTarget.value)
+          update(now => state ? now?.to === state ? now : changeTo(now, state) : undefined)
+        }}>
+          {to === undefined && <option value="mixed" disabled>각각 다름</option>}
+          <option value="">그대로</option>
+          {states.map(state => <option key={state} value={state}>{PROP_STATE_NAMES[state]}</option>)}
+        </select>}
+    </dd></>}
+    {first && changes.every(Boolean) && (!group || !!states.length) && <>
+      <dt>바뀌는 때</dt>
+      <dd className="room-choices">
+        {by === undefined && '각각 다름'}
+        <span className="room-seg" role="group" aria-label="바뀌는 때">
+          {(['use', 'hit', 'time'] as const).map(mode => <button key={mode} type="button" disabled={disabled} aria-pressed={by === mode}
+            onClick={() => apply(now => changedBy(now, mode))}>{mode === 'use' ? '앞에서 ↑나 Z' : mode === 'time' ? '몇 초 뒤' : '때리면'}</button>)}
+        </span>
+        {!group && by === 'hit' && <StageValue label="맞는 횟수" value={first.hp ?? 1} text={`${first.hp ?? 1}번 맞으면`} disabled={disabled}
+          onChange={value => apply(now => withHits(now, value))} />}
+      </dd>
+      {by === 'time' && <><dt>방 시작 후</dt><dd className="room-choices">
+        <input aria-label="바뀌는 시각" key={seconds ?? 'mixed'} type="number" min={2} step={1} style={{ width: 80 }} placeholder="각각 다름" disabled={disabled} defaultValue={seconds}
+          onKeyDown={event => {
+            event.stopPropagation()
+            if (event.key === 'Escape') event.currentTarget.value = String(seconds ?? '')
+            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+          }} onBlur={event => {
+            const input = event.currentTarget
+            const value = Number.isSafeInteger(input.valueAsNumber) ? Math.max(2, input.valueAsNumber) : seconds
+            input.value = String(value ?? '')
+            if (value !== undefined && value !== seconds) apply(now => ({ ...now, seconds: value }))
+          }} />초 · {seconds ? `${seconds - 1.5}초부터 예고` : '1.5초 전 예고'}
+      </dd></>}
+      <dt>바뀐 뒤 통행</dt>
+      <dd className="room-choices">
+        <select aria-label="바뀐 뒤 통행" disabled={disabled} value={pass ?? 'mixed'} onChange={event => {
+          const value = event.currentTarget.value as MapPass | ''
+          apply(({ pass: _, ...rest }) => value ? { ...rest, pass: value } : rest)
+        }}>
+          {pass === undefined && <option value="mixed" disabled>각각 다름</option>}
+          <option value="">{to === undefined ? '각 그림의 기본값' : to === 'broken' ? '기본 · 다닐 수 있음' : '기본 · 그대로'}</option>
+          {(Object.keys(passes) as MapPass[]).filter(p => map.view === 'side' || p !== 'platform')
+            .map(p => <option key={p} value={p}>{passes[p]}</option>)}
+        </select>
+      </dd>
+      {conflicts.size > 0 && <dd className="room-pass-warning">{conflicts.size}칸은 직접 칠한 통행이나 벽, 출입구가 우선합니다.</dd>}
+      {similar?.after && <dd className="room-pass-warning">
+        <span title="바뀌기 전"><RoomThumb image={similar.before} size={64} /></span>→
+        <span title="바뀐 뒤"><RoomThumb image={similar.after} size={64} /></span>
+        <span>위험한 칸이 잘 안 보여요. aixel에서 물이 보이게 그려 보세요.</span>
+      </dd>}
+    </>}
+  </dl>
 }
 
 /** 「장식으로 놓기」, and its two halves on their own, for one item or several picked together. */
@@ -284,6 +344,7 @@ export function RoomItemGroupFields({ map, room, group, disabled, change, remove
         </span>
       </>}
     </div>}
+    {!indexes.length && <PropChanges map={map} room={room} indexes={props} disabled={disabled} change={change} />}
     {!indexes.length && <PropBlockButtons map={map} room={room} props={selected} disabled={disabled} set={setProps} />}
   </>
 }
@@ -373,7 +434,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
   const effect = item.kind === 'effect' ? map.effects?.[item.index] : undefined
   if (effect) {
     const set = (next: typeof effect) => change(setRoomEffect(map, item.index, next))
-    const choices = map.props.flatMap((p, i) => p.change ? [{
+    const choices = map.props.flatMap((p, i) => (p.change ?? p.timedChange) ? [{
       value: String(p.order ?? i), label: `${roomAssetName(room, { kind: 'prop', name: p.name })} · 칸 (${p.x}, ${p.y})`
     }] : [])
     const { asset, at, order, repeat, front } = effect
@@ -409,6 +470,8 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
   if (!prop && !actor && !pickup) return null
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
   const states = prop && room.props[prop.name]?.states
+  const action = prop?.change ?? prop?.timedChange
+  const drop = action?.drop
   const height = actor ? roomActorHeight(room, actor.asset, actor.scale) : null
   const left = (actor ?? prop)?.facing === 'left'
   // Only 「왼쪽」 is written; without a value a character or a prop looks as drawn.
@@ -582,13 +645,16 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
       </div>}
       {lunge && <><h4>덮치기</h4><div className="room-popup-row">{attackValues}</div></>}
       {prop && <>
-        {(blocking(map, prop) || !!states?.length || prop.change) && <h4>통행과 모습</h4>}
+        {(blocking(map, prop) || !!states?.length || action) && <h4>통행과 모습</h4>}
         <PropBlockButtons map={map} room={room} props={[prop]} disabled={disabled} set={setProp} />
         <div className="room-popup-row">
-          {!!states?.length && <PropChangeBar preview={room.props[prop.name]?.light ? changePreview : undefined} now={prop.change} states={states} room={room} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
+          {!!states?.length && <PropChangeBar preview={room.props[prop.name]?.light ? changePreview : undefined} now={action} states={states} room={room} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />}
         </div>
-        {prop.change && <dl className="room-picked-rows">
-          <PropChangeDetail map={map} room={room} prop={prop} now={prop.change} disabled={disabled} change={(next) => change(withPropChange(map, item.index, next))} />
+        {action && <PropChanges map={map} room={room} indexes={new Set([item.index])} disabled={disabled} change={change} />}
+        {action && drop && <dl className="room-picked-rows">
+          <dt>안에 든 것</dt>
+          <dd><Button aria-pressed={drop.role === 'key'} disabled={disabled}
+            onClick={() => change(withPropChange(map, item.index, { ...action, drop: { asset: drop.asset, ...(drop.role !== 'key' && { role: 'key' as const }) } }))}>열쇠</Button></dd>
         </dl>}
       </>}
       {(prop || actor) && <>

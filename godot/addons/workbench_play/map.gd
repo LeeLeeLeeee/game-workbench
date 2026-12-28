@@ -52,6 +52,7 @@ const BOX_WALL_API := 2
 const SHADOW_FREE_ROOM_API := 1
 const SHADOW_LIFT_API := 1
 const SLIP_API := 1
+const TIMED_PROPS_API := 1
 # An enemy set to trail is drawn as a snake that follows its own way (snake_trail.gd).
 const TRAIL_API := 1
 # Or as one that walks on legs of its own (walk_trail.gd).
@@ -134,6 +135,8 @@ var _side_blocks: Array[Rect2] = []
 var _ledges: Array[Rect2] = []
 ## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
+var _prop_metadata := {}
+var _state_pictures := {}
 var _smooth_props: Dictionary = {}
 var _depth_grid := {}
 var _foot_depths := {}
@@ -283,6 +286,8 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version >= 2 else []
 	_placed_props.clear()
+	_prop_metadata.clear()
+	_state_pictures.clear()
 	_smooth_props.clear()
 	_depth_grid.clear()
 	_foot_depths.clear()
@@ -361,6 +366,9 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		var sprite := Sprite2D.new()
 		sprite.name = "Prop%d" % prop._index
 		var meta := _set_prop(sprite, prop.name)
+		_prop_metadata[prop.name] = meta
+		if prop.has("timedChange") and prop.get("change", prop.timedChange).has("seconds"):
+			_state_picture(prop.name, prop.timedChange.to, meta)
 		var footprint := _placed_footprint(prop, meta)
 		var cell := Vector2i(int(prop.x), int(prop.y))
 		sprite.position = _prop_foot(cell, footprint) + _point(prop.get("offset", [0, 0]))
@@ -852,7 +860,8 @@ func _placed_footprint(prop: Dictionary, meta: Dictionary) -> Vector2:
 
 ## The cells a placed prop stands on.
 func prop_cells(prop: Dictionary) -> Array[Vector2i]:
-	var footprint := Vector2i(_placed_footprint(prop, _read(prop_file(prop.name))))
+	var meta: Dictionary = _prop_metadata[prop.name] if _prop_metadata.has(prop.name) else _read(prop_file(prop.name))
+	var footprint := Vector2i(_placed_footprint(prop, meta))
 	var cells: Array[Vector2i] = []
 	for y in range(int(prop.y), mini(int(prop.y) + footprint.y, size.y)):
 		for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
@@ -862,36 +871,53 @@ func prop_cells(prop: Dictionary) -> Array[Vector2i]:
 ## Turns a placed prop into its other state for good (map.json props[].change): the state's picture when the prop
 ## has it, else the picture stays, and the passage it leaves.
 func change_prop(index: int) -> void:
-	var prop: Dictionary = _map_data.props[index]
-	var change: Dictionary = prop.change
-	show_prop_state(index, change.to)
-	var pass_name: Variant = change.get("pass", "walk" if change.to == "broken" else null)
-	if pass_name == null:
+	change_props([index])
+
+## Commit the whole wave before rebuilding collision, heights and navigation once.
+func change_props(indices: Array[int]) -> void:
+	var touched := {}
+	var props: Array = _map_data.props.duplicate()
+	for index in indices:
+		var prop: Dictionary = props[index]
+		var change: Dictionary = prop.change
+		show_prop_state(index, change.to)
+		var pass_name: Variant = change.get("pass", "walk" if change.to == "broken" else null)
+		if pass_name == null:
+			continue
+		props[index] = prop.merged({"pass": pass_name}, true)
+		for cell in prop_cells(prop):
+			touched[cell] = true
+	if touched.is_empty():
 		return
 	_map_data = _map_data.duplicate()
-	_map_data.props = _map_data.props.duplicate()
-	_map_data.props[index] = prop.merged({"pass": pass_name}, true)
-	_pass_again(prop_cells(prop))
+	_map_data.props = props
+	var cells: Array[Vector2i] = []
+	cells.assign(touched.keys())
+	_pass_again(cells)
+
+func _state_picture(asset: String, state: String, meta: Dictionary) -> Texture2D:
+	var path := _asset_root.path_join(asset).path_join("states/%s.png" % state)
+	if not _state_pictures.has(path):
+		_state_pictures[path] = _prop_texture(path, meta.get("display") == "smooth") if meta.get("states", {}).has(state) else null
+	return _state_pictures[path]
 
 ## Arrival is visual only. Leave the switch, loot, passage and saved state alone.
 func show_prop_state(index: int, state: String) -> void:
 	var prop: Dictionary = _map_data.props[index]
 	var sprite: Sprite2D = _placed_props[index].sprite
-	var folder := _asset_root.path_join(str(prop.name))
-	var meta := _read(folder.path_join("prop.json"))
-	if meta.get("states", {}).has(state):
-		var picture := _prop_texture(folder.path_join("states/%s.png" % state), meta.get("display") == "smooth")
-		if picture != null:
-			sprite.texture = picture
-			var light: PointLight2D = _placed_props[index].get("light")
-			if light != null and prop.change.to == state:
-				light.enabled = prop.change.light == "on"
-			var shade := sprite.get_node_or_null("FootShadow") as Sprite2D
-			if shade != null:
-				var pictures := _foot_shadow(meta, sprite)
-				shade.visible = not pictures.is_empty()
-				if shade.visible:
-					_put_foot_shadow(sprite, shade, pictures, _placed_props[index].spot)
+	var meta: Dictionary = _prop_metadata[prop.name]
+	var picture := _state_picture(prop.name, state, meta)
+	if picture != null:
+		sprite.texture = picture
+		var light: PointLight2D = _placed_props[index].get("light")
+		if light != null and prop.change.to == state:
+			light.enabled = prop.change.light == "on"
+		var shade := sprite.get_node_or_null("FootShadow") as Sprite2D
+		if shade != null:
+			var pictures := _foot_shadow(meta, sprite)
+			shade.visible = not pictures.is_empty()
+			if shade.visible:
+				_put_foot_shadow(sprite, shade, pictures, _placed_props[index].spot)
 
 ## Works the passage of these cells out again as the map maker did (tools/map/map_geometry.py pass_rows), and with it
 ## the collision, the ledges and the cliffs.

@@ -34,6 +34,8 @@ export type PropAnimation = ItemAnimation & { loop: false }
 export const isPropAnimation = (value: unknown): value is PropAnimation => isItemAnimation(value) && !value.loop
 /** What makes a placed prop change in play, and what comes of it (map.json `props[].change`). It never changes back. */
 export interface PropChange {
+  /** Only on timedChange. Whole seconds after entering the room. */
+  seconds?: number
   to: PropState
   /** Light after the change. Starts opposite. Missing keeps the original light. */
   light?: 'on' | 'off'
