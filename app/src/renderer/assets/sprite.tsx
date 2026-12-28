@@ -82,9 +82,11 @@ export function findPixels(
   const data = readPixels(bitmap)
   if (!data) return NONE
   const found: PixelPos[] = []
-  for (let y = 0; y < bitmap.height; y++) {
+  // Asking the bitmap for its size at every pixel made a room picture take ten times as long.
+  const { width: stride, height } = bitmap
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = (y * bitmap.width + x) * 4
+      const i = (y * stride + x) * 4
       if (!match(data[i], data[i + 1], data[i + 2], data[i + 3])) continue
       found.push({ frame: Math.floor(x / sheet.frameWidth) + 1, x: x % sheet.frameWidth, y })
     }

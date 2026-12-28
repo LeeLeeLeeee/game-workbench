@@ -114,7 +114,7 @@ export interface AssetsApi {
   /** Replaces one character's settings; a value left out goes back to what the game uses without it. */
   saveCharacterSettings(gameId: string, character: string, settings: CharacterSettings): Promise<ActionResult>
   gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>
-  getCharacter(gameId: string, character: string): Promise<CharacterView | null>
+  getCharacter(gameId: string, character: string, purpose?: 'gameCheck'): Promise<CharacterView | null>
   setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>
   /** 에셋 효과: the registered asset's asset-effects.json (an empty list when it has none). */
   assetEffectsGet(gameId: string, asset: string): Promise<AssetEffectsRead>

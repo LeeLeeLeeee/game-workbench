@@ -62,8 +62,17 @@ export interface CheckedAsset {
   motions: { name: string; bad: { id: CheckId; label: string; detail: string }[]; off: string[]; productionOff?: string[]; frame: number; model: boolean }[]
 }
 
+function unpack(colors: string): string[] {
+  return colors.match(/.{7}/g) ?? []
+}
+
+function outsideBaseline(motion: MotionView): string[] {
+  return motion.checkColors ? unpack(motion.checkColors.off) : motion.offPalette.map(({ hex }) => hex)
+}
+
 export function outsideGamePalette(motion: MotionView, game: ReadonlySet<string>): string[] {
   if (!motion.gamePaletteDifference?.colors) return []
+  if (motion.checkColors?.game) return unpack(motion.checkColors.game)
   return motion.colors.map(({ hex }) => hex).filter((hex) => !game.has(hex))
 }
 
@@ -76,8 +85,8 @@ export function checkedAsset(view: CharacterView): CheckedAsset {
     motions: view.motions.map((motion) => ({
       name: motion.name,
       bad: motion.checks.filter(({ id, status }) => id !== 'palette' && (status === 'fail' || status === 'warn')).map(({ id, label, detail }) => ({ id, label, detail })),
-      off: view.paletteSource === 'production' ? outsideGamePalette(motion, game) : motion.offPalette.map(({ hex }) => hex),
-      productionOff: view.paletteSource === 'production' ? motion.offPalette.map(({ hex }) => hex) : undefined,
+      off: view.paletteSource === 'production' ? outsideGamePalette(motion, game) : outsideBaseline(motion),
+      productionOff: view.paletteSource === 'production' ? outsideBaseline(motion) : undefined,
       frame: (motion.offPalette[0]?.frames[0] ?? 1) - 1,
       model: !!motion.pictureSource
     }))
@@ -163,11 +172,12 @@ function assetFindings(asset: CheckedAsset, rooms: readonly CheckedAsset[], mana
   }
   for (const source of ['off', 'productionOff'] as const) {
     const game = source === 'off'
-    const off = [...new Set(motions.flatMap((motion) => motion[source] ?? []))].sort()
+    const unique = new Set(motions.flatMap((motion) => motion[source] ?? []))
+    const off = [...unique].sort()
     if (!off.length) continue
     const most = motions.reduce((a, b) => (b[source]?.length ?? 0) > (a[source]?.length ?? 0) ? b : a)
     const frame = game && most.productionOff ? 0 : most.frame
-    const also = game ? rooms.filter((room) => room.name !== name && room.motions.some((motion) => motion.off.some((hex) => off.includes(hex)))).map((room) => room.title) : []
+    const also = game ? rooms.filter((room) => room.name !== name && room.motions.some((motion) => motion.off.some((hex) => unique.has(hex)))).map((room) => room.title) : []
     const open = at(most.name, frame)
     if (game && open.view === 'asset') open.gamePalette = true
     found.push({ id: `${game ? 'palette' : 'productionPalette'}:${name}`, mark: off.join(), group: 'look', title,

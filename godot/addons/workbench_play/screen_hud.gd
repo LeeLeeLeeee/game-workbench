@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _measure() -> void:
-	_units = 1 if pixel_screen else PixelScreen.hud_units(get_viewport())
+	_units = PixelScreen.world_ui_units(get_viewport().get_visible_rect().size.y) if pixel_screen else PixelScreen.hud_units(get_viewport())
 	_screen = get_viewport().get_visible_rect().size
 
 func _draw() -> void:

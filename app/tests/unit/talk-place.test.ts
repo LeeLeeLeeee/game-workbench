@@ -54,3 +54,20 @@ it('uses room_talk layout, retaining forced breaks, wrapped lines and the last s
   expect(face.limit).toBe(1)
   expect(talkPlace(look, [320, 180], true, { words: '안녕', space: 80 }).limit).toBe(2)
 })
+
+it('fits the paper and tail above or below before paging a large bubble one line at a time', () => {
+  const big = new ScreenLook({ version: 1, font: { id: 'neodgm', sizes: { talk: 4 } } }, { sets: [], art: new Map(), problems: [] })
+  vi.spyOn(big, 'wrapped').mockImplementation(s => [s])
+  vi.spyOn(big, 'width').mockImplementation((s, px) => s.length * px)
+  const place = (top: number, page = 0, x = 176) =>
+    bubblePlace(big, [384, 216], true, '가나\n다\n라마', { x, width: 32, top, bottom: top + 32 }, page)
+  // 152px of paper + 11px of tail and gap + 4px at the edge.
+  expect(place(167, 1)).toMatchObject({ limit: 2, below: false, box: { top: 4, height: 152 } })
+  expect(place(17)).toMatchObject({ limit: 2, below: true, box: { top: 60, height: 152 } })
+  expect(place(18)).toMatchObject({ limit: 1, below: true, box: { top: 61, height: 84 } })
+  expect(place(152)).toMatchObject({ limit: 1, below: false, box: { top: 57, height: 84, width: 160 } })
+  expect(place(152, 1).box.width).toBe(96)
+  expect(place(152, 2).box.width).toBe(160)
+  expect(place(88)).toMatchObject({ limit: 1, side: 1, box: { left: 203, top: 62 } })
+  expect(place(88, 0, 208)).toMatchObject({ limit: 1, side: -1, box: { left: 21, top: 62 } })
+})

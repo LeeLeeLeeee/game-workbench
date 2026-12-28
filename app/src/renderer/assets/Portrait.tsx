@@ -110,9 +110,9 @@ export function TalkScreen({ gameId, reading, bubble, info, motion, legacyFace, 
     const first = place(reading ? 0 : undefined)
     return <div ref={host} className="pt-host"><div className="pt-screen" style={{ width, height, transform: 'scale(' + zoom + ')' }}>
       {background}
-      {reading ? <TalkPage key={reading.index} lines={first.lines} limit={2} next={reading.next}
+      {reading ? <TalkPage key={reading.index} lines={first.lines} limit={first.limit} next={reading.next}
         bubble={(page, more, text) => <Bubble look={look} place={page ? place(page) : first} more={bubble.more || more}>{text}</Bubble>} />
-        : <Bubble look={look} place={first} more={bubble.more || first.lines.length > 2}>{children}</Bubble>}
+        : <Bubble look={look} place={first} more={bubble.more || first.lines.length > first.limit}>{children}</Bubble>}
     </div></div>
   }
   const side = large ? 0 : info?.face[2] ?? legacyFace?.size ?? (motion ? 56 : 0)

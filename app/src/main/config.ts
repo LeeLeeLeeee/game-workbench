@@ -20,7 +20,7 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from './gameExport'
 import { readAddonInfo } from './gym/item'
-import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
+import { needsSmoothScreenUpdate, readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
 import { checkEditor, writeGymProject } from './gym/projectFile'
 import { openEditor, openGamePid, playGodotScene } from './infra/godotRunner'
@@ -610,6 +610,7 @@ export function registerConfigIpc(
     const settings = readSettings(game.path)
     const palette = readPalette(game.path, settings.palette)
     const project = readProject(game.path)
+    const smoothScreen = !!project && projectValue(project, 'workbench_pixel_screen', 'smooth') === 'true'
     const suggestFirstPalette = game.suggestFirstPalette === true && settings.palette === null
     const suggestion = suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
     return {
@@ -623,7 +624,8 @@ export function registerConfigIpc(
       genre: game.genre,
       screen: game.screen,
       pixelScreen: pixelScreenStatus(project),
-      smoothScreen: !!project && projectValue(project, 'workbench_pixel_screen', 'smooth') === 'true',
+      smoothScreen,
+      smoothAddonOld: smoothScreen && needsSmoothScreenUpdate(game.path),
       ownScreen: ownScreen(game.path),
       paletteSwatches: palette.palette ?? [],
       paletteIssue: palette.paletteIssue,
@@ -640,17 +642,17 @@ export function registerConfigIpc(
     if (typeof smooth !== 'boolean' || pixelScreenStatus(text) !== 'enabled') throw new Error('게임 화면 배율을 먼저 맞추세요.')
     const value = projectValue(text, 'workbench_pixel_screen', 'smooth')
     if ((value === 'true') === smooth) return
-    const eol = text.includes('\r\n') ? '\r\n' : '\n'
-    const lines = text.split(/\r?\n/)
+    // Each line keeps its own ending, so a file that mixes them changes in this one line only.
+    const lines = text.split(/(?<=\n)/)
     const start = lines.findIndex(line => /^\s*\[workbench_pixel_screen\]/.test(line))
     const end = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line))
     const at = lines.findIndex((line, i) => i > start && (end < 0 || i < end) && /^\s*smooth\s*=/.test(line))
-    if (at < 0) lines.splice(start + 1, 0, 'smooth=true')
+    if (at < 0) lines.splice(start + 1, 0, `smooth=true${lines[start].endsWith('\r\n') ? '\r\n' : '\n'}`)
     else lines[at] = lines[at].replace(/=\s*[^;\s]+/, `=${smooth}`)
     checkEditor(game.path)
     assertRoomPixelScreenCompatible(game.path)
     refreshInstalledRoomRuntime(game.path, roomScripts())
-    writeGymProject(game.path, original, lines.join(eol))
+    writeGymProject(game.path, original, lines.join(''))
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 

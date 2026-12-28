@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
+import { checkedAsset } from '../../src/shared/gameCheck'
+import { getCharacter, listCharacters, offGamePaletteAssets, registeredAssets } from '../../src/main/assets/scan'
 import { registerAssetsIpc } from '../../src/main/assets/ipc'
 import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 import { readJudgments, updateJudgments, writeSettings } from '../../src/main/workbench'
@@ -54,22 +55,66 @@ afterEach(() => {
   rmSync(h.root, { recursive: true, force: true })
 })
 
-it('keeps off-palette counts and frames but defers coordinates for room images and smooth props', () => {
+it('keeps off-palette counts and frames but defers coordinates for room images', () => {
   writeFileSync(join(h.root, 'game.gpl'), 'GIMP Palette\n0 0 0\n')
   writeSettings(h.root, { characterDir: 'assets', palette: 'game.gpl', defaultFps: 10 })
   const image = new PNG({ width: 32, height: 16 })
   image.data.fill(255)
-  for (const kind of ['character', 'prop', 'map', 'smooth']) {
-    makeAsset(kind, kind === 'smooth' ? 'prop' : kind, PNG.sync.write(image))
-    if (kind === 'smooth') writeFileSync(join(h.root, 'assets/smooth/prop.json'), JSON.stringify({ display: 'smooth' }))
+  for (const kind of ['character', 'prop', 'map']) {
+    makeAsset(kind, kind, PNG.sync.write(image))
     const motion = getCharacter(h.root, kind)!.motions[0]
     expect(motion.offSummary).toBe('팔레트 밖 1색 · 512픽셀')
     expect(motion.offPalette).toMatchObject([{ hex: '#ffffff', pixels: 512, frames: [1] }])
     expect(motion.checks.find(c => c.id === 'palette')?.status).toBe('fail')
-    const count = kind === 'map' || kind === 'smooth' ? 0 : 512
+    const count = kind === 'map' ? 0 : 512
     expect(motion.offPixels).toHaveLength(count)
     expect(motion.offPalette[0].positions).toHaveLength(count)
   }
+})
+
+it('bounds room swatches without changing game inspection, including a colour past the last button', () => {
+  writeFileSync(join(h.root, 'game.gpl'), 'GIMP Palette\n0 0 0\n')
+  writeSettings(h.root, { characterDir: 'assets', palette: 'game.gpl', defaultFps: 10 })
+  const image = new PNG({ width: 2048, height: 1 })
+  for (let i = 0; i < image.width; i++) image.data.writeUInt32BE(i * 256 + 255, i * 4)
+  for (const kind of ['map', 'prop']) makeAsset(kind, kind, PNG.sync.write(image))
+  const motion = getCharacter(h.root, 'map')!.motions[0]
+  expect(motion.colors).toHaveLength(1000)
+  expect(motion.offPalette).toHaveLength(1000)
+  expect(motion.colorStats).toEqual({ colors: 2048, pixels: 2048, offColors: 2047, offPixels: 2047, offFrames: [1] })
+  expect(motion.checkColors).toBeUndefined()
+  expect(motion.offSummary).toBe('팔레트 밖 2047색 · 2047픽셀')
+  const inspect = (kind: string) => checkedAsset(getCharacter(h.root, kind, true)!).motions
+  expect(inspect('map')).toEqual(inspect('prop'))
+  expect(inspect('map')[0].off.at(-1)).toBe('#0007ff')
+  for (const kind of ['map', 'prop']) {
+    writeFileSync(join(h.root, 'assets', kind, 'asset.json'), JSON.stringify({ version: 1, kind, palette: { file: null, colors: ['#000001', '#000002'] } }))
+  }
+  expect(inspect('map')).toEqual(inspect('prop'))
+  expect(getCharacter(h.root, 'map')!.motions[0].gamePaletteDifference).toEqual({ colors: 2047, pixels: 2047 })
+})
+
+it('skips game palette and transparency on smooth props in the list, detail and game checks without awarding a pass', () => {
+  writeFileSync(join(h.root, 'game.gpl'), 'GIMP Palette\n0 0 0\n')
+  writeSettings(h.root, { characterDir: 'assets', palette: 'game.gpl', defaultFps: 10 })
+  const image = new PNG({ width: 32, height: 16 })
+  image.data.fill(255)
+  image.data[3] = 128
+  const manifest = { version: 1, kind: 'prop', motions: { idle: { frameWidth: 32, frameHeight: 16, frameCount: 1 } } }
+  for (const name of ['smooth', 'dot']) {
+    makeAsset(name, 'prop', PNG.sync.write(image))
+    writeFileSync(join(h.root, 'assets', name, 'asset.json'), JSON.stringify(manifest))
+  }
+  writeFileSync(join(h.root, 'assets/smooth/prop.json'), JSON.stringify({ display: 'smooth' }))
+  const view = getCharacter(h.root, 'smooth')!
+  expect(view.motions[0].checks.map(c => c.id)).toEqual(['size', 'frameCount'])
+  expect(checkedAsset(view).motions[0]).toMatchObject({ bad: [], off: [] })
+  expect(listCharacters(h.root).characters.find(c => c.name === 'smooth')?.badge.text).not.toBe('통과')
+  expect(getCharacter(h.root, 'dot')!.motions[0].autoBadge.text).toBe('실패 2')
+  expect(offGamePaletteAssets(h.root)).toEqual(['dot'])
+  writeFileSync(join(h.root, 'assets/smooth/asset.json'), JSON.stringify({ ...manifest, palette: { file: null, colors: ['#000000', '#000001'] } }))
+  expect(checkedAsset(getCharacter(h.root, 'smooth')!).motions[0]).toMatchObject({ off: [], productionOff: ['#ffffff'] })
+  expect(offGamePaletteAssets(h.root)).toEqual(['dot'])
 })
 
 it('reads 24 bytes only for asset rows that show picture dimensions', () => {

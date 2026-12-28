@@ -45,6 +45,9 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const body = frame.sprites.find(sprite => sprite.kind === 'actor' && sprite.index === map.actors.indexOf(actor))
   const [x, y] = bubble ? body?.screenAt ?? actor.at : hero?.at ?? actor.at
   const speakerHeight = (room.actors[asset]?.visibleBounds?.height ?? room.actors[asset]?.image.height ?? 0) * actor.scale
+  const picture = room.actors[asset], bounds = picture?.visibleBounds
+  // As _body in room_talk.gd: the painted width around the middle of the picture.
+  const speakerWidth = bounds ? 2 * Math.max(picture.image.width / 2 - bounds.left, bounds.right - picture.image.width / 2) * actor.scale : body?.width
   const heroHeight = hero ? (room.actors[hero.asset]?.visibleBounds?.height ?? 0) * hero.scale : 0
   const offset = (pos: number, size: number, total: number) => Math.round(total < size ? (total - size) / 2 : Math.max(0, Math.min(pos - size / 2, total - size)))
   const sx = offset(x, width, frame.ground.width), sy = offset(y, height, frame.ground.height)
@@ -114,7 +117,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
       }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
       <button onClick={finish}>닫기</button></header>
     <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current}
-      bubble={bubble ? { words: text, more: at + 1 < count, speaker: { x: x - sx, top: y - sy - speakerHeight, bottom: y - sy } } : undefined}
+      bubble={bubble ? { words: text, more: at + 1 < count, speaker: { x: x - sx, width: speakerWidth, top: y - sy - speakerHeight, bottom: y - sy } } : undefined}
       legacyFace={size ? { size, picture: <RoomThumb image={head!} size={size} /> } : undefined}
       reading={playing ? { words: text, index: at, space: Math.max(y - sy - heroHeight, height - y + sy), next: nextLine } : undefined}
       left={(x + actor.at[0]) / 2 - sx >= width / 2} above={y - sy - heroHeight > height - y + sy}>

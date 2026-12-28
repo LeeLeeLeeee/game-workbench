@@ -82,7 +82,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('assetRename', (gameId, name, displayName) => renameRegisteredAsset(getGame(gameId).path, name, displayName))
   handle('assetSharesName', (gameId, name, source) => sharesDisplayName(getGame(gameId).path, name, source === 'registered' ? 'registered' : 'make'))
   handle('assetSetGameScale', (gameId, name, gameScale) => setRegisteredAssetMetadata(getGame(gameId).path, name, { gameScale }))
-  handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
+  handle('getCharacter', (gameId, character, purpose) => getCharacter(getGame(gameId).path, character, purpose === 'gameCheck'))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))
   handle('assetEffectsGet', (gameId, asset) => readAssetEffects(getGame(gameId).path, asset))
   handle('assetEffectsSave', (gameId, asset, target, effects, folder) => saveAssetEffects(getGame(gameId).path, asset, target, effects, folder))

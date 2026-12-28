@@ -262,7 +262,7 @@ class Hearts extends Control:
 		_place()
 
 	func _place() -> void:
-		_units = 1 if pixel_screen else PixelScreen.hud_units(get_viewport())
+		_units = PixelScreen.world_ui_units(get_viewport().get_visible_rect().size.y) if pixel_screen else PixelScreen.hud_units(get_viewport())
 		var width: float = _count() * (SIZE + GAP) - GAP
 		if life.max_hp > MOST:
 			width += GAP + (ThemeDB.fallback_font.get_string_size(_number(life.max_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT).x if UiLook.font == null

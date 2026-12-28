@@ -34,11 +34,13 @@ func _person(empty: int) -> Sprite2D:
 	sprite.position = Vector2(240, 200)
 	return sprite
 
-func _open(empty: int, line: String) -> Node:
+func _open(empty: int, line: String, feet := 200, x := 240) -> Node:
 	var host := Host.new()
 	root.add_child(host)
 	var speaker := _person(empty)
 	var hero := _person(0)
+	speaker.position = Vector2(x, feet)
+	hero.position = speaker.position
 	host.add_child(speaker)
 	host.add_child(hero)
 	var talk := RoomTalk.new()
@@ -66,5 +68,30 @@ func _run() -> void:
 			if at.has_area() and talk._label.text[i] != " " and (talk._label.position.x + at.position.x < 0.0 or talk._label.position.x + at.end.x > talk._box.size.x):
 				outside += 1
 		_press(talk)
-	print("ROOM_TALK ", JSON.stringify({"gaps": gaps, "outside": outside, "pages": pages}))
+	talk.get_parent().free()
+	root.size = Vector2i(384, 128)
+	await process_frame
+	talk = _open(0, "가\n나\n다", 92)
+	var starts := []
+	while talk._layer.visible and starts.size() < 4:
+		starts.append(talk._label.lines_skipped)
+		_press(talk)
+	talk.get_parent().free()
+	talk = _open(0, "옆으로", 80)
+	var beside: bool = talk._side == -1 and talk._box.get_rect().end.x < talk._speaker_body.position.x
+	# The painted body is 2px narrower than its picture on each side.
+	var gap_beside: float = 234.0 - talk._box.get_rect().end.x - (talk._tail.end.y - talk._box.size.x)
+	talk.get_parent().free()
+	paused = false
+	# A larger window wraps a sideways bubble into fewer lines while its last page is open.
+	root.size = Vector2i(240, 128)
+	await process_frame
+	talk = _open(0, "W".repeat(40), 80, 120)
+	var narrow: int = talk._label.get_line_count()
+	talk._label.lines_skipped = narrow - 1
+	root.size = Vector2i(480, 270)
+	await process_frame
+	talk._lay_out()
+	var resized := [talk._label.get_line_count() < narrow, talk._label.get_visible_line_count()]
+	print("ROOM_TALK ", JSON.stringify({"gaps": gaps, "outside": outside, "pages": pages, "starts": starts, "beside": beside, "gap_beside": gap_beside, "resized": resized}))
 	quit()

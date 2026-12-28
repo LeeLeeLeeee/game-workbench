@@ -68,7 +68,7 @@ export function filmRoom(game: { id: string; path: string; name: string; display
     const plane = s.layer > 0 ? 'front' : s.layer < 0 || map.view === 'side' ? 'back' : s.sortY + oy
     const shadow = roomFootShadow(map, { actors: {}, props }, s, frame.ground)
     if (shadow) add(lightRoomSprite(shadow.image, shadow.x, shadow.y, shadow.width, shadow.height, [], 100), shadow.x, shadow.y, plane)
-    add(lightRoomSprite(s.prop.image, s.x, s.y, s.width, s.height, lights, brightness), s.x, s.y, plane)
+    add(lightRoomSprite(s.prop.image, s.x, s.y, s.width, s.height, lights, brightness, s.prop.display), s.x, s.y, plane)
   }
   placePictures('front')
   if (map.version === 3 || map.view !== 'side' && map.props.length) notes.push('발 높이로 앞뒤를 정해 큰 소품을 가로지르거나 단차를 오를 때 가림이 달라질 수 있습니다.')

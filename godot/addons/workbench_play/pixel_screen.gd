@@ -7,6 +7,7 @@ const MARGIN := 8.0
 const UiLook = preload("ui_look.gd")
 ## Reads workbench_pixel_screen/own_size, so a screen of BASE twice over or more can be the game's own.
 const OWN_SCREEN_API := 1
+const SMOOTH_SCREEN_API := 1
 
 ## What the game shows at once, from project.godot (D1).
 var base := _own_screen()
@@ -47,10 +48,9 @@ func _ready() -> void:
 	text.clip_contents = true
 	layer.add_child(text)
 	_old_minimum = get_window().min_size
+	get_window().min_size = _old_minimum.max(BASE if _smooth else base)
 	if _smooth:
 		_fit_desktop(get_window())
-	else:
-		get_window().min_size = _old_minimum.max(base)
 	get_window().size_changed.connect(_fit)
 	_fit()
 
@@ -85,10 +85,11 @@ func _fit() -> void:
 
 func style(label: Label) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if UiLook.style(label, "text", _scale):
+	var unit := ui_units()
+	if UiLook.style(label, "text", unit):
 		return
-	label.add_theme_font_size_override("font_size", maxi(1, roundi(11 * _scale)))
-	label.add_theme_constant_override("outline_size", maxi(1, roundi(2 * _scale)))
+	label.add_theme_font_size_override("font_size", maxi(1, roundi(11 * unit)))
+	label.add_theme_constant_override("outline_size", maxi(1, roundi(2 * unit)))
 	label.add_theme_color_override("font_outline_color", Color("#14171e"))
 
 ## Without this node: how many times their usual size hearts and text are, one for every BASE the game's own screen
@@ -107,6 +108,15 @@ static func size_text(label: Label, hud: int, zoom := 1.0) -> void:
 	var wanted := roundi(11 * hud / zoom)
 	if hud > 1 and wanted > label.get_theme_font_size("font_size"):
 		label.add_theme_font_size_override("font_size", wanted)
+
+## Hearts are drawn in the room viewport. Labels and dialogue use the same size in window pixels.
+static func world_ui_units(height: float) -> int:
+	if not ProjectSettings.get_setting("workbench_pixel_screen/smooth", false):
+		return 1
+	return maxi(1, roundi(height / BASE.y))
+
+func ui_units() -> float:
+	return _scale * world_ui_units(base.y)
 
 func units() -> float:
 	return float(_scale)
