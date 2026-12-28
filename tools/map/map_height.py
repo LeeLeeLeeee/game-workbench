@@ -78,6 +78,8 @@ def read_height(settings, layout):
         if isinstance(colors, list) and len(colors) == 2 and all(
                 isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) for color in colors):
             height["heightFaceColors"] = colors
+        if layout.get("autoHeightColors") is True:
+            height["autoHeightColors"] = True
         return height
     return {}
 

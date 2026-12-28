@@ -10,7 +10,7 @@ import type { Point } from './projection'
 export interface MapStair { cell: Point; up: 'N' | 'W' }
 /** Dark and light paint for raised-floor rims and faces without a wall texture. */
 export type HeightFaceColors = [dark: string, light: string]
-export interface MapHeight { heightStep: number; heights: string[]; stairs: MapStair[]; heightFaces: string; heightFaceColors?: HeightFaceColors }
+export interface MapHeight { heightStep: number; heights: string[]; stairs: MapStair[]; heightFaces: string; heightFaceColors?: HeightFaceColors; autoHeightColors?: true }
 
 const faceColor = (value: unknown): value is string => typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value)
 export function readHeightFaceColors(value: unknown): HeightFaceColors | undefined {
@@ -27,7 +27,7 @@ export function paletteHeightFaceColors(palette: readonly unknown[]): HeightFace
   return [dark.toLowerCase(), light.toLowerCase()]
 }
 
-export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; stairs?: unknown; heightFaces?: unknown; heightFaceColors?: unknown }, map: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): MapHeight | null {
+export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; stairs?: unknown; heightFaces?: unknown; heightFaceColors?: unknown; autoHeightColors?: unknown }, map: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): MapHeight | null {
   const { heightStep, heights, stairs, heightFaces } = value
   const [cols, rows] = map.size
   // One level fits a cell, with at least one pixel per stair tread.
@@ -43,17 +43,18 @@ export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; 
     seen.add(stair.cell.join())
   }
   const colors = readHeightFaceColors(value.heightFaceColors)
-  return { heightStep, heights, stairs, heightFaces, ...(colors && { heightFaceColors: colors }) }
+  return { heightStep, heights, stairs, heightFaces, ...(colors && { heightFaceColors: colors }),
+    ...(value.autoHeightColors === true && { autoHeightColors: true as const }) }
 }
 
 export function mapHeight(map: EditableMap): MapHeight | null {
   if (map.version !== 3) return null
-  const { heightStep, heights, stairs, heightFaces, heightFaceColors } = map
-  return { heightStep, heights, stairs, heightFaces, ...(heightFaceColors && { heightFaceColors }) }
+  const { heightStep, heights, stairs, heightFaces, heightFaceColors, autoHeightColors } = map
+  return { heightStep, heights, stairs, heightFaces, ...(heightFaceColors && { heightFaceColors }), ...(autoHeightColors && { autoHeightColors }) }
 }
 
 export function withoutMapHeight<T extends EditableMap>(map: T) {
-  const { heightStep, heights, stairs, heightFaces, heightFaceColors, ...flat } = map as T & Partial<MapHeight>
+  const { heightStep, heights, stairs, heightFaces, heightFaceColors, autoHeightColors, ...flat } = map as T & Partial<MapHeight>
   return { ...flat, version: 2 as const }
 }
 

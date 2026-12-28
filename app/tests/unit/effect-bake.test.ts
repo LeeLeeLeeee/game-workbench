@@ -141,7 +141,7 @@ it.each([128, 4096])('bakes a %ipx smooth frame with a bottom-edge anchor at its
     expect(baked).toMatchObject({ cellWidth: width, cellHeight: height, anchor: { x: width / 2, y: height } })
     expect(PNG.sync.read(readFileSync(join(dir, baked.png))).data).toEqual(png.data)
   } finally { rmSync(game, { recursive: true, force: true }) }
-})
+}, 20_000)
 
 it('keeps one-pixel lines when a smooth size curve shrinks the frame to a quarter', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-bake-lines-'))

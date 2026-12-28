@@ -296,6 +296,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     version: 3 as const,
     heightStep: room.heightStep, heightFaces: room.heightFaces,
     ...(room.heightFaceColors && { heightFaceColors: room.heightFaceColors }),
+    ...(room.autoHeightColors && { autoHeightColors: room.autoHeightColors }),
     heights,
     stairs: room.stairs.flatMap((stair) => {
       const [x, y] = stair.cell

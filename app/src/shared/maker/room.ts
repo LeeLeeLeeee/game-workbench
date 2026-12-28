@@ -308,6 +308,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.version === 3) {
     layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
     if (map.heightFaceColors) layout.push(map.heightFaceColors)
+    if (map.autoHeightColors) layout.push({ autoHeightColors: true })
   }
   return JSON.stringify(layout)
 }

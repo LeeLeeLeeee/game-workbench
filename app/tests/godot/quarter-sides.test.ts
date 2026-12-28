@@ -91,12 +91,22 @@ function stepPreviews(root: string) {
     tileWidth: 32, tileHeight: 16, high: art, low: art, pieces: [{ index: 0, mask: 65, atlas: [0, 0] }]
   }))
   const walls = { edge: { height: 8, lowHeight: 8, masks: { 65: 0 }, fallback: 0, high: { 0: wall }, low: { 0: wall } } }
-  return ['along', 'cross', 'lip', 'mixed'].map(label => {
+  return ['along', 'cross', 'lip', 'mixed', 'soil', 'tint'].map(label => {
     const { settings, map, sets } = stepEdge(label === 'cross' ? 3 : 5)
+    const smooth = label === 'soil' || label === 'tint'
+    if (smooth) {
+      delete settings.floorThickness
+      map.heightFaces = ''
+      for (const set of sets) delete set.quarterSides
+    }
     if (label === 'mixed') delete sets[0].quarterSides
     if (label === 'lip') for (const set of sets) set.quarterSides = { left: 70, right: 45, drop: 1 }
     const { image } = renderRoomGround(settings, map, sets)
     map.ground = { file: 'map-ground.png', size: [image.width, image.height], floor: image.floor }
+    if (smooth) {
+      image.display = map.ground.display = 'smooth'
+      image.smoothCliff = map.ground.smoothCliff = { left: 86, right: 66, drop: 1, ...(label === 'soil' && { color: '#d5ad6f' }) }
+    }
     mkdirSync(join(root, label))
     writeFileSync(join(root, label, 'map.json'), JSON.stringify(map))
     const ground = new PNG({ width: image.width, height: image.height })
@@ -104,8 +114,13 @@ function stepPreviews(root: string) {
     writeFileSync(join(root, label, map.ground.file), PNG.sync.write(ground))
     const frame = roomFrame(image, map, [], walls)
     const { image: preview, geometry } = roomPreview(frame.ground, frame.sprites)
-    expect(geometry).toEqual({ size: [256, 136], origin: [0, 0] })
+    expect(geometry).toEqual({ size: [256, smooth ? 128 : 136], origin: [0, 0] })
     const pixel = (x: number, y: number) => Array.from(preview.data.slice((y * preview.width + x) * 4, (y * preview.width + x + 1) * 4))
+    if (smooth) {
+      expect(pixel(111, 53)).toEqual([183, 149, 95, 255])
+      expect(pixel(176, 53)).toEqual(label === 'soil' ? [141, 114, 73, 255] : [69, 102, 57, 255])
+      return { label, preview }
+    }
     if (label === 'mixed') {
       expect(pixel(111, 53)).toEqual([255, 0, 255, 255])
       expect(pixel(176, 53)).toEqual([47, 70, 39, 255])

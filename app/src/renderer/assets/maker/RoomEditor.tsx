@@ -822,6 +822,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [r, settings, useOriginalGround, setData, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, map.passEdits, map.walls, map.exits, initial.originalGround, ground.image])
   const colorBlockFloor = map.view === 'quarter' && !originalGround && map.tilesets.length === 0 && !map.terrains.some(({ material }) => material && initial.materials?.[material])
   const background = originalGround ?? ground.image
+  const savedHeightColors = map.version === 3 && (map.heightFaceColors ?? initial.heightFaceColors)
+  const autoCliff = map.version === 3 && background.smoothCliff && (!savedHeightColors || map.autoHeightColors)
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap, background.floor) : [], [stageMap, background.floor])
   const motionTerrains = useMemo(() => new Set(setData.filter(({ motion }) => motion).flatMap(({ upper, lower }) => [upper, lower])), [setData])
   const designGround = map.view === 'side' && hasDesignBackground(map.pictures)
@@ -3063,13 +3065,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 const current = latest.current
                 if (current.version === 3) updatePlacement({ ...current, heightFaces: name })
                 setHeightFaces(name)
-              }} picks={[{ value: '', label: `임시 옆면 · 색 블록 · 한 단 ${map.version === 3 ? map.heightStep : map.tileSize / 2}px` },
+              }} picks={[{ value: '', label: `${autoCliff ? '자동 옆면 · 바닥색' : '임시 옆면 · 색 블록'} · 한 단 ${map.version === 3 ? map.heightStep : map.tileSize / 2}px` },
                 ...(faceName && !Object.hasOwn(initial.wallSets, faceName) ? [{ value: faceName, label: `${faceName} · 파일 없음`, disabled: true }] : []),
                 ...wallNames.map((id) => {
                   const faces = initial.wallSets[id], why = facesWhy(id)
                   return { value: id, label: `${faces.displayName || id} · ${why ?? `한 단 ${heightFaceStep(faces, map.tileSize)}px`}`, disabled: !!why }
                 })]} />
             </div>
+            {map.version === 3 && !faceName && background.smoothCliff && savedHeightColors &&
+              <Button variant="text" disabled={locked} onClick={() => {
+                const current = latest.current
+                if (current.version !== 3) return
+                const { autoHeightColors, ...manual } = current
+                updatePlacement(autoHeightColors ? manual : { ...manual, autoHeightColors: true })
+              }}>{map.autoHeightColors ? '저장한 색으로 돌아가기' : '옆면을 자동 색으로'}</Button>}
             {!validFaces && <p className="room-tool-hint">임시 옆면을 고르거나 쿼터뷰 벽 세트를 가져오세요.</p>}
             {map.version === 3 && otherStep !== null && <>
               <p className="room-tool-hint">한 단 {map.heightStep}px · 옆면 「{initial.wallSets[faceName].displayName || faceName}」 {initial.wallSets[faceName].box ? '한 단' : '낮은 조각'} {otherStep}px · 다름</p>

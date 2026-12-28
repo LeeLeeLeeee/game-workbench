@@ -97,7 +97,8 @@ export function paintHeight(current: RoomPlacement, cells: Point[], heightBrush:
   // A room keeps its level; only a room's first raised cell takes it from the side-face set.
   const colors = prior ? prior.heightFaceColors : heightFaceColors
   const height = { heightStep: prior?.heightStep ?? heightFaceStep(wallSets[faceName], current.tileSize), heights,
-    stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }) }
+    stairs: [...stairs.values()], heightFaces: faceName, ...(colors && { heightFaceColors: colors }),
+    ...(prior?.autoHeightColors && { autoHeightColors: prior.autoHeightColors }) }
   let choiceCell: Point | null = null
   let changed = false
   for (const cell of cells) {
