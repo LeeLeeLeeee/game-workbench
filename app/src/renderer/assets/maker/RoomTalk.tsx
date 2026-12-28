@@ -21,6 +21,13 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const [text, edit] = useState(lines[at] ?? '')
   const draft = withLine(talk, at, text)
   const rows = talkRows(talk ?? { lines })
+  const [pendingBubble, setPendingBubble] = useState(false)
+  const bubble = rows[at]?.bubble ?? (at === lines.length && pendingBubble)
+  if (draft && text.trim() && at === lines.length && pendingBubble) {
+    const list = talkRows(draft)
+    list[at] = { ...list[at], bubble: true }
+    draft.lineMotions = list
+  }
   const start = Math.floor(at / 5) * 5
   const count = Math.max(lines.length, at + 1)
   const face = talk?.face ? room.actors[talk.face] : undefined
@@ -34,7 +41,8 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   const [width, height] = room.viewport
   const large = !!info && (talk?.portrait ? talk.portrait === 'large' : width >= 480 && height >= 270)
   const hero = map.actors.find(a => a.tag === 'player')
-  const [x, y] = hero?.at ?? actor.at
+  const [x, y] = bubble ? actor.at : hero?.at ?? actor.at
+  const speakerHeight = (room.actors[asset]?.visibleBounds?.height ?? room.actors[asset]?.image.height ?? 0) * actor.scale
   const heroHeight = hero ? (room.actors[hero.asset]?.visibleBounds?.height ?? 0) * hero.scale : 0
   const offset = (pos: number, size: number, total: number) => Math.round(total < size ? (total - size) / 2 : Math.max(0, Math.min(pos - size / 2, total - size)))
   const sx = offset(x, width, frame.ground.width), sy = offset(y, height, frame.ground.height)
@@ -59,6 +67,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   }
   function go(i: number, next = draft) {
     play(false)
+    setPendingBubble(false)
     save(next)
     const target = !text.trim() && lines[at] && i > at ? i - 1 : i
     select(target)
@@ -74,9 +83,18 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
   function choose(name: string) {
     if (!draft || !text.trim()) return
     const list = talkRows(draft)
-    list[at] = { line: list[at].line, motion: name === calm ? null : name }
+    list[at] = { ...list[at], motion: name === calm ? null : name }
     save({ ...draft, lineMotions: list })
     restart(replay + 1)
+  }
+  function setMode(useBubble: boolean) {
+    if (useBubble === bubble) return
+    setPendingBubble(useBubble)
+    if (!draft || !text.trim()) return
+    const list = talkRows(draft)
+    const { line, motion } = list[at]
+    list[at] = { line, motion, ...(useBubble && { bubble: true }) }
+    save({ ...draft, lineMotions: list })
   }
   function finish() {
     save(draft)
@@ -94,6 +112,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
       }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
       <button onClick={finish}>닫기</button></header>
     <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current}
+      bubble={bubble ? { words: text, more: at + 1 < count, speaker: { x: x - sx, top: y - sy - speakerHeight, bottom: y - sy } } : undefined}
       legacyFace={size ? { size, picture: <RoomThumb image={head!} size={size} /> } : undefined}
       reading={playing ? { words: text, index: at, space: Math.max(y - sy - heroHeight, height - y + sy), next: nextLine } : undefined}
       left={(x + actor.at[0]) / 2 - sx >= width / 2} above={y - sy - heroHeight > height - y + sy}>
@@ -107,17 +126,29 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         }} />
     </TalkScreen>
     <aside className="pt-controls">
+      <strong>{at + 1}번째 대사</strong>
+      <div className="pt-modes">{[false, true].map(mode =>
+        <button key={String(mode)} aria-pressed={bubble === mode} disabled={disabled || playing} onClick={() => setMode(mode)}>
+          <svg viewBox="0 0 62 36" width="62" height="36" fill="#a5d7b6" aria-hidden="true">
+            <rect x=".5" y=".5" width="61" height="35" fill="none" stroke="#999" rx="2" />
+            <g transform={mode ? 'translate(19,24)' : 'translate(31,10)'}><circle r="4"/><path d="M-6 9Q-6 4 0 4T6 9Z"/></g>
+            <path fill="#ffe1a0" d={mode ? 'M13 5H51V18H23L19 22V18H13Z' : 'M4 19H58V31H4Z'}/>
+          </svg>{mode ? '말풍선' : '대화 상자'}
+        </button>)}</div>
+      <small>{bubble ? '말풍선을 눌러 대사를 고치세요.' : '상자를 눌러 대사를 고치세요.'}</small>
       <button disabled={disabled || playing || !text.trim()} aria-label={'초상 · ' + (talk?.face ? label(talk.face) : '없음')} aria-expanded={faces} onClick={() => setFaces(!faces)}>
         {face && <RoomThumb image={face.image} size={40} />}초상 · {talk?.face ? label(talk.face) : '없음'} ▾</button>
+      <small>초상 · 대화 상자에 나옴</small>
       {faces && <div role="group" aria-label="초상 고르기" className="pt-faces">
         {['', asset, ...Object.keys(room.actors).filter(n => n !== asset)].map(name =>
           <button key={name} disabled={disabled || playing || !text.trim()} onClick={() => {
             const next = draft
             setFaces(false)
-            if (next) save(name === talk?.face ? next : { lines: next.lines, ...(name && { face: name }) })
+            if (next) save(name === talk?.face ? next : { lines: next.lines, ...(name && { face: name }),
+              ...(next.lineMotions?.some(row => row.bubble) && { lineMotions: talkRows(next).map(row => ({ ...row, motion: null })) }) })
           }}>{room.actors[name] && <RoomThumb image={room.actors[name].image} size={38} />}{name ? label(name) : '없음'}</button>)}
       </div>}
-      {info && <><div className="pt-modes">{(['large', 'box'] as const).map(mode =>
+      {info && !bubble && <><div className="pt-modes">{(['large', 'box'] as const).map(mode =>
         <button key={mode} aria-pressed={large === (mode === 'large')} disabled={disabled || playing || !text.trim()} onClick={() => {
           const next = draft
           if (next) save({ ...next, portrait: mode })
@@ -138,7 +169,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
         const i = start + j, m = expression(i)
         return <div key={i}>
           <button className="pt-card" aria-pressed={i === at} onClick={() => go(i)}>
-            {m && <span><FaceThumb motion={m} info={info} size={42}/>{faceName(m.name)}</span>}
+            <span>{i + 1}　{(i === at ? bubble : rows[i]?.bubble) ? '말풍선' : m ? <><FaceThumb motion={m} info={info} size={26}/>{faceName(m.name)}</> : '대화 상자'}</span>
             <b>{(i === at ? text : lines[i]) || '대사 적기'}</b>
           </button>
           {i === at && !playing && <div className="pt-order">

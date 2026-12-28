@@ -1,11 +1,30 @@
 import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { ScreenLook } from '../../src/renderer/assets/home/screenLook'
-import { talkPlace } from '../../src/renderer/assets/home/screenViews'
+import { bubblePlace, talkPlace } from '../../src/renderer/assets/home/screenViews'
 
 const look = new ScreenLook({ version: 1 }, { sets: [], art: new Map(), problems: [] })
 const script = readFileSync('../godot/addons/workbench_play/room_talk.gd', 'utf8')
 const constant = (name: string) => Number(script.match(new RegExp(`const ${name} := ([0-9.]+)`))?.[1])
+
+it('centres the words, keeping the tail at the speaker when the body moves or flips', () => {
+  const wrap = vi.spyOn(look, 'wrapped').mockImplementation(s => [s])
+  for (const u of [1, 2]) {
+    const left = bubblePlace(look, [480 * u, 270 * u], false, '하나\n둘\n셋', { x: 32 * u, top: 8 * u, bottom: 36 * u })
+    expect(left.below).toBe(true)
+    expect(left.box.left).toBe(4 * u)
+    expect(left.box.top - 8 * u).toBe(39 * u)
+    expect(left.box.left + left.tail.left + left.tail.width / 2).toBe(32 * u)
+    expect(left.box.height).toBe(2 * (left.row + left.padding))
+    expect(left.lines).toHaveLength(3)
+    expect(wrap).toHaveBeenCalledWith('셋', 12 * u, left.box.width - 2 * (left.padding + 8 * u))
+    const right = bubblePlace(look, [480 * u, 270 * u], false, '끝', { x: 448 * u, top: 170 * u, bottom: 198 * u })
+    expect(right.below).toBe(false)
+    expect(right.box.left + right.box.width).toBe(476 * u)
+    expect(right.box.left + right.tail.left + right.tail.width / 2).toBe(448 * u)
+  }
+  wrap.mockRestore()
+})
 
 it('uses room_talk layout, retaining forced breaks, wrapped lines and the last short page', () => {
   const wrap = vi.spyOn(look, 'wrapped').mockImplementation(s => s.split('|'))

@@ -18,7 +18,7 @@ export function readUiSet(layout: Buffer, read: (file: string) => Buffer): { par
     } catch { throw new Error(`UI 그림을 PNG로 읽을 수 없습니다. ${file}`) }
     pictures.set(file, bytes)
   }
-  const pictureParts = [parts.window, parts.dialog, parts.bar?.frame, parts.bar?.fill,
+  const pictureParts = [parts.window, parts.dialog, parts.bubble, parts.bar?.frame, parts.bar?.fill,
     ...parts.button ? (['normal', 'hover', 'pressed'] as const).map((state) => partPicture(parts, 'button', state)) : []]
   for (const picture of pictureParts) {
     if (picture && !middleLeft(picture.slice, sizes.get(picture.file)!)) throw new Error(`늘어나지 않는 모서리가 그림보다 큽니다. ${picture.file}`)
@@ -27,6 +27,11 @@ export function readUiSet(layout: Buffer, read: (file: string) => Buffer): { par
   if (parts.button) {
     const [normal, ...others] = [parts.button.normal, parts.button.hover, parts.button.pressed].map(({ file }) => String(sizes.get(file)))
     if (others.some((size) => size !== normal)) throw new Error('단추 세 그림의 크기가 같아야 합니다.')
+  }
+  if (parts.pointer && sizes.get(parts.pointer.file)!.some(side => side > 12)) throw new Error('고른 단추 표시는 12×12 이내여야 합니다.')
+  if (parts.bubble) {
+    const [width, height] = sizes.get(parts.bubble.tail.file)!
+    if (width > 32 || height > 32 || height <= parts.bubble.slice[3] || Math.max(...parts.bubble.slice) > 16) throw new Error('말풍선 테두리는 16픽셀 이내, 꼬리는 32×32 이내로 아래 테두리보다 길게 그리세요.')
   }
   return { parts, pictures }
 }

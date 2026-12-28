@@ -32,6 +32,13 @@ async function launch(screen: [number, number], layout?: object, fromLibrary = f
     const assetId = '20900000-0000-4000-8000-000000000001'
     const basic = join(appDir, 'resources/ui/basic')
     const files: Record<string, Buffer> = Object.fromEntries(readdirSync(basic).filter(file => file.endsWith('.png') || file === 'asset.json').map(file => [file, readFileSync(join(basic, file))]))
+    const layout = JSON.parse(files['asset.json'].toString())
+    layout.parts.bubble = { file: 'bubble.png', slice: [4, 4, 4, 4], tail: { file: 'bubble-tail.png' } }
+    layout.parts.pointer = { file: 'pointer.png' }
+    files['asset.json'] = Buffer.from(JSON.stringify(layout))
+    files['bubble.png'] = files['dialog.png']
+    files['bubble-tail.png'] = PNG.sync.write(new PNG({ width: 12, height: 10, fill: true }))
+    files['pointer.png'] = PNG.sync.write(new PNG({ width: 8, height: 9, fill: true }))
     const light = PNG.sync.read(files['button-hover.png'])
     light.data.fill(255)
     files['button-hover.png'] = PNG.sync.write(light)
@@ -185,6 +192,8 @@ test('aixel에서 한 벌을 열고 그림을 둘러본 뒤, 입히기와 되돌
   await moon.click()
   await expect(button('되돌리기')).toBeEnabled()
   expect(saved().ui.again.set).toBe('ui-20900000-1')
+  expect(saved().ui.bubble).toEqual({ set: 'ui-20900000-1', part: 'bubble' })
+  expect(saved().ui.pointer).toEqual({ set: 'ui-20900000-1', part: 'pointer' })
   await button('끝 화면').click()
   const words = editor().locator('.gs-end-again')
   await expect(words).toHaveCSS('color', 'rgb(244, 234, 214)')

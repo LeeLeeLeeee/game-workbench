@@ -217,6 +217,16 @@ describe('migration lock', () => {
 })
 
 describe('writeProfile', () => {
+  it('adds UI support to a previous profile without changing its drawing version', () => {
+    const path = join(library, 'profiles/g.json')
+    writeProfile(game, 'g', library)
+    const { uiExtras, ...original } = JSON.parse(readFileSync(path, 'utf8'))
+    expect(uiExtras).toBe(true)
+    json(path, original)
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ ...original, uiExtras: true })
+  })
+
   it('W278: keeps the player and game scale even after eight enemy folders', () => {
     for (const folder of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'tol']) {
       const dir = join(game, 'assets/characters', folder)

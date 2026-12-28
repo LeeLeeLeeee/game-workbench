@@ -5,7 +5,7 @@ const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
 const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
 ## Which part of a UI set goes where, and the kinds of text a pixel font can enlarge. As screenUi.ts.
-const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"]}
+const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"], "pointer": ["pointer"], "bubble": ["bubble"]}
 const TEXT_ROLES := ["text", "damage", "talk", "end"]
 const FONT_TIMES := 4
 

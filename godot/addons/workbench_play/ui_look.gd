@@ -72,6 +72,8 @@ static func _drawable(folder: String, name: String, part: Dictionary) -> bool:
 	var pictures: Array = [part]
 	if name == "bar":
 		pictures = [part.get("frame"), part.get("fill")]
+	elif name == "bubble":
+		pictures.append(part.get("tail"))
 	elif name == "button":
 		pictures = [part.get("normal"), part.get("hover"), part.get("pressed")]
 	return pictures.all(func(picture: Variant) -> bool:
@@ -94,6 +96,19 @@ static func _image(folder: String, file: String) -> Image:
 
 static func has(slot: String) -> bool:
 	return _slots.has(slot)
+
+## Single pictures keep their original size. A bubble's body is a box, its tail a picture.
+static func picture(slot: String) -> Texture2D:
+	if not has(slot):
+		return null
+	var use: Dictionary = _slots[slot]
+	if not use.has("picture"):
+		var part: Dictionary = use.part.tail if slot == "bubble" else use.part
+		use.picture = ImageTexture.create_from_image(_image(use.set, part.file))
+	return use.picture
+
+static func tail_overlap() -> int:
+	return int(_slots.bubble.part.slice[3])
 
 ## The widest edge of the slot's box.
 static func edge(slot: String) -> int:

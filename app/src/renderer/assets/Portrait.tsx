@@ -1,4 +1,4 @@
-import { talkPlace } from './home/screenViews'
+import { Bubble, bubblePlace, talkPlace, type Speaker } from './home/screenViews'
 import type { GameScreen } from '../../shared/gameScreen'
 import { ScreenLook, UiPiece, useGameFonts, useUiChoices } from './home/screenLook'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -38,7 +38,7 @@ export function Expressions({ motions, info, selected, choose, compact, disabled
   </div>
 }
 
-function TalkPage({ lines, limit, next }: { lines: string[]; limit: number; next: () => void }) {
+function TalkPage({ lines, limit, next, bubble }: { bubble?: boolean; lines: string[]; limit: number; next: () => void }) {
   const [page, turn] = useState(0)
   const count = Math.ceil(lines.length / limit)
   const shown = lines.slice(page * limit, (page + 1) * limit).join('\n')
@@ -58,11 +58,13 @@ function TalkPage({ lines, limit, next }: { lines: string[]; limit: number; next
     }
   }, [page, count, shown, next])
   return <><span style={{ whiteSpace: 'pre' }}>{shown}</span>
+    {bubble && page + 1 < count && <i className="pt-more" />}
     {count > 1 && <span className="pt-page">Z · {page + 1}/{count}</span>}</>
 }
 
-export function TalkScreen({ gameId, reading, info, motion, legacyFace, width, height, large, left = true, above = false, background, children, replay = 0 }: {
+export function TalkScreen({ gameId, reading, bubble, info, motion, legacyFace, width, height, large, left = true, above = false, background, children, replay = 0 }: {
   gameId: string; info?: PortraitInfo; motion?: Expression; legacyFace?: { size: number; picture: ReactNode }; width: number; height: number; large: boolean; left?: boolean; above?: boolean
+  bubble?: { speaker: Speaker; words: string; more: boolean }
   reading?: { words: string; index: number; space: number; next: () => void }
   background?: ReactNode; children: ReactNode; replay?: number
 }) {
@@ -72,7 +74,7 @@ export function TalkScreen({ gameId, reading, info, motion, legacyFace, width, h
   useEffect(() => {
     void window.wb.gameScreenLayout(gameId).then(saved => {
       setLayout(saved)
-      if (saved.ui?.talk) return reload()
+      if (saved.ui?.talk || saved.ui?.bubble) return reload()
     }).catch(error => console.warn('대화 상자를 읽지 못했습니다.', error))
   }, [gameId, reload])
   const look = new ScreenLook(ready ? layout : { ...layout, font: undefined }, choices)
@@ -103,6 +105,15 @@ export function TalkScreen({ gameId, reading, info, motion, legacyFace, width, h
     show()
     return () => clearTimeout(timer)
   }, [motion, replay])
+  if (bubble) {
+    const place = bubblePlace(look, [width, height], !reading || pixel, bubble.words, bubble.speaker)
+    return <div ref={host} className="pt-host"><div className="pt-screen" style={{ width, height, transform: 'scale(' + zoom + ')' }}>
+      {background}
+      <Bubble look={look} place={place} more={bubble.more || (!reading && place.lines.length > 2)}>
+        {reading ? <TalkPage key={reading.index} lines={place.lines} limit={2} next={reading.next} bubble={!bubble.more} /> : children}
+      </Bubble>
+    </div></div>
+  }
   const side = large ? 0 : info?.face[2] ?? legacyFace?.size ?? (motion ? 56 : 0)
   const fixed = large ? 52 : Math.max(52, (info?.face[3] ?? side) + 16)
   const { box, lines, limit, padding, row, units, px } = talkPlace(look, [width, height], !reading || pixel,

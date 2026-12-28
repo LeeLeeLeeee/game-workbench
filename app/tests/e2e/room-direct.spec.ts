@@ -213,6 +213,34 @@ test('W163 I3·J3: 해를 끌면 방이 어두워지고, 말풍선에 적은 대
   await expect.poll(() => saved().actors[0].talk?.face).toBe('knight')
 })
 
+test('대사마다 말풍선과 대화 상자를 고르고 초상을 바꿔도 표시를 지킨다', async () => {
+  const image = new PNG({ width: 32, height: 32 })
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const r = (x - 16) ** 2 + (y - 18) ** 2
+    const eye = y >= 14 && y <= 18 && (x === 11 || x === 12 || x === 20 || x === 21)
+    if (r < 196) image.data.set(eye || r > 144 ? [48, 30, 60, 255] : [255, 214, 124, 255], (y * 32 + x) * 4)
+  }
+  asset('sun', { 'idle.png': PNG.sync.write(image), 'asset.json': { version: 1, kind: 'character',
+    motions: { idle: { frameWidth: 32, frameHeight: 32, frameCount: 1 } } } })
+  setRoom(now => ({ ...now, actors: [{ ...knight(400, 0, 'npc'), asset: 'sun', talk: { lines: ['안녕!', '저 별까지 실을 이어 볼래?', '길을 따라 걸어 봐.'] } }] }))
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  await picked().getByRole('button', { name: '말하기', exact: true }).click()
+  await picked().getByRole('button', { name: /저 별까지/ }).click()
+  const bubble = picked().getByRole('button', { name: '말풍선', exact: true })
+  await expect(bubble).toHaveAttribute('aria-pressed', 'false')
+  await bubble.click()
+  await expect(bubble).toHaveAttribute('aria-pressed', 'true')
+  const line = picked().getByRole('textbox', { name: '대사' })
+  await line.fill('저 별까지 실을 이어 볼까?')
+  await line.press('Enter')
+  await picked().getByRole('button', { name: '초상 · 없음', exact: true }).click()
+  await picked().getByRole('group', { name: '초상 고르기' }).getByRole('button', { name: 'sun', exact: true }).click()
+  await expect.poll(() => saved().actors[0].talk?.lineMotions?.[1]).toEqual({ line: '저 별까지 실을 이어 볼까?', motion: null, bubble: true })
+  await picked().getByRole('button', { name: '앞으로', exact: true }).click()
+  await expect.poll(() => saved().actors[0].talk?.lineMotions?.map(row => !!row.bubble)).toEqual([true, false, false])
+})
+
 test('W277 통행에서 그린 빈 발판에만 지형을 칠하고 한 번에 되돌린다', async () => {
   await open()
   const row = ground - 5

@@ -75,6 +75,12 @@ export class ScreenLook {
     return set && partPicture(set.parts, use.part) ? { set, part: use.part } : undefined
   }
 
+  picture(slot: 'bubble' | 'pointer') {
+    const set = this.used(slot)?.set
+    const file = slot === 'bubble' ? set?.parts.bubble?.tail.file : set?.parts.pointer?.file
+    return set && file ? this.art.get(artKey(set, file)) : undefined
+  }
+
   /** The widest edge of the slot's box; 0 without one. */
   edge(slot: UiSlot): number {
     const used = this.used(slot)
@@ -193,6 +199,11 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
       for (const { from, to, size: [w, h] } of nineSlice(picture.size, slice, box)) context.drawImage(picture.image, ...from, w, h, at[0] + to[0], at[1] + to[1], w, h)
     }
     const picture = partPicture(set.parts, part, state)
+    if (part === 'pointer' && picture) {
+      const image = art.get(artKey(set, picture.file))?.image
+      if (image) context.drawImage(image, Math.floor((width - image.width) / 2), Math.floor((height - image.height) / 2))
+      return
+    }
     if (picture) draw(picture.file, picture.slice, [0, 0], [width, height])
     const { bar } = set.parts
     if (part !== 'bar' || !bar) return

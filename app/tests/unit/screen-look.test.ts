@@ -102,6 +102,20 @@ it('offers a UI set sent from aixel on the game screen only, each version in a f
   expect(offered()).toHaveLength(2)
 })
 
+it('requires a visible tail below the overlap and keeps the selection mark within 12 pixels', () => {
+  const bubble = { file: 'bubble.png', tail: { file: 'tail.png' }, slice: [4, 4, 4, 4] }
+  const pointer = { file: 'pointer.png' }
+  const asset = { ...layout, parts: { ...layout.parts, bubble, pointer } }
+  const ui = { pointer: { set: 'basic', part: 'pointer' }, bubble: { set: 'basic', part: 'bubble' } }
+  expect(readGameScreen({ version: 1, ui })).toEqual({ version: 1, ui })
+  expect(readGameScreen({ version: 1, ui: { pointer: ui.bubble } })).toBeNull()
+  expect(readUiParts({ parts: { bubble: { ...bubble, tail: undefined } } })).toBeNull()
+  for (const [width, height, message] of [[13, 8, '고른 단추 표시'], [8, 4, '꼬리'], [8, 33, '꼬리']] as const) {
+    send({ asset, files: { 'bubble.png': png(16, 16), 'tail.png': png(12, height), 'pointer.png': png(width, 9) } })
+    expect(() => readAixelBundle(join(library, 'exports', SET))).toThrow(message)
+  }
+})
+
 it('says which picture of a set is wrong, and still offers the others', () => {
   expect(uiFiles(readUiParts(layout)!)).toHaveLength(7)
   for (const [files, asset, why] of [

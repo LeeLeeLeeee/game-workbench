@@ -8,6 +8,9 @@ const PixelScreen = preload("pixel_screen.gd")
 const UiLook = preload("ui_look.gd")
 
 const PORTRAIT_API := 1
+const BUBBLE_API := 1
+const PAPER := Color("#fff3d9")
+const BORDER := Color("#251d33")
 const FONT_SIZE := 12
 const LINE_GAP := 4.0
 const PADDING := 8.0
@@ -34,6 +37,9 @@ var _large := false
 var _texture: Texture2D
 var _expression := ""
 var _row := 0
+var _bubble := false
+var _below := false
+var _tail := Rect2()
 var _frame := 0
 var _hold := 0
 var _elapsed := 0.0
@@ -151,6 +157,7 @@ func _read_keys() -> void:
 			_start()
 	elif _label.lines_skipped + _label.max_lines_visible < _label.get_line_count():
 		_label.lines_skipped += _label.max_lines_visible
+		_box.queue_redraw()
 	elif _index + 1 < _talk.lines.size():
 		_index += 1
 		_show_line()
@@ -200,21 +207,23 @@ static func _rect(sprite: Sprite2D) -> Rect2:
 func _show_line() -> void:
 	line = _talk.lines[_index]
 	_label.text = line
-	if not _actor.is_empty():
-		_set_expression()
-	_lay_out()
-
-# Match the next unused sentence, just as talkRows does after edits in older versions.
-func _set_expression() -> void:
+	_bubble = false
+	# Match the next unused sentence, just as talkRows does after edits in older versions.
 	var rows: Array = _talk.get("lineMotions", [])
 	var name_on_line := ""
 	for i in range(_row, rows.size()):
 		if rows[i].line == line:
 			_row = i + 1
-			if rows[i].motion != null and _actor.motions.has(rows[i].motion):
+			_bubble = rows[i].get("bubble", false)
+			if not _actor.is_empty() and rows[i].motion != null and _actor.motions.has(rows[i].motion):
 				name_on_line = rows[i].motion
 			break
-	if _index > 0 and name_on_line == _expression:
+	if not _actor.is_empty() and not _bubble:
+		_set_expression(name_on_line)
+	_lay_out()
+
+func _set_expression(name_on_line: String) -> void:
+	if _index > 0 and name_on_line == _expression and _texture != null:
 		return
 	_expression = name_on_line
 	var motion: Dictionary = _actor.motions.get(_expression, {})
@@ -282,6 +291,13 @@ func _lay_out() -> void:
 	_label.add_theme_font_size_override("font_size", font_size)
 	_label.add_theme_constant_override("line_spacing", roundi(LINE_GAP * _units))
 	var row := _label.get_theme_font("font").get_height(font_size) + LINE_GAP * _units
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _bubble else HORIZONTAL_ALIGNMENT_LEFT
+	_label.add_theme_color_override("font_color", _bubble_ink() if _bubble else _ink())
+	if _bubble:
+		if screen != null:
+			speaker = Rect2(_area.position + speaker.position * _units, speaker.size * _units)
+		_lay_out_bubble(speaker, row, font_size)
+		return
 	var left := padding + (side + padding if side > 0.0 else 0.0)
 	_label.position = Vector2(left, padding)
 	_label.lines_skipped = 0
@@ -328,7 +344,67 @@ func _draw_portrait() -> void:
 	_box.draw_texture_rect_region(_texture, Rect2(Vector2.ZERO, source.size), source)
 	_box.draw_set_transform(Vector2.ZERO)
 
+func _bubble_ink() -> Color:
+	return UiLook.ink("bubble") if UiLook.has("bubble") else UiLook.DARK_INK
+
+func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
+	var margin := 4.0 * _units
+	var width := minf(_area.size.x - 2.0 * margin, 184.0 * _units)
+	var edge := UiLook.edge("bubble") if UiLook.has("bubble") else 0
+	var padding := maxf(PADDING, edge + 3.0) * _units
+	# Reserve the arrow's width on both sides, so the words stay centred.
+	_label.position = Vector2(padding + 8.0 * _units, padding)
+	_label.lines_skipped = 0
+	_label.max_lines_visible = 2
+	_label.size = Vector2(width - 2.0 * _label.position.x, 0)
+	if UiLook.font != null:
+		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
+	_label.size.y = clampi(_label.get_line_count(), 1, 2) * row
+	_box.size = Vector2(width, ceilf((_label.size.y + padding * 2.0) / _units) * _units)
+	var tail := UiLook.picture("bubble")
+	_tail.size = (tail.get_size() if tail else Vector2(18, 12)) * _units
+	var overlap := (UiLook.tail_overlap() if tail else 4) * _units
+	var gap := _tail.size.y - overlap + 3.0 * _units
+	var x := speaker.get_center().x
+	var y := speaker.position.y - gap - _box.size.y
+	_below = y < _area.position.y + margin
+	if _below:
+		y = speaker.end.y + gap
+	_box.position = Vector2(x - width / 2, y).clamp(_area.position + Vector2.ONE * margin, _area.end - _box.size - Vector2.ONE * margin).round()
+	var inset := maxf(4.0, edge) * _units
+	_tail.position = Vector2(clampf(roundf(x - _box.position.x - _tail.size.x / 2.0), inset, width - inset - _tail.size.x), _box.size.y - overlap)
+	_box.queue_redraw()
+
+func _draw_bubble() -> void:
+	if _below:
+		_box.draw_set_transform(Vector2(0, _box.size.y), 0, Vector2(1, -1))
+	var body := Rect2(Vector2.ZERO, _box.size)
+	if UiLook.has("bubble"):
+		UiLook.draw_box(_box, "bubble", body, _units)
+		_box.draw_texture_rect(UiLook.picture("bubble"), _tail, false)
+	else:
+		for i in [0, 2]:
+			var rect := body.grow(-i * _units)
+			var color := BORDER if i == 0 else PAPER
+			var radius := (6 - int(i)) * _units
+			_box.draw_rect(rect.grow_individual(-radius, 0, -radius, 0), color)
+			_box.draw_rect(rect.grow_individual(0, -radius, 0, -radius), color)
+			for dx: float in [radius, rect.size.x - radius]:
+				for dy: float in [radius, rect.size.y - radius]:
+					_box.draw_circle(rect.position + Vector2(dx, dy), radius, color)
+		var at := _tail.position
+		_box.draw_colored_polygon([at + Vector2(-2, 3) * _units, at + Vector2(9, 12) * _units, at + Vector2(20, 3) * _units], BORDER)
+		_box.draw_colored_polygon([at + Vector2(0, 2) * _units, at + Vector2(9, 9) * _units, at + Vector2(18, 2) * _units], PAPER)
+	if _below:
+		_box.draw_set_transform(Vector2.ZERO)
+	if _index + 1 < _talk.lines.size() or _label.lines_skipped + 2 < _label.get_line_count():
+		var tip := body.end - _label.position + Vector2(6, 0) * _units
+		_box.draw_colored_polygon([tip + Vector2(-3, -4) * _units, tip + Vector2(3, -4) * _units, tip], _bubble_ink())
+
 func _draw_box() -> void:
+	if _bubble:
+		_draw_bubble()
+		return
 	if _texture != null and _large:
 		_draw_portrait()
 	var whole := Rect2(Vector2.ZERO, _box.size)

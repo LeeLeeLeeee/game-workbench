@@ -190,7 +190,7 @@
 .gs-look > .gs-icon-picker small { color: #bcb9c6; }
 .gs-look > button { grid-area: 1 / 3 / 3; justify-self: start; margin-left: 16px; }
 .gs-history { grid-area: 1 / 3 / 3; justify-self: end; }
-.gs-ui-card { min-height: 54px; justify-items: center; }
+.gs-ui-card { min-width: max-content; min-height: 54px; justify-items: center; }
 .gs-look .gs-to-dots { border: 1px solid #a58b65; background: #322d30; }
 .gs-set-row { display: flex; gap: 8px; }
 .gs-set-row .gs-set { flex: 1; display: flex; flex-wrap: wrap; justify-content: start; height: auto; }

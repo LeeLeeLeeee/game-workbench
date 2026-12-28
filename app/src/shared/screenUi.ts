@@ -8,15 +8,18 @@ export type UiPicture = { file: string; slice: UiSlice }
 export type UiParts = {
   window?: UiPicture
   dialog?: UiPicture
+  bubble?: UiPicture & { tail: { file: string } }
+  pointer?: { file: string }
   bar?: { frame: UiPicture; fill: UiPicture; inset: UiSlice }
   button?: { normal: { file: string }; hover: { file: string }; pressed: { file: string }; slice: UiSlice }
 }
-export const UI_PARTS = ['bar', 'window', 'dialog', 'button'] as const
+export const UI_PARTS = ['bar', 'window', 'dialog', 'button', 'bubble', 'pointer'] as const
 export type UiPart = typeof UI_PARTS[number]
 
 /** Where a part can go; the first part is the usual one. As SLOTS in screen_layout.gd. */
 export const UI_SLOTS = {
-  health: ['bar'], boss: ['bar'], minimap: ['window', 'dialog'], talk: ['dialog', 'window'], end: ['window', 'dialog'], again: ['button']
+  health: ['bar'], boss: ['bar'], minimap: ['window', 'dialog'], talk: ['dialog', 'window'], end: ['window', 'dialog'], again: ['button'],
+  bubble: ['bubble'], pointer: ['pointer']
 } as const satisfies Record<string, readonly UiPart[]>
 export type UiSlot = keyof typeof UI_SLOTS
 export const uiSlots = Object.keys(UI_SLOTS) as UiSlot[]
@@ -60,7 +63,7 @@ const isPicture = (value: unknown): value is UiPicture => isRecord(value) && isF
 /** The parts of a UI set's asset.json; null when one of them is not as the bundle spec says. */
 export function readUiParts(raw: unknown): UiParts | null {
   if (!isRecord(raw) || raw.version !== 1 || raw.kind !== 'ui' || !isRecord(raw.parts)) return null
-  const { window, dialog, bar, button, ...rest } = raw.parts
+  const { window, dialog, bar, button, bubble, pointer, ...rest } = raw.parts
   if (Object.keys(rest).length || Object.keys(raw.parts).length === 0) return null
   const parts: UiParts = {}
   if (window !== undefined) {
@@ -70,6 +73,14 @@ export function readUiParts(raw: unknown): UiParts | null {
   if (dialog !== undefined) {
     if (!isPicture(dialog)) return null
     parts.dialog = dialog
+  }
+  if (bubble !== undefined) {
+    if (!isRecord(bubble) || !isFile(bubble.file) || !isSlice(bubble.slice) || !isRecord(bubble.tail) || !isFile(bubble.tail.file)) return null
+    parts.bubble = { file: bubble.file, slice: bubble.slice, tail: { file: bubble.tail.file } }
+  }
+  if (pointer !== undefined) {
+    if (!isRecord(pointer) || !isFile(pointer.file)) return null
+    parts.pointer = { file: pointer.file }
   }
   if (bar !== undefined) {
     if (!isRecord(bar) || !isPicture(bar.frame) || !isPicture(bar.fill) || !isSlice(bar.inset)) return null
@@ -89,12 +100,14 @@ export type UiState = 'normal' | 'hover' | 'pressed'
 export function partPicture(parts: UiParts, part: UiPart, state: UiState = 'normal'): UiPicture | undefined {
   if (part === 'bar') return parts.bar?.frame
   if (part === 'button') return parts.button && { file: parts.button[state].file, slice: parts.button.slice }
+  if (part === 'pointer') return parts.pointer && { file: parts.pointer.file, slice: [0, 0, 0, 0] }
   return parts[part]
 }
 
 export const uiFiles = (parts: UiParts): string[] => [...new Set([
   parts.window?.file, parts.dialog?.file, parts.bar?.frame.file, parts.bar?.fill.file,
-  parts.button?.normal.file, parts.button?.hover.file, parts.button?.pressed.file
+  parts.button?.normal.file, parts.button?.hover.file, parts.button?.pressed.file,
+  parts.bubble?.file, parts.bubble?.tail.file, parts.pointer?.file
 ].filter((file): file is string => file !== undefined))]
 
 type Cut = [from: number, to: number, length: number]

@@ -16,7 +16,7 @@ import { paletteLinkProblem } from './palettes'
 /** Workbench profiles include the exact camera preset as well as side/top. */
 export type WrittenProfile = AixelGameProfile & { camera: CameraView }
 
-type ProfileContent = Omit<WrittenProfile, 'version' | 'name' | 'folderName' | 'screenHeight'>
+type ProfileContent = Omit<WrittenProfile, 'version' | 'name' | 'folderName' | 'screenHeight' | 'uiExtras'>
 
 /** At most this many characters and items go into a profile, so the folder stays small. */
 const MAX_REFERENCES = 8
@@ -136,8 +136,8 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
     const charactersAt = (version: number) => profile.characters.map((entry) => ({ ...entry, file: `${gameId}/v${version}/${entry.file}` }))
     if (isRecord(previous) && previous.fingerprint === print && previousVersion > 0) {
       const characters = charactersAt(previousVersion)
-      if (gameName === kept && folderName === previous.folderName && screenHeight === previous.screenHeight && isDeepStrictEqual(characters, previous.characters)) return { status: 'unchanged', path, version: previousVersion }
-      writeJsonAtomic(path, { ...previous, name: gameName, folderName, screenHeight, characters })
+      if (gameName === kept && folderName === previous.folderName && screenHeight === previous.screenHeight && previous.uiExtras === true && isDeepStrictEqual(characters, previous.characters)) return { status: 'unchanged', path, version: previousVersion }
+      writeJsonAtomic(path, { ...previous, name: gameName, folderName, screenHeight, uiExtras: true, characters })
       return { status: 'written', path, version: previousVersion }
     }
 
@@ -161,7 +161,7 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
     }
     const place = (file: string): string => `${gameId}/v${version}/${file}`
     writeJsonAtomic(path, {
-      ...profile, ...(gameName ? { name: gameName } : {}), folderName, ...(screenHeight ? { screenHeight } : {}), version, fingerprint: print, writtenAt: new Date().toISOString(),
+      ...profile, ...(gameName ? { name: gameName } : {}), folderName, uiExtras: true, ...(screenHeight ? { screenHeight } : {}), version, fingerprint: print, writtenAt: new Date().toISOString(),
       characters: charactersAt(version),
       items: profile.items.map((entry) => ({ ...entry, file: place(entry.file) }))
     })

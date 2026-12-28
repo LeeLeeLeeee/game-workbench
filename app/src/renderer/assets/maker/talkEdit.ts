@@ -9,7 +9,7 @@ export function withLine(talk: MapTalk | undefined, at: number, text: string): M
   if (!next.length) return
   if (!talk?.lineMotions) return { ...talk, lines: next }
   const lineMotions = talkRows(talk)
-  lineMotions.splice(at, 1, ...line ? [{ line, motion: lineMotions[at]?.motion ?? null }] : [])
+  lineMotions.splice(at, 1, ...line ? [{ ...lineMotions[at], line, motion: lineMotions[at]?.motion ?? null }] : [])
   return { ...talk, lines: next, lineMotions }
 }
 

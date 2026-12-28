@@ -17,7 +17,7 @@ import { useAssetOverview } from './AssetsHome'
 import { roomsOf } from './RoomList'
 import { ScreenLook, setName, UiPiece, useGameFonts, useUiChoices } from './screenLook'
 import { ScreenLookTray } from './ScreenLookTray'
-import { EndScreen, endPlace, hudUnits, talkPlace, TalkScreen, type Box } from './screenViews'
+import { Bubble, bubblePlace, EndScreen, endPlace, hudUnits, talkPlace, TalkScreen, type Box } from './screenViews'
 import './GameScreenEditor.css'
 
 const LABELS = { health: '체력', boss: '보스 막대', coin: '돈', key: '열쇠', ammo: '탄약', minimap: '미니맵', damageNumbers: '피해 숫자' }
@@ -32,7 +32,7 @@ type View = 'play' | 'talk' | 'end'
 type Zone = { slot: UiSlot; box: Box }
 type PartDrag = { part: UiPart; start: Point; zones?: Zone[]; slot?: UiSlot }
 const ROLE_LABELS: Record<TextRole, string> = { text: '작은 글자', damage: '피해 숫자', talk: '대사 글자', end: '끝 글자' }
-const viewOf = (slot: UiSlot): View => slot === 'talk' ? 'talk' : slot === 'end' || slot === 'again' ? 'end' : 'play'
+const viewOf = (slot: UiSlot): View => slot === 'talk' || slot === 'bubble' ? 'talk' : slot === 'pointer' || slot === 'end' || slot === 'again' ? 'end' : 'play'
 const isIconPiece = (key: ScreenPiece): key is 'health' | 'coin' | 'key' | 'ammo' => key === 'health' || key === 'coin' || key === 'key' || key === 'ammo'
 // Where the game shows it until it is placed: DEFAULT_AMMO in screen_hud.gd.
 const DEFAULT_AMMO = { at: { right: 8, bottom: 8 } }
@@ -391,7 +391,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     if (!layout || !uiSet) return
     dress(set => uiSlots.filter(slot => UI_SLOTS[slot][0] === part).reduce((made, slot) =>
       slot === 'health' ? putPart(made, slot, { set, part }, screen) : withUi(made, slot, { set, part }), layout), uiSet)
-    show(part === 'bar' || (part === 'window' && layout.minimap) ? 'play' : part === 'dialog' ? 'talk' : 'end')
+    show(part === 'bar' || (part === 'window' && layout.minimap) ? 'play' : part === 'dialog' || part === 'bubble' ? 'talk' : 'end')
   }
 
   function useFont(id: string | undefined): void {
@@ -413,6 +413,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     if (!layout || !uiSet) return []
     return uiSlots.filter(slot => viewOf(slot) === view && slotTakes(slot, part)).map(slot => {
       const after = new ScreenLook(putPart(look.layout, slot, { set: setName(uiSet), part }, screen), choices)
+      if (slot === 'bubble') return { slot, box: bubblePlace(after, screen, pixel, '안녕하세요!').box }
+      if (slot === 'pointer') return { slot, box: endPlace(after, layout.end?.text ?? DEFAULT_END_TEXT, screen, pixel).again }
       if (slot === 'talk') return { slot, box: talkPlace(after, screen, pixel).box }
       if (slot === 'end' || slot === 'again') return { slot, box: endPlace(after, layout.end?.text ?? DEFAULT_END_TEXT, screen, pixel)[slot === 'end' ? 'box' : 'again'] }
       const [width, height] = pieceSize(after, slot, screen, maxHp)
@@ -643,7 +645,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     <Button key={slot} variant="segment" disabled={saving} onClick={() => save(withUi(layout, slot, undefined))}>{label}</Button>
   const pieceRole: TextRole | null = selected === 'damageNumbers' ? 'damage' : selected === 'minimap' || (selected === 'health' && layout?.health?.style === 'bar') ? null : selected && 'text'
   const viewTools = view === 'play' ? null : [textRole && sizeButtons(textRole),
-    ...(view === 'talk' ? [plainButton('talk', '상자 빼기')] : [plainButton('end', '창 빼기'), plainButton('again', '단추 빼기')])].filter(Boolean)
+    ...(view === 'talk' ? [plainButton('talk', '상자 빼기'), plainButton('bubble', '말풍선 빼기')] : [plainButton('end', '창 빼기'), plainButton('again', '단추 빼기'), plainButton('pointer', '표시 빼기')])].filter(Boolean)
   const hasViewTools = !!viewTools?.length
 
   return <section className="gs-editor" aria-label="게임 화면">
@@ -661,6 +663,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         </div>}
       </>} primary={play.button} />
     {play.dialog}
+    {(layout?.ui?.pointer || layout?.ui?.bubble) && <PlayAddonUpdate gameId={gameId} feature="bubbles" />}
     {layout?.hidden && <PlayAddonUpdate gameId={gameId} feature="hiddenCounters" />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
       「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
@@ -714,6 +717,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
                 }} />}
             </div>
           })}
+          {view === 'talk' && shown && look.used('bubble') && <Bubble look={look} place={bubblePlace(look, screen, pixel, '안녕하세요!')}>안녕하세요!</Bubble>}
           {view === 'talk' && shown && <TalkScreen look={look} screen={screen} pixel={pixel} selected={textRole === 'talk'} onText={() => setTextRole('talk')} />}
           {view === 'end' && shown && <EndScreen key={shown.end?.text ?? ''} look={look} text={shown.end?.text ?? DEFAULT_END_TEXT} screen={screen} pixel={pixel} disabled={saving}
             onText={() => setTextRole('end')} onChange={(text) => { if (layout) save(withEndText(layout, text)) }} />}

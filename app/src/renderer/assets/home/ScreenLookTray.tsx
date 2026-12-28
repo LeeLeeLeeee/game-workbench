@@ -5,9 +5,9 @@ import { UI_PARTS, UI_SLOTS, uiSlots, type UiPart, type UiSet, type UiSlot } fro
 import { Button } from '../../ui/Button'
 import { fontFamily, setName, UiPiece, type UiChoices } from './screenLook'
 
-export const PART_LABELS: Record<UiPart, string> = { bar: '막대', window: '창', dialog: '대화 상자', button: '단추' }
-const SLOT_LABELS: Record<UiSlot, string> = { health: '체력', boss: '보스 막대', minimap: '미니맵', talk: '대사', end: '끝 화면', again: '처음부터 다시 단추' }
-const CARD_SIZE: Record<UiPart, [number, number]> = { bar: [60, 14], window: [48, 30], dialog: [60, 30], button: [48, 20] }
+const SLOT_LABELS: Record<UiSlot, string> = { health: '체력', boss: '보스 막대', minimap: '미니맵', talk: '대사', end: '끝 화면', again: '처음부터 다시 단추', bubble: '말풍선', pointer: '고른 단추 표시' }
+export const PART_LABELS: Record<UiPart, string> = { bar: '막대', window: '창', dialog: '대화 상자', button: '단추', bubble: '말풍선', pointer: '고른 단추 표시' }
+const CARD_SIZE: Record<UiPart, [number, number]> = { bar: [60, 14], window: [48, 30], dialog: [60, 30], button: [48, 20], bubble: [48, 24], pointer: [12, 12] }
 
 const versionOf = (set: UiSet): number => set.aixel?.exportVersion ?? 0
 /** A set sent from aixel after the one this game has. */
