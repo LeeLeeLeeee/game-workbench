@@ -602,7 +602,8 @@ function StrikeChoice({ gameId, file, strike, keepPicture, pick, onPick }: {
 }) {
   const old = useImage(gameId, file.images?.game ?? null, false, file.game)
   const fresh = useImage(gameId, file.images?.bundle ?? null, false, file.bundle)
-  const { name, projectile, before, after, skillFrame, scale, boxes, range } = strike
+  const { name, projectile, before, after, skillFrame, follows, scale, boxes, range } = strike
+  const retimed = before.ms !== undefined && after.ms !== undefined && before.ms !== after.ms
   const action = projectile ? '발사' : '타격'
   const label = (cut: AixelStrike['before']) => <span>{cut.frame + 1}컷{cut.ms !== undefined && ` · ${cut.ms}ms`}</span>
   // Both poses share the same foot origin and scale, even when the box reaches beyond the image.
@@ -628,7 +629,7 @@ function StrikeChoice({ gameId, file, strike, keepPicture, pick, onPick }: {
     </svg>
   return <section className="ai-card" aria-label={`${name} 스킬 맞추기`}>
     <header><b>{name}</b><span className="ai-sub">{choiceMotionLabel(file.motion)} · {projectile ? '투사체' : '근접'}</span>
-      <span className="ai-state ai-warn">{before.frame !== after.frame ? '타격 컷이 바뀜' : before.ms !== after.ms ? '타격 시각이 바뀜' : '닿는 거리가 바뀜'}</span></header>
+      <span className="ai-state ai-warn">{before.frame !== after.frame ? '타격 컷이 바뀜' : retimed ? '타격 시각이 바뀜' : '닿는 거리가 바뀜'}</span></header>
     <div className="ai-strike">
       <div className="ai-cut"><span className="ai-sub">게임</span>{pose(old, before, original)}{label(before)}</div>
       <span aria-hidden>→</span>
@@ -636,7 +637,8 @@ function StrikeChoice({ gameId, file, strike, keepPicture, pick, onPick }: {
       <div className="ai-cuts-col">
         {skillFrame !== after.frame ? <label><input type="checkbox" checked={!!pick?.timing}
           onChange={e => onPick({ ...pick, timing: e.target.checked })} /> 스킬도 새 컷에 맞추기 · {action} {skillFrame + 1} → {after.frame + 1}컷</label>
-          : <span>{action}은 이미 {skillFrame + 1}컷입니다.{before.ms !== after.ms && ' 시각은 새 컷 길이를 따릅니다.'}</span>}
+          : <span>{projectile ? '발사는' : '타격은'} {follows ? `같은 그림을 따라 ${skillFrame + 1}컷으로 옮겨집니다.` : `이미 ${skillFrame + 1}컷입니다.`}{retimed && ' 시각은 새 컷 길이를 따릅니다.'}</span>}
+        {follows && skillFrame !== after.frame && <span className="ai-sub">고르지 않아도 같은 그림을 따라 {skillFrame + 1}컷으로 옮겨집니다.</span>}
         {range && <label><input type="checkbox" checked={!!pick?.range}
           onChange={e => onPick({ ...pick, range: e.target.checked })} /> 공격 범위 맞추기 · {range.before} → {range.after}px</label>}
         {range?.custom && <span className="ai-sub">게임에서 조정한 범위입니다. 고르지 않으면 그대로 둡니다.</span>}

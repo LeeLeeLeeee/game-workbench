@@ -1,28 +1,36 @@
 import type { AixelStrike, AixelStrikePicks } from '../../shared/aixelImport'
+import type { DirectionId } from '../../shared/contracts/assets'
 import { attackBoxes, attackBoxToFeet, defaultAttackBox, parseSkill } from '../../shared/playAssets'
+import { groundAt } from '../../shared/arenaCombat'
 import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { MAX_BOX, type CombatBox, type CombatView } from '../../shared/play/types'
 import { frameStart } from '../../shared/skillFeedback'
 import { boxForBody, paintedBounds, paintedReach } from '../../shared/skillStage'
 import { isRecord } from '../workbench'
 import type { picture } from './aixelFiles'
+import type { FrameAt } from './aixelMerge'
 import type { readAixelSkills } from './aixelSkills'
 
 type Sheet = NonNullable<ReturnType<typeof picture>>
-type Source = { sheet: Sheet; motion: Record<string, unknown>; times?: number[]; smooth: boolean }
+type Source = { sheet: Sheet; motion: Record<string, unknown>; times?: number[]; smooth: boolean; base?: DirectionId }
 
-function marker({ sheet, motion }: Source) {
+/** Where each strike begins: a combo has one per hit, and a strike held over several cuts counts once. */
+function markers({ sheet, motion }: Source): number[] {
   const notes = motion.frameIntents
-  if (!Array.isArray(notes) || notes.length !== sheet.ref.frameCount) return -1
-  return notes.findIndex(note => isRecord(note) && typeof note.intent === 'string' && note.intent.includes('타격'))
+  if (!Array.isArray(notes) || notes.length !== sheet.ref.frameCount) return []
+  const strikes = notes.map(note => isRecord(note) && typeof note.intent === 'string' && note.intent.includes('타격'))
+  return strikes.flatMap((strike, i) => strike && !strikes[i - 1] ? [i] : [])
 }
+
+/** The reach is read to the right of the feet, so a base picture facing the screen, away or left has none to read. */
+const facesRight = ({ base }: Source) => base === undefined || base === 'e' || base === 'se' || base === 'ne'
 
 function feet({ motion, sheet }: Source) {
   const ground = isRecord(motion.partRig) ? motion.partRig.groundY : motion.directionGroundY
   return typeof ground === 'number' ? ground : sheet.ref.frameHeight
 }
 
-function measure(source: Source, cut: number, scale: number, view: CombatView) {
+function measure(source: Source, cut: number | undefined, scale: number, view: CombatView) {
   const { sheet: { png, ref }, smooth } = source
   const bounds = paintedBounds(png.data, png, ref, cut)
   const reach = paintedReach(bounds, ref.frameWidth, feet(source), scale)
@@ -33,16 +41,17 @@ const edge = (box: CombatBox) => box.x + box.width
 const sameBox = (a: CombatBox, b: CombatBox) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.turn === b.turn
 
-/** Only a real incoming 타격 note can offer a change. A skill's middle-frame fallback is not one. */
+/**
+ * Only a real incoming 타격 note can offer a change. A skill's middle-frame fallback is not one.
+ * `at` is where the import itself moves the skill's cuts (by cut ID), so the picks start from the moved numbers.
+ */
 export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, game: Source, bundle: Source,
-  scale: number, view: CombatView): AixelStrike[] {
-  const next = marker(bundle)
-  if (next < 0 || !skills.length) return []
-  const old = marker(game)
+  scale: number, view: CombatView, follow: FrameAt): AixelStrike[] {
+  const nexts = markers(bundle)
+  if (!nexts.length) return []
+  const olds = markers(game)
   const at = (frame: number, source: Source) => ({ frame, feet: feet(source),
     ...(view === 'side' && { height: source.sheet.ref.frameHeight }), ...(source.times && { ms: frameStart(source.times, frame) }) })
-  const after = at(next, bundle)
-  const fresh = measure(bundle, next, scale, view)
   return skills.flatMap(({ id, name, raw }) => {
     const parsed = parseSkill(raw)
     if (!parsed.ok) return []
@@ -50,22 +59,32 @@ export function compareStrikes(skills: ReturnType<typeof readAixelSkills>, game:
     const kind = deliveryOf(skill)?.kind ?? 'melee'
     if (kind !== 'melee' && kind !== 'projectile') return []
     const projectile = kind === 'projectile'
-    const skillFrame = projectile ? skill.activeStart : skill.hitFrame
-    const frame = old >= 0 ? old : skillFrame
+    const saved = projectile ? skill.activeStart : skill.hitFrame
+    // The strike of a combo that this skill uses.
+    const which = Math.max(0, olds.findLastIndex(cut => cut <= saved))
+    const frame = olds[which] ?? saved
+    const next = nexts[Math.min(which, nexts.length - 1)]
     if (frame >= game.sheet.ref.frameCount) return []
-    const before = at(frame, game)
-    const boxes = projectile ? [] : attackBoxes(skill).map(({ box }) =>
-      skill.version === 1 && view === 'top' ? attackBoxToFeet(box) : box)
+    const before = at(frame, game), after = at(next, bundle)
+    const fresh = measure(bundle, next, scale, view)
+    const skillFrame = follow(saved) ?? saved
+    const entries = projectile ? [] : attackBoxes(skill)
+    const boxes = entries.map(({ box }) => skill.version === 1 && view === 'top' ? attackBoxToFeet(box) : box)
     const previous = measure(game, frame, scale, view)
-    const front = Math.max(...boxes.map(edge))
-    const changed = !projectile && edge(previous) !== edge(fresh) && front !== edge(fresh)
+    // Only the boxes that end the reach on the hit cut change; other hits and boxes behind them stay.
+    const live = boxes.filter((_, i) => entries[i].from <= skill.hitFrame && skill.hitFrame <= entries[i].to)
+    const front = Math.max(...live.map(edge))
+    const tips = live.filter(box => edge(box) === front)
+    const end = Math.min(edge(fresh), ...tips.map(box => box.x + MAX_BOX))
+    const changed = facesRight(game) && facesRight(bundle) && edge(previous) !== edge(fresh) && front !== end &&
+      tips.length > 0 && tips.every(box => box.x < end)
     const box = boxes[0]
-    const resized = boxes.map(b => ({ ...b, width: Math.min(MAX_BOX, Math.max(1, b.width + edge(fresh) - front)) }))
-    const end = Math.max(...resized.map(edge))
-    const range = changed && box && end !== front ? { before: front, after: end, boxes: resized,
-      custom: boxes.length !== 1 || !sameBox(box, previous) && !sameBox(box, defaultAttackBox(view)) } : undefined
-    if (!range && frame === next && before.ms === after.ms) return []
-    return [{ id, name, projectile, before, after, skillFrame, scale, boxes, range }]
+    const range = changed ? { before: front, after: end, boxes: boxes.map(b => tips.includes(b) ? { ...b, width: end - b.x } : b),
+      // A pixel character's skill starts with the reach of the whole motion.
+      custom: boxes.length !== 1 || ![previous, measure(game, undefined, scale, view), defaultAttackBox(view)].some(made => sameBox(box, made)) } : undefined
+    const retimed = before.ms !== undefined && after.ms !== undefined && before.ms !== after.ms
+    if (!range && (follow(frame) ?? frame) === next && !retimed) return []
+    return [{ id, name, projectile, before, after, skillFrame, ...(skillFrame !== saved && { follows: true as const }), scale, boxes, range }]
   })
 }
 
@@ -76,7 +95,11 @@ export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, p
   const start = raw.activeStart
   const target = change.after.frame
   if (pick.timing === true && typeof hit === 'number' && typeof start === 'number') {
-    const delta = target - (change.projectile ? start : hit)
+    const from = change.projectile ? start : hit
+    const delta = target - from
+    // A shot leaves on its start, which need not be its hit cut.
+    const onStrike = (frame: unknown) => frame === hit || frame === from
+    const parsed = parseSkill(raw)
     const move = (n: number) => Math.max(0, Math.min(count - 1, n + delta))
     raw.hitFrame = target
     raw.activeStart = move(start)
@@ -89,15 +112,32 @@ export function applyStrike(raw: Record<string, unknown>, change: AixelStrike, p
       if (!Array.isArray(refs)) continue
       for (const ref of refs) {
         if (!isRecord(ref) || ref.at !== 'frame' || typeof ref.frame !== 'number') continue
-        if (ref.frame === hit || ref.when === 'hit' && ref.frame < target) ref.frame = target
+        if (onStrike(ref.frame) || ref.when === 'hit' && ref.frame < target) ref.frame = target
       }
+    }
+    // Motion events on the strike, and the places they and the shot are read from.
+    const places = new Set<string>()
+    const origin = parsed.ok ? deliveryOf(parsed.value)?.origin : undefined
+    if (change.projectile && origin) places.add(origin)
+    for (const event of Array.isArray(raw.motionEvents) ? raw.motionEvents : []) {
+      if (!isRecord(event) || !onStrike(event.frame)) continue
+      event.frame = target
+      if (typeof event.anchor === 'string') places.add(event.anchor)
+    }
+    for (const name of places) {
+      const keys = isRecord(raw.anchors) ? raw.anchors[name] : undefined
+      const point = parsed.ok ? groundAt(parsed.value, from, name) : null
+      if (!Array.isArray(keys) || !point || keys.some(key => isRecord(key) && key.frame === target)) continue
+      keys.push({ frame: target, x: point.x, y: point.y })
+      keys.sort((a, b) => a.frame - b.frame)
     }
   }
   if (pick.range !== true || !change.range) return
-  // Preserve the box's back edge and height, and the spacing of multiple contact areas.
-  const targets = raw.version === 1 ? [raw.hitbox] : boxes.map(entry => entry.box)
-  for (const [i, box] of targets.entries()) {
-    const preview = change.range.boxes[i]
-    if (isRecord(box) && preview) box.width = preview.width
+  // The same boxes as in the preview, wherever a dropped box left them in the list. Their back edge and height stay.
+  const hitFrame = Number(raw.hitFrame)
+  const targets = raw.version === 1 ? [raw.hitbox] :
+    boxes.filter(({ from, to }) => Number(from) <= hitFrame && hitFrame <= Number(to)).map(entry => entry.box)
+  for (const box of targets) {
+    if (isRecord(box) && Number(box.x) + Number(box.width) === change.range.before) box.width = change.range.after - Number(box.x)
   }
 }

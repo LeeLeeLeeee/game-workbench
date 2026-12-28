@@ -211,7 +211,9 @@ export interface AixelStrike {
   projectile: boolean
   before: { frame: number; feet: number; height?: number; ms?: number }
   after: { frame: number; feet: number; height?: number; ms?: number }
+  /** The skill's cut once its cuts have followed their pictures; `follows` when that already moves it. */
   skillFrame: number
+  follows?: true
   scale: number
   boxes: CombatBox[]
   range?: { before: number; after: number; custom: boolean; boxes: CombatBox[] }

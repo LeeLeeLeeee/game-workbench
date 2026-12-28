@@ -15,7 +15,7 @@ import { registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
-import { isRecord } from '../workbench'
+import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
@@ -319,11 +319,12 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const incoming = retouched ? gamePicture : nextPicture
       if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
           incoming.ref.frameWidth === next.motion.frameWidth && incoming.ref.frameHeight === next.motion.frameHeight) {
+        const keepsCuts = retouched || row.state === 'unchanged' && row.game !== row.bundle
         const strikes = compareStrikes(usedBy,
-          { sheet: gamePicture, motion: local, times: gameDurations, smooth: current?.display === 'smooth' },
+          { sheet: gamePicture, motion: local, times: gameDurations, smooth: current?.display === 'smooth', base: readDirections(current?.directions)?.base },
           { sheet: incoming, motion: retouched ? { ...local, frameIntents: next.motion.frameIntents } : next.motion,
-            times: next.motion.durations, smooth: !!bundle.smooth },
-          keptValues.gameScale, camera === 'quarter' || camera === 'top-down' ? 'top' : 'side')
+            times: next.motion.durations, smooth: !!bundle.smooth, base: bundle.directions?.base },
+          keptValues.gameScale, readSettings(game).view ?? 'side', keepsCuts || !mapping.byId ? frame => frame : mapping.at)
         if (strikes.length) {
           pair.strikes = strikes
           if (retouched) pair.keepsStrikePicture = true
@@ -801,13 +802,18 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       }
     }
     for (const strike of pair.strikes ?? []) {
-      const pick = strikes?.[strike.id]
-      if (keepLayout || !pick || pick.timing !== true && pick.range !== true) continue
+      if (keepLayout) continue
+      const pick = strikes?.[strike.id] ?? {}
       const path = context.skills.find(skill => skill.id === strike.id)!.path
       const raw = skillEdits.get(path)!
       const before = JSON.stringify(raw)
       applyStrike(raw, strike, pick, motion.frameCount)
       if (before !== JSON.stringify(raw)) received.push(strike.name + ' 스킬을 새 타격 그림에 맞췄습니다.')
+      // The next import does not ask again, so say what is left and where to change it.
+      const cut = Number(strike.projectile ? raw.activeStart : raw.hitFrame), left = [
+        ...(cut !== strike.after.frame ? [`${strike.projectile ? '발사' : '타격'} ${cut + 1}컷(새 그림은 ${strike.after.frame + 1}컷)`] : []),
+        ...(strike.range && pick.range !== true ? [`공격 범위 ${strike.range.before}px(새 그림은 ${strike.range.after}px)`] : [])]
+      if (left.length) kept.push(`${strike.name} 스킬의 ${left.join(', ')} · 스킬 화면에서 맞출 수 있습니다.`)
     }
     const body = plan.bodyBoxes?.[bundleName]
     const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)
