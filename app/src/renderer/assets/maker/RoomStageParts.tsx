@@ -4,11 +4,22 @@ import type { Point } from '../../../shared/maker/projection'
 
 const GAP = 10
 
-/** `list`: the open list in the bottom right corner, which would hide the popup's buttons. */
-export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null): Point {
-  const [left, top] = besidePlace(box, size, bounds)
-  if (!list || left + size.width <= list.x || top + size.height <= list.y) return [left, top]
-  return [Math.max(4, list.x - 4 - size.width), top]
+// Wrap the buttons at the wider side when the full panel cannot go above or below.
+// On a narrow stage keep the details scrollable in the taller vertical gap.
+function popupLayout(box: StageBox, size: StageBounds, bounds: StageBounds) {
+  const across = Math.floor(Math.max(box.x, bounds.width - box.x - box.width) - GAP - 4)
+  const vertical = Math.floor(Math.max(box.y, bounds.height - box.y - box.height) - GAP - 4)
+  const sideFits = across >= 350 || (vertical < 80 && across >= 80)
+  const maxWidth = sideFits && size.height > vertical ? Math.min(bounds.width - 8, across) : bounds.width - 8
+  const maxHeight = !sideFits && vertical >= 80 ? Math.min(bounds.height - 8, vertical) : bounds.height - 8
+  const [left, top] = besidePlace(box, { width: Math.min(size.width, maxWidth), height: Math.min(size.height, maxHeight) }, bounds)
+  return { left, top, maxWidth, maxHeight }
+}
+
+export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null) {
+  const place = popupLayout(box, size, bounds)
+  if (!list?.width || !list.height || place.top + size.height <= list.y) return place
+  return popupLayout(box, size, { ...bounds, width: list.x })
 }
 
 /** Beside the picked thing: over it, else under it, else to its side; inside its top for one that fills the stage. */
@@ -33,16 +44,26 @@ export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
   useLayoutEffect(() => {
     const popup = ref.current
     if (!popup) return
-    const next = { width: popup.offsetWidth, height: popup.offsetHeight }
-    setSize((now) => now?.width === next.width && now.height === next.height ? now : next)
+    const measure = () => {
+      const next = { width: popup.offsetWidth, height: popup.offsetHeight }
+      setSize((now) => now?.width === next.width && now.height === next.height ? now : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(popup)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const popup = ref.current
+    if (!popup) return
     const card = popup.closest('.room-stage-shell')?.querySelector('.room-corner .room-card')?.getBoundingClientRect()
     const stage = popup.offsetParent?.getBoundingClientRect()
-    const open = card && stage ? { x: card.x - stage.x, y: card.y - stage.y, width: card.width, height: card.height } : null
+    const open = card?.width && card.height && stage ? { x: card.x - stage.x, y: card.y - stage.y, width: card.width, height: card.height } : null
     setList((now) => now?.x === open?.x && now?.y === open?.y ? now : open)
   })
-  const [left, top] = popupPlace(box, size ?? { width: 0, height: 0 }, bounds, list)
+  const place = popupPlace(box, size ?? { width: 0, height: 0 }, bounds, list)
   return <section ref={ref} className="room-popup" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}
-    style={{ left, top, maxHeight: bounds.height - 8, maxWidth: bounds.width - 8, visibility: size ? undefined : 'hidden' }}>{children}</section>
+    style={{ ...place, visibility: size ? undefined : 'hidden' }}>{children}</section>
 }
 
 /** 「보기」: its list lies over the stage, so it closes as soon as the pointer or the focus goes elsewhere. */

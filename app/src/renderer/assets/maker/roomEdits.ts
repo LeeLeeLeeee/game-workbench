@@ -3,11 +3,11 @@ import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, t
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomPropImage, type RoomSnapshot } from '../../../shared/maker/room'
 import { heightFaceStep, heightLevel, mapHeight, withMapHeight } from '../../../shared/maker/roomHeight'
 import type { QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { turnRoomPixel, unturnPropFoot, unturnRoomPixel } from '../../../shared/maker/roomTurn'
-import { newPropChange } from '../../../shared/maker/prop'
+import { newPropChange, propCanvas } from '../../../shared/maker/prop'
 import type { StageBox } from '../../ui/StageOverlay'
 import { roomPictureRect } from './RoomPictures'
 import type { RoomAsset } from './RoomThumb'
@@ -159,11 +159,19 @@ export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cel
     ...(offset.some((n) => n !== 0) || entry.offset ? { offset } : {}) } : entry) }
 }
 
+// Installed props carry a footprint and image, but no height allowance.
+export function flatProp({ view, tileSize }: RoomPlacement, prop: RoomPropImage) {
+  if (prop.exitFrame) return false
+  const [width, height] = propCanvas({ view, tileSize, footprint: prop.footprint, heightAllowance: 0, shadow: false })
+  return prop.image.width === width && prop.image.height === height
+}
+
 /** A card's asset put on a cell, and what is picked then. */
 export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point, snap: boolean, assets: RoomAssets, footprints: Footprints): { selected: RoomItem; next: RoomPlacement } {
   const order = roomNextOrder(current)
   // Only a prop placed from now on opens or breaks by itself; those already in rooms stay as they were.
-  const change = asset.kind === 'prop' ? newPropChange(assets.props[asset.name]?.states) : undefined
+  const prop = asset.kind === 'prop' ? assets.props[asset.name] : undefined
+  const change = newPropChange(prop?.states)
   if (asset.kind === 'effect') {
     const effects = current.effects ?? []
     const selected = { kind: asset.kind, index: effects.length }
@@ -186,6 +194,7 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
   const next: RoomPlacement = asset.kind === 'actor'
     ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: character?.gameScale ?? 1, tag, order }] }
     : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
+      ...(prop && current.view !== 'side' && flatProp(current, prop) && { pass: 'walk' as const }),
       ...(change && { change }) }] }
   if (asset.kind === 'prop' && current.version === 3 && !snap) {
     const footprint: Point = footprints[asset.name] ?? [1, 1]

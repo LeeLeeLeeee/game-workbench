@@ -54,7 +54,7 @@ import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomBitmap, RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { PictureBrightness, RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
-import { backgroundBrightness, backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
+import { backgroundBrightness, backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, overviewPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
 import { RoomTerrainOrder } from './RoomTerrainOrder'
 import { RoomTerrainBar, RoomTerrainDock } from './RoomTerrainDock'
@@ -2545,7 +2545,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         const source = pictureSources[picture.id]
         if (!source?.image) return null
         const drift = pictureSpeeding && picture.id === pictureMove?.id ? (1 - (picture.parallax ?? 1)) * 2 * map.tileSize : 0
-        const bitmap = <RoomPictureBitmap key={picture.id} picture={picture} source={source} span={drift ? [span[0] - Math.abs(drift), span[1] + Math.abs(drift)] : span}
+        const bitmap = <RoomPictureBitmap key={picture.id} picture={cameraPreview ? picture : overviewPicture(picture)} source={source} span={drift ? [span[0] - Math.abs(drift), span[1] + Math.abs(drift)] : span}
           flow={picture.prop ? initial.props[picture.prop] : undefined} clock={motionClock} playing={showMotion}
           lights={stageLights} brightness={brightness} lighting={lighting} opacity={layerOpacity(layer)} zoom={zoom} camera={camera} />
         // While its speed is pulled, the picture drifts against the room as it would when the screen goes two cells aside.
@@ -2889,8 +2889,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const box = selectedSprite && layerOpacity(selectedSprite.kind) > 0 && placementStageBox(selectedSprite)
       if (!box) return nowhere
       // The name over a character stays readable, and so do an enemy's handles and what a chest holds.
-      const above = fighterPlain ? FIGHTER_SPACE.above : item.kind === 'effect' || (item.kind === 'prop' && map.props[item.index]?.change?.drop) ? 30 : item.kind === 'actor' && nameTags ? 22 : 0
-      return { ...box, y: box.y - above, height: box.height + above + (fighterPlain ? FIGHTER_SPACE.below : 0) }
+      if (fighterPlain) {
+        const middle = box.x + box.width / 2
+        const left = Math.min(box.x, middle - FIGHTER_SPACE.left)
+        const right = Math.max(box.x + box.width, middle + FIGHTER_SPACE.right)
+        return { x: left, width: right - left, y: box.y - FIGHTER_SPACE.above, height: box.height + FIGHTER_SPACE.above + FIGHTER_SPACE.below }
+      }
+      const above = item.kind === 'effect' || (item.kind === 'prop' && map.props[item.index]?.change?.drop) ? 30 : item.kind === 'actor' && nameTags ? 22 : 0
+      return { ...box, y: box.y - above, height: box.height + above }
     }
     if (pickedExit) {
       const cell = viewCell(pickedExit.cell)
@@ -3416,6 +3422,26 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </> : null}
       </aside>}
       <div className="room-stage-column">
+        {tool === 'terrain' && !inspectingDoodle && (() => {
+          const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
+          return chosen && <RoomTerrainBar entry={chosen} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+            onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
+            onDraw={(draw) => {
+              remember()
+              const current = latest.current
+              edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
+            }} label={<TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+            placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
+            onSave={(label) => {
+              remember()
+              const current = latest.current
+              edit({ ...current, terrains: current.terrains.map((item) => {
+                if (item.id !== terrain) return item
+                const { label: _old, ...rest } = item
+                return label ? { ...rest, label } : rest
+              }) })
+            }} />} />
+        })()}
         <div className="room-stage-shell">
           {checkLedges && (ledges.length > 0 || showLedges) && <div className="room-ledge-note" title="윗면과 바로 위 배경을 네 줄씩 비교합니다. 밝기 차이가 20 미만인 칸을 표시합니다.">
             <Button aria-pressed={showLedges} onClick={() => setShowLedges(!showLedges)}>
@@ -3845,26 +3871,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
           {/* The notes over the stage share one row that wraps, so none covers another, and pointers pass
               through all of it but the offer's button. */}
-          {tool === 'terrain' && !inspectingDoodle && (() => {
-            const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
-            return chosen && <RoomTerrainBar entry={chosen} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
-              onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
-              onDraw={(draw) => {
-                remember()
-                const current = latest.current
-                edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
-              }} label={<TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
-              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
-              onSave={(label) => {
-                remember()
-                const current = latest.current
-                edit({ ...current, terrains: current.terrains.map((item) => {
-                  if (item.id !== terrain) return item
-                  const { label: _old, ...rest } = item
-                  return label ? { ...rest, label } : rest
-                }) })
-              }} />} />
-          })()}
           {(stageNote || stageOffer || platformFloor || passOpacity > 0) && <div className="room-stage-notes">
             {(stageNote || stageOffer || platformFloor) && <div className="room-stage-notes-left">
               {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}

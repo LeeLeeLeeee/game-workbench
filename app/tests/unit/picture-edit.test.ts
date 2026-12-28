@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundBrightness, dragPictureEdge, dropPicture, pictureLayer, pictureSpeed, replaceSingleBackground, resizePicture } from '../../src/renderer/assets/maker/pictureEdit'
+import { backgroundBrightness, overviewPicture, dragPictureEdge, dropPicture, pictureLayer, pictureSpeed, replaceSingleBackground, resizePicture } from '../../src/renderer/assets/maker/pictureEdit'
 import type { MapPicture } from '../../src/shared/maker/map'
 
 const image = { width: 1920, height: 1080 }
 const forest: MapPicture = { id: 'forest', file: 'pictures/forest.png', at: [0, 0], layer: 'back', order: 0, lit: true, display: 'smooth', resolution: 2 }
 
 describe('a room picture changed on the stage', () => {
+  it('fills the overview with the fixed sky without changing its saved repeat or other layers', () => {
+    const sky: MapPicture = { ...forest, background: { assetId: 'woods', exportVersion: 1, layer: 'sky' }, parallax: 0 }
+    expect(overviewPicture(sky)).toEqual({ ...sky, repeat: 'x' })
+    expect(sky.repeat).toBeUndefined()
+    for (const row of [{ ...sky, order: 1 }, { ...sky, parallax: 0.4 }, { ...sky, layer: 'front' as const }, { ...forest, parallax: 0 }]) {
+      expect(overviewPicture(row)).toBe(row)
+    }
+  })
+
   it('고른 묶음의 뒤 겹만 함께 어둡게 하고 앞으로 옮기면 원래 밝기로 돌린다', () => {
     const tree = { ...forest, background: { assetId: 'woods', exportVersion: 1, layer: 'tree' } }
     const sky = { ...tree, id: 'sky', background: { ...tree.background, layer: 'sky' } }

@@ -4,7 +4,8 @@ import { StandinHero } from './StandinHero'
 import { FIGHTER_DEFAULTS } from '../../../shared/characterSettings'
 import { isFighter } from './RoomFighterControls'
 import { StageValue } from './RoomStageParts'
-import { setRoomEffect } from './roomEdits'
+import { RoomBitmap } from './RoomPictures'
+import { flatProp, setRoomEffect } from './roomEdits'
 import { RoomPicks, type RoomPick } from './RoomPicks'
 import { RoomTalk } from './RoomTalk'
 import { RoomSpawnLine } from './RoomSpawnLine'
@@ -18,7 +19,7 @@ import { actorEndsGame, canEndGame, canTalk, endsGame, exitLinks, type MapExit, 
 import type { Point } from '../../../shared/maker/projection'
 import { STANDIN_ITEM } from '../../../shared/maker/standin'
 import { replaceStandinItem, withItemUse } from '../../../shared/maker/roomGoal'
-import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { isEditorExitName, roomActorFoot, roomPropFoot, roomExitArrivalGone, roomExitDestination, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomPropImage, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 import { exitPictureFits, exitPicturesNote } from '../../../shared/maker/roomWalls'
@@ -39,10 +40,27 @@ export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterRe
   return { height, label: `키 ${height}px${ratio}` }
 }
 
+function PropStrip({ map, prop }: { map: RoomPlacement; prop: RoomPropImage }) {
+  const { image, footprint } = prop
+  const [x, y] = roomPropFoot(map, [0, 0], footprint)
+  const pieces = Array.from({ length: 5 }, (_, i): Point => {
+    const [px, py] = roomPropFoot(map, [i * footprint[0], 0], footprint)
+    return [px - x, py - y]
+  })
+  const width = pieces[4][0] + image.width, height = pieces[4][1] + image.height
+  const zoom = Math.min(200 / width, 74 / height)
+  return <div className="room-prop-strip">
+    <div style={{ position: 'relative', width: width * zoom, height: height * zoom }}>
+      {pieces.map((at, i) => <RoomBitmap key={i} image={image} at={at} zoom={zoom} display={prop.display} joined />)}
+    </div>
+    <span>5개 이은 모습 · 다닐 수 있음</span>
+  </div>
+}
+
 /** 「놓을 것」: what the game has registered, one kind at a time. */
 export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabled, sound, onSelect, onDragEnd }: {
   room: Pick<RoomSnapshot, 'props' | 'items' | 'effects' | 'actors' | 'characterReferenceHeight' | 'unusableProps'>
-  map: Pick<RoomPlacement, 'props' | 'actors' | 'items' | 'effects'>; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
+  map: RoomPlacement; savedAt?: string; acknowledged?: Record<string, string>; selected: RoomAsset | null; disabled: boolean
   /** 「소리」 is for the whole room, so it has a list of its own. */
   sound?: { count: number; list: ReactNode; onShown: (shown: boolean) => void }
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
@@ -53,6 +71,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
   // A tab shows another kind even while something is being placed; picking a card shows its own kind.
   useEffect(() => { if (selected) { setShown(selected.kind); showSound(false) } }, [selected])
   const kind = shown
+  const prop = !soundShown && kind === 'prop' && selected?.kind === 'prop' && room.props[selected.name]
   const actors = Object.keys(room.actors).filter(name => room.actors[name].role !== 'portrait')
   const registered = actors.filter(name => !room.actors[name].standin)
   const names = {
@@ -102,6 +121,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
           <span className="room-palette-text"><strong>{displayName ?? name}</strong><span className="room-palette-why">{why}</span></span>
         </button>)}
     </div>}
+    {prop && flatProp(map, prop) && <PropStrip map={map} prop={prop} />}
   </section>
 }
 

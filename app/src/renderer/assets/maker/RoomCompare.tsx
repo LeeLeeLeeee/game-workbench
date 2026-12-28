@@ -7,6 +7,7 @@ import { registeredRoomGround, renderRoomGround } from '../../../shared/maker/ro
 import { scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { useEffectClock } from '../effects/effectClock'
 import { ComparisonDivider } from './ComparisonDivider'
+import { overviewPicture } from './pictureEdit'
 import { RoomBitmap, RoomPictureBitmap } from './RoomPictures'
 
 const roomOrigin: Point = [0, 0]
@@ -43,7 +44,7 @@ function Side({ room, map, pictures, drawn, left, top, width, zoom }: {
   const layer = (name: MapPicture['layer']) => <div className="room-compare-pictures" style={{ left: left * zoom, top: top * zoom }}>
     {roomPictureOrder(map.pictures ?? []).filter((picture) => picture.layer === name).map((picture) => {
       const source = pictures[picture.id]
-      return source && <RoomPictureBitmap key={picture.id} picture={picture} source={source} flow={picture.prop ? room.props[picture.prop] : undefined}
+      return source && <RoomPictureBitmap key={picture.id} picture={overviewPicture(picture)} source={source} flow={picture.prop ? room.props[picture.prop] : undefined}
         camera={roomOrigin} span={[-left, width - left]} lights={noLights} brightness={100} lighting={0} opacity={1} zoom={zoom} clock={clock} playing={false} />
     })}
   </div>

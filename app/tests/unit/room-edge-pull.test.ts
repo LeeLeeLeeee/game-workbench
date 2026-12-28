@@ -204,7 +204,26 @@ describe('the record of a pull', () => {
 it('keeps the buttons of what is picked clear of the open list', () => {
   const stage = { width: 1000, height: 600 }, size = { width: 340, height: 40 }, list = { x: 688, y: 300, width: 300, height: 240 }
   const picked = { x: 900, y: 450, width: 16, height: 16 }
-  expect(popupPlace(picked, size, stage)).toEqual([656, 400])
-  expect(popupPlace(picked, size, stage, list)).toEqual([344, 400])
-  expect(popupPlace({ ...picked, y: 200 }, size, stage, list)).toEqual([656, 150])
+  expect(popupPlace(picked, size, stage)).toMatchObject({ left: 656, top: 400 })
+  expect(popupPlace(picked, size, stage, list)).toMatchObject({ left: 344, top: 400 })
+  expect(popupPlace({ ...picked, y: 200 }, size, stage, list)).toMatchObject({ left: 656, top: 150 })
+})
+
+it('ignores a hidden list and fits expanded details beside the crab and its controls', () => {
+  const picked = { x: 404, y: 217, width: 220, height: 140 }
+  const stage = { width: 1432, height: 607 }, size = { width: 889, height: 256 }
+  const hidden = { x: 0, y: -157, width: 0, height: 0 }
+  const { left, top, maxWidth } = popupPlace(picked, size, stage, hidden)
+  expect(left).toBeGreaterThan(picked.x + picked.width)
+  expect(top).toBeGreaterThanOrEqual(4)
+  expect(left + maxWidth).toBeLessThanOrEqual(stage.width - 4)
+  expect(popupPlace(picked, size, stage)).toMatchObject({ left, top })
+})
+
+it('keeps details below a pick on a narrow stage, with room to scroll', () => {
+  const box = { x: 220, y: 130, width: 180, height: 100 }
+  const stage = { width: 620, height: 400 }
+  const { top, maxHeight } = popupPlace(box, { width: 560, height: 300 }, stage)
+  expect(top).toBeGreaterThan(box.y + box.height)
+  expect(top + maxHeight).toBeLessThanOrEqual(stage.height - 4)
 })

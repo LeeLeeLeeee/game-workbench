@@ -6,6 +6,12 @@ import type { Point } from '../../../shared/maker/projection'
 export type PictureEdge = 'left' | 'right' | 'top' | 'bottom'
 type Size = { width: number; height: number }
 
+// A fixed sky covers the camera wherever it moves. Tile it only when viewing the whole room.
+export function overviewPicture(picture: MapPicture): MapPicture {
+  if (!picture.background || picture.layer !== 'back' || picture.order !== 0 || picture.parallax !== 0 || picture.repeat) return picture
+  return { ...picture, repeat: 'x' }
+}
+
 /** The smallest part of a picture an edge can leave, in the picture's own pixels. */
 const MIN_PART = 8
 /** How far past the picture's end its side must go before the picture is carried on, in room pixels. */
