@@ -184,6 +184,8 @@ function AddEffect({ context, at }: { context: PopContext; at: number | null }) 
   }
   if (!effect) return <PicturePop title="붙일 이펙트" plays={plays} none={false} onPick={pick} />
   const hit: SkillEffect = { effect: effect.id, at: 'hit', frame: skill.hitFrame, when: 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }
+  const start: SkillEffect = { ...hit, at: 'start', when: 'always' }
+  const trail = effect.style === 'trail'
   const swing = () => {
     const layers = effectLayers(effect).filter(one => !one.hidden)
     const layer = layers[0]
@@ -196,8 +198,8 @@ function AddEffect({ context, at }: { context: PopContext; at: number | null }) 
     <div className="ss-pop-row">
       {attackBoxes(skill).length > 0 && word('휘두를 때', swing)}
       {word('맞았을 때', () => add(hit))}
-      {at !== null && word('놓은 시점', () => add(edit.moveEffect(hit, at, durations, hitAt, skill.hitFrame)))}
-      {effect.style === 'trail' && word('동작 시작', () => add({ ...hit, at: 'start', when: 'always' }))}
+      {at !== null && word('놓은 시점', () => add(edit.moveEffect(trail ? start : hit, at, durations, hitAt, skill.hitFrame)))}
+      {trail && word('동작 시작', () => add(start))}
       {word('다시 고르기', () => pick(undefined))}
     </div>
   </div>

@@ -3081,7 +3081,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
-  const tooHigh = useMemo(() => highPickups(checked, initial.actors), [checked, initial.actors])
+  const tooHigh = useMemo(() => highPickups(checked, initial.actors, footprints), [checked, initial.actors, footprints])
   const threatened = useMemo(() => threatenedItems(map, footprints), [map, footprints])
   const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
   const fireWarning = fire && <div className="room-blocked-entry">

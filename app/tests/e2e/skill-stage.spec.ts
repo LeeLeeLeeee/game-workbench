@@ -248,6 +248,7 @@ test('이펙트를 처음 붙이면 닿은 곳에 나오고, 닿기 전으로 �
   await open('찌르기')
   await drop('effect', 1)
   await page.getByRole('group', { name: '붙일 이펙트' }).getByRole('button', { name: '불티' }).click()
+  await page.getByRole('button', { name: '맞았을 때', exact: true }).click()
   await expect.poll(() => read('thrust').effects).toMatchObject([{ effect: 'sparks', at: 'hit', when: 'hit', attach: 'contact' }])
   const mark = stage().locator('.st-cue')
   const [from] = await middle(mark), [to] = await middle(stage().locator('.st-cut').nth(0))
@@ -258,6 +259,21 @@ test('이펙트를 처음 붙이면 닿은 곳에 나오고, 닿기 전으로 �
   expect(read('thrust').effects?.[0].at).toBe('hit')
   await ask.getByRole('button', { name: '몸에 붙이기' }).click()
   await expect.poll(() => read('thrust').effects?.[0]).toMatchObject({ at: 'start', attach: 'attacker' })
+})
+
+test('휘두를 때 붙인 이펙트는 공격 상자 가운데에 놓이고, 한 번에 되돌아간다', async () => {
+  await open('베기')
+  const before = read('slash'), { x, y, width, height } = before.hitboxes?.[0].box ?? before.hitbox
+  await drop('effect', 1)
+  await page.getByRole('group', { name: '붙일 이펙트' }).getByRole('button', { name: '불티' }).click()
+  expect(read('slash')).toEqual(before)
+  await page.getByRole('button', { name: '휘두를 때', exact: true }).click()
+  await expect.poll(() => read('slash').effects.length).toBe(before.effects.length + 1)
+  expect(read('slash').effects.slice(0, -1)).toEqual(before.effects)
+  expect(read('slash').effects.at(-1)).toMatchObject({ effect: 'sparks', at: 'frame', when: 'always', attach: 'attacker', flip: true,
+    offsetX: Math.round(x + width / 2), offsetY: Math.round(y + height / 2) })
+  await stage().getByRole('button', { name: '되돌리기' }).click()
+  await expect.poll(() => read('slash').effects).toEqual(before.effects)
 })
 
 test('W232: 붙인 연출은 끌어서 다른 때에 붙이고, 정확한 값은 숫자를 눌러 적는다', async () => {

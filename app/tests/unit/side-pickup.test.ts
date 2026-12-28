@@ -22,3 +22,16 @@ it('allows a running jump from the floor or a neighbouring platform, respecting 
   map.pass[7] = '....=...............'
   expect([...highPickups(map, { bee })]).toEqual([])
 })
+
+it('allows a long fall from a high ledge and a prop that becomes a platform in play', () => {
+  const tall = blankRoom({ view: 'side', tileSize: 16, size: [30, 40] }, {}, null)
+  const pass = (rows: Record<number, string>) => Array.from({ length: 40 }, (_, y) => rows[y] ?? '.'.repeat(30))
+  const map: RoomPlacement = { ...tall, actors: [{ order: 0, asset: 'bee', at: [24, 64], tag: 'player', scale: 1 }], pass: pass({ 4: '####' + '.'.repeat(26) }),
+    items: [{ order: 1, asset: 'candy', at: [160, 544] }, { order: 2, asset: 'candy', at: [448, 544] }, { order: 3, asset: 'candy', at: [448, 64] }] }
+  expect([...highPickups(map, { bee })]).toEqual([1, 2])
+  const floor = { ...map, pass: pass({ 39: '#'.repeat(30) }), items: [{ order: 1, asset: 'candy', at: [80, 320] as [number, number] }] }
+  const lift = { name: 'lift', x: 3, y: 24, order: 2 }
+  expect([...highPickups({ ...floor, props: [lift] }, { bee })]).toEqual([0])
+  expect([...highPickups({ ...floor, props: [{ ...lift, change: { to: 'open', pass: 'platform' } }] }, { bee }, { lift: [3, 1] })]).toEqual([])
+  expect([...highPickups({ ...floor, props: [{ ...lift, timedChange: { to: 'open', pass: 'platform', seconds: 3 } }] }, { bee }, { lift: [3, 1] })]).toEqual([])
+})

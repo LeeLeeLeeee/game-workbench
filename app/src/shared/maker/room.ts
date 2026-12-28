@@ -1,5 +1,5 @@
 import { placedFootprint } from './propFootprint'
-import type { CharacterPart, PathStyle } from '../characterSettings'
+import type { CharacterPart, CharacterSettings, PathStyle } from '../characterSettings'
 import { scaleRoomSprite } from './roomLight'
 import { boxWallVariant } from './boxWalls'
 import { quarterBoxAtlas } from './quarterBoxWalls'
@@ -45,7 +45,7 @@ export interface RoomPropImage { platform?: boolean; display?: 'smooth'; skipSha
 export interface RoomItemImage { display?: 'smooth'; image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
 export interface RoomActorImage extends RoomItemImage {
   shadowShapes?: Record<string, { x: number; y: number; rx: number; ry: number }>
-  jump?: import('../jump').CharacterJump
+  jump?: CharacterSettings['jump']
   speed?: number
   idleChoices?: string[]
   stitch?: PathStyle
