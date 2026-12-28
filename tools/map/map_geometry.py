@@ -135,6 +135,14 @@ def valid_goal(goal, cols, rows):
             and ("collectedSound" not in goal or valid_sound(goal["collectedSound"])))
 
 
+def quarter_sides(style):
+    if not isinstance(style, dict):
+        return False
+    if not all(type(style.get(k)) is int and 0 <= style[k] <= limit for k, limit in (("left", 100), ("right", 100), ("drop", 64))):
+        return False
+    return "color" not in style or (isinstance(style["color"], str) and bool(re.fullmatch(r"#[0-9a-f]{6}", style["color"])))
+
+
 def valid_v2(s, layout, ids, in_map):
     # "hazard": walkable ground that sends the player back in play; the room editor's pass brush paints it.
     allowed = ("walk", "block", "platform", "hazard") if s["view"] == "side" else ("walk", "block", "hazard")
@@ -248,6 +256,8 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if "smoothOutside" in ground and (ground["smoothOutside"] is not True or "display" not in ground):
         return False
+    if "smoothCliff" in ground and ("display" not in ground or not quarter_sides(ground["smoothCliff"])):
+        return False
     size = list(canvas(s))
     if "floor" in ground:
         floor = ground["floor"]
@@ -257,16 +267,12 @@ def valid_v2(s, layout, ids, in_map):
         if type(depth) is not int or not 1 <= depth <= 64 or not isinstance(styles, dict) or not styles:
             return False
         for terrain, style in styles.items():
-            if terrain not in ids or not isinstance(style, dict):
-                return False
-            if not all(type(style.get(k)) is int and 0 <= style[k] <= limit for k, limit in (("left", 100), ("right", 100), ("drop", 64))):
-                return False
-            if "color" in style and not (isinstance(style["color"], str) and re.fullmatch(r"#[0-9a-f]{6}", style["color"])):
+            if terrain not in ids or not quarter_sides(style):
                 return False
         size[1] += depth
     return (isinstance(rendered, list) and len(rendered) == rows
             and all(isinstance(row, str) and len(row) == cols and all(c in marks for c in row) for row in rendered)
-            and {k: v for k, v in ground.items() if k not in ("motion", "floor", "display", "smoothOutside")} == {"file": "map-ground.png", "size": size})
+            and {k: v for k, v in ground.items() if k not in ("motion", "floor", "display", "smoothOutside", "smoothCliff")} == {"file": "map-ground.png", "size": size})
 
 
 def valid_fix(s, edits, layout):

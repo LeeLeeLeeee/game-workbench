@@ -2595,6 +2595,11 @@ def test_v2_accepts_the_smooth_floor_flag_only_in_quarter_view(wall_map):
     assert not valid_layout({**s, "view": "top-down"}, layout, ids)
     layout["ground"]["smoothOutside"] = True
     assert valid_layout(s, layout, ids)
+    layout["ground"]["smoothCliff"] = {"left": 86, "right": 66, "drop": 3, "color": "#e2bf85"}
+    assert valid_layout(s, layout, ids)
+    layout["ground"]["smoothCliff"]["left"] = 101
+    assert not valid_layout(s, layout, ids)
+    layout["ground"]["smoothCliff"]["left"] = 86
     assert not valid_layout(s, {**layout, "ground": {k: v for k, v in layout["ground"].items() if k != "display"}}, ids)
     layout["ground"]["display"] = "pixel"
     assert not valid_layout(s, layout, ids)
