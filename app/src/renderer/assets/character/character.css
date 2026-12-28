@@ -73,7 +73,9 @@
 .cs-legs b { color: #86efac; font-weight: 600; }
 .cs-legs[data-off] b { color: #ff9a8f; }
 .cs-fit { position: absolute; z-index: 5; left: calc(var(--x) + var(--goes) * var(--fit) - 2px); top: calc(var(--row) - 3px); width: 4px; height: 30px; background: #5fd48a; pointer-events: none; }
-.cs-fit-text { position: absolute; z-index: 6; left: clamp(70px, calc(var(--x) + var(--goes) * var(--fit)), calc(var(--w) - 70px)); top: calc(var(--row) - 22px); padding: 0 6px; border-radius: 5px; background: #000b; color: #86efac; font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+.cs-stage .cs-fit-text { position: absolute; z-index: 6; left: clamp(114px, calc(var(--x) + var(--goes) * var(--fit)), calc(var(--w) - 114px)); top: calc(var(--row) - 25px); padding: 0 8px; border: 1px solid #5fd48a; border-radius: 5px; background: #113322; color: #86efac; font-size: 12px; line-height: 20px; white-space: nowrap; cursor: pointer; transform: translateX(-50%); }
+.cs-stage .cs-fit-text:enabled:hover { background: #215737; }
+.cs-stage .cs-fit-text:disabled { border-color: transparent; background: #000b; cursor: default; }
 /* The hearts of a hero at the left end stay clear of the button. */
 .cs-stage[data-hero] .cs-hp { left: clamp(250px, var(--x), calc(var(--w) - 220px)); }
 .cs-stage .cs-run { position: absolute; z-index: 9; left: 16px; top: 122px; background: #101010e6; }

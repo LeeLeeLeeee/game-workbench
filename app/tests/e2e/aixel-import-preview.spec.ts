@@ -142,8 +142,9 @@ test('previews one standing frame before installation and keeps a base-only bund
 
 test('M53 plays a character bundle\'s motions before install, without moving the screen or installing', async () => {
   await page.getByRole('button', { name: /용암 주술사/ }).click()
-  await expect(page.locator('.ai-scale')).toContainText('1.19배')
-  await expect(page.getByText(/용암 주술사 · 게임 배율 1\.19배/)).toBeVisible()
+  await expect(page.locator('.ai-import-role')).toHaveText('용암 주술사 · 주인공')
+  await expect(page.locator('.ai-scale')).toContainText('1배 · 키 48px')
+  await expect(page.getByText(/용암 주술사 · 게임 배율 1배/)).toBeVisible()
   const player = page.getByRole('region', { name: '동작 재생' })
   await expect(player.getByRole('group', { name: '게임 쪽과 aixel 묶음 비교' })).toHaveCount(0)
   await expect(player.getByRole('button', { name: '대기 8컷' })).toHaveAttribute('aria-pressed', 'true')
