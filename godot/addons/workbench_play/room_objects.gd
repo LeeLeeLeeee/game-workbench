@@ -475,12 +475,9 @@ func _cuts(sprite: Sprite2D, animation: Dictionary, folder: String, size: Vector
 	player.sprite = sprite
 	player.durations = durations
 	player.loop = animation.loop
+	var smooth := sprite.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for cut in int(count):
-		var texture := AtlasTexture.new()
-		texture.atlas = sheet
-		texture.region = Rect2(Vector2(cut * size.x, 0), size)
-		texture.filter_clip = true
-		player.cuts.append(texture)
+		player.cuts.append(_room._sprite_cut(sheet, Rect2(Vector2(cut * size.x, 0), size), smooth))
 	return player
 
 static func _picture(path: String) -> Texture2D:

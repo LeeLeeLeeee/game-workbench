@@ -15,7 +15,8 @@ var text := Control.new()
 var _border := ColorRect.new()
 var _picture := SubViewportContainer.new()
 var _old_minimum: Vector2i
-var _scale := 1
+var _scale := 1.0
+var _smooth: bool = ProjectSettings.get_setting("workbench_pixel_screen/smooth", false)
 
 ## The size the person chose on the game map (own_size). Without that mark a size that holds BASE twice or more is the
 ## window's (Godot's own 1152×648 when none is written), as before D1.
@@ -33,7 +34,7 @@ func _ready() -> void:
 	_border.color = Color.BLACK
 	_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_border)
-	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _smooth else CanvasItem.TEXTURE_FILTER_NEAREST
 	_picture.size = Vector2(base)
 	world.size = base
 	world.world_2d = World2D.new()
@@ -46,9 +47,24 @@ func _ready() -> void:
 	text.clip_contents = true
 	layer.add_child(text)
 	_old_minimum = get_window().min_size
-	get_window().min_size = _old_minimum.max(base)
+	if _smooth:
+		_fit_desktop(get_window())
+	else:
+		get_window().min_size = _old_minimum.max(base)
 	get_window().size_changed.connect(_fit)
 	_fit()
+
+# A new full-HD game can start with a window bigger than the monitor.
+func _fit_desktop(window: Window) -> void:
+	if window.mode != Window.MODE_WINDOWED or DisplayServer.get_name() == "headless":
+		return
+	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+	var frame := window.get_size_with_decorations() - window.size
+	var limit := area.size - frame
+	if window.size.x <= limit.x and window.size.y <= limit.y:
+		return
+	window.size = window.size.min(limit)
+	window.position = area.position + (area.size - window.size + frame) / 2
 
 func _exit_tree() -> void:
 	get_window().min_size = _old_minimum
@@ -56,8 +72,9 @@ func _exit_tree() -> void:
 func _fit() -> void:
 	var available := get_window().get_visible_rect().size
 	_border.size = available
-	_scale = maxi(1, floori(minf(available.x / base.x, available.y / base.y)))
-	var dimensions := Vector2(base * _scale)
+	var fit := minf(available.x / base.x, available.y / base.y)
+	_scale = fit if _smooth else maxf(1.0, floorf(fit))
+	var dimensions := Vector2(base) * _scale
 	_picture.scale = Vector2.ONE * _scale
 	_picture.position = ((available - dimensions) / 2.0).floor()
 	text.position = _picture.position
@@ -70,8 +87,8 @@ func style(label: Label) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if UiLook.style(label, "text", _scale):
 		return
-	label.add_theme_font_size_override("font_size", 11 * _scale)
-	label.add_theme_constant_override("outline_size", 2 * _scale)
+	label.add_theme_font_size_override("font_size", maxi(1, roundi(11 * _scale)))
+	label.add_theme_constant_override("outline_size", maxi(1, roundi(2 * _scale)))
 	label.add_theme_color_override("font_outline_color", Color("#14171e"))
 
 ## Without this node: how many times their usual size hearts and text are, one for every BASE the game's own screen

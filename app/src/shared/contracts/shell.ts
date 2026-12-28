@@ -156,6 +156,7 @@ export interface SettingsView extends GameGenreSettings {
   godotPath: string | null
   godotPathExists: boolean
   addonVersion: string | null
+  smoothScreen?: boolean
   pixelScreen?: 'enabled' | 'custom' | 'available'
   /** What the game shows at once, when project.godot says so; `screen` is only what its genre starts with. */
   ownScreen?: [number, number]

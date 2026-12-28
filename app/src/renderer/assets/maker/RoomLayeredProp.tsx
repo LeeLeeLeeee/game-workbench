@@ -54,11 +54,11 @@ function layerCut(layer: RoomPropLayer, left: number, top: number): RoomImage {
 }
 
 export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,
-  opacity, lights, brightness, lighting }: {
+  opacity, lights, brightness, lighting, display }: {
   /** The prop to find under the pointer by these pixels; an item is found by its icon. */
   index?: number; layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
   clock: EffectClock; playing: boolean; x: number; y: number; at: Point; zoom: number
-  opacity: number; lights: readonly RoomLight[]; brightness: number; lighting: number
+  opacity: number; lights: readonly RoomLight[]; brightness: number; lighting: number; display?: 'smooth'
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const scaleX = fallback.width / sourceWidth, scaleY = fallback.height / sourceHeight
@@ -82,7 +82,7 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
     context.imageSmoothingEnabled = false
     const frames = geometry.map(() => -1)
     const cuts = geometry.map((layer) =>
-      layer.blend === 'normal' && lighting > 0 && (brightness !== 100 || lights.length > 0)
+      display || layer.blend === 'normal' && lighting > 0 && (brightness !== 100 || lights.length > 0)
         ? document.createElement('canvas') : null)
     // A placed one-shot stays selectable as a still after its preview ends.
     const start = geometry.some(layer => layer.once && layer.effect) ? clock.time() : 0
@@ -104,8 +104,8 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
           if (frame !== frames[i]) {
             cut.width = layer.width
             cut.height = layer.height
-            const image = scaleRoomSprite(layerCut(layer, sx, sy), cut.width, cut.height)
-            const lit = lightRoomImage(image, x + layer.x, y + layer.y, lights, brightness)
+            const image = scaleRoomSprite(layerCut(layer, sx, sy), cut.width, cut.height, display)
+            const lit = layer.blend === 'normal' && lighting > 0 ? lightRoomImage(image, x + layer.x, y + layer.y, lights, brightness) : image
             cut.getContext('2d')?.putImageData(imageData(mixRoomLight(image, lit, lighting)), 0, 0)
           }
           context.drawImage(cut, dx, dy)
@@ -117,8 +117,8 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
     }
     draw()
     if (geometry.some(({ ends }) => ends.length > 1)) return clock.subscribe(draw)
-  }, [geometry, fallback, playing, opacity, clock, x, y, lights, brightness, lighting, left, top, width, height])
+  }, [geometry, fallback, playing, opacity, clock, x, y, lights, brightness, lighting, left, top, width, height, display])
 
   return <canvas ref={canvas} aria-hidden="true" width={width} height={height} className="room-bitmap room-layered-prop" data-room-prop={index}
-    style={{ opacity, width: width * zoom, height: height * zoom, left: (at[0] + left) * zoom, top: (at[1] + top) * zoom }} />
+    style={{ opacity, imageRendering: display ? 'auto' : undefined, width: width * zoom, height: height * zoom, left: (at[0] + left) * zoom, top: (at[1] + top) * zoom }} />
 }

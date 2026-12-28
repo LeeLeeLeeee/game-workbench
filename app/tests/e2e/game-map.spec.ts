@@ -324,7 +324,12 @@ test('sets the campfire, the start and the screen on the map, and does it all wi
   expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain('[workbench_pixel_screen]\nenabled=true\nown_size=true')
   await expect.poll(screenHeight).toBe(540)
   await shot('09-screen-960')
-  for (const name of ['화면 640×400', '화면 640×360']) {
+  for (const name of ['화면 1280×720', '화면 1920×1080']) {
+    await page.keyboard.press('ArrowRight')
+    await expect(stage().getByRole('button', { name })).toBeVisible()
+  }
+  await expect.poll(screenHeight).toBe(1080)
+  for (const name of ['화면 1280×720', '화면 960×540', '화면 640×400', '화면 640×360']) {
     await page.keyboard.press('ArrowLeft')
     await expect(stage().getByRole('button', { name })).toBeVisible()
   }

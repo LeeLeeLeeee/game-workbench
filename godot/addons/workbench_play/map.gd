@@ -116,6 +116,7 @@ var _collision_layer := 1
 var _ledges: Array[Rect2] = []
 ## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
+var _smooth_props: Dictionary = {}
 var _depth_grid := {}
 var _foot_depths := {}
 var _sort_items := {}
@@ -262,6 +263,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version >= 2 else []
 	_placed_props.clear()
+	_smooth_props.clear()
 	_depth_grid.clear()
 	_foot_depths.clear()
 	for actor in _sort_items.keys():
@@ -628,13 +630,14 @@ func show_prop_state(index: int, state: String) -> void:
 	var prop: Dictionary = _map_data.props[index]
 	var sprite: Sprite2D = _placed_props[index].sprite
 	var folder := _asset_root.path_join(str(prop.name))
-	if _read(folder.path_join("prop.json")).get("states", {}).has(state):
-		var picture := _texture(folder.path_join("states/%s.png" % state))
+	var meta := _read(folder.path_join("prop.json"))
+	if meta.get("states", {}).has(state):
+		var picture := _prop_texture(folder.path_join("states/%s.png" % state), meta.get("display") == "smooth")
 		if picture != null:
 			sprite.texture = picture
 			var shade := sprite.get_node_or_null("FootShadow") as Sprite2D
 			if shade != null:
-				var pictures := _foot_shadow(_read(folder.path_join("prop.json")), sprite)
+				var pictures := _foot_shadow(meta, sprite)
 				shade.visible = not pictures.is_empty()
 				if shade.visible:
 					_put_foot_shadow(sprite, shade, pictures, _placed_props[index].spot)
@@ -1932,7 +1935,7 @@ func surface_shadow(foot: Vector2, radius: Vector2) -> Texture2D:
 				mask.set_pixel(x + rx, y, Color(0, 0, 0, 0.4))
 	return ImageTexture.create_from_image(mask)
 
-func _put_foot_shadow(sprite: Sprite2D, shade: Sprite2D, pictures: Array[AtlasTexture], spot: Vector2) -> void:
+func _put_foot_shadow(sprite: Sprite2D, shade: Sprite2D, pictures: Array[Texture2D], spot: Vector2) -> void:
 	sprite.texture = pictures[0]
 	shade.texture = pictures[1]
 	if view != "side":
@@ -1943,7 +1946,7 @@ func _put_foot_shadow(sprite: Sprite2D, shade: Sprite2D, pictures: Array[AtlasTe
 	shade.offset.x = -shade.texture.get_width() * 0.5
 
 # One texture per prop kind in this room. The editor uses the same bottom quarter and integer rows.
-func _foot_shadow(meta: Dictionary, sprite: Sprite2D) -> Array[AtlasTexture]:
+func _foot_shadow(meta: Dictionary, sprite: Sprite2D) -> Array[Texture2D]:
 	if meta.is_empty() or meta.has("exitFrame") or meta.get("shadow", false) or meta.get("bakedShadow", false) or meta.get("fly", false):
 		return []
 	var image := sprite.texture.get_image()
@@ -1960,16 +1963,22 @@ func _foot_shadow(meta: Dictionary, sprite: Sprite2D) -> Array[AtlasTexture]:
 	var feet := ceili(body.size.y / 4.0)
 	var bottom := body.end.y
 	var width := image.get_region(Rect2i(0, bottom - feet, image.get_width(), feet)).get_used_rect().size.x
-	for x in range(body.position.x, body.end.x):
-		var alpha := image.get_pixel(x, bottom - 1).a
-		if alpha > 0 and alpha < 1:
-			return []
+	var smooth: bool = meta.get("display") == "smooth"
+	if not smooth:
+		for x in range(body.position.x, body.end.x):
+			var alpha := image.get_pixel(x, bottom - 1).a
+			if alpha > 0 and alpha < 1:
+				return []
 	var rx := maxi(2, roundi(width * 0.6))
 	var ry := maxi(1, roundi(rx * 0.25))
 	var shade := Image.create(rx * 2, ry * 2, false, Image.FORMAT_RGBA8)
 	for row in ry * 2:
 		var half := roundi(rx * sqrt(1.0 - pow((row + 0.5) / ry - 1.0, 2.0)))
 		shade.fill_rect(Rect2i(rx - half, row, half * 2, 1), Color(0, 0, 0, 0.4))
+	# Mipmaps of adjacent atlas regions would bleed into one another.
+	if smooth:
+		shade.generate_mipmaps()
+		return [sprite.texture, ImageTexture.create_from_image(shade)]
 	# Keep the two sprites in one draw batch. Separate regions, no shadow in the prop pixels.
 	image.convert(Image.FORMAT_RGBA8)
 	var atlas := Image.create(maxi(image.get_width(), shade.get_width()), image.get_height() + shade.get_height(), false, Image.FORMAT_RGBA8)
@@ -1984,6 +1993,13 @@ func _foot_shadow(meta: Dictionary, sprite: Sprite2D) -> Array[AtlasTexture]:
 	shadow.region = Rect2(Vector2(0, image.get_height()), shade.get_size())
 	return [original, shadow]
 
+func _prop_texture(path: String, smooth: bool) -> Texture2D:
+	if not smooth:
+		return _texture(path)
+	if not _smooth_props.has(path):
+		_smooth_props[path] = _display_texture(_texture(path), true)
+	return _smooth_props[path]
+
 func _set_prop(sprite: Sprite2D, asset: String, picture_offset := Vector2.ZERO) -> Dictionary:
 	var old_raise := sprite.get_node_or_null("Raise")
 	if old_raise != null:
@@ -1996,19 +2012,21 @@ func _set_prop(sprite: Sprite2D, asset: String, picture_offset := Vector2.ZERO) 
 		return {}
 	var folder := _asset_root.path_join(asset)
 	var meta := _read(folder.path_join("prop.json"))
-	sprite.texture = _texture(folder.path_join(asset + ".png"))
+	var smooth: bool = meta.get("display") == "smooth"
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if smooth else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	sprite.texture = _prop_texture(folder.path_join(asset + ".png"), smooth)
 	if sprite.texture == null or meta.is_empty():
 		push_warning("Missing map prop: " + asset)
 		return {}
 	sprite.offset = picture_offset - _point(meta.get("anchor", [0, 0]))
 	if meta.get("layers") == PROP_LAYER_API and not meta.has("exitFrame"):
-		var raise := _prop_layers(sprite, folder)
+		var raise := _prop_layers(sprite, folder, smooth)
 		if raise != null:
 			sprite.add_child(raise)
 			sprite.self_modulate.a = 0.0
 	return meta
 
-func _prop_layers(sprite: Sprite2D, folder: String) -> Node2D:
+func _prop_layers(sprite: Sprite2D, folder: String, smooth: bool) -> Node2D:
 	var layers := _prop_layer_rows(folder, sprite.texture.get_size())
 	if layers.is_empty():
 		return null
@@ -2021,7 +2039,7 @@ func _prop_layers(sprite: Sprite2D, folder: String) -> Node2D:
 		var position_in_prop := sprite.offset + Vector2(row.x, row.y)
 		var rect := Rect2(position_in_prop, cell)
 		bounds = rect if raise.get_child_count() == 0 else bounds.merge(rect)
-		var layer := _prop_layer_sprite(row, item.sheet, cell)
+		var layer := _prop_layer_sprite(row, item.sheet, cell, smooth)
 		layer.position = position_in_prop
 		if row.blend == "add":
 			var material := CanvasItemMaterial.new()
@@ -2077,11 +2095,20 @@ func _prop_layer_rows(folder: String, size: Vector2) -> Array[Dictionary]:
 func _layer_int(value: Variant, low: int, high: int) -> bool:
 	return (value is int or value is float) and value >= low and value <= high and value == floorf(float(value))
 
-func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2) -> Node2D:
+func _sprite_cut(sheet: Texture2D, region: Rect2, smooth: bool) -> Texture2D:
+	if smooth:
+		return _display_texture(_cut_texture(sheet, Rect2i(region)), true)
+	var texture := AtlasTexture.new()
+	texture.atlas = sheet
+	texture.region = region
+	texture.filter_clip = true
+	return texture
+
+func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2, smooth: bool) -> Node2D:
 	if row.frameCount == 1:
 		var still := Sprite2D.new()
 		still.centered = false
-		still.texture = sheet
+		still.texture = _display_texture(sheet, smooth)
 		return still
 	var animated := AnimatedSprite2D.new()
 	animated.centered = false
@@ -2089,10 +2116,8 @@ func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2) -> Nod
 	frames.set_animation_speed(&"default", 1.0)
 	var columns := int(row.columns)
 	for frame in int(row.frameCount):
-		var texture := AtlasTexture.new()
-		texture.atlas = sheet
-		texture.region = Rect2(Vector2(frame % columns, floori(float(frame) / columns)) * cell, cell)
-		texture.filter_clip = true
+		var region := Rect2(Vector2(frame % columns, floori(float(frame) / columns)) * cell, cell)
+		var texture := _sprite_cut(sheet, region, smooth)
 		frames.add_frame(&"default", texture, float(row.durations[frame]) / 1000.0)
 	animated.sprite_frames = frames
 	animated.play()

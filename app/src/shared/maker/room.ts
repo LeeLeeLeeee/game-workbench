@@ -1,4 +1,5 @@
 import type { CharacterPart, PathStyle } from '../characterSettings'
+import { scaleRoomSprite } from './roomLight'
 import { boxWallVariant } from './boxWalls'
 import { quarterBoxAtlas } from './quarterBoxWalls'
 import type { RoomPropLayer } from './propLayers'
@@ -30,7 +31,7 @@ export type RoomPlacement = EditableMap & {
 }
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set, chosen by the wall an exit stands in. */
-export interface RoomPropImage { skipShadow?: boolean; image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
+export interface RoomPropImage { display?: 'smooth'; skipShadow?: boolean; image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
   /** Its own cuts, played once when the room's goal is met (prop.json `animation`). Otherwise it stands still. */
   goalMotion?: RoomPropLayer
   /** The looks it can change to in play whose pictures are there. */
@@ -400,7 +401,7 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
   return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
-const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers' | 'goalMotion' | 'stateImages'>, at: Point, anchor: Point, scale: number,
+const sprite = (prop: Pick<RoomPropImage, 'image' | 'display' | 'collision' | 'layers' | 'goalMotion' | 'stateImages'>, at: Point, anchor: Point, scale: number,
   order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall' | 'height', index: number, rise = 0) => ({
   x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - rise - anchor[1] * scale),
   sortY: heightSortY(at[1], rise), at, screenAt: [at[0], at[1] - rise] as Point, order, layer, prop, scale, kind, index,
@@ -768,14 +769,7 @@ export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSp
   const image = roomImage(width, height)
   compositeRoomImage(image, ground, -left, -top)
   for (const { prop, x, y, width, height } of sprites) {
-    const source = prop.image
-    const sprite = source.width === width && source.height === height ? source : roomImage(width, height)
-    if (sprite !== source) {
-      for (let dy = 0; dy < height; dy++) for (let dx = 0; dx < width; dx++) {
-        const i = (Math.floor((dy + 0.5) * source.height / height) * source.width + Math.floor((dx + 0.5) * source.width / width)) * 4
-        sprite.data.set(source.data.subarray(i, i + 4), (dy * width + dx) * 4)
-      }
-    }
+    const sprite = scaleRoomSprite(prop.image, width, height, prop.display)
     compositeRoomImage(image, sprite, x - left, y - top)
   }
   return { image, geometry: { size: [width, height] as Point, origin: [Math.abs(left), Math.abs(top)] as Point } }

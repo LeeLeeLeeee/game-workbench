@@ -280,7 +280,7 @@ describe('where rooms stand', () => {
   })
 
   it('stops the screen frame at the usual sizes and the own one', () => {
-    expect(screenStops([480, 270])).toEqual([[384, 216], [480, 270], [640, 360], [640, 400], [960, 540]])
+    expect(screenStops([480, 270])).toEqual([[384, 216], [480, 270], [640, 360], [640, 400], [960, 540], [1280, 720], [1920, 1080]])
     expect(screenStops([512, 288])).toContainEqual([512, 288])
   })
 })

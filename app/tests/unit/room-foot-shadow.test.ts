@@ -1,8 +1,17 @@
 import { expect, it } from 'vitest'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
+import { scaleRoomSprite } from '../../src/shared/maker/roomLight'
 import { roomFootShadow } from '../../src/shared/maker/roomFootShadow'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomSprites, type RoomSnapshot } from '../../src/shared/maker/room'
+
+it('smooths both scales without mixing transparent RGB into the edge or changing pixel art', () => {
+  const edge = roomImage(2, 1)
+  edge.data.set([255, 0, 0, 255, 0, 255, 0, 0])
+  expect([...scaleRoomSprite(edge, 1, 1, 'smooth').data]).toEqual([255, 0, 0, 128])
+  expect([...scaleRoomSprite(edge, 4, 1, 'smooth').data]).toEqual([255, 0, 0, 255, 255, 0, 0, 191, 255, 0, 0, 64, 0, 0, 0, 0])
+  expect([...scaleRoomSprite(edge, 1, 1).data]).toEqual([0, 255, 0, 0])
+})
 
 function sample(view: 'top-down' | 'side' | 'quarter', w = 12, h = 20) {
   const map = blankRoom({ size: [20, 12], tileSize: 16, view }, {}, null)
@@ -50,6 +59,8 @@ it('skips mats, a translucent base, a baked shadow and a suspended prop', () => 
   const soft = sample('top-down')
   soft.room.props.jar.image.data[12 * 20 * 4 - 1] = 100
   expect(soft.shade('prop')).toBeNull()
+  soft.room.props.jar.display = 'smooth'
+  expect(soft.shade('prop')?.width).toBe(14)
   const { room, map, shade } = sample('side')
   room.props.jar.skipShadow = true
   expect(shade('prop')).toBeNull()

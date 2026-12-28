@@ -2310,7 +2310,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? faintLedges(map, stageGround, stagePictures, pictureSources, ledgeCamera, stageLights, brightness, lighting, ledgeViewport)
     : [], [checkLedges, map, stageGround, stagePictures, pictureSources, ledgeCamera, stageLights, brightness, lighting, ledgeViewport])
   const backLayer = stagePictures.findLast(picture => picture.layer === 'back' && pictureSources[picture.id])
-  const stageImages = useMemo(() => frame.sprites.map(({ prop, width, height }) => scaleRoomSprite(prop.image, width, height)), [frame.sprites])
+  const stageImages = useMemo(() => frame.sprites.map(({ prop, width, height }) => scaleRoomSprite(prop.image, width, height, prop.display)), [frame.sprites])
   const litImages = useMemo(() => frame.sprites.map(({ x, y }, index) => lightRoomImage(stageImages[index], x, y, stageLights, brightness)),
     [frame.sprites, stageImages, stageLights, brightness])
   const spriteImages = useMemo(() => stageImages.map((image, index) => mixRoomLight(image, litImages[index], lighting)),
@@ -2509,18 +2509,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (goalShow.showing && arrival?.hide && center && kind === 'actor' && map.actors[index]?.tag === 'player') return null
         const animate = goalShow.showing && kind === 'prop' && index === goalProp
         const changed = animate && arrival?.state ? prop.stateImages?.[arrival.state] : undefined
-        const picture = changed ? <RoomBitmap key={key} image={map.props[index].facing === 'left' ? mirroredRoomImage(changed) : changed}
+        const picture = changed ? <RoomBitmap display={prop.display} key={key} image={map.props[index].facing === 'left' ? mirroredRoomImage(changed) : changed}
           zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
-        : animate && !arrival?.state && prop.goalMotion ? <RoomLayeredProp key={`${key}:goal`} layers={[prop.goalMotion]}
+        : animate && !arrival?.state && prop.goalMotion ? <RoomLayeredProp display={prop.display} key={`${key}:goal`} layers={[prop.goalMotion]}
           fallback={spriteImages[i]} sourceWidth={prop.image.width} sourceHeight={prop.image.height} clock={goalShow.clock} playing x={x} y={y} at={at} zoom={zoom}
           opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
         : (kind === 'prop' || kind === 'item' || kind === 'effect' || marker) && prop.layers
-          ? <RoomLayeredProp key={key} index={kind === 'prop' ? index : undefined} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
+          ? <RoomLayeredProp display={prop.display} key={key} index={kind === 'prop' ? index : undefined} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
               sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
-          : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} joined={kind === 'height'} />
+          : <RoomBitmap display={prop.display} key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} joined={kind === 'height'} />
         return shadow ? <Fragment key={key}>
-          <RoomBitmap image={shadow.image} at={shift(shadow.x, shadow.y)} size={[shadow.width, shadow.height]} zoom={zoom} opacity={opacity} />
+          <RoomBitmap display={prop.display} image={shadow.image} at={shift(shadow.x, shadow.y)} size={[shadow.width, shadow.height]} zoom={zoom} opacity={opacity} />
           {picture}
         </Fragment> : picture
       })}
@@ -4204,8 +4204,8 @@ function TileLinkFields({ name, link, defaults, lowerEmpty, room, disabled, onLi
   </>
 }
 
-function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.height], joined }: {
-  image: RoomImage; at: Point; zoom: number; opacity?: number; size?: Point; joined?: boolean
+function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.height], joined, display }: {
+  image: RoomImage; at: Point; zoom: number; opacity?: number; size?: Point; joined?: boolean; display?: 'smooth'
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
@@ -4219,7 +4219,7 @@ function RoomBitmap({ image, at, zoom, opacity = 1, size = [image.width, image.h
         transform: `translate(${bias}px, ${bias}px) scale(${zoom}) translate(${at[0]}px, ${at[1]}px)` }
     : { width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }
   return <canvas ref={canvas} aria-hidden="true" width={image.width} height={image.height} className="room-bitmap"
-    style={{ ...style, opacity }} />
+    style={{ ...style, opacity, imageRendering: display ? 'auto' : undefined }} />
 }
 
 /** The fire room_links.gd Campfire draws, at its feet. It burns here, so that it is seen before anyone has passed it. */
