@@ -16,6 +16,7 @@ import { useRoomsPlay } from '../maker/useRoomsPlay'
 import { useAssetOverview } from './AssetsHome'
 import { roomsOf } from './RoomList'
 import { ScreenLook, setName, UiPiece, useGameFonts, useUiChoices } from './screenLook'
+import { menuPlace, ScreenMenu } from './ScreenMenu'
 import { ScreenLookTray } from './ScreenLookTray'
 import { Bubble, bubblePlace, EndScreen, endPlace, hudUnits, talkPlace, TalkScreen, type Box } from './screenViews'
 import './GameScreenEditor.css'
@@ -28,11 +29,11 @@ const MAX_ROOM_SIZE: Point = [24, 16]
 type Positional = Exclude<ScreenPiece, 'damageNumbers'>
 type Drag = { key: ScreenPiece; mode: 'place' | 'move' | 'width' | 'height'; start: Point; origin: Point; changed: boolean }
 type IconOption = { path: string; title: string }
-type View = 'play' | 'talk' | 'end'
+type View = 'play' | 'pause' | 'talk' | 'end'
 type Zone = { slot: UiSlot; box: Box }
 type PartDrag = { part: UiPart; start: Point; zones?: Zone[]; slot?: UiSlot }
 const ROLE_LABELS: Record<TextRole, string> = { text: '작은 글자', damage: '피해 숫자', talk: '대사 글자', end: '끝 글자' }
-const viewOf = (slot: UiSlot): View => slot === 'talk' || slot === 'bubble' ? 'talk' : slot === 'pointer' || slot === 'end' || slot === 'again' ? 'end' : 'play'
+const viewOf = (slot: UiSlot): View => slot === 'talk' || slot === 'bubble' ? 'talk' : slot === 'pointer' ? 'pause' : slot === 'end' || slot === 'again' ? 'end' : 'play'
 const isIconPiece = (key: ScreenPiece): key is 'health' | 'coin' | 'key' | 'ammo' => key === 'health' || key === 'coin' || key === 'key' || key === 'ammo'
 // Where the game shows it until it is placed: DEFAULT_AMMO in screen_hud.gd.
 const DEFAULT_AMMO = { at: { right: 8, bottom: 8 } }
@@ -193,6 +194,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const saveTask = useRef<Promise<boolean> | null>(null)
   const pressedStep = useRef<'past' | 'future' | null>(null)
   const [history, setHistory] = useState<{ past: GameScreen[]; future: GameScreen[] }>({ past: [], future: [] })
+  const [menuSettings, setMenuSettings] = useState(false)
   const [view, setView] = useState<View>('play')
   /** The text of the talk box or the end screen that was pressed. */
   const [textRole, setTextRole] = useState<'talk' | 'end' | null>(null)
@@ -391,6 +393,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     if (!layout || !uiSet) return
     dress(set => uiSlots.filter(slot => UI_SLOTS[slot][0] === part).reduce((made, slot) =>
       slot === 'health' ? putPart(made, slot, { set, part }, screen) : withUi(made, slot, { set, part }), layout), uiSet)
+    if (view === 'pause' && uiSlots.some(slot => viewOf(slot) === 'end' && UI_SLOTS[slot][0] === part)) return
+    if (part === 'pointer') return show('pause')
     show(part === 'bar' || (part === 'window' && layout.minimap) ? 'play' : part === 'dialog' || part === 'bubble' ? 'talk' : 'end')
   }
 
@@ -411,10 +415,15 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   function zonesOf(part: UiPart, view: View): Zone[] {
     if (!layout || !uiSet) return []
+    if (view === 'pause' && part !== 'pointer') {
+      const boxes = menuPlace(screen, menuSettings)
+      return uiSlots.filter(slot => viewOf(slot) === 'end' && slotTakes(slot, part))
+        .map(slot => ({ slot, box: slot === 'end' ? boxes.end : boxes.again }))
+    }
     return uiSlots.filter(slot => viewOf(slot) === view && slotTakes(slot, part)).map(slot => {
       const after = new ScreenLook(putPart(look.layout, slot, { set: setName(uiSet), part }, screen), choices)
       if (slot === 'bubble') return { slot, box: bubblePlace(after, screen, pixel, '안녕하세요!').box }
-      if (slot === 'pointer') return { slot, box: endPlace(after, layout.end?.text ?? DEFAULT_END_TEXT, screen, pixel).again }
+      if (slot === 'pointer') return { slot, box: menuPlace(screen, menuSettings).pointer }
       if (slot === 'talk') return { slot, box: talkPlace(after, screen, pixel).box }
       if (slot === 'end' || slot === 'again') return { slot, box: endPlace(after, layout.end?.text ?? DEFAULT_END_TEXT, screen, pixel)[slot === 'end' ? 'box' : 'again'] }
       const [width, height] = pieceSize(after, slot, screen, maxHp)
@@ -645,7 +654,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     <Button key={slot} variant="segment" disabled={saving} onClick={() => save(withUi(layout, slot, undefined))}>{label}</Button>
   const pieceRole: TextRole | null = selected === 'damageNumbers' ? 'damage' : selected === 'minimap' || (selected === 'health' && layout?.health?.style === 'bar') ? null : selected && 'text'
   const viewTools = view === 'play' ? null : [textRole && sizeButtons(textRole),
-    ...(view === 'talk' ? [plainButton('talk', '상자 빼기'), plainButton('bubble', '말풍선 빼기')] : [plainButton('end', '창 빼기'), plainButton('again', '단추 빼기'), plainButton('pointer', '표시 빼기')])].filter(Boolean)
+    ...(view === 'talk' ? [plainButton('talk', '상자 빼기'), plainButton('bubble', '말풍선 빼기')] : [plainButton('end', '창 빼기'), plainButton('again', '단추 빼기'), view === 'pause' && plainButton('pointer', '표시 빼기')])].filter(Boolean)
   const hasViewTools = !!viewTools?.length
 
   return <section className="gs-editor" aria-label="게임 화면">
@@ -653,8 +662,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       meta={map ? `${screen[0]}×${screen[1]}` : undefined}
       actions={<>
         <div className="gs-views" role="group" aria-label="화면 고르기">
-          {(['play', 'talk', 'end'] as const).map(key => <Button key={key} variant="segment" aria-pressed={view === key}
-            disabled={!layout} onClick={() => show(key)}>{{ play: '플레이', talk: '대사', end: '끝 화면' }[key]}</Button>)}
+          {(['play', 'pause', 'talk', 'end'] as const).map(key => <Button key={key} variant="segment" aria-pressed={view === key}
+            disabled={!layout} onClick={() => show(key)}>{{ play: '플레이', pause: '일시정지 메뉴', talk: '대사', end: '끝 화면' }[key]}</Button>)}
         </div>
         {map && <div className="gs-room-picker">
           <Button variant="segment" aria-expanded={roomPicker} onClick={() => setRoomPicker(!roomPicker)}>{room?.title ?? '방 고르기'}</Button>
@@ -663,14 +672,23 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         </div>}
       </>} primary={play.button} />
     {play.dialog}
-    {(layout?.ui?.pointer || layout?.ui?.bubble) && <PlayAddonUpdate gameId={gameId} feature="bubbles" />}
-    {layout?.hidden && <PlayAddonUpdate gameId={gameId} feature="hiddenCounters" />}
+    {(layout?.pause || layout?.hidden || layout?.ui?.pointer || layout?.ui?.bubble) && <PlayAddonUpdate gameId={gameId}
+      features={[...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : []),
+        ...(layout.ui?.pointer || layout.ui?.bubble ? ['bubbles' as const] : [])]} />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
       「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
     </p>}
     {notice && <p className="gs-notice" role="status">{notice}</p>}
     {problem && <p className="gs-problem" role="alert">{problem}</p>}
-    <div className="gs-stage" ref={stage}>
+    <div className={view === 'pause' ? 'gs-stage menu' : 'gs-stage'} ref={stage}>
+      {view === 'pause' && <div className="gs-menu-tabs" role="group" aria-label="메뉴 미리 보기">
+        {[false, true].map(page => <div key={String(page)}>
+          <div className="gs-menu-thumb" inert aria-hidden="true" style={{ backgroundImage: picture ? `url("${picture}")` : undefined }}>
+            <div style={{ width: 480, height: 270, transform: 'scale(.24)' }}><ScreenMenu look={look} screen={[480, 270]} settings={page} /></div>
+          </div>
+          <Button variant="segment" aria-pressed={menuSettings === page} onClick={() => setMenuSettings(page)}>{page ? '설정' : '일시정지'}</Button>
+        </div>)}
+      </div>}
       <div className="gs-frame" ref={frame} style={{ width: screen[0] * scale, height: screen[1] * scale }}
         onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) { setSelected(null); setIconPicker(false); setTextRole(null) } }}>
         <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
@@ -717,6 +735,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
                 }} />}
             </div>
           })}
+          {view === 'pause' && shown && <ScreenMenu key={String(menuSettings)} screen={screen} look={look} settings={menuSettings} onPage={setMenuSettings} />}
           {view === 'talk' && shown && look.used('bubble') && <Bubble look={look} place={bubblePlace(look, screen, pixel, '안녕하세요!')}>안녕하세요!</Bubble>}
           {view === 'talk' && shown && <TalkScreen look={look} screen={screen} pixel={pixel} selected={textRole === 'talk'} onText={() => setTextRole('talk')} />}
           {view === 'end' && shown && <EndScreen key={shown.end?.text ?? ''} look={look} text={shown.end?.text ?? DEFAULT_END_TEXT} screen={screen} pixel={pixel} disabled={saving}
@@ -726,7 +745,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       </div>
     </div>
     {dropping && uiSet && !dropping.slot && <span className="gs-ghost" style={{ left: dropping.at[0], top: dropping.at[1] }}>
-      <UiPiece used={{ set: uiSet, part: dropping.part }} art={choices.art} size={dropping.part === 'bar' ? [80, 14] : [60, 30]} zoom={Math.max(1, Math.round(scale))} share={0.7} /></span>}
+      <UiPiece used={{ set: uiSet, part: dropping.part }} art={choices.art} size={dropping.part === 'bar' ? [80, 14] : dropping.part === 'pointer' ? [12, 12] : [60, 30]} zoom={Math.max(1, Math.round(scale))} share={0.7} /></span>}
     <div className="gs-bottom">
       {view === 'play' && <div className="gs-tray" aria-label="화면에 놓을 조각">
         {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
@@ -747,7 +766,16 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         })}
       </div>}
       <div className="gs-foot">
-        {hasViewTools ? <div className="gs-tools">{viewTools}</div>
+        {view === 'pause' && layout ? <div className="gs-counters">
+          <label><input type="checkbox" checked={!!layout.pause} disabled={saving} onChange={() => {
+            const next = { ...layout }
+            if (next.pause) delete next.pause
+            else next.pause = true
+            save(next)
+          }} />Esc로 일시정지 메뉴 열기</label>
+          {viewTools}
+          <span>{menuSettings ? '미리 보기 · ←→ 조절 · Esc 뒤로' : '미리 보기 · ↑↓ 고르기 · Enter 결정'}</span>
+        </div> : hasViewTools ? <div className="gs-tools">{viewTools}</div>
           : view === 'talk' ? <p className="gs-hint">인물이 말할 때 나오는 상자입니다. 글은 방에서 인물마다 적습니다.</p>
           : view === 'end' ? <p className="gs-hint">게임이 끝나면 나오는 화면입니다. 글을 누르면 고칠 수 있고, 비우면 「{DEFAULT_END_TEXT}」로 돌아갑니다.</p> : selected && shown?.[selected] ? <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
           {selected === 'health' && layout?.health && Object.entries(STYLES).map(([style, label]) =>

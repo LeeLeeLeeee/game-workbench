@@ -9,6 +9,7 @@ const constant = (name: string) => Number(script.match(new RegExp(`const ${name}
 
 it('centres the words, keeping the tail at the speaker when the body moves or flips', () => {
   const wrap = vi.spyOn(look, 'wrapped').mockImplementation(s => [s])
+  const measure = vi.spyOn(look, 'width').mockImplementation((s, px) => s.length * px)
   for (const u of [1, 2]) {
     const left = bubblePlace(look, [480 * u, 270 * u], false, '하나\n둘\n셋', { x: 32 * u, top: 8 * u, bottom: 36 * u })
     expect(left.below).toBe(true)
@@ -17,12 +18,22 @@ it('centres the words, keeping the tail at the speaker when the body moves or fl
     expect(left.box.left + left.tail.left + left.tail.width / 2).toBe(32 * u)
     expect(left.box.height).toBe(2 * (left.row + left.padding))
     expect(left.lines).toHaveLength(3)
-    expect(wrap).toHaveBeenCalledWith('셋', 12 * u, left.box.width - 2 * (left.padding + 8 * u))
+    expect(wrap).toHaveBeenCalledWith('셋', 12 * u, 184 * u - 2 * (left.padding + 8 * u))
+    expect(left.box.width).toBe(64 * u)
+    const long = bubblePlace(look, [480 * u, 270 * u], false, '하나\n조금 더 길게\n셋')
+    expect(long.box.width).toBe(7 * 12 * u + 2 * (long.padding + 8 * u))
+    expect(long.box.height).toBe(left.box.height)
+    const last = bubblePlace(look, [480 * u, 270 * u], false, '하나\n조금 더 길게\n셋', undefined, 1)
+    expect(last.box.width).toBe(64 * u)
+    expect(last.box.top).toBe(long.box.top)
+    expect(last.box.left + last.tail.left).toBe(long.box.left + long.tail.left)
+    expect(bubblePlace(look, [480 * u, 270 * u], false, '별'.repeat(15)).box.width).toBe(184 * u)
     const right = bubblePlace(look, [480 * u, 270 * u], false, '끝', { x: 448 * u, top: 170 * u, bottom: 198 * u })
     expect(right.below).toBe(false)
     expect(right.box.left + right.box.width).toBe(476 * u)
     expect(right.box.left + right.tail.left + right.tail.width / 2).toBe(448 * u)
   }
+  measure.mockRestore()
   wrap.mockRestore()
 })
 

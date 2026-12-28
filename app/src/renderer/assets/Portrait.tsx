@@ -38,7 +38,7 @@ export function Expressions({ motions, info, selected, choose, compact, disabled
   </div>
 }
 
-function TalkPage({ lines, limit, next, bubble }: { bubble?: boolean; lines: string[]; limit: number; next: () => void }) {
+function TalkPage({ lines, limit, next, bubble }: { bubble?: (page: number, more: boolean, text: ReactNode) => ReactNode; lines: string[]; limit: number; next: () => void }) {
   const [page, turn] = useState(0)
   const count = Math.ceil(lines.length / limit)
   const shown = lines.slice(page * limit, (page + 1) * limit).join('\n')
@@ -57,9 +57,9 @@ function TalkPage({ lines, limit, next, bubble }: { bubble?: boolean; lines: str
       clearTimeout(timer)
     }
   }, [page, count, shown, next])
-  return <><span style={{ whiteSpace: 'pre' }}>{shown}</span>
-    {bubble && page + 1 < count && <i className="pt-more" />}
+  const text = <><span style={{ whiteSpace: 'pre' }}>{shown}</span>
     {count > 1 && <span className="pt-page">Z · {page + 1}/{count}</span>}</>
+  return bubble ? bubble(page, page + 1 < count, text) : text
 }
 
 export function TalkScreen({ gameId, reading, bubble, info, motion, legacyFace, width, height, large, left = true, above = false, background, children, replay = 0 }: {
@@ -106,12 +106,13 @@ export function TalkScreen({ gameId, reading, bubble, info, motion, legacyFace, 
     return () => clearTimeout(timer)
   }, [motion, replay])
   if (bubble) {
-    const place = bubblePlace(look, [width, height], !reading || pixel, bubble.words, bubble.speaker)
+    const place = (page?: number) => bubblePlace(look, [width, height], !reading || pixel, bubble.words, bubble.speaker, page)
+    const first = place(reading ? 0 : undefined)
     return <div ref={host} className="pt-host"><div className="pt-screen" style={{ width, height, transform: 'scale(' + zoom + ')' }}>
       {background}
-      <Bubble look={look} place={place} more={bubble.more || (!reading && place.lines.length > 2)}>
-        {reading ? <TalkPage key={reading.index} lines={place.lines} limit={2} next={reading.next} bubble={!bubble.more} /> : children}
-      </Bubble>
+      {reading ? <TalkPage key={reading.index} lines={first.lines} limit={2} next={reading.next}
+        bubble={(page, more, text) => <Bubble look={look} place={page ? place(page) : first} more={bubble.more || more}>{text}</Bubble>} />
+        : <Bubble look={look} place={first} more={bubble.more || first.lines.length > 2}>{children}</Bubble>}
     </div></div>
   }
   const side = large ? 0 : info?.face[2] ?? legacyFace?.size ?? (motion ? 56 : 0)

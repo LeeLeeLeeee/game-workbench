@@ -31,15 +31,19 @@ export function talkPlace(look: ScreenLook, screen: Point, pixel: boolean,
 export type Speaker = { x: number; top: number; bottom: number }
 
 /** Keep the tail on the speaker while the body slides clear of the sides. As room_talk.gd. */
-export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, words: string, speaker?: Speaker) {
+export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, words: string, speaker?: Speaker, page?: number) {
   const units = hudUnits(screen, pixel)
   const margin = 4 * units
-  const width = Math.min(screen[0] - 2 * margin, 184 * units)
+  const maxWidth = Math.min(screen[0] - 2 * margin, 184 * units)
   const edge = look.edge('bubble')
   const padding = Math.max(8, edge + 3) * units
   const px = look.px('talk', 12) * units
   const row = (look.font ? look.height(px) : Math.ceil(look.ascent(px)) + Math.ceil(look.descent(px))) + 4 * units
-  const lines = words.split('\n').flatMap(line => look.wrapped(line, px, width - 2 * padding - 16 * units))
+  const sides = 2 * (padding + 8 * units)
+  const lines = words.split('\n').flatMap(line => look.wrapped(line, px, maxWidth - sides))
+  const shown = page === undefined ? lines : lines.slice(page * 2, page * 2 + 2)
+  const longest = shown.reduce((w, line) => Math.max(w, look.width(line, px)), 0)
+  const width = Math.min(maxWidth, Math.max(64 * units, Math.ceil(longest / units) * units + sides))
   const height = Math.ceil((Math.min(2, lines.length) * row + padding * 2) / units) * units
   const [tw, th] = look.picture('bubble')?.size ?? [18, 12]
   const overlap = look.used('bubble')?.set.parts.bubble?.slice[3] ?? 4

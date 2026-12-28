@@ -4,6 +4,8 @@ import { DEFAULT_END_TEXT, readGameScreen, screenAnchor, screenPosition, withCou
 it('reads only supported pieces, game-relative PNGs, and a single anchor per axis', () => {
   const good = { version: 1, health: { at: { center: -8, top: 6 }, style: 'hearts', image: 'assets/heart.png' }, damageNumbers: true }
   expect(readGameScreen(good)).toEqual(good)
+  expect(readGameScreen({ ...good, pause: true })).toEqual({ ...good, pause: true })
+  for (const pause of [false, 1, 'true', {}]) expect(readGameScreen({ ...good, pause })).toBeNull()
   for (const health of [
     { ...good.health, style: ['hearts'] },
     { ...good.health, image: 'assets/../heart.png' },

@@ -115,6 +115,10 @@ func again() -> void:
 		SoundBox.of(viewport).silence()
 	PlayerLife.swap.call_deferred(_host, load(_host.scene_file_path), _entered.duplicate(true))
 
+## Whether the button is at this place of the window (screen_menu.gd).
+func covers(at: Vector2) -> bool:
+	return _button.get_global_rect().has_point(at)
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and KEY in [event.keycode, event.physical_keycode] and _has_key():
 		get_viewport().set_input_as_handled()

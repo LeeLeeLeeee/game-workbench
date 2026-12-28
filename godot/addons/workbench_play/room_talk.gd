@@ -157,7 +157,10 @@ func _read_keys() -> void:
 			_start()
 	elif _label.lines_skipped + _label.max_lines_visible < _label.get_line_count():
 		_label.lines_skipped += _label.max_lines_visible
-		_box.queue_redraw()
+		if _bubble:
+			_lay_out()
+		else:
+			_box.queue_redraw()
 	elif _index + 1 < _talk.lines.size():
 		_index += 1
 		_show_line()
@@ -206,6 +209,7 @@ static func _rect(sprite: Sprite2D) -> Rect2:
 
 func _show_line() -> void:
 	line = _talk.lines[_index]
+	_label.lines_skipped = 0
 	_label.text = line
 	_bubble = false
 	# Match the next unused sentence, just as talkRows does after edits in older versions.
@@ -292,6 +296,7 @@ func _lay_out() -> void:
 	_label.add_theme_constant_override("line_spacing", roundi(LINE_GAP * _units))
 	var row := _label.get_theme_font("font").get_height(font_size) + LINE_GAP * _units
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _bubble else HORIZONTAL_ALIGNMENT_LEFT
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if _bubble else VERTICAL_ALIGNMENT_TOP
 	_label.add_theme_color_override("font_color", _bubble_ink() if _bubble else _ink())
 	if _bubble:
 		if screen != null:
@@ -353,12 +358,21 @@ func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 	var edge := UiLook.edge("bubble") if UiLook.has("bubble") else 0
 	var padding := maxf(PADDING, edge + 3.0) * _units
 	# Reserve the arrow's width on both sides, so the words stay centred.
-	_label.position = Vector2(padding + 8.0 * _units, padding)
-	_label.lines_skipped = 0
+	var sides := 2.0 * (padding + 8.0 * _units)
 	_label.max_lines_visible = 2
-	_label.size = Vector2(width - 2.0 * _label.position.x, 0)
+	_label.size = Vector2(width - sides, 0)
 	if UiLook.font != null:
 		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
+	# Keep the wrap width fixed. Only the paper shrinks to the lines on this page.
+	var paragraph := TextParagraph.new()
+	paragraph.width = _label.size.x
+	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE | TextServer.BREAK_TRIM_EDGE_SPACES
+	paragraph.add_string(_label.text, _label.get_theme_font("font"), font_size)
+	var longest := 0.0
+	for i in range(_label.lines_skipped, mini(_label.lines_skipped + 2, paragraph.get_line_count())):
+		longest = maxf(longest, paragraph.get_line_size(i).x)
+	width = minf(width, maxf(64.0 * _units, ceilf(longest / _units) * _units + sides))
+	_label.position = Vector2((width - _label.size.x) / 2.0, padding)
 	_label.size.y = clampi(_label.get_line_count(), 1, 2) * row
 	_box.size = Vector2(width, ceilf((_label.size.y + padding * 2.0) / _units) * _units)
 	var tail := UiLook.picture("bubble")
@@ -398,7 +412,7 @@ func _draw_bubble() -> void:
 	if _below:
 		_box.draw_set_transform(Vector2.ZERO)
 	if _index + 1 < _talk.lines.size() or _label.lines_skipped + 2 < _label.get_line_count():
-		var tip := body.end - _label.position + Vector2(6, 0) * _units
+		var tip := body.end - Vector2(_label.position.y + 2.0 * _units, _label.position.y)
 		_box.draw_colored_polygon([tip + Vector2(-3, -4) * _units, tip + Vector2(3, -4) * _units, tip], _bubble_ink())
 
 func _draw_box() -> void:

@@ -239,6 +239,19 @@ test('대사마다 말풍선과 대화 상자를 고르고 초상을 바꿔도 �
   await expect.poll(() => saved().actors[0].talk?.lineMotions?.[1]).toEqual({ line: '저 별까지 실을 이어 볼까?', motion: null, bubble: true })
   await picked().getByRole('button', { name: '앞으로', exact: true }).click()
   await expect.poll(() => saved().actors[0].talk?.lineMotions?.map(row => !!row.bubble)).toEqual([true, false, false])
+  await line.fill('별을 모두 이으면\n밤하늘에 그림이\n나타나.')
+  await line.press('Enter')
+  await picked().getByRole('button', { name: /이어 보기/ }).click()
+  const paper = picked().locator('.pt-bubble')
+  await expect(paper).toContainText('밤하늘에 그림이')
+  const first = (await paper.boundingBox())!
+  await page.keyboard.press('z')
+  await expect(paper).toContainText('나타나.')
+  const last = (await paper.boundingBox())!
+  expect(last.width).toBeLessThan(first.width)
+  expect(last.height).toBe(first.height)
+  const text = (await paper.getByText('나타나.').boundingBox())!
+  expect(Math.abs(text.y + text.height / 2 - last.y - last.height / 2)).toBeLessThan(1)
 })
 
 test('W277 통행에서 그린 빈 발판에만 지형을 칠하고 한 번에 되돌린다', async () => {

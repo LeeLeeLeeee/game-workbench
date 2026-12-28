@@ -61,6 +61,7 @@ var controls := ""
 var fight: SideFight
 ## The hero's health, falling and starting the room again, in every view (player_life.gd).
 const ScreenLayout = preload("screen_layout.gd")
+const ScreenMenu = preload("screen_menu.gd")
 const ScreenHud = preload("screen_hud.gd")
 const UiLook = preload("ui_look.gd")
 const Weapons = preload("weapons.gd")
@@ -558,6 +559,10 @@ func _ready() -> void:
 		ending.setup(self, screen_layout)
 		ending.set_goal(data.get("goal"))
 		room.problems.append_array(ending.problems)
+		if screen_layout.has("pause"):
+			var menu := ScreenMenu.new()
+			add_child(menu)
+			menu.setup(self)
 	controls = UiLook.shown(_keys_line())
 	var lines: Array[String] = []
 	if not controls.is_empty():
