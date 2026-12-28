@@ -3,7 +3,7 @@ import type { DetailRect, TerrainDetail } from './terrainDetail'
 import { heightConnections } from './heightGeometry'
 import type { Point } from './projection'
 import { buildGroundMotion, type MotionOverlapCell } from './groundMotionBlocks'
-import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, outsideCells, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
+import { isDesignBackground, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, outsideCells, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
 import type { RoomPlacement } from './room'
 import { roomResizeSource, roomResizeSteps } from './roomResize'
 import { chooseTilesetVariant, diamondPixel, normalizeBlob, type QuarterSides, type TilesetLayout, type TilesetSide } from './tileset'
@@ -72,7 +72,7 @@ function drawnByHand(source: RoomImage, side: NonNullable<RegisteredRoomGround['
 }
 
 export function hasDesignBackground(pictures: MapV2['pictures']): boolean {
-  return pictures?.some(({ id, layer }) => id === DESIGN_BACKGROUND_ID && layer === 'back') ?? false
+  return pictures?.some(({ id, layer }) => isDesignBackground(id) && layer === 'back') ?? false
 }
 
 function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: RoomImage, side: NonNullable<RegisteredRoomGround['side']>,

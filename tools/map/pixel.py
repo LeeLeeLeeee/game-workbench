@@ -90,7 +90,7 @@ def run(d, box=None, recovery=None):
         saved_box = preview_map_box(d, path, source_hash, spec["map"]["size"]) if box is None and spec["map"]["view"] == "quarter" else None
         if saved_box is not None:
             try:
-                image, boundary = colour_map(source, spec["map"], colors, saved_box, expand=False)
+                image, boundary = colour_map(source, spec["map"], colors, saved_box)
             except ValueError:
                 saved_box = None
         if saved_box is None:

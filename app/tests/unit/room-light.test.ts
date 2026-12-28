@@ -6,7 +6,7 @@ import rules from '../../src/shared/maker/roomLightRules.json'
 import type { MapPicture } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { isPropFix, isPropSettings, propFixProblem, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
-import { ROOM_LIGHT_API, lightRoomImage, mixRoomLight, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { ROOM_LIGHT_API, lightRoomImage, mixRoomLight, roomLights, roomEdgeColor, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
 requirePrereqs('python')
@@ -291,4 +291,21 @@ it.each([10, 55, 70, 100])('keeps all channel values byte-for-byte with no light
   for (let value = 0; value < 256; value++) image.data.set([value, 255 - value, value, 255], value * 4)
   const expected = image.data.map((value, i) => i % 4 === 3 ? value : Math.round(255 * (value / 255 * (brightness / 100))))
   expect(lightRoomImage(image, 0, 0, [], brightness).data).toEqual(expected)
+})
+
+it('samples the visible edge and keeps a rebuilt quarter design aligned with its floor', () => {
+  const floor = roomImage(32, 16), image = roomImage(36, 18)
+  expect(roomEdgeColor(image)).toBeUndefined()
+  for (let x = 0; x < 36; x++) image.data.set([38, 55, 115, 255], (36 * 9 + x) * 4)
+  image.data.set([255, 255, 255, 255], (36 * 9 + 2) * 4)
+  expect(roomEdgeColor(image)).toBe('#263773')
+  const id = 'design-background--2'
+  const pictures: MapPicture[] = [{ id, file: 'pictures/' + id + '.png', at: [-2, -1], layer: 'back', order: 0, lit: true }]
+  const map = { view: 'quarter', size: [2, 2], tileSize: 16, pictures }
+  const sources = { [id]: { image, hash: '' } }
+  expect(roomLitPreview(floor, floor, map, [], sources).image.data[3]).toBe(0)
+  const preview = roomLitPreview(floor, floor, { ...map, backdrop: '#263773' }, [], sources)
+  expect(preview.geometry).toEqual({ size: [36, 18], origin: [2, 1] })
+  expect([...preview.image.data.slice(0, 4)]).toEqual([38, 55, 115, 255])
+  expect(preview.image.data[(36 * 9 + 2) * 4]).toBe(255)
 })

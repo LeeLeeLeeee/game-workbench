@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { SpriteSheet } from '../../../shared/contracts/assets'
-import { DESIGN_BACKGROUND_ID, type MapPicture } from '../../../shared/maker/map'
+import { isDesignBackground, type MapPicture } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomBackground, RoomPictureFrom, RoomPictureImage, RoomPlacement, RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
@@ -49,7 +49,7 @@ export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'pr
     ...Object.entries(room.props).filter(([, prop]) => prop.folder && prop.layers).sort(([a], [b]) => a.localeCompare(b))
       .map(([name, prop]) => ({ key: `prop:${name}`, name: prop.displayName || name, from: { prop: name }, prop: name })),
     { key: 'concept', name: '디자인 그림 전체', from: 'concept' },
-    ...(map.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID) ? [] : [{ key: 'design', name: '디자인 그림을 방 배경으로', from: 'design' as const }])
+    ...(map.pictures?.some(({ id }) => isDesignBackground(id)) ? [] : [{ key: 'design', name: '디자인 그림을 방 배경으로', from: 'design' as const }])
   ]
 }
 

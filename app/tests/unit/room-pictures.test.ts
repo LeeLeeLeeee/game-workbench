@@ -129,25 +129,48 @@ it('W159: refuses a background whose files do not match their record', () => {
   expect(importRoomBackground(entry(), room, MINE)).toMatchObject({ ok: false })
 })
 
+function writeDesign(folder: string, width: number, height: number, box: number[]) {
+  mkdirSync(join(folder, '01-design'), { recursive: true })
+  mkdirSync(join(folder, '02-pixel'), { recursive: true })
+  writeFileSync(join(folder, '01-design/design.png'), png(width, height))
+  writeFileSync(join(folder, '02-pixel/terrain.json'), JSON.stringify({ designBox: [...box, width, height] }))
+  const status = JSON.parse(readFileSync(join(folder, 'status.json'), 'utf8')) as { steps: Record<string, object> }
+  status.steps['01-design'] = { state: 'done', attempt: 1, startedAt: '2026-12-23T00:00:00.000Z', endedAt: '2026-12-23T00:00:00.000Z',
+    handled: [], outputs: [{ file: '01-design/design.png', label: '디자인' }], candidates: [], checks: [], message: null }
+  writeFileSync(join(folder, 'status.json'), JSON.stringify(status))
+}
+
+it('rebuilds a quarter design at 1× without replacing a saved picture', () => {
+  const made = createBlankRoom(game, { view: 'quarter', tileSize: 16, size: [20, 12] }, 'left')
+  if (!made.ok) throw new Error(made.message)
+  const name = made.room
+  writeDesign(join(game, 'art/make', name), 288, 160, [16, 16, 256, 128])
+  const old = importRoomPicture(game, name, null)
+  if (!old.ok) throw new Error(old.message)
+  const previous = join(dirname(placementPath(game, name)), old.picture.file)
+  const bytes = png(256, 128)
+  writeFileSync(previous, bytes)
+  const opened = openRoom(game, name)
+  const next = importRoomPicture(game, name, null)
+  if (!next.ok) throw new Error(next.message)
+  expect(next.picture.at).toEqual([-16, -16])
+  expect(next.picture).not.toHaveProperty('resolution')
+  expect(next.image.image).toMatchObject({ width: 288, height: 160 })
+  expect(readFileSync(previous)).toEqual(bytes)
+  expect(saveRoom(game, name, '99999999-9999-4999-8999-999999999999', opened.revision,
+    { ...opened.placement, pictures: [next.picture] }, false)).toMatchObject({ ok: true })
+  expect(importRoomPicture(game, name, null)).toMatchObject({ ok: false })
+})
+
 it('W159: places the whole design so that the part under the floor stays on the floor', () => {
   const folder = join(game, 'art/make', room)
-  const design = (width: number, height: number, box: number[]) => {
-    mkdirSync(join(folder, '01-design'), { recursive: true })
-    mkdirSync(join(folder, '02-pixel'), { recursive: true })
-    writeFileSync(join(folder, '01-design/design.png'), png(width, height))
-    writeFileSync(join(folder, '02-pixel/terrain.json'), JSON.stringify({ designBox: [...box, width, height] }))
-    const status = JSON.parse(readFileSync(join(folder, 'status.json'), 'utf8')) as { steps: Record<string, object> }
-    status.steps['01-design'] = { state: 'done', attempt: 1, startedAt: '2026-12-23T00:00:00.000Z', endedAt: '2026-12-23T00:00:00.000Z',
-      handled: [], outputs: [{ file: '01-design/design.png', label: '디자인' }], candidates: [], checks: [], message: null }
-    writeFileSync(join(folder, 'status.json'), JSON.stringify(status))
-  }
   const [width, height] = mapCanvas(openRoom(game, room).placement)
   expect([width, height]).toEqual([640, 320])
-  design(1600, 1000, [160, 100, 1280, 640])
+  writeDesign(folder, 1600, 1000, [160, 100, 1280, 640])
   expect(importRoomPicture(game, room, 'concept')).toMatchObject({ ok: true,
     picture: { id: 'concept', at: [-80, -50], display: 'smooth', resolution: 2, lit: true }, image: { image: { width: 1600, height: 1000 } } })
   // A design smaller than the room is enlarged in the copy.
-  design(400, 250, [40, 25, 320, 160])
+  writeDesign(folder, 400, 250, [40, 25, 320, 160])
   const small = importRoomPicture(game, room, 'concept')
   expect(small).toMatchObject({ ok: true, picture: { id: 'concept-2', at: [-80, -50] }, image: { image: { width: 800, height: 500 } } })
   expect(small.ok && small.picture).not.toHaveProperty('resolution')

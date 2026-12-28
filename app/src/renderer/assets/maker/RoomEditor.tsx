@@ -11,7 +11,7 @@ import { Fragment, type CSSProperties, createContext, useCallback, useContext, u
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning, type RoomLoaderFeature } from '../../../shared/maker/mapCompatibility'
-import { actorEndsGame, DESIGN_BACKGROUND_ID, roomItemNames, endsGame, exitLinks, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
+import { actorEndsGame, isDesignBackground, roomItemNames, endsGame, exitLinks, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, type MapExit, type MapPass, type MapPicture, type MapSettings, type RoomGoal } from '../../../shared/maker/map'
 import { STANDIN_ITEM } from '../../../shared/maker/standin'
 import { exitHeightRepair, heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, roomExitHeightBlocks, stairChoices } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
@@ -28,7 +28,7 @@ import { heightFaceStep, heightFacesWhy, heightLevel, withoutMapHeight, type Map
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, registeredExitFrameProps, resolveRoomWalls, roomWallMaterials, roomWallStatus, surroundRoom, withoutWallSet } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomBackdrop, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomBackdrop, roomEdgeColor, roomLights, roomLit, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
@@ -68,6 +68,7 @@ import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, mo
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { ArrivalFields, ArrivalHero, effectPicks, soundPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
+import { ColorInput } from '../../ui/ColorInput'
 import { RoomSun } from './RoomSun'
 import { joinSpawn, withActorTag } from './spawnEdit'
 import { putInto } from './propChangeEdit'
@@ -2311,16 +2312,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const frame = { ground: floor.ground, sprites: frameSprites }
   // The room's light reaches the empty space from the first time its brightness is set.
   const ownBackdrop = { backdrop: map.backdrop ?? initial.clearColor }
+  // A top-down room is dimmed only while it has its own color.
+  const plainBackdrop = map.view === 'top-down' && map.backdrop && map.brightness !== undefined ? initial.clearColor : undefined
   const lit = roomLit(map) || sunPull !== null
   const savedBrightness = roomLit(map) ? map.brightness ?? 100 : 100
   const brightness = sunPull ?? savedBrightness
   const stageLights = useMemo(() => roomLights(floorSprites, map.view, lit), [lit, map.view, floorSprites])
-  const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : roomOrigin
-  const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width, height]
-  const emptySpace = useMemo(() => {
-    const plain = roomBackdrop({ backdrop: map.backdrop }, 0, 0, emptyWidth, emptyHeight, noLights)
-    return plain && mixRoomLight(plain, lightRoomImage(plain, emptyLeft, emptyTop, stageLights, brightness), lighting)
-  }, [map.backdrop, emptyLeft, emptyTop, emptyWidth, emptyHeight, stageLights, brightness, lighting])
   const animatePictures = showMotion && stagePictures.some(({ prop, layer }) => layerOpacity(layer) > 0 && prop &&
     initial.props[prop]?.layers?.some(({ durations }) => durations.length > 1))
   const idles = useRoomIdles(gameId, visual, initial)
@@ -2372,6 +2369,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const padTop = stroke.current?.padTop ??
     Math.ceil(Math.max(STAGE_PAD / zoom, rise, tallestWall, guideHeight ?? 0, -spriteTop))
   const padSide = Math.ceil(STAGE_PAD / zoom)
+  const emptySide = map.view === 'quarter' ? Math.max(padSide, map.tileSize) : 0
+  const emptyTopPad = map.view === 'quarter' ? Math.max(padTop, map.tileSize) : 0
+  const [emptyLeft, emptyTop] = cameraPreview ? pictureCamera : [-emptySide, -emptyTopPad]
+  const [emptyWidth, emptyHeight] = cameraPreview ? initial.viewport : [width + 2 * emptySide, height + emptyTopPad + emptySide]
+  const emptySpace = useMemo(() => {
+    const plain = roomBackdrop({ backdrop: map.backdrop }, 0, 0, emptyWidth, emptyHeight, noLights)
+    return plain && mixRoomLight(plain, lightRoomImage(plain, emptyLeft, emptyTop, stageLights, brightness), lighting)
+  }, [map.backdrop, emptyLeft, emptyTop, emptyWidth, emptyHeight, stageLights, brightness, lighting])
+  const edgeImage = backLayer && pictureSources[backLayer.id]?.image
+  const suggestedColor = useMemo(() => roomEdgeColor(edgeImage ?? background), [edgeImage, background])
   const margin = useMemo(() => map.view === 'quarter'
     ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
       background.height + padTop + padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside ? background : undefined)
@@ -2545,7 +2552,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         return drift ? <div key={picture.id} className="room-picture-drift"><div style={{ '--drift': `${drift * zoom}px` } as CSSProperties}>{bitmap}</div></div> : bitmap
       })
     return <>
-      {emptySpace && <RoomBitmap image={emptySpace} zoom={zoom} at={roomOrigin} />}
+      {emptySpace && <RoomBitmap image={emptySpace} zoom={zoom} at={cameraPreview ? roomOrigin : [-emptySide, -emptyTopPad]} />}
       {margin && <RoomBitmap image={margin} display={background.display} zoom={zoom} at={marginAt} />}
       {pictures('back', -1, 0)}
       {droppingPicture}
@@ -2915,8 +2922,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const group = picture?.background
     if (group && singleLayer) return layerName(group)
     if (group) return pictureCards.find(card => card.key === group.assetId)?.name.split(' · ')[0] ?? '겹 배경'
-    return id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
-    : `그림 ${(map.pictures ?? []).filter((entry) => entry.id !== DESIGN_BACKGROUND_ID).findIndex((entry) => entry.id === id) + 1}`
+    return isDesignBackground(id) ? '콘셉트 배경'
+    : `그림 ${(map.pictures ?? []).filter((entry) => !isDesignBackground(entry.id)).findIndex((entry) => entry.id === id) + 1}`
   }
   // What a room still needs after its layout is confirmed (a top-down room's missing player start has its own line).
   const placeFirst = [map.actors.length === 0 && !noPlayer && !entered && '주인공 없음', map.exits.length === 0 && '출입구 없음']
@@ -3286,6 +3293,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const { brightOutside: _, ...rest } = latest.current
             updatePlacement(next ? { ...rest, brightOutside: true } : rest)
           }, locked)}
+          <div className="room-bar-pair">
+            <label className="room-bar-pair room-bar-label">방 바깥 색
+              <ColorInput disabled={locked} value={map.backdrop ?? initial.clearColor ?? '#000000'}
+                change={backdrop => updatePlacement({ ...latest.current, backdrop })} />
+            </label>
+            {suggestedColor && <Button disabled={locked || map.backdrop === suggestedColor} title={`그림 가장자리에서 가장 많은 색 ${suggestedColor}`}
+              onClick={() => updatePlacement({ ...latest.current, backdrop: suggestedColor })}>
+              <span className="room-edge-swatch" style={{ background: suggestedColor }} /> 추천
+            </Button>}
+            <Button disabled={locked || map.backdrop === plainBackdrop} onClick={() => {
+              const { backdrop: _, ...rest } = latest.current
+              updatePlacement(plainBackdrop ? { ...rest, backdrop: plainBackdrop } : rest)
+            }}>기본값</Button>
+          </div>
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
