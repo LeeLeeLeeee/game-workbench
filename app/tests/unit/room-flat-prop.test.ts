@@ -4,7 +4,16 @@ import { blankRoom } from '../../src/shared/maker/blankRoom'
 import type { RoomPlacement, RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 
-const ice: RoomPropImage = { footprint: [1, 1], anchor: [16, 16], image: roomImage(32, 16), states: ['broken'] }
+/** A picture drawn where `drawn` says, asked at each pixel's middle from 0 to 1. */
+function picture(width: number, height: number, drawn: (x: number, y: number) => boolean) {
+  const image = roomImage(width, height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (drawn((x + 0.5) / width, (y + 0.5) / height)) image.data[(y * width + x) * 4 + 3] = 255
+  }
+  return image
+}
+const diamond = (x: number, y: number) => Math.abs(x - 0.5) + Math.abs(y - 0.5) <= 0.5
+const ice: RoomPropImage = { footprint: [1, 1], anchor: [16, 16], image: picture(32, 16, diamond), states: ['broken'] }
 function place(prop: RoomPropImage, view: RoomPlacement['view'] = 'quarter') {
   const map = blankRoom({ view, tileSize: 32, size: [12, 12] }, {}, null)
   map.props = [{ name: 'ice', x: 0, y: 0 }, { name: 'ice', x: 0, y: 1, pass: 'block' }]
@@ -18,10 +27,22 @@ it('makes only the new ice walkable and keeps the broken state', () => {
   expect(props[2].change).toEqual({ to: 'broken' })
 })
 
-it('matches the floor size in each projection and leaves raised props and door frames alone', () => {
-  expect(place({ ...ice, footprint: [2, 1], image: roomImage(48, 24) })[2].pass).toBe('walk')
-  expect(place({ ...ice, footprint: [2, 1], image: roomImage(64, 32) }, 'top-down')[2].pass).toBe('walk')
+it('knows a long floor piece by its slanted shape and leaves raised props and door frames alone', () => {
+  // Two columns by one row, seen as a parallelogram.
+  const slab = picture(48, 24, (x, y) => {
+    const across = x * 3 - 1, down = y * 3
+    return down + across >= 0 && down + across <= 4 && down - across >= 0 && down - across <= 2
+  })
+  expect(place({ ...ice, footprint: [2, 1], image: slab })[2].pass).toBe('walk')
   expect(place({ ...ice, image: roomImage(32, 48) })[2].pass).toBeUndefined()
   expect(place({ ...ice, exitFrame: true })[2].pass).toBeUndefined()
-  expect(place({ ...ice, image: roomImage(32, 32) }, 'side')[2].pass).toBeUndefined()
+  expect(place(ice, 'side')[2].pass).toBeUndefined()
+})
+
+it('keeps blocking for a small thing standing on the floor and for anything from above, where a pot fills its cell too', () => {
+  const bottle = picture(32, 16, x => Math.abs(x - 0.5) < 0.15)
+  const box = picture(32, 16, x => Math.abs(x - 0.5) < 0.4)
+  for (const image of [bottle, box]) expect(place({ ...ice, image })[2].pass).toBeUndefined()
+  const pot = picture(32, 32, (x, y) => (x - 0.5) ** 2 + (y - 0.5) ** 2 < 0.24)
+  expect(place({ ...ice, image: pot }, 'top-down')[2].pass).toBeUndefined()
 })

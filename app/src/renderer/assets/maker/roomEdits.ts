@@ -159,11 +159,30 @@ export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cel
     ...(offset.some((n) => n !== 0) || entry.offset ? { offset } : {}) } : entry) }
 }
 
-// Installed props carry a footprint and image, but no height allowance.
+/**
+ * Installed props carry a footprint and image, but no height. From above, a pot or a chest is drawn as large as its cell,
+ * so size says nothing there. In a quarter view the floor is a diamond: a flat prop fills it and keeps inside it.
+ */
 export function flatProp({ view, tileSize }: RoomPlacement, prop: RoomPropImage) {
-  if (prop.exitFrame) return false
-  const [width, height] = propCanvas({ view, tileSize, footprint: prop.footprint, heightAllowance: 0, shadow: false })
-  return prop.image.width === width && prop.image.height === height
+  if (prop.exitFrame || view === 'top-down') return false
+  const { footprint: [cols, rows], image } = prop
+  const [width, height] = propCanvas({ view, tileSize, footprint: [cols, rows], heightAllowance: 0, shadow: false })
+  if (image.width !== width || image.height !== height) return false
+  if (view === 'side') return true
+  let floor = 0, filled = 0, outside = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const across = (x + 0.5) * 2 / tileSize - rows, down = (y + 0.5) * 4 / tileSize
+      const col = (down + across) / 2, row = (down - across) / 2
+      const drawn = image.data[(y * width + x) * 4 + 3] > 96
+      if (col < 0 || col > cols || row < 0 || row > rows) outside += Number(drawn)
+      else {
+        floor++
+        filled += Number(drawn)
+      }
+    }
+  }
+  return filled >= floor * 0.7 && outside <= floor * 0.1
 }
 
 /** A card's asset put on a cell, and what is picked then. */
