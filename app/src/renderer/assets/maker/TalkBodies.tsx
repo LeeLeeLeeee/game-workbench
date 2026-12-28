@@ -57,9 +57,9 @@ export function bodyPose(map: RoomPlacement, room: RoomSnapshot, frame: Frame, v
   return { motion, flip, ground, anchor, picture }
 }
 
-export function TalkBodies({ map, room, frame, actor, hero, bodies, heroMotion, speakerMotion, sx, sy }: {
+export function TalkBodies({ map, room, frame, actor, hero, bodies, heroMotion, speakerMotion, sx, sy, loop, standing }: {
   map: RoomPlacement; room: RoomSnapshot; frame: Frame; actor: Actor; hero?: Actor; bodies: Record<string, CharacterView>
-  heroMotion?: string; speakerMotion?: string; sx: number; sy: number
+  heroMotion?: string; speakerMotion?: string; loop?: boolean; standing?: boolean; sx: number; sy: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [width, height] = room.viewport
@@ -77,23 +77,26 @@ export function TalkBodies({ map, room, frame, actor, hero, bodies, heroMotion, 
       const image = new Image()
       image.src = motion.sheet.image
       const durations = motion.durations ?? Array<number>(frameCount).fill(100)
+      const repeat = loop && motion.loop !== false
+      const period = durations.reduce((a, b) => a + b, 0)
       const x = Math.round(sprite.screenAt[0] - (flip ? w - anchor : anchor) * sprite.scale) - sx
       const y = Math.round(sprite.screenAt[1] - ground * sprite.scale) - sy
       pending.push(image.decode().then(() => {
         poses.set(sprite, ms => {
-          const cut = frameAt(ms, durations)
+          const start = repeat && period ? Math.floor(ms / period) * period : 0
+          const cut = frameAt(ms - start, durations)
           context.save()
           context.imageSmoothingEnabled = picture.display === 'smooth'
           context.translate(x + (flip ? Math.round(w * sprite.scale) : 0), y)
           if (flip) context.scale(-1, 1)
           context.drawImage(image, cut * w, 0, w, h, 0, 0, Math.round(w * sprite.scale), Math.round(h * sprite.scale))
           context.restore()
-          return cut === frameCount - 1 ? Infinity : durations.slice(0, cut + 1).reduce((a, b) => a + b, 0)
+          return !repeat && cut === frameCount - 1 || frameCount === 1 ? Infinity : start + durations.slice(0, cut + 1).reduce((a, b) => a + b, 0)
         })
       }).catch(() => {}))
     }
     pose(hero, actor, heroMotion)
-    pose(actor, hero, speakerMotion)
+    pose(actor, standing ? undefined : hero, speakerMotion)
     let active = true, timer = 0
     // Cache only the visible layers either side of the two actors, preserving their depth.
     function start() {
@@ -132,6 +135,6 @@ export function TalkBodies({ map, room, frame, actor, hero, bodies, heroMotion, 
     }
     void Promise.all(pending).then(start)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [actor, hero, map, room, frame, bodies, heroMotion, speakerMotion, width, height, sx, sy])
+  }, [actor, hero, map, room, frame, bodies, heroMotion, speakerMotion, width, height, sx, sy, loop, standing])
   return <canvas ref={ref} width={width} height={height} />
 }

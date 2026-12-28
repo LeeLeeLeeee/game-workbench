@@ -21,6 +21,7 @@ var weapons: Weapons
 var pixel_screen := false
 var _units := 1
 var _screen := Vector2.ZERO
+var _talk_box := Rect2()
 var _images := {}
 var _bosses: Array[Dictionary] = []
 var _damage: Array[Dictionary] = []
@@ -72,6 +73,12 @@ func _process(delta: float) -> void:
 		entry.age += delta
 	_damage = _damage.filter(func(entry: Dictionary) -> bool: return entry.age < DAMAGE_SECONDS)
 	queue_redraw()
+
+func set_talk_box(box: Rect2) -> void:
+	_talk_box = box
+	if is_instance_valid(life) and not layout.has("health") and not layout.get("hidden", {}).has("health"):
+		life.show_hearts_outside(box)
+	queue_redraw() # The regular HUD process is paused during dialogue.
 
 func _measure() -> void:
 	_units = PixelScreen.world_ui_units(get_viewport().get_visible_rect().size.y) if pixel_screen else PixelScreen.hud_units(get_viewport())
@@ -194,6 +201,8 @@ func _health_box(piece: Dictionary) -> Rect2:
 
 func _draw_health(piece: Dictionary) -> void:
 	var box := _health_box(piece)
+	if _talk_box.intersects(box):
+		return
 	var icon: Texture2D = _images.get("health")
 	if piece.style == "bar":
 		_bar(box, life.hp, life.max_hp, Color("#e8506a"), "health")
@@ -212,6 +221,9 @@ func _draw_health(piece: Dictionary) -> void:
 func _heart(at: Vector2, icon: Texture2D, full: bool, side: float) -> void:
 	if icon != null:
 		draw_texture_rect(icon, Rect2(at, Vector2.ONE * side), false, Color.WHITE if full else Color(0.35, 0.35, 0.35, 0.65))
+		return
+	if UiLook.has("heart"):
+		UiLook.draw_picture(self, "heart", Rect2(at, Vector2.ONE * side), full)
 		return
 	var shape := PlayerLife.Hearts._heart(at, side)
 	draw_colored_polygon(shape, Color("#e8506a") if full else Color("#15131cba"))
@@ -273,6 +285,8 @@ func _boss_box(piece: Dictionary) -> Rect2:
 func _draw_boss(boss: Dictionary) -> void:
 	var piece: Dictionary = layout.get("boss", DEFAULT_BOSS)
 	var box := _boss_box(piece)
+	if _talk_box.intersects(box):
+		return
 	var bar := Rect2(box.position + Vector2(0, _boss_title() * _units), Vector2(box.size.x, _bar_height(piece, "boss", 10) * _units))
 	var color := Color("#bb576c")
 	for phase: Dictionary in boss.settings.get("phases", []):
@@ -280,7 +294,7 @@ func _draw_boss(boss: Dictionary) -> void:
 			color = Color("#da7951")
 	_bar(bar, boss.hp, boss.max_hp, color, "boss")
 	if UiLook.has("boss"): # The marks stand on the filled part, not on the frame.
-		var inside := UiLook.bar_inside("boss", Vector2i(bar.size / _units))
+		var inside := UiLook.bar_inside("boss", bar.size / _units)
 		bar = Rect2(bar.position + Vector2(inside.position) * _units, Vector2(inside.size) * _units)
 	for phase: Dictionary in boss.settings.get("phases", []):
 		var edge: float = float(CharacterSettings.phase_hp(boss.max_hp, phase.belowPercent)) / boss.max_hp

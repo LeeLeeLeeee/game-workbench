@@ -36,8 +36,11 @@ const featureAddons = {
   effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' },
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
   idleBodies: { missing: (state: PlayAddonState) => !state.idleBodies, subject: '가만히 있을 때의 동작', particle: '을' },
+  talkAfter: { missing: (state: PlayAddonState) => !state.talkAfter, subject: '대사 뒤 동작과 다시 말 걸기', particle: '를' },
   talkBodies: { missing: (state: PlayAddonState) => !state.talkBodies, subject: '대화 중 몸 동작', particle: '을' },
   bubbles: { missing: (state: PlayAddonState) => !state.bubbles, subject: '말풍선과 고른 단추 표시', particle: '를' },
+  extraSlots: { missing: (state: PlayAddonState) => !state.screenApis?.includes('SMOOTH_UI_API'), subject: '하트와 적 막대 그림', particle: '을' },
+  smoothUi: { missing: (state: PlayAddonState) => !state.screenApis?.includes('SMOOTH_UI_API'), subject: '매끈한 UI 그림', particle: '을' },
   uiExtras: { missing: (state: PlayAddonState) => !state.screenApis?.includes('UI_EXTRAS_API'), subject: '말풍선과 고른 단추 표시 그림', particle: '을' },
   portraits: { missing: (state: PlayAddonState) => !state.portraits, subject: '대화 초상과 표정', particle: '을' },
   roomSound: { missing: (state: PlayAddonState) => !state.roomSound, subject: '환경음과 아이템 소리', particle: '를' },
@@ -60,6 +63,7 @@ const featureAddons = {
   shadowFreeRoom: { missing: (state: PlayAddonState) => !state.shadowFreeRoom, subject: '그림자 없는 방', particle: '을' },
   start: { missing: (state: PlayAddonState) => ['screen_layout.gd', 'screen_menu.gd', 'room_preview.gd', 'room_music.gd'].some(file => state.old.includes(file)), subject: '시작 화면', particle: '을' },
   pause: { missing: (state: PlayAddonState) => state.old.includes('screen_layout.gd') || state.old.includes('screen_menu.gd'), subject: '일시정지 메뉴', particle: '를' },
+  talkHealth: { missing: (state: PlayAddonState) => state.old.includes('screen_layout.gd'), subject: '대화 상자와 겹친 체력 숨기기', particle: '를' },
   hiddenCounters: { missing: (state: PlayAddonState) => state.old.includes('screen_layout.gd'), subject: '게임 화면의 숨김 설정', particle: '을' },
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },
   status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' },
@@ -70,7 +74,7 @@ const featureAddons = {
 
 type AddonFeature = keyof typeof featureAddons
 /** An add-on whose screen_layout.gd does not know one of these leaves out the whole workbench-screen.json. */
-const layoutApis: Partial<Record<AddonFeature, string>> = { start: 'START_API', pause: 'PAUSE_API', hiddenCounters: 'HIDDEN_COUNTERS_API', uiExtras: 'UI_EXTRAS_API' }
+const layoutApis: Partial<Record<AddonFeature, string>> = { start: 'START_API', pause: 'PAUSE_API', talkHealth: 'TALK_HEALTH_API', hiddenCounters: 'HIDDEN_COUNTERS_API', uiExtras: 'UI_EXTRAS_API', extraSlots: 'SMOOTH_UI_API' }
 type AddonSubject = { subject: string; particle: string }
 
 function featureNote(subjects: readonly AddonSubject[], update = false): string {
@@ -87,7 +91,8 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
   subjects.push(...wallReasons)
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
   const loses = features.some((key) => layoutApis[key] && !state.screenApis?.includes(layoutApis[key]))
-  const note = [featureNote(subjects, true), loses && '앱 것으로 바꾸기 전에는 게임에서 화면 배치와 UI 그림이 모두 기본으로 나옵니다.'].filter(Boolean).join('\n')
+  const oversized = !loses && features.includes('smoothUi') && featureAddons.smoothUi.missing(state)
+  const note = [featureNote(subjects, true), oversized && '앱 것으로 바꾸기 전에는 게임에서 매끈한 UI 그림의 크기가 맞지 않습니다.', loses && '앱 것으로 바꾸기 전에는 게임에서 화면 배치와 UI 그림이 모두 기본으로 나옵니다.'].filter(Boolean).join('\n')
   if (state.old.includes('top_fight.gd')) {
     return [note, '탑다운과 쿼터뷰에서 적이 덮친 뒤 서로 비키고, 벽과 절벽 너머로 덮치지 않습니다.'].filter(Boolean).join('\n')
   }

@@ -1,7 +1,7 @@
 extends RefCounted
 ## The pixel look of the game screen (workbench-screen.json `ui` and `font`): drawn parts from assets/ui/<set>/asset.json
 ## and a pixel font from assets/fonts/<id>/font.json. Without them every place draws as it did before.
-## Everything here is in the game's own pixels and is enlarged by whole numbers only. Same rules as screenUi.ts.
+## Smooth sources use four picture pixels per game pixel. Same rules as screenUi.ts.
 
 const SETS := "res://assets/ui"
 const FONTS := "res://assets/fonts"
@@ -20,14 +20,20 @@ static var font: FontFile
 static var _font_px := 0
 static var _sizes := {}
 static var _slots := {}
+static var enemy_bar := {}
 static var _images := {}
 static var _boxes := {}
+static var _older_boxes := {}
+## The hearts, tail and pointer on screen, one size each. Apart from the boxes: hearts are drawn once and stay.
+static var _pictures := {}
 
 static func setup(layout: Dictionary) -> void:
 	font = null
 	_slots = {}
 	_images = {}
 	_boxes = {}
+	_older_boxes = {}
+	_pictures = {}
 	var chosen: Dictionary = layout.get("font", {})
 	if not chosen.is_empty():
 		_read_font(chosen)
@@ -36,10 +42,15 @@ static func setup(layout: Dictionary) -> void:
 		var use: Dictionary = layout.ui[slot]
 		if not sets.has(use.set):
 			var raw: Variant = _json(SETS.path_join(use.set).path_join("asset.json"))
-			sets[use.set] = raw.parts if raw is Dictionary and raw.get("parts") is Dictionary else {}
-		var part: Variant = sets[use.set].get(use.part)
+			sets[use.set] = raw if raw is Dictionary and raw.get("parts") is Dictionary else {}
+		var data: Dictionary = sets[use.set]
+		var part: Variant = data.get("parts", {}).get(use.part)
 		if part is Dictionary and _drawable(use.set, use.part, part):
-			_slots[slot] = {"set": use.set, "part": part}
+			_slots[slot] = {"set": use.set, "part": part, "scale": 4 if data.get("display") == "smooth" else 1}
+
+	# Dot bars are opt-in. A smooth bar follows health, or the boss if it is the only bar.
+	var bar: Dictionary = _slots.get("health", _slots.get("boss", {}))
+	enemy_bar = _slots.get("enemy", bar if bar.get("scale") == 4 else {})
 
 static func _read_font(chosen: Dictionary) -> void:
 	var folder := FONTS.path_join(chosen.id)
@@ -73,6 +84,8 @@ static func _drawable(folder: String, name: String, part: Dictionary) -> bool:
 	var pictures: Array = [part]
 	if name == "bar":
 		pictures = [part.get("frame"), part.get("fill")]
+	elif name == "heart":
+		pictures = [part.get("full"), part.get("empty")]
 	elif name == "bubble":
 		pictures.append(part.get("tail"))
 	elif name == "button":
@@ -98,23 +111,61 @@ static func _image(folder: String, file: String) -> Image:
 static func has(slot: String) -> bool:
 	return _slots.has(slot)
 
-## Single pictures keep their original size. A bubble's body is a box, its tail a picture.
-static func picture(slot: String) -> Texture2D:
-	if not has(slot):
-		return null
-	var use: Dictionary = _slots[slot]
-	if not use.has("picture"):
-		var part: Dictionary = use.part.tail if slot == "bubble" else use.part
-		use.picture = ImageTexture.create_from_image(_image(use.set, part.file))
-	return use.picture
+static func draw_enemy(canvas: CanvasItem, at: Vector2, units: int, share: float) -> void:
+	var use := enemy_bar
+	# A camera that enlarges the room shows more of a smooth source.
+	var dots := units * maxi(1, roundi(canvas.get_canvas_transform().get_scale().x)) if use.scale == 4 else units
+	if not use.has(dots):
+		use[dots] = [_mini(use, use.part.frame, Vector2i(16, 4), dots), _mini(use, use.part.fill, Vector2i(14, 2), dots)]
+	var pair: Array = use[dots]
+	var top := at - Vector2(0, 2 * units)
+	canvas.draw_texture_rect(pair[0], Rect2(top, Vector2(16, 4) * units), false)
+	if share > 0:
+		var minimum := units if use.scale == 4 else 1
+		var shown := Vector2(maxi(minimum, roundi(14 * units * minf(share, 1))), 2 * units)
+		# At one dot, show the solid centre instead of the transparent rounded cap.
+		var from := Vector2(7 * units, 0) if use.scale == 4 and shown.x == minimum else Vector2.ZERO
+		canvas.draw_texture_rect_region(pair[1], Rect2(top + Vector2.ONE * units, shown), Rect2(from * dots / units, shown * dots / units))
 
-static func tail_overlap() -> int:
-	return int(_slots.bubble.part.slice[3])
+## Keep a one-dot rim, independent of the big bar's inset. Always sample the original for each screen size.
+static func _mini(use: Dictionary, part: Dictionary, size: Vector2i, units: int) -> Texture2D:
+	var source := _image(use.set, part.file)
+	var wide := maxi(source.get_width(), roundi(source.get_height() * size.x / float(size.y)))
+	var image := compose(source, part.slice, Vector2i(wide, source.get_height()))
+	image.resize(size.x * units, size.y * units, Image.INTERPOLATE_LANCZOS if use.scale == 4 else Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(image)
+
+## Single pictures keep their natural size. A bubble's body is a box, its tail a picture.
+static func picture_size(slot: String) -> Vector2:
+	var use: Dictionary = _slots[slot]
+	var part: Dictionary = use.part.tail if slot == "bubble" else use.part
+	return Vector2(_image(use.set, part.file).get_size()) / use.scale
+
+static func draw_picture(canvas: CanvasItem, slot: String, rect: Rect2, full := true) -> void:
+	var use: Dictionary = _slots[slot]
+	var part: Dictionary = use.part
+	if slot == "bubble":
+		part = part.tail
+	elif slot == "heart":
+		part = part.full if full else part.empty
+	var source := _image(use.set, part.file)
+	if slot == "heart": # Smaller hearts keep their size, in the middle of their 14 pixels.
+		var units := rect.size.x / 14.0
+		var side := Vector2(source.get_size())
+		rect = Rect2(rect.position + ((Vector2.ONE * 14 * use.scale - side) / 2.0).floor() * units / use.scale, side * units / use.scale)
+	var raster := Vector2i(rect.size.round()).max(Vector2i.ONE) if use.scale == 4 else source.get_size()
+	var key := [slot, part.file]
+	if not _pictures.has(key) or Vector2i(_pictures[key].get_size()) != raster:
+		_pictures[key] = ImageTexture.create_from_image(_sampled(source, raster))
+	canvas.draw_texture_rect(_pictures[key], rect, false)
+
+static func tail_overlap() -> float:
+	return _slots.bubble.part.slice[3] / float(_slots.bubble.scale)
 
 ## The widest edge of the slot's box.
-static func edge(slot: String) -> int:
+static func edge(slot: String) -> float:
 	var slice: Array = _slots[slot].part.slice
-	return int(slice.max())
+	return slice.max() / float(_slots[slot].scale)
 
 ## Light text over a dark box and dark text over a light one.
 static func ink(slot: String, state := "normal") -> Color:
@@ -137,44 +188,66 @@ static func ink(slot: String, state := "normal") -> Color:
 static func draw_box(canvas: CanvasItem, slot: String, rect: Rect2, units: float, state := "normal", alpha := 1.0) -> void:
 	var use: Dictionary = _slots[slot]
 	var file: String = use.part.file if use.part.has("file") else use.part[state].file
-	canvas.draw_texture_rect(_box(use.set, file, use.part.slice, Vector2i((rect.size / units).round())), rect, false, Color(1, 1, 1, alpha))
+	var size := Vector2i((rect.size / units * use.scale).round())
+	canvas.draw_texture_rect(_texture(use, file, use.part.slice, size, rect.size), rect, false, Color(1, 1, 1, alpha))
 
-## The height a bar was drawn at.
-static func bar_height(slot: String) -> int:
-	return _image(_slots[slot].set, _slots[slot].part.frame.file).get_height()
+static func bar_height(slot: String) -> float:
+	var use: Dictionary = _slots[slot]
+	return _image(use.set, use.part.frame.file).get_height() / float(use.scale)
 
-## The full bar is drawn once and shown from the left up to `share`.
+## The full bar is drawn once and shown from the left up to share. Keep one game pixel while alive.
 static func draw_bar(canvas: CanvasItem, slot: String, rect: Rect2, units: float, share: float) -> void:
 	var use: Dictionary = _slots[slot]
 	var part: Dictionary = use.part
-	var whole := Vector2i((rect.size / units).round())
-	canvas.draw_texture_rect(_box(use.set, part.frame.file, part.frame.slice, whole), rect, false)
-	var inside := bar_inside(slot, whole)
-	var cut := 0 if share <= 0.0 else maxi(1, roundi(inside.size.x * minf(1.0, share)))
-	if cut < 1 or inside.size.x < 1 or inside.size.y < 1:
+	var scale: int = use.scale
+	var whole := Vector2i((rect.size / units * scale).round())
+	canvas.draw_texture_rect(_texture(use, part.frame.file, part.frame.slice, whole, rect.size), rect, false)
+	var inside := bar_inside(slot, Vector2(whole) / scale)
+	if share <= 0 or not inside.has_area():
 		return
-	var shown := Vector2(cut, inside.size.y)
-	canvas.draw_texture_rect_region(_box(use.set, part.fill.file, part.fill.slice, inside.size),
-		Rect2(rect.position + Vector2(inside.position) * units, shown * units), Rect2(Vector2.ZERO, shown))
+	var size := Vector2i((inside.size * scale).round())
+	var cut := mini(size.x, maxi(scale, roundi(size.x * share)))
+	var fill := _texture(use, part.fill.file, part.fill.slice, size, inside.size * units)
+	var portion := Vector2(float(cut) / size.x, 1)
+	# A tiny fill must not disappear into the transparent left cap.
+	var start := Vector2(floorf((1 - portion.x) * fill.get_width() / 2), 0) if scale == 4 and cut <= maxi(scale, part.fill.slice[0]) else Vector2.ZERO
+	canvas.draw_texture_rect_region(fill, Rect2(rect.position + inside.position * units, inside.size * units * portion),
+		Rect2(start, fill.get_size() * portion))
 
-static func bar_inside(slot: String, whole: Vector2i) -> Rect2i:
-	var inset: Array = _slots[slot].part.inset
-	return Rect2i(int(inset[0]), int(inset[1]), whole.x - int(inset[0]) - int(inset[2]), whole.y - int(inset[1]) - int(inset[3]))
+static func bar_inside(slot: String, whole: Vector2) -> Rect2:
+	var use: Dictionary = _slots[slot]
+	var inset: Array = use.part.inset
+	var at: Vector2 = Vector2(inset[0], inset[1]) / use.scale
+	return Rect2(at, whole - at - Vector2(inset[2], inset[3]) / use.scale)
 
-static func _box(folder: String, file: String, slice: Array, size: Vector2i) -> Texture2D:
-	var key := [folder, file, size]
+## Assemble in source pixels before sampling at the destination size. Other parts may still need nearest filtering.
+static func _texture(use: Dictionary, file: String, slice: Array, size: Vector2i, target: Vector2) -> Texture2D:
+	var raster := Vector2i(target.round()).max(Vector2i.ONE) if use.scale == 4 else size
+	var key := [use.set, file, slice, size, raster]
 	if not _boxes.has(key):
 		if _boxes.size() >= KEPT:
-			_boxes.clear()
-		_boxes[key] = ImageTexture.create_from_image(compose(_image(folder, file), slice, size.max(Vector2i.ONE)))
+			_older_boxes = _boxes # Some of them are still on screen.
+			_boxes = {}
+		_boxes[key] = _older_boxes[key] if _older_boxes.has(key) else ImageTexture.create_from_image(_sampled(compose(_image(use.set, file), slice, size.max(Vector2i.ONE)), raster))
 	return _boxes[key]
+
+static func _sampled(source: Image, size: Vector2i) -> Image:
+	if source.get_size() == size:
+		return source
+	var image := source.duplicate() as Image
+	image.fix_alpha_edges() # Clear pixels are often black, which would darken the rim.
+	image.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+	return image
 
 ## Corners as they are; edges and middle repeated from the top left and cut at the end, never stretched.
 static func compose(source: Image, slice: Array, size: Vector2i) -> Image:
-	var made := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	# One side at a time: a middle of one pixel would otherwise be copied once for every pixel of the box.
+	var wide := Image.create_empty(size.x, source.get_height(), false, Image.FORMAT_RGBA8)
 	for across: Array in _cuts(source.get_width(), int(slice[0]), int(slice[2]), size.x):
-		for down: Array in _cuts(source.get_height(), int(slice[1]), int(slice[3]), size.y):
-			made.blit_rect(source, Rect2i(across[0], down[0], across[2], down[2]), Vector2i(across[1], down[1]))
+		wide.blit_rect(source, Rect2i(across[0], 0, across[2], source.get_height()), Vector2i(across[1], 0))
+	var made := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for down: Array in _cuts(source.get_height(), int(slice[1]), int(slice[3]), size.y):
+		made.blit_rect(wide, Rect2i(0, down[0], size.x, down[2]), Vector2i(0, down[1]))
 	return made
 
 ## [from, to, length] along one side.

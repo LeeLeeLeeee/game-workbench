@@ -2,13 +2,15 @@ extends RefCounted
 
 const START_API := 1
 const PAUSE_API := 1
+const TALK_HEALTH_API := 1
 const HIDDEN_COUNTERS_API := 1
+const SMOOTH_UI_API := 1
 const UI_EXTRAS_API := 1
 const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
 const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
 ## Which part of a UI set goes where, and the kinds of text a pixel font can enlarge. As screenUi.ts.
-const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"], "pointer": ["pointer"], "bubble": ["bubble"]}
+const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"], "pointer": ["pointer"], "bubble": ["bubble"], "heart": ["heart"], "enemy": ["bar"]}
 const TEXT_ROLES := ["text", "damage", "talk", "end"]
 const FONT_TIMES := 4
 
@@ -24,7 +26,7 @@ static func parse(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or not _whole(raw.get("version"), 1) or raw.version != 1:
 		return {}
 	for key: String in raw:
-		if key == "version" or (key in ["damageNumbers", "pause"] and is_same(raw[key], true)):
+		if key == "version" or (key in ["damageNumbers", "pause", "hideHealthInTalk"] and is_same(raw[key], true)):
 			continue
 		var piece: Variant = raw[key]
 		if key == "ui" or key == "font":

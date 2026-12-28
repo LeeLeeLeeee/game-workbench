@@ -19,7 +19,7 @@ import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { stitchGround } from '../../../shared/maker/roomStitch'
-import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomPreview, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { paintRoomTerrain, pinPropOrders, mirroredRoomImage, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitNames, roomExitNameReserved, roomExitRoomMissing, roomExitPicture, roomFloorFrame, roomFootprints, roomFrameSprites, roomPreview, roomMapMaterials, roomNextOrder, roomRenderPlacement, roomSprites, roomUsesBubble, roomUsesPortrait, roomUsesTalkAfter, roomUsesTalkBodies, roomWallAddonMissing, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, RoomPictureFrom, type RoomPlacement, type RoomExitPreview, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { areaCorners, canGather, goalArea, goalItemCount, goalPropIndex, withRoomGoal } from '../../../shared/maker/roomGoal'
 import type { RoomPlanRect } from '../../../shared/maker/roomPlan'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
@@ -875,6 +875,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
+    ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
     ...(roomUsesTalkBodies(map) ? ['talkBodies' as const] : []),
     ...(roomUsesBubble(map) ? ['bubbles' as const] : []),
     ...(roomUsesPortrait(map, initial.actors) ? ['portraits' as const] : []),

@@ -5,6 +5,8 @@ it('reads only supported pieces, game-relative PNGs, and a single anchor per axi
   const good = { version: 1, health: { at: { center: -8, top: 6 }, style: 'hearts', image: 'assets/heart.png' }, damageNumbers: true }
   expect(readGameScreen(good)).toEqual(good)
   expect(readGameScreen({ ...good, pause: true })).toEqual({ ...good, pause: true })
+  expect(readGameScreen({ ...good, hideHealthInTalk: true })).toEqual({ ...good, hideHealthInTalk: true })
+  expect(readGameScreen({ ...good, hideHealthInTalk: false })).toBeNull()
   for (const pause of [false, 1, 'true', {}]) expect(readGameScreen({ ...good, pause })).toBeNull()
   for (const health of [
     { ...good.health, style: ['hearts'] },
@@ -28,6 +30,13 @@ it('keeps a snapped piece centered and a free piece against its nearest edges', 
   expect(screenPosition(center, [640, 360], size)).toEqual([280, 8])
   expect(screenPosition(right, [640, 360], size)).toEqual([552, 338])
   expect(screenPosition(right, [60, 20], size)).toEqual([0, 0])
+})
+
+it('saves integral edge offsets when screen fitting gives fractional bounds', () => {
+  const screen = [1280 / 3, 240] as const
+  const size = [80, 12.25] as const
+  expect(screenAnchor([400, 230], screen, size, false)).toEqual({ right: 0, bottom: 0 })
+  expect(screenAnchor([340, 220], screen, size, false)).toEqual({ right: 7, bottom: 8 })
 })
 
 it('keeps the end text only when it is not the usual one', () => {

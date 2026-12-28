@@ -37,10 +37,32 @@ export function actorShadowWidth(image: RoomImage, scale: number) {
 }
 
 const ellipses = new Map<string, RoomImage>()
-function ellipse(rx: number, ry: number) {
-  const key = rx + ',' + ry
+// Average the covered width at four heights per pixel, matching character_shadow.gd.
+function smoothEllipse(rx: number, ry: number) {
+  const image = roomImage(rx * 2, ry * 2)
+  for (let y = 0; y < ry; y++) {
+    const spans = [0.125, 0.375, 0.625, 0.875].map(offset => rx * Math.sqrt(1 - ((y + offset) / ry) ** 2))
+    for (let x = 0; x < spans[0]; x++) {
+      const fill = spans.reduce((sum, half) => sum + Math.min(1, Math.max(0, half - x)), 0)
+      const alpha = Math.round(102 * fill / 4)
+      for (const row of [ry - 1 - y, ry + y]) {
+        image.data[(row * image.width + rx - 1 - x) * 4 + 3] = alpha
+        image.data[(row * image.width + rx + x) * 4 + 3] = alpha
+      }
+    }
+  }
+  return image
+}
+
+function ellipse(rx: number, ry: number, smooth = false) {
+  const key = rx + ',' + ry + (smooth ? 's' : '')
   const cached = ellipses.get(key)
   if (cached) return cached
+  if (smooth) {
+    const image = smoothEllipse(rx, ry)
+    ellipses.set(key, image)
+    return image
+  }
   const image = roomImage(2 * rx, 2 * ry)
   for (let y = 0; y < 2 * ry; y++) {
     const half = Math.round(rx * Math.sqrt(1 - ((y + 0.5) / ry - 1) ** 2))
@@ -82,11 +104,12 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
   }
   const rx = actor ? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
   const ry = Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
+  const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
+  const smooth = person?.display === 'smooth'
   if (map.view === 'side' && map.footShadows) {
-    const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
     const left = Math.round(x) - w
     const image = roomImage(2 * w, h)
-    const mask = ellipse(w, h)
+    const mask = ellipse(w, h, smooth)
     for (let j = 0; j < h; j++) for (let i = 0; i < 2 * w; i++) {
       const px = left + i, py = floor + j
       if (!['#', '='].includes(map.pass[Math.floor(py / tile)]?.[Math.floor(px / tile)])) continue
@@ -95,6 +118,7 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     }
     return { image, x: left, y: floor, width: 2 * w, height: h }
   }
+  if (smooth) return { image: ellipse(w, h, true), x: Math.round(x) - w, y: Math.round(floor) - h, width: 2 * w, height: 2 * h }
   return { image: ellipse(rx, ry), x: Math.round(x - rx * scale), y: Math.round(floor - ry * scale),
     width: Math.round(2 * rx * scale), height: Math.round(2 * ry * scale) }
 }

@@ -9,17 +9,18 @@ export type UiParts = {
   window?: UiPicture
   dialog?: UiPicture
   bubble?: UiPicture & { tail: { file: string } }
+  heart?: { full: { file: string }; empty: { file: string } }
   pointer?: { file: string }
   bar?: { frame: UiPicture; fill: UiPicture; inset: UiSlice }
   button?: { normal: { file: string }; hover: { file: string }; pressed: { file: string }; slice: UiSlice }
 }
-export const UI_PARTS = ['bar', 'window', 'dialog', 'button', 'bubble', 'pointer'] as const
+export const UI_PARTS = ['bar', 'window', 'dialog', 'button', 'bubble', 'pointer', 'heart'] as const
 export type UiPart = typeof UI_PARTS[number]
 
 /** Where a part can go; the first part is the usual one. As SLOTS in screen_layout.gd. */
 export const UI_SLOTS = {
   health: ['bar'], boss: ['bar'], minimap: ['window', 'dialog'], talk: ['dialog', 'window'], end: ['window', 'dialog'], again: ['button'],
-  bubble: ['bubble'], pointer: ['pointer']
+  bubble: ['bubble'], pointer: ['pointer'], heart: ['heart'], enemy: ['bar']
 } as const satisfies Record<string, readonly UiPart[]>
 export type UiSlot = keyof typeof UI_SLOTS
 export const uiSlots = Object.keys(UI_SLOTS) as UiSlot[]
@@ -55,15 +56,16 @@ export function isScreenFont(value: unknown): value is ScreenFont {
 export const fontTimes = (font: ScreenFont, px: number, role: TextRole): number =>
   font.sizes?.[role] ?? Math.max(1, Math.round(TEXT_ROLES[role] / px))
 
-const isSlice = (value: unknown): value is UiSlice =>
-  Array.isArray(value) && value.length === 4 && value.every((side) => Number.isInteger(side) && side >= 0 && side <= 4096)
 const isFile = (value: unknown): value is string => typeof value === 'string' && /^[^\\/:\x00-\x1f]+\.png$/i.test(value) && !value.startsWith('.')
-const isPicture = (value: unknown): value is UiPicture => isRecord(value) && isFile(value.file) && isSlice(value.slice)
-
 /** The parts of a UI set's asset.json; null when one of them is not as the bundle spec says. */
 export function readUiParts(raw: unknown): UiParts | null {
   if (!isRecord(raw) || raw.version !== 1 || raw.kind !== 'ui' || !isRecord(raw.parts)) return null
-  const { window, dialog, bar, button, bubble, pointer, ...rest } = raw.parts
+  if (raw.display !== undefined && raw.display !== 'smooth' && raw.display !== 'pixel') return null
+  const limit = raw.display === 'smooth' ? 16384 : 4096
+  const isSlice = (value: unknown): value is UiSlice =>
+    Array.isArray(value) && value.length === 4 && value.every((side) => Number.isInteger(side) && side >= 0 && side <= limit)
+  const isPicture = (value: unknown): value is UiPicture => isRecord(value) && isFile(value.file) && isSlice(value.slice)
+  const { window, dialog, bar, button, bubble, pointer, heart, ...rest } = raw.parts
   if (Object.keys(rest).length || Object.keys(raw.parts).length === 0) return null
   const parts: UiParts = {}
   if (window !== undefined) {
@@ -81,6 +83,10 @@ export function readUiParts(raw: unknown): UiParts | null {
   if (pointer !== undefined) {
     if (!isRecord(pointer) || !isFile(pointer.file)) return null
     parts.pointer = { file: pointer.file }
+  }
+  if (heart !== undefined) {
+    if (!isRecord(heart) || !isRecord(heart.full) || !isFile(heart.full.file) || !isRecord(heart.empty) || !isFile(heart.empty.file)) return null
+    parts.heart = { full: { file: heart.full.file }, empty: { file: heart.empty.file } }
   }
   if (bar !== undefined) {
     if (!isRecord(bar) || !isPicture(bar.frame) || !isPicture(bar.fill) || !isSlice(bar.inset)) return null
@@ -100,6 +106,7 @@ export type UiState = 'normal' | 'hover' | 'pressed'
 export function partPicture(parts: UiParts, part: UiPart, state: UiState = 'normal'): UiPicture | undefined {
   if (part === 'bar') return parts.bar?.frame
   if (part === 'button') return parts.button && { file: parts.button[state].file, slice: parts.button.slice }
+  if (part === 'heart') return parts.heart && { file: parts.heart.full.file, slice: [0, 0, 0, 0] }
   if (part === 'pointer') return parts.pointer && { file: parts.pointer.file, slice: [0, 0, 0, 0] }
   return parts[part]
 }
@@ -107,7 +114,7 @@ export function partPicture(parts: UiParts, part: UiPart, state: UiState = 'norm
 export const uiFiles = (parts: UiParts): string[] => [...new Set([
   parts.window?.file, parts.dialog?.file, parts.bar?.frame.file, parts.bar?.fill.file,
   parts.button?.normal.file, parts.button?.hover.file, parts.button?.pressed.file,
-  parts.bubble?.file, parts.bubble?.tail.file, parts.pointer?.file
+  parts.bubble?.file, parts.bubble?.tail.file, parts.pointer?.file, parts.heart?.full.file, parts.heart?.empty.file
 ].filter((file): file is string => file !== undefined))]
 
 type Cut = [from: number, to: number, length: number]
@@ -130,7 +137,7 @@ export function nineSlice(source: readonly [number, number], slice: UiSlice, siz
 }
 
 /** Pixels of the full bar that show; at least one while anything is left. */
-export const barCut = (width: number, share: number): number => share <= 0 ? 0 : Math.max(1, Math.round(width * Math.min(1, share)))
+export const barCut = (width: number, share: number, scale = 1): number => share <= 0 ? 0 : Math.min(width, Math.max(scale, Math.round(width * share)))
 
 export const LIGHT_INK = '#f4ead6'
 export const DARK_INK = '#241f2b'
@@ -153,9 +160,11 @@ export interface UiSet {
   name: string
   /** Folder under assets/ui once it is in the game. */
   folder: string | null
+  display?: 'smooth'
   parts: UiParts
   /** File name → data URL. */
   images: Record<string, string>
   aixel?: { assetId: string; exportVersion: number }
 }
+export const uiScale = (set: Pick<UiSet, 'display'>): number => set.display === 'smooth' ? 4 : 1
 export interface GameScreenLook { sets: UiSet[]; problems: string[] }

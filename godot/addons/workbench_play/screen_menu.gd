@@ -374,10 +374,9 @@ func _box(slot: String, rect: Rect2, state := "normal") -> Color:
 
 func _pointer(rect: Rect2, ink: Color) -> void:
 	var tip := Vector2(rect.position.x - 6 * _scale, rect.get_center().y)
-	var picture := UiLook.picture("pointer")
-	if picture != null:
-		var size := picture.get_size() * _scale
-		_canvas.draw_texture_rect(picture, Rect2((tip - Vector2(size.x, size.y / 2)).floor(), size), false)
+	if UiLook.has("pointer"):
+		var size := UiLook.picture_size("pointer") * _scale
+		UiLook.draw_picture(_canvas, "pointer", Rect2((tip - Vector2(size.x, size.y / 2)).floor(), size))
 		return
 	for j in 7:
 		_canvas.draw_rect(Rect2(tip - Vector2(j, j) * _scale, Vector2(1, 2 * j + 1) * _scale), ink)
