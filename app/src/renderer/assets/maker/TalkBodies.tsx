@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CharacterView, MotionView } from '../../../shared/contracts/assets'
+import type { CharacterView, DirectionSet, MotionView } from '../../../shared/contracts/assets'
 import { roomActorFoot, type roomFrame, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { compositeRoomImage, roomImage } from '../../../shared/maker/roomGround'
 import { scaleRoomSprite } from '../../../shared/maker/roomLight'
@@ -28,13 +28,18 @@ export function bodyChoices(view?: CharacterView) {
 }
 
 // As Directions.sector: in a quarter view the first sector starts at the south-east diagonal.
-function facing(view: CharacterView, motion: MotionView, actor: Actor, dx: number, dy: number, side: boolean) {
-  const directions = view.directions
-  if (side || !directions || (!dx && !dy)) return { motion, flip: dx || dy ? dx < 0 : actor.facing === 'left' }
-  const quarter = directions.set === 'quarter'
+export function talkDirection(dx: number, dy: number, set: DirectionSet, roomView: RoomPlacement['view']) {
+  const quarter = set === 'quarter'
+  if (quarter && roomView === 'quarter' && Math.abs(dy) <= Math.abs(dx) * 0.25) return dx < 0 ? 'sw' : 'se'
   const sector = Math.atan2(dy, dx) / (Math.PI / 2) - (quarter ? 0.5 : 0)
   const order = quarter ? ['se', 'sw', 'nw', 'ne'] as const : ['e', 's', 'w', 'n'] as const
-  const direction = order[(4 + Math.sign(sector) * Math.round(Math.abs(sector))) % 4]
+  return order[(4 + Math.sign(sector) * Math.round(Math.abs(sector))) % 4]
+}
+
+function facing(view: CharacterView, motion: MotionView, actor: Actor, dx: number, dy: number, roomView: RoomPlacement['view']) {
+  const directions = view.directions
+  if (roomView === 'side' || !directions || (!dx && !dy)) return { motion, flip: dx || dy ? dx < 0 : actor.facing === 'left' }
+  const direction = talkDirection(dx, dy, directions.set, roomView)
   return directionChoice(view.motions.filter(m => !m.unregistered && m.hasVisibleFrames), motion, directions, direction, false, dx < 0)
 }
 
@@ -45,7 +50,7 @@ export function bodyPose(map: RoomPlacement, room: RoomSnapshot, frame: Frame, v
   // As in Pose.begin, face the other sprite after the floor has lifted it.
   const point = (actor: Actor) => frame.sprites.find(s => s.kind === 'actor' && map.actors[s.index] === actor)?.screenAt ?? actor.at
   const [x, y] = point(who), [ox, oy] = other ? point(other) : [x, y]
-  const { motion, flip } = facing(view, original, who, ox - x, oy - y, map.view === 'side')
+  const { motion, flip } = facing(view, original, who, ox - x, oy - y, map.view)
   const [ax, ay] = roomActorFoot(map, who.asset, picture.anchor)
   const anchor = ax + Math.floor((motion.sheet.frameWidth - picture.image.width) / 2)
   const ground = Object.hasOwn(map.feet, who.asset) ? ay : motion.partRig?.groundY ?? motion.groundY ?? ay

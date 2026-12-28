@@ -72,10 +72,14 @@ class Pose extends "character_motion.gd":
 	const MARKS := [&"workbench_original", &"workbench_motion", &"workbench_cut"]
 	var saved := {}
 
-	func begin(person: Dictionary, other: Sprite2D, action: String, side: bool) -> bool:
+	func begin(person: Dictionary, other: Sprite2D, action: String, view: String) -> bool:
 		var sprite: Sprite2D = person.sprite
-		setup(sprite, person.file.get_base_dir().path_join("asset.json"), {"side": side, "roomFeet": person.room_feet})
-		var sheet := _pick(action, other.global_position - sprite.global_position)
+		setup(sprite, person.file.get_base_dir().path_join("asset.json"), {"side": view == "side", "roomFeet": person.room_feet})
+		var way := other.global_position - sprite.global_position
+		# Keep both faces visible for nearly level conversations, as in talkDirection.
+		if view == "quarter" and absf(way.y) <= absf(way.x) * 0.25:
+			way.y = absf(way.x) * 0.5
+		var sheet := _pick(action, way)
 		if sheet.is_empty():
 			return false
 		_anchor = person.anchor
@@ -329,7 +333,7 @@ func _play_body(person: Dictionary, other: Sprite2D, action: String) -> void:
 	if action.is_empty() or person.is_empty() or person.file.is_empty():
 		return
 	var pose := Pose.new()
-	if pose.begin(person, other, action, _host.room.view == "side"):
+	if pose.begin(person, other, action, _host.room.view):
 		_poses.append(pose)
 		if _bubble and person.sprite == _speaker.sprite:
 			var top := pose.painted_top(_standing_body.position.y)
