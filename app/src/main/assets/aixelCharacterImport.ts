@@ -314,8 +314,9 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       motions.push(pair)
       if (!oldName) continue
       const layoutChanged = baseFiles.get('asset.json') !== fileHash(readAsset('asset.json'))
-      const oldHand = previousHand(oldName)
-      const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
+      const unrecorded = rejoin.unrecorded.has(next.id)
+      const oldHand = unrecorded ? undefined : previousHand(oldName)
+      const localHandChanged = unrecorded ? local?.hand != null : oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
       const usedBy = skills.filter(skill => skill.motion === oldName)
       // A locally retouched sheet still receives new timing and intent if the layout fits.
       const retouched = row.state === 'game-changed' && !shadowChanged
@@ -655,6 +656,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   // Keep the last sent picture and hand as the comparison basis until the motion returns.
   const modelFiles: Record<string, string> = {}
   const modelHands: Record<string, unknown> = {}
+  const retainedCuts: Record<string, string[]> = {}
   const keepCuts = (from: string, to: string) => {
     const ids = previous?.oldCutIds?.get(from)
     if (ids && frameCount(current?.motions[from]) === ids.length) cutIds[to] = ids
@@ -708,7 +710,11 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
       } else {
         kept.push(gameName + ' 동작을 남겼습니다.')
         keepCuts(gameName, gameName)
-        if (!isModel(old)) retained.push(motionId)
+        const sentCuts = previous?.sentCutIds?.get(gameName)
+        if (!isModel(old)) {
+          retained.push(motionId)
+          if (sentCuts) retainedCuts[gameName] = sentCuts
+        }
         motionRefs[gameName] = { motionId }
         install(gameName + '.png', readAsset(gameName + '.png'))
         const sent = previous?.oldBundle?.get(gameName + '.png')
@@ -1000,7 +1006,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     ...(sentTrail ? { aixelBundleTrail: sentTrail } : {}),
     // The person chose to keep it, so another bundle without it does not ask again.
     ...(sentTrail && !bundle.trail && (previous?.trailKept || !context.sendsModel) ? { aixelTrailKept: true } : {}),
-    ...(bundle.cutIds ? { aixelBundleCutIds: bundle.cutIds } : {}),
+    ...(bundle.cutIds || Object.keys(retainedCuts).length ? { aixelBundleCutIds: { ...retainedCuts, ...bundle.cutIds } } : {}),
     ...(Object.keys(cutIds).length ? { aixelCutIds: cutIds } : {}),
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(file => file.gamePath).map(file => [file.path, fileHash(file.bytes)])),
     aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(file => !file.gamePath && file.bytes === null).map(file => [file.path, file.before]))

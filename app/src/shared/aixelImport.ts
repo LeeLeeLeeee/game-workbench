@@ -382,8 +382,11 @@ export interface RejoinMotion {
   suggested: string
   suffixes: string[]
   skipped: boolean
-  game: { image: AixelImageRef | null; times: number[]; smooth: boolean }
-  incoming: { image: AixelImageRef | null; times: number[]; smooth: boolean }
+  /** Why the game's motion cannot take this one; only the other two answers are left. */
+  linkProblem?: string
+  /** The two pictures that share a name: the motion itself, or the direction of it that does. */
+  game: { name: string; image: AixelImageRef | null; times: number[]; smooth: boolean }
+  incoming: { name: string; image: AixelImageRef | null; times: number[]; smooth: boolean }
 }
 
 export interface RejoinPrompt {

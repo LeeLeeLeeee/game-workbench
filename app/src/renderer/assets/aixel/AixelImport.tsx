@@ -314,8 +314,8 @@ function RejoinPictures({ gameId, row }: { gameId: string; row: RejoinMotion }) 
   const difference = [frames && Math.abs(frames) + '컷 ' + (frames > 0 ? '많음' : '적음'),
     ms && (Math.abs(ms) / 1000) + '초 ' + (ms > 0 ? '김' : '짧음')].filter(Boolean).join(' · ')
   return <div><div className="ai-rejoin-pictures">
-    {show('게임 · ' + row.gameName, game, left, row.game.smooth)}
-    {show('새 묶음 · ' + row.name, incoming, right, row.incoming.smooth)}
+    {show('게임 · ' + row.game.name, game, left, row.game.smooth)}
+    {show('새 묶음 · ' + row.incoming.name, incoming, right, row.incoming.smooth)}
   </div>
     {difference && <span className="ai-sub">새 묶음이 {difference}</span>}
   </div>
@@ -338,8 +338,8 @@ function Rejoin({ gameId, prompt, onNext }: { gameId: string; prompt: RejoinProm
         <div className="ai-rejoin">
           <RejoinPictures gameId={gameId} row={row} />
           <div className="ai-rejoin-answers">
-            <label><input type="radio" name={id} checked={answers[id]?.pick === 'link'} onChange={() => choose({ pick: 'link' })} />
-              게임 것과 잇기<small>게임에서 고친 부분과 스킬을 다음 단계에서 확인합니다.</small></label>
+            <label><input type="radio" name={id} disabled={!!row.linkProblem} checked={answers[id]?.pick === 'link'} onChange={() => choose({ pick: 'link' })} />
+              게임 것과 잇기<small>{row.linkProblem ?? '게임에서 고친 부분과 스킬을 다음 단계에서 확인합니다.'}</small></label>
             <label><input type="radio" name={id} checked={answers[id]?.pick === 'rename'} onChange={() => choose({ pick: 'rename', name })} />
               다른 이름으로 받기<small>두 동작을 모두 남깁니다.</small></label>
             {answers[id]?.pick === 'rename' && <input aria-label={row.name + ' 새 이름'} type="text" value={name} aria-invalid={!!problem}
@@ -1258,7 +1258,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     // A reload of the same bundle keeps the plan on screen (no layout shift); another bundle starts empty.
     const previous = last.current.plan
     if (previous && (!entry || !sameSource(previous.source, entry.source))) { setPlan(null); setAnswers({}) }
-    if (entry) void loadPlan(entry)
+    if (entry) void loadPlan(entry, previous && sameSource(previous.source, entry.source) ? previous.rejoins : undefined)
     // Reload when the picked bundle or its version changes
   }, [entry?.bundle, entry?.source.exportVersion, gameId, loadPlan, reread, selectedSource])
 
@@ -1438,7 +1438,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       // Another asset was picked meanwhile: its screen stays; only the list learns about the install.
       if (shown.current !== selectedSource) { if (finished) await read(); return }
       setResult(next)
-      if (next.status === 'stale') { await loadPlan(entry); return }
+      if (next.status === 'stale') { await loadPlan(entry, plan.rejoins); return }
       if (next.status === 'failed' && !next.unchanged) { await read(); await loadPlan(entry) }
       if (finished) {
         if ((plan.status === 'first-install' || offerPortrait) && values) setSaved(values)
@@ -1714,6 +1714,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
             {plan.status === 'update' && plan.installed?.exportVersion === plan.source.exportVersion && ' · 새로 찾은 자세 있음'}
           </p>
 
+          {plan.rejoin && result?.status === 'stale' && <p className="ai-warn" role="status">{result.why}</p>}
+          {plan.rejoins && !imported && <p><button type="button" className="ai-small" disabled={installing} onClick={() => void loadPlan(entry)}>이름이 같은 동작 다시 고르기</button></p>}
           {plan.rejoin ? <Rejoin key={plan.rejoin.motions.map(row => row.id).join()} gameId={gameId} prompt={plan.rejoin}
             onNext={answers => void loadPlan(entry, answers)} /> : <>
           {offerPortrait && saved && values && <section className="ai-card">

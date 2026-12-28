@@ -234,7 +234,10 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         if (pendingRegistration(game, aixelMaker(id))) throw new Error('중단된 가져오기를 복원하려면 다시 시도하세요.')
       }
       let built: ReturnType<typeof buildPlan>
-      try { built = buildPlan(folder, game, bundle, request.rejoins) } catch (error) { return { status: 'stale', why: errorText(error) } }
+      try { built = buildPlan(folder, game, bundle, request.rejoins) } catch (error) {
+        return { status: 'stale', why: error instanceof RejoinRequired && request.rejoins
+          ? '게임 파일이나 묶음이 바뀌었습니다. 이름이 같은 동작을 다시 고르세요.' : errorText(error) }
+      }
       const { context } = built
       const { plan } = context
       if (plan.planHash !== request.planHash) {
