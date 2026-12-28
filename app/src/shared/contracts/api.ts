@@ -54,7 +54,7 @@ export interface ConfigApi {
   /** Add an existing Godot project or create one in an empty folder. Null when cancelled. */
   addGame(): Promise<AddGameResult>
   /** 기획판의 요청을 사람이 확인한 뒤: makes the folder and the game in it. `heroRatio`: the hero's height picked for the plan's, in cells. */
-  makePlannedGame(request: import('../openRequest').NewGameRequest, heroRatio?: number): Promise<Exclude<AddGameResult, null>>
+  makePlannedGame(request: import('../openRequest').NewGameRequest, heroRatio?: number, smooth?: boolean): Promise<Exclude<AddGameResult, null>>
   renameGame(gameId: string, name: string): Promise<void>
   /** listOnly confirms in the app and removes only the list entry. False when cancelled. */
   removeGame(gameId: string, listOnly?: true): Promise<void | false>
@@ -466,6 +466,7 @@ export interface AixelApi {
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
   /** `palette`: the game's palette reference does not fit the picked library (`paletteRefProblem`). */
+  aixelFirstLibrary(gameId: string, path: string): Promise<boolean>
   aixelUnlinkLibrary(gameId: string, path: string): Promise<{ palette?: string }>
   aixelPickLibrary(gameId: string, mode?: 'add' | 'replace', previous?: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite; palette?: string } | { problem: string } | null>
   /** Folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */

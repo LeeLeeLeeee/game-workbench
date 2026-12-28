@@ -13,10 +13,10 @@ import type { GameEntry } from '../../src/shared/types'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { fixturePng } from '../fixtures/png'
 
-const mock = vi.hoisted(() => ({ games: [] as GameEntry[], handlers: new Map<string, (...args: unknown[]) => unknown>(), pick: vi.fn() }))
+const mock = vi.hoisted(() => ({ games: [] as GameEntry[], handlers: new Map<string, (...args: unknown[]) => unknown>(), confirm: vi.fn(), pick: vi.fn() }))
 vi.mock('electron', () => ({
   app: { getAppPath: () => '/nowhere/app', getPath: () => tmpdir() }, BrowserWindow: { getFocusedWindow: () => null },
-  ipcMain: { handle: mock.handlers.set.bind(mock.handlers) }, dialog: { showOpenDialog: mock.pick }, shell: {}
+  ipcMain: { handle: mock.handlers.set.bind(mock.handlers) }, dialog: { showMessageBox: mock.confirm, showOpenDialog: mock.pick }, shell: {}
 }))
 vi.mock('../../src/main/config', () => ({
   loadConfig: () => ({ games: mock.games }), getGame: (id: string) => mock.games.find(game => game.id === id),
@@ -152,6 +152,25 @@ describe('several libraries', () => {
     expect(existsSync(join(root, 'gone'))).toBe(false)
     const bundle = send(inner, 1, 'inner')
     expect(await bring(bundle)).toMatchObject({ status: 'installed' })
+  })
+
+  it('warns before moving a library to the front and preserves the colours and the other links', async () => {
+    const paint = library('paint'), model = library('model'), dot = library('dot')
+    const colors = 'GIMP Palette\n0 0 0\n255 255 255\n'
+    writeFileSync(join(path, 'p.gpl'), colors)
+    writeSettings(path, { characterDir: 'assets/characters', palette: 'p.gpl', view: 'side', aixelPalette: { paletteId: 'dusk', version: 1 } })
+    link(paint, model, dot)
+    mock.confirm.mockResolvedValueOnce({ response: 1 })
+    expect(await call('aixelFirstLibrary', dot)).toBe(false)
+    expect(mock.confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.stringContaining('dusk') }))
+    expect(game().aixelLibrary).toBe(paint)
+    mock.confirm.mockResolvedValueOnce({ response: 0 })
+    expect(await call('aixelFirstLibrary', dot)).toBe(true)
+    expect(game()).toMatchObject({ aixelLibrary: dot, aixelExtraLibraries: [paint, model] })
+    expect(readFileSync(join(path, 'p.gpl'), 'utf8')).toBe(colors)
+    expect(await call('aixelFirstLibrary', dot)).toBe(false)
+    expect(await call('aixelFirstLibrary', root)).toBe(false)
+    expect(mock.confirm).toHaveBeenCalledTimes(2)
   })
 
   it('says the game palette is not in the library that takes the first place', async () => {

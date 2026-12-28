@@ -66,6 +66,14 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
     setWritten(settings.profile ?? null)
     onLinked?.()
   }
+  const makeFirst = async (path: string): Promise<void> => {
+    try {
+      if (!await window.wb.aixelFirstLibrary(gameId, path)) return
+      await reload()
+      setProfileProblem(null)
+      setMessage('첫 보관함으로 옮겼습니다.')
+    } catch (e) { setMessage(errorText(e)) }
+  }
   const unlink = async (path: string): Promise<void> => {
     try {
       const { palette } = await window.wb.aixelUnlinkLibrary(gameId, path)
@@ -122,6 +130,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
     {links.length > 1 ? links.map((link, index) => <div key={link.path} className="path-row">
       <span title={link.path}>{link.label}{link.why && ' · 연결 확인'}</span>
       <input id={index === 0 ? id + '-library' : undefined} aria-label={link.label} className="input mono" readOnly value={link.path} />
+      {index > 0 && <Button disabled={!!link.why} onClick={() => void makeFirst(link.path)}>첫 보관함으로</Button>}
       <Button onClick={() => void pickLibrary('replace', link.path)}>바꾸기</Button>
       <Button onClick={() => void unlink(link.path)}>연결 해제</Button>
     </div>) : <div className="path-row">

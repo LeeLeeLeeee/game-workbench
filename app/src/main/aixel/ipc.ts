@@ -188,6 +188,30 @@ export function registerAixelIpc(ctx: MainContext): void {
     if ('problem' in found) return { status: 'problem' as const, message: found.problem }
     return openInAixel(found.root, request, join(app.getPath('userData'), 'logs', 'aixel-start.log'))
   })
+  handle('aixelFirstLibrary', async (gameId, path) => {
+    const game = getGame(gameId)
+    const links = libraryLinks(game)
+    const target = links.find(link => link.path === path)
+    if (!target || target === links[0]) return false
+    if (target.why) throw new Error(target.why)
+    const palette = paletteLinkProblem(path, readSettings(game.path).aixelPalette)
+    const win = BrowserWindow.getFocusedWindow() ?? ctx.getWindow()
+    const options = {
+      message: `「${target.label}」을 첫 보관함으로 옮길까요?`,
+      detail: '앞으로 이 보관함에서 팔레트와 화풍을 고릅니다. 게임에 저장한 색은 그대로입니다.' +
+        (palette ? `\n\n${palette}\n게임 팔레트를 다시 골라 주세요.` : ''),
+      buttons: ['첫 보관함으로', '취소'], cancelId: 1
+    }
+    const answer = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+    if (answer.response !== 0) return false
+    const paths = libraryPaths(getGame(gameId))
+    if (paths.length !== links.length || links.some((link, i) => link.path !== paths[i])) throw new Error('보관함 목록이 바뀌었습니다.')
+    const next = saveLibraries(gameId, [path, ...paths.filter(other => other !== path)])
+    await leavePendingStyle(gameId, paths[0])
+    await settlePendingStyle(next, path)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+    return true
+  })
   handle('aixelUnlinkLibrary', async (gameId, path) => {
     const game = getGame(gameId)
     const paths = libraryPaths(game)

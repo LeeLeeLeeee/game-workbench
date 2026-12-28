@@ -6,12 +6,19 @@ from pathlib import Path
 LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
 
 
+MAX_FOOTPRINT = 32
+
+
+def valid_footprint(footprint):
+    return (isinstance(footprint, list) and len(footprint) == 2
+            and all(type(v) is int and 1 <= v <= MAX_FOOTPRINT for v in footprint))
+
+
 def valid_settings(prop):
     if not isinstance(prop, dict):
         return False
     footprint = prop.get("footprint")
-    return (isinstance(footprint, list) and len(footprint) == 2
-            and all(type(v) is int and 1 <= v <= 8 for v in footprint)
+    return (valid_footprint(footprint)
             and type(prop.get("tileSize")) is int and 8 <= prop["tileSize"] <= 64
             and type(prop.get("heightAllowance")) is int and 0 <= prop["heightAllowance"] <= 8
             and type(prop.get("shadow")) is bool

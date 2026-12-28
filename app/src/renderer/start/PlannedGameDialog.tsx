@@ -16,6 +16,7 @@ export function PlannedGameDialog({ request, onMade, onClose }: {
   const ref = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [smooth, setSmooth] = useState(false)
   const { heroHeight } = request
   const tileSize = plannedTileSize(request)
   const heights = useMemo(() => heroHeights(tileSize), [tileSize])
@@ -25,7 +26,7 @@ export function PlannedGameDialog({ request, onMade, onClose }: {
     setBusy(true)
     setProblem(null)
     try {
-      const made = await window.wb.makePlannedGame(request, hero?.ratio)
+      const made = await window.wb.makePlannedGame(request, hero?.ratio, smooth)
       if (!('problem' in made)) return onMade(made)
       setProblem(made.problem)
     } catch (error) {
@@ -45,6 +46,10 @@ export function PlannedGameDialog({ request, onMade, onClose }: {
       {request.genre && <><dt>장르</dt><dd>{GAME_GENRES[request.genre].label}</dd></>}
       <dt>폴더</dt><dd>{request.folder}</dd>
     </dl>
+    {request.size[1] >= 720 && <div>
+      <label><input type="checkbox" checked={smooth} disabled={busy} onChange={event => setSmooth(event.currentTarget.checked)} /> 매끄러운 그림 · 작은 창에도 화면 전체 맞추기</label>
+      <p className="field-help">하트와 글자가 커집니다. 창 크기에 따라 도트 그림의 윤곽이 흐려질 수 있습니다.</p>
+    </div>}
     {hero && heroHeight !== undefined && <HeroHeightPicker screen={request.size} tileSize={tileSize} planned={heroHeight} heights={heights} value={hero} disabled={busy} onChange={setHero} />}
     <p className="field-help">화면 크기는 만든 뒤 게임 지도에서, {hero ? '시점과 키는' : '시점은'} 게임 설정에서 바꿀 수 있습니다.</p>
     {problem && <p role="alert">{problem}</p>}

@@ -169,6 +169,20 @@ it('makes a game from a plan with its name, screen, view and mark', async () => 
   expect(loadConfig().games).toHaveLength(1)
 })
 
+it.each([
+  [1080, undefined, false], [1080, false, false], [1080, true, true], [720, true, true], [540, true, false]
+] as const)('makes a %ip game with smooth fit %s only when chosen on a large screen', async (height, choice, expected) => {
+  const folder = join(h.dir, 'large')
+  const { invoke } = await register()
+  const request = { screen: 'new-game', folder, name: '큰 마을', size: [height * 16 / 9, height] as [number, number], view: 'top', plan: { id: 'p' } } as const
+  await invoke('makePlannedGame', request, undefined, choice)
+  const project = join(folder, 'project.godot')
+  const original = readFileSync(project, 'utf8')
+  expect(original.includes('smooth=true')).toBe(expected)
+  await invoke('makePlannedGame', request, undefined, !choice)
+  expect(readFileSync(project, 'utf8')).toBe(original)
+})
+
 it('sets only the view for a planned game without a genre', async () => {
   const folder = join(h.dir, 'angled')
   const { invoke, loadConfig } = await register()

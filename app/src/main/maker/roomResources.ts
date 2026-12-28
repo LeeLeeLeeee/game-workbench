@@ -15,7 +15,7 @@ import { gameConnection, idleMotion } from '../../shared/motionUse'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, roomActorNames, roomItemNames, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
-import { isCollisionBox, isPropLight, PROP_LAYER_API, PROP_STATE_NAMES, propPoint, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
+import { isCollisionBox, isPropFootprint, isPropLight, PROP_LAYER_API, PROP_STATE_NAMES, propPoint, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readExitLayer } from '../../shared/maker/topWalls'
@@ -328,7 +328,7 @@ export function roomResources(game: string, settings: MapSettings,
           why: `한 칸 ${meta.tileSize}px 소품 · 이 방은 ${w}px`, image: pixels(png(from, `${name}.png`)) }
       }
       if (!isRecord(meta) || (meta.tileSize !== w && !(installed && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
-          !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
+          !isPropFootprint(meta.footprint)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
         ...(meta.display === 'smooth' && { display: 'smooth' as const }),

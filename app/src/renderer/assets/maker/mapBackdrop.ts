@@ -3,6 +3,7 @@
 // drops the pixels equal to that tile at the same place (ember-miner scripts/mine_room.gd); this does the same here.
 import { isRecord } from '../../../shared/validators'
 import { mapCellPosition, mapTileHeight, type MapSettings } from '../../../shared/maker/map'
+import { isPropFootprint } from '../../../shared/maker/prop'
 import { tilesetMasks } from '../../../shared/maker/tileset'
 import type { Point } from '../../../shared/maker/projection'
 import { dataUrlToBlob } from '../sprite'
@@ -137,7 +138,7 @@ export async function readPropMetadata(gameId: string, names: readonly string[],
     const meta = selected.includes(name)
       ? await window.wb.makerJson(gameId, name, 'prop.json').catch(() => null) ?? await registeredPropJson(gameId, name)
       : await registeredPropJson(gameId, name)
-    if (!isRecord(meta) || !isPoint(meta.footprint) || !meta.footprint.every((n) => Number.isInteger(n) && n >= 1 && n <= 8)) continue
+    if (!isRecord(meta) || !isPropFootprint(meta.footprint)) continue
     props.set(name, { footprint: meta.footprint, anchor: isPoint(meta.anchor) ? meta.anchor : null })
   }
   return props

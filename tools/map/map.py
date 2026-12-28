@@ -34,7 +34,7 @@ from material_geometry import valid_settings as valid_material_settings
 from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_quarter_exits, reframe_top_exits,
                        registered_door_frames,
                        registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
-from prop_geometry import canvas as prop_canvas, valid_placement as valid_prop_placement, valid_settings as valid_prop_settings
+from prop_geometry import MAX_FOOTPRINT, canvas as prop_canvas, valid_footprint, valid_placement as valid_prop_placement, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 from top_walls import top_wall_pieces
 
@@ -395,7 +395,7 @@ def registered_props(d, s, paths, maker_props, frames=()):
             raise ValueError(f"{name}: 등록한 프롭 정보를 읽을 수 없습니다.")
         footprint, anchor = meta.get("footprint"), meta.get("anchor")
         legacy_size = meta.get("version") == 1 and "tileSize" not in meta
-        if (not isinstance(footprint, list) or len(footprint) != 2 or any(type(n) is not int or not 1 <= n <= 8 for n in footprint)
+        if (not valid_footprint(footprint)
                 or not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor)
                 or (meta.get("tileSize") != s["tileSize"] and not legacy_size)):
             raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
@@ -890,9 +890,10 @@ def prop_suggestions(s, suggestions):
         raise ValueError("소품 제안은 여섯 가지까지 적어 주세요.")
     view = {"side": "옆모습", "top-down": "탑다운", "quarter": "쿼터뷰"}[s["view"]]
     ideas = []
+    sizes = {str(n) for n in range(1, MAX_FOOTPRINT + 1)}
     for size, name, cols, rows, up, request in suggestions:
-        if cols not in tuple("12345678") or rows not in tuple("12345678") or up not in tuple("012345678"):
-            raise ValueError("소품 바닥의 가로와 세로는 1~8칸, 위쪽 여유는 0~8칸입니다.")
+        if cols not in sizes or rows not in sizes or up not in tuple("012345678"):
+            raise ValueError(f"소품 바닥의 가로와 세로는 1~{MAX_FOOTPRINT}칸, 위쪽 여유는 0~8칸입니다.")
         name, request = name.strip(), request.strip()
         if size not in ("큰", "중간", "작은") or not (1 <= len(name) <= 40 and 1 <= len(request) <= 300) or not (name + request).isprintable():
             raise ValueError("--suggest-prop 크기(큰/중간/작은) 이름(1~40자) 가로 세로 위쪽여유 요청(1~300자)을 한 줄씩 적어 주세요.")

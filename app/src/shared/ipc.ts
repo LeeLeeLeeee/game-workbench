@@ -250,6 +250,7 @@ export const IPC = {
   makerCompareDesignMarkup: 'wb:maker-compare-design-markup',
   agentRunEnqueue: 'wb:agent-run-enqueue',
   aixelSettings: 'wb:aixel-settings',
+  aixelFirstLibrary: 'wb:aixel-first-library',
   aixelUnlinkLibrary: 'wb:aixel-unlink-library',
   aixelPickLibrary: 'wb:aixel-pick-library',
   aixelPickApp: 'wb:aixel-pick-app',

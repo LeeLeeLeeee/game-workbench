@@ -39,6 +39,7 @@ test('a new game waits for its button, then is made as planned', async () => {
   const dialog = page.getByRole('dialog', { name: '새 게임 만들기' })
   await expect(dialog.getByText('등불지기')).toBeVisible()
   await expect(dialog.getByText('480 × 270px')).toBeVisible()
+  await expect(dialog.getByRole('checkbox', { name: /매끄러운 그림/ })).toHaveCount(0)
   await expect(dialog.getByText('옆모습', { exact: true })).toBeVisible()
   await page.screenshot({ path: join(SHOTS, 'planned-new-game.png') })
   await dialog.getByRole('button', { name: '취소' }).click()
@@ -58,6 +59,20 @@ test('a new game waits for its button, then is made as planned', async () => {
 
   await send(newGame())
   await expect(page.getByRole('alert').filter({ hasText: '이미 있는 폴더' })).toBeAttached()
+})
+
+test('a large planned game offers smooth fit before creating it', async () => {
+  const large = join(root, 'games', 'large')
+  await send(newGame({ folder: large, name: '큰 마을', size: [1920, 1080], heroHeight: 384 }))
+  const dialog = page.getByRole('dialog', { name: '새 게임 만들기' })
+  const smooth = dialog.getByRole('checkbox', { name: /매끄러운 그림/ })
+  await expect(smooth).not.toBeChecked()
+  await expect(dialog.getByText(/하트와 글자/)).toBeVisible()
+  await smooth.check()
+  await page.screenshot({ path: join(SHOTS, 'planned-smooth.png') })
+  await dialog.getByRole('button', { name: '게임 만들기' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(readFileSync(join(large, 'project.godot'), 'utf8')).toContain('smooth=true')
 })
 
 test('a listed game opens on its map, and an unknown one says so', async () => {

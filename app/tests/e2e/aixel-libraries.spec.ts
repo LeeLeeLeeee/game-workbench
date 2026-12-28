@@ -59,6 +59,17 @@ test('두 보관함에서 이름이 같은 소품을 받아 새 판과 연결을
       expect(result).toMatchObject({ status: 'installed' })
       publish(2)
     }
+    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    const settings = page.getByRole('dialog')
+    const promote = settings.getByRole('button', { name: '첫 보관함으로' })
+    await expect(promote).toHaveCount(1)
+    if (process.env.W289_SHOTS) await page.screenshot({ path: join(process.env.W289_SHOTS, 'first-library.png') })
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false }) })
+    for (const library of [paint, dot]) {
+      await promote.click()
+      await expect(settings.locator('.path-row input.mono[readonly]').first()).toHaveValue(library.path)
+    }
+    await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
     const names = [dot, paint].map(source => aixelAssetName(source.assetId))
     const created = await page.evaluate(() => window.wb.makerRoomNew('pair', { door: 'left' }))
     if (!created.ok) throw new Error(created.message)
@@ -98,6 +109,10 @@ test('두 보관함에서 이름이 같은 소품을 받아 새 판과 연결을
     await page.evaluate(path => window.wb.aixelUnlinkLibrary('pair', path), paint.path)
     expect(await updates()).toEqual([dot.assetId])
     await expect(tabs).toHaveCount(0)
+    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    await expect(settings.getByRole('button', { name: '라이브러리 바꾸기' })).toBeVisible()
+    await expect(promote).toHaveCount(0)
+    await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
     await expect(page.locator('.ai-compare-tag.ai-right')).toHaveText('aixel 묶음')
     const reopened = await page.evaluate(room => window.wb.makerRoomOpen('pair', room), room)
     expect(reopened).toMatchObject({ placement: { props: names.map(name => ({ name })) } })

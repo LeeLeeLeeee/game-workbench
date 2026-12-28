@@ -40,7 +40,7 @@ describe('prop geometry and specs', () => {
     expect(ASSET_KINDS.find((k) => k.id === 'prop')?.ready).toBe(true)
   })
 
-  it.each<unknown>([null, {}, { ...SETTINGS, footprint: [0, 1] }, { ...SETTINGS, footprint: [1, 9] },
+  it.each<unknown>([null, {}, { ...SETTINGS, footprint: [0, 1] }, { ...SETTINGS, footprint: [1, 33] },
     { ...SETTINGS, footprint: [1.5, 1] }, { ...SETTINGS, footprint: [1, 1, 1] }, { ...SETTINGS, tileSize: 7 },
     { ...SETTINGS, tileSize: 65 }, { ...SETTINGS, tileSize: 16.5 }, { ...SETTINGS, heightAllowance: -1 },
     { ...SETTINGS, heightAllowance: 9 }, { ...SETTINGS, heightAllowance: true }, { ...SETTINGS, shadow: 'yes' },

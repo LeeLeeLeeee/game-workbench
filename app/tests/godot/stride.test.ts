@@ -32,12 +32,12 @@ it('keeps the planted foot in place in three views, slowed, pushed, at a wall an
     const jump = { ...frame, frameCount: 5, durations: [100, 80, 140, 100, 130], loop: false }
     const up = (of: string) => ({ ...frame, strides: [10, 10, 10, 10, 10, 10], of, dir: 'n' })
     const characters: Record<string, Record<string, object>> = {
-      hero: { 기준그림: base, 대기: frame, 뛰기: { ...frame, strides }, 걷기: { ...frame, strides }, 위걷기: up('걷기'), 점프: { ...jump, grounded: [true, false, false, false, true] } },
+      hero: { 기준그림: base, 대기: frame, 뛰기: { ...frame, strides }, 걷기: { ...frame, strides }, 위걷기: up('걷기'), 아래걷기: { ...up('걷기'), strides: [8, 8, 8, 8, 8, 8], dir: 's' }, 점프: { ...jump, grounded: [true, false, false, false, true] } },
       // No jump of its own: it runs in the air as games did before.
       runner: { 기준그림: base, 대기: frame, 뛰기: { ...frame, strides }, 걷기: { ...frame, strides } },
       enemy: { 기준그림: base, 대기: frame, 걷기: { ...frame, strides }, 위걷기: up('걷기') }
     }
-    const directions = { set: 'top-down', base: 'e', drawn: ['e', 'n'], flip: { w: 'e' } }
+    const directions = { set: 'top-down', base: 'e', drawn: ['e', 'n', 's'], flip: { w: 'e' } }
     for (const [name, motions] of Object.entries(characters)) {
       write(`assets/characters/${name}/asset.json`, JSON.stringify({ version: 1, kind: 'character', motions, directions }))
       for (const [motion, entry] of Object.entries(motions)) png(`assets/characters/${name}/${motion}.png`, 16 * (entry as typeof frame).frameCount, 16)

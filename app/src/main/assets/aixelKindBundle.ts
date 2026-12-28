@@ -1,6 +1,6 @@
 import { readExitLayer } from '../../shared/maker/topWalls'
 import { validTileSize } from '../../shared/maker/kinds'
-import { isCollisionBox, isPropAnimation, isPropLight, propPoint, propSizeLabel, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
+import { isCollisionBox, isPropAnimation, isPropFootprint, isPropLight, propPoint, propSizeLabel, propStateFile, readExitFrameFields, readPropStates } from '../../shared/maker/prop'
 import { parseEffect, readSheet } from '../../shared/playAssets'
 import { isItemHold, isWeaponPoseSet } from '../../shared/weapon'
 import { isItemAnimation } from '../../shared/maker/itemAnimation'
@@ -43,7 +43,7 @@ export function propFits(raw: Record<string, unknown>, width: number, height: nu
   const { footprint, tileSize, anchor, collision, light, exitFrame } = raw
   const inBounds = (point: unknown) => propPoint(point) && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height
   return (raw.display === undefined || raw.display === 'pixel' || raw.display === 'smooth') &&
-    propPoint(footprint) && footprint.every(n => n >= 1 && n <= 8) && validTileSize(tileSize) && inBounds(anchor) &&
+    isPropFootprint(footprint) && validTileSize(tileSize) && inBounds(anchor) &&
     isCollisionBox(collision) && collision.width >= 1 && collision.height >= 1 &&
     inBounds([collision.x, collision.y]) && inBounds([collision.x + collision.width, collision.y + collision.height]) &&
     (light === undefined || isPropLight(light) && inBounds(light.at)) &&

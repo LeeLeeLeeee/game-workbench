@@ -74,8 +74,8 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
-export function newGameProject(name: string, size: readonly [number, number] = [960, 540]): string {
-  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${ownDisplayOf(size)}\n[rendering]\n` +
+export function newGameProject(name: string, size: readonly [number, number] = [960, 540], smooth = false): string {
+  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${ownDisplayOf(size)}${smooth ? 'smooth=true\n' : ''}\n[rendering]\n` +
     'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n'
 }
 
@@ -498,7 +498,7 @@ export function registerConfigIpc(
     return project === null ? putInList(folder, basename(folder), true) : putInList(folder, gameName(folder, project), false)
   })
 
-  handle('makePlannedGame', async (request, heroRatio) => {
+  handle('makePlannedGame', async (request, heroRatio, smooth) => {
     const problem = newGameProblem({ ...request }) ?? newGameFolderTaken(request.folder)?.problem
     if (problem) return { problem }
     const { folder, name, size, view, genre, heroHeight, plan } = request
@@ -508,7 +508,7 @@ export function registerConfigIpc(
     mkdirSync(dirname(folder), { recursive: true })
     mkdirSync(folder)
     try {
-      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size), { flag: 'wx' })
+      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size, size[1] >= 720 && smooth === true), { flag: 'wx' })
       const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, ratio)
       if (!saved.ok) throw new Error(saved.problems.map((entry) => entry.message).join(' '))
       saveRegistrationSettings(folder, { view: combatViewOf(PLAN_VIEWS[view]) })

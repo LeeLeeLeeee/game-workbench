@@ -2,7 +2,7 @@ import { roomMapMaterials, type MapMaterialBlocker } from '../../shared/maker/ro
 import { PNG } from 'pngjs'
 import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
-import { isPropFix, propCanvas, propFixProblem, propSizeLabel } from '../../shared/maker/prop'
+import { isPropFix, isPropFootprint, propCanvas, propFixProblem, propSizeLabel } from '../../shared/maker/prop'
 import { readTilesetMotion, readTilesetOutput, tileDimensions, type TilesetMotion, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
 import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readRoomQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { aixelMaterialId, EMPTY_LOWER_MATERIAL, materialLabel, readRegisteredTileMaterials, tileSettings, transparentLower } from '../assets/aixelTileBundle'
@@ -367,7 +367,6 @@ export function listMapAssets(store: MapAssetSources, only?: readonly string[]):
   return { ...result, wallSets: wallSets.sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
-const tileCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 8
 
 /** A registered prop the map tool can place: prop.json with a footprint, anchor and tile size, and its picture. */
 function registeredProp(store: MapAssetSources, name: string, title: string): MapAssets['props'][number] | null {
@@ -376,7 +375,7 @@ function registeredProp(store: MapAssetSources, name: string, title: string): Ma
     const picture = store.readRegisteredMapMaterial?.(name, `${name}.png`)
     if (!meta || !picture) return null
     const data: unknown = JSON.parse(meta.toString('utf8'))
-    if (!isRecord(data) || !Array.isArray(data.footprint) || data.footprint.length !== 2 || !data.footprint.every(tileCount) ||
+    if (!isRecord(data) || !isPropFootprint(data.footprint) ||
         !Array.isArray(data.anchor) || data.anchor.length !== 2 || !data.anchor.every(Number.isInteger) ||
         typeof data.tileSize !== 'number' || !Number.isInteger(data.tileSize)) return null
     const [width, height] = data.footprint

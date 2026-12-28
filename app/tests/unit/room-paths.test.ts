@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { roomJumps } from '../../src/renderer/assets/maker/roomJumps'
 import { escapeWidth, roomPaths } from '../../src/renderer/assets/maker/roomPaths'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
+import { writeMapOutput } from '../../src/shared/maker/map'
 import { roomCellFoot, type RoomPlacement } from '../../src/shared/maker/room'
 import { actorShadowWidth } from '../../src/shared/maker/roomFootShadow'
 import { roomImage } from '../../src/shared/maker/roomGround'
@@ -12,6 +13,17 @@ function room(pass: string[], view: RoomPlacement['view'] = 'top-down') {
   map.actors.push({ asset: 'hero', tag: 'player', at: roomCellFoot(map, [0, 0]), order: 0, scale: 1 })
   return map
 }
+
+it('routes around all eleven columns and measures the lane below the tenth row', () => {
+  const map = room(Array(11).fill('.'.repeat(15)), 'quarter')
+  map.props = [{ name: 'post', x: 2, y: 0, pass: 'block' }]
+  map.exits = [{ id: 'east', cell: [14, 0] }]
+  const { pass } = writeMapOutput(map, { post: [11, 10] })
+  const paths = roomPaths({ ...map, pass }, 18)
+  expect(paths?.lines[0]).toContainEqual([11, 10])
+  expect(paths?.narrow).toContainEqual([11, 10])
+  expect(paths?.narrow).not.toContainEqual([11, 9])
+})
 
 it('shares the trunk to a locked door and the first reachable part of a goal, then follows a blocked brush stroke', () => {
   const map = room(['.....', '##.##', '##..#'])

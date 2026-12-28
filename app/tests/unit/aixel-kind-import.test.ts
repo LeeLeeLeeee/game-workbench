@@ -18,6 +18,8 @@ import { listPlayAssets, readEffect } from '../../src/main/assets/playAssets'
 import { registrationRecordPath, registrationWorkPath } from '../../src/main/assets/registrationState'
 import { getCharacter } from '../../src/main/assets/scan'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { blankRoom } from '../../src/shared/maker/blankRoom'
+import { writeMapOutput } from '../../src/shared/maker/map'
 import { roomResources } from '../../src/main/maker/roomResources'
 import { exitPicturesNote, exitSideFrames, registeredExitFrameProps } from '../../src/shared/maker/roomWalls'
 import { RoomPalette } from '../../src/renderer/assets/maker/RoomPlacementPanel'
@@ -80,6 +82,27 @@ it('W75 두 번째 리뷰 2: an item, prop or effect bundle has no bodySize, so 
     light: { color: '#ffcc88', radius: 12, at: [16, 4] } }
   publish('prop', 1, { 'prop.json': data(prop), 'prop.png': image(32, 16) })
   expect(readAixelBundle(realpathSync(bundle))).not.toHaveProperty('bodySize')
+})
+
+it('keeps the entire floor of a large quarter-view building from import through room passage', () => {
+  const prop = { tileSize: 64, anchor: [315, 712], collision: { x: 26, y: 390, width: 589, height: 276 } }
+  const send = (footprint: number[]) => publish('prop', 1, { 'prop.json': data({ ...prop, footprint }), 'prop.png': image(677, 712) })
+  for (const invalid of [[0, 1], [10.8, 9.5], [33, 1], [1, 33]]) {
+    send(invalid)
+    expect(() => readAixelBundle(realpathSync(bundle))).toThrow(/prop.json/)
+  }
+  send([32, 32])
+  expect(() => readAixelBundle(realpathSync(bundle))).not.toThrow()
+  send([11, 10])
+  const name = basename(importAixelBundle(bundle, game).dir)
+  const map = blankRoom({ view: 'quarter', size: [40, 40], tileSize: 64 }, {}, null)
+  map.props = [{ name, x: 2, y: 3, pass: 'block' }]
+  const room = roomResources(game, { view: map.view, size: map.size, tileSize: map.tileSize, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: map.props, actors: [] }, [])
+  expect(room.props[name].footprint).toEqual([11, 10])
+  const { pass } = writeMapOutput(map, { [name]: room.props[name].footprint })
+  expect(pass.slice(3, 13)).toEqual(Array(10).fill('..' + '#'.repeat(11) + '.'.repeat(27)))
+  expect(pass[13]).toBe('.'.repeat(40))
 })
 
 it('accepts only booleans for bakedShadow and preserves the prop shadow choice', () => {

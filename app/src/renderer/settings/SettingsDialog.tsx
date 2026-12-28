@@ -469,7 +469,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                   await window.wb.setSmoothScreen(gameId, view.path, smooth)
                   await load()
                 })
-              }} /> 매끄러운 그림 · 작은 창에도 화면 전체 맞추기</label>
+              }} /> 매끄러운 그림 · 작은 창에도 화면 전체 맞추기 · 하트와 글자 키우기</label>
               <p className="field-help">기준 화면 {(view.ownScreen ?? [480, 270]).join(' × ')}px · {view.smoothScreen ? '창에 맞춰 확대하거나 축소합니다.' : '창에 맞춰 정수 배율로 표시'}</p>
               {view.smoothAddonOld && <p className="field-help" role="alert">게임의 실행 애드온이 오래됐습니다. 매끄러운 그림과 글자 크기를 적용하려면 실행 애드온에서 「앱 것으로 바꾸기」를 누르세요.</p>}
             </>}

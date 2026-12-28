@@ -3,7 +3,7 @@ extends SceneTree
 
 const Stride = preload("res://addons/workbench_play/stride.gd")
 const Status = preload("res://addons/workbench_play/status.gd")
-const STRIDES := {"뛰기": [14, 13, 8, 14, 13, 8], "걷기": [14, 13, 8, 14, 13, 8], "위걷기": [10, 10, 10, 10, 10, 10]}
+const STRIDES := {"뛰기": [14, 13, 8, 14, 13, 8], "걷기": [14, 13, 8, 14, 13, 8], "위걷기": [10, 10, 10, 10, 10, 10], "아래걷기": [8, 8, 8, 8, 8, 8]}
 const LIMIT := 2.01 # px of the picture a planted foot may slide where the cut changes
 
 var failures: Array[String] = []
@@ -269,7 +269,7 @@ func _above(view: String, scale: int) -> void:
 	var name := "%s x%d " % [view, scale]
 	for enemy: Dictionary in scene.get("fight").enemies:
 		enemy.stats.sight = 0.0
-	for way: Array in [[KEY_RIGHT], [KEY_LEFT], [KEY_UP], [KEY_RIGHT, KEY_DOWN]]:
+	for way: Array in [[KEY_RIGHT], [KEY_LEFT], [KEY_UP], [KEY_DOWN], [KEY_RIGHT, KEY_DOWN]]:
 		hero.position = Vector2(200, 150) if view == "top" else Vector2(320, 160)
 		await _watch(hero, hero, 10)
 		_check(_shown(hero)[0] == "대기", name + "stands")
@@ -277,7 +277,8 @@ func _above(view: String, scale: int) -> void:
 			_key(key, true)
 		var seen := await _watch(hero, hero, 45)
 		_still(_slides(seen, scale), name + "walks %s" % [way], 5 if scale == 1 else 2)
-		_check(_shown(hero)[0] == ("위걷기" if way == [KEY_UP] else "걷기"), name + "walks with its own picture: %s" % [_shown(hero)])
+		var expected := "위걷기" if way == [KEY_UP] else "아래걷기" if KEY_DOWN in way else "걷기"
+		_check(_shown(hero)[0] == expected, name + "walks with its own picture: %s" % [_shown(hero)])
 		for key: Key in way:
 			_key(key, false)
 		var from := hero.position

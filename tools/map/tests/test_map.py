@@ -920,7 +920,7 @@ def test_no_props_with_concept_needs_ideas_for_aixel(map_dir, monkeypatch):
     args = ["map.py", str(map_dir), "--no-props"]
     ideas = map_dir / "05-map/prop-ideas.json"
     suggestion = ["--suggest-prop", "큰", "물가 갈대", "5", "2", "1", "밝은 갈대 한 무리"]
-    for extra in [[], suggestion * 2, [*suggestion[:3], "9", *suggestion[4:]]]:
+    for extra in [[], suggestion * 2, [*suggestion[:3], "33", *suggestion[4:]]]:
         monkeypatch.setattr(sys, "argv", args + extra)
         assert map_tool.main() == 1
         assert not ideas.exists()
@@ -982,6 +982,15 @@ def test_suggested_size_matches_the_picture_it_makes(view, cols, rows, up, size)
     assert map_tool.prop_suggestions(s, [(size, "바위", cols, rows, up, "회색")])[0]["size"] == size
     with pytest.raises(ValueError, match="긴 변"):
         map_tool.prop_suggestions(s, [("작은", "바위", cols, rows, up, "회색")])
+
+
+def test_large_building_suggestion_keeps_height_limit():
+    s = {**SETTINGS, "view": "quarter"}
+    for cols, rows, up in [("11", "10", "3"), ("32", "32", "8")]:
+        assert map_tool.prop_suggestions(s, [("큰", "우체국", cols, rows, up, "빨간 지붕")])
+    for cols, rows, up in [("33", "10", "0"), ("1", "33", "0"), ("11", "10", "9")]:
+        with pytest.raises(ValueError, match="1~32칸"):
+            map_tool.prop_suggestions(s, [("큰", "우체국", cols, rows, up, "빨간 지붕")])
 
 
 def test_open_sky_of_a_tall_side_room_is_not_an_empty_screen(tmp_path):
