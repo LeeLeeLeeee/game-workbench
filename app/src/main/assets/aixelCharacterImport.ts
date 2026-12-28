@@ -38,7 +38,7 @@ import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { skillKeys, trailWay } from '../../shared/characterStage'
 import { usesSmoothHeight } from '../aixel/links'
 import { applyStrike, compareStrikes, strikeMismatch } from './aixelStrike'
-import { skillEntries } from './playAssets'
+import { skillEntries, readyEntries } from './playAssets'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { motionReferences } from './aixelRoomMotions'
 import { registeredDirectoryForWrite } from './registeredDirectory'
@@ -457,9 +457,11 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
         try { raw = bytes && JSON.parse(bytes.toString('utf8')) } catch { /* Same defaults as the skill list. */ }
         const assigned = readCharacterSettingsFile(raw)[gameAsset]?.keys
         const entries = assigned || keptValues.role !== 'player' ? [] : skillEntries(game)
-        bindings = skillKeys(entries, gameAsset, assigned)
+        const ready = readyEntries(game, gameAsset, entries)
+        bindings = skillKeys(ready, gameAsset, assigned)
         // Without keys of its own the hero's Z goes to the next attack that has its motion.
-        nextAttack = skillKeys(entries.filter(entry => entry.skill && stays(entry.skill.motion)), gameAsset, undefined).size > 0
+        nextAttack = skillKeys(entries.filter(entry => entry.skill && stays(entry.skill.motion) &&
+          (ready.includes(entry) || bundle.motions.has(entry.skill.motion))), gameAsset, undefined).size > 0
       }
       const keys = bindings.get(skill.id)?.map(skillKeyLabel) ?? []
       return { file: skill.path, label: ['스킬', skill.name, ...keys].join(' · '),

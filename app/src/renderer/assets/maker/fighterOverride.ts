@@ -1,5 +1,5 @@
 import { FIGHTER_DEFAULTS, fighterStats, type CharacterSettings, type FighterTag, type FighterValues } from '../../../shared/characterSettings'
-import { ownSkills, plainDistances } from '../../../shared/characterStage'
+import { availableSkills, plainDistances } from '../../../shared/characterStage'
 import type { SkillEntry } from '../../../shared/contracts/assets'
 
 export type FighterValue = keyof FighterValues
@@ -9,7 +9,7 @@ export interface FighterPlain extends Required<FighterValues> { nearest: number;
 
 export function fighterPlain(tag: FighterTag, character: string, settings: CharacterSettings, skills: readonly SkillEntry[], tile: number): FighterPlain {
   const stats = fighterStats(tag, settings)
-  const plain = plainDistances(ownSkills(skills, character), tag, tile)
+  const plain = plainDistances(availableSkills(skills, character), tag, tile)
   // Without its own numbers an enemy that throws notices from as far as it throws.
   const throws = settings.sight === undefined && !settings.attacks && plain.some(({ to }) => to === FIGHTER_DEFAULTS.thrownSight)
   const reaches = [settings.attacks ?? plain, ...(tag === 'boss' ? settings.phases ?? [] : []).map(({ attacks }) => attacks)].flat().map(({ to }) => to)

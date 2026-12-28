@@ -2,14 +2,13 @@ import { firstStrikeBox } from '../../shared/strikePicture'
 import { removedMotions, restoreRemovedMotion } from './removedMotion'
 import { characterSettingsOf, saveCharacterSettings } from '../characterSettings'
 import { registeredDirectory } from './registeredDirectory'
-import { registrationJson, registrationPath } from './registrationOutput'
 import { SKILL_KEYS, type SkillKey } from '../../shared/characterSettings'
 import { skillKeys } from '../../shared/characterStage'
 import { weaponArms } from '../weapons'
 import { saveTiming } from './timing'
 import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type MotionTiming, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import { DEFAULT_SCENE, type CombatView } from '../../shared/play/types'
@@ -225,34 +224,45 @@ function attackPicture(rows: Record<string, unknown>, name: string) {
   })
 }
 
-// Read only the layout and file presence, once per character. Import history is local to one computer.
-function missingPictures(game: string, character: string, names: string[]) {
-  const issues = new Map<string, 'motion' | 'png'>()
+/** Why the game passes over an attack (side_fight.gd _has_attack_motion), without decoding its PNG. Reads the layout once.
+ * 'cuts': the motion is there, but it ends before the hit or its layout is incomplete. */
+function attackProblems(game: string, character: string) {
   let dir = '', rows: Record<string, unknown> = {}
   try {
-    dir = relative(game, registeredDirectory(game, character)).split(sep).join('/')
-    const asset = registrationJson(game, dir + '/asset.json')
-    if (isRecord(asset) && isRecord(asset.motions)) rows = asset.motions
-  } catch { /* A missing or unreadable layout has no playable motions. */ }
-  for (const name of new Set(names)) {
-    const picture = attackPicture(rows, name)
-    if (!picture || /[\\/\0]/.test(picture)) {
-      issues.set(name, 'motion')
-      continue
-    }
-    try {
-      if (registrationPath(game, dir + '/' + picture + '.png').stat?.isFile()) continue
-    } catch { /* Unreadable or unsafe path. */ }
-    issues.set(name, 'png')
+    dir = registeredDirectory(game, character)
+    const asset = readJson(join(dir, 'asset.json'))
+    if ('value' in asset && isRecord(asset.value) && isRecord(asset.value.motions)) rows = asset.value.motions
+  } catch { /* A folder that cannot be read has no playable motions. */ }
+  const files = new Map<string, boolean>()
+  const drawn = (picture: string) => {
+    const known = files.get(picture)
+    if (known !== undefined) return known
+    const found = statSync(join(dir, picture + '.png'), { throwIfNoEntry: false })?.isFile() ?? false
+    files.set(picture, found)
+    return found
   }
-  return issues
+  return ({ motion, activeEnd }: SkillFile): 'motion' | 'png' | 'cuts' | undefined => {
+    const picture = motion ? attackPicture(rows, motion) : undefined
+    if (!picture || /[\\/\0]/.test(picture)) return 'motion'
+    if (!drawn(picture)) return 'png'
+    const row = rows[picture]
+    const whole = isRecord(row) && [row.frameWidth, row.frameHeight, row.frameCount]
+      .every(value => typeof value === 'number' && Number.isInteger(value) && value > 0)
+    return whole && Number(row.frameCount) > activeEnd && attackTimingLength(row) > activeEnd ? undefined : 'cuts'
+  }
+}
+
+/** This character's skills the game can use now, for the attack it gives Z by itself. */
+export function readyEntries(game: string, character: string, entries: SkillEntry[]): SkillEntry[] {
+  const problem = attackProblems(game, character)
+  return entries.filter(({ skill }) => skill?.character === character && !problem(skill))
 }
 
 export function repairSkillMotion(game: string, id: string, character: string, motion: string, action: 'restore' | 'unbind' | 'rebind', expected?: SkillKey[]): ActionResult {
   try {
     const entries = skillEntries(game)
     const skill = entries.find(row => row.id === id)?.skill
-    if (!skill || !motion || character !== skill.character || motion !== skill.motion)
+    if (!skill || !motion || character !== skill.character || (action !== 'rebind' && motion !== skill.motion))
       return { ok: false, message: '스킬이 바뀌었습니다. 다시 열어 주세요.' }
     if (action === 'restore') {
       restoreRemovedMotion(game, character, motion)
@@ -268,7 +278,8 @@ export function repairSkillMotion(game: string, id: string, character: string, m
       for (const key of expected) keys[key] = id
       return saveCharacterSettings(game, character, { ...settings, keys })
     }
-    if (action !== 'unbind' || !missingPictures(game, character, [motion]).has(motion))
+    const problem = attackProblems(game, character)(skill)
+    if (action !== 'unbind' || !problem || problem === 'cuts')
       return { ok: false, message: '동작을 다시 확인하세요.' }
     const bound = skillKeys(entries, character, keys).get(id)
     if (!bound?.length) return { ok: false, message: '이미 키에서 빠졌습니다.' }
@@ -276,6 +287,11 @@ export function repairSkillMotion(game: string, id: string, character: string, m
     for (const key of bound) delete keys[key]
     return saveCharacterSettings(game, character, { ...settings, keys })
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+}
+
+/** Settings can outlive a deleted character: nobody can fix its keys, and no game uses them. */
+function characterExists(game: string, character: string): boolean {
+  try { return existsSync(registeredDirectory(game, character)) } catch { return false }
 }
 
 /** One broken file is listed with its problem; it never empties the list or gets rewritten. */
@@ -294,25 +310,27 @@ export function listPlayAssets(game: string): PlayAssetList {
     if (!config.keys) continue
     const assigned = skillKeys(skills, character, config.keys)
     bindings.set(character, assigned)
+    if (!characterExists(game, character)) continue
     for (const [id, keys] of assigned) {
-      if (!skills.some(row => row.id === id && row.skill?.character === character)) missingSkillKeys.push({ character, id, keys })
+      // A file that cannot be read says so in the list; the skill is not gone.
+      if (!skills.some(row => row.id === id && (!row.skill || row.skill.character === character))) missingSkillKeys.push({ character, id, keys })
     }
   }
   for (const character of new Set(skills.flatMap(row => row.skill ? [row.skill.character] : []))) {
     const own = skills.filter(row => row.skill?.character === character)
     const names = own.flatMap(row => row.skill?.motion ? [row.skill.motion] : [])
-    const issues = missingPictures(game, character, names)
+    const problemOf = attackProblems(game, character)
     const config = settings.get(character)
     const assigned = bindings.get(character)
     let removed: ReturnType<typeof removedMotions> | undefined
     try { removed = removedMotions(game, character, names) }
     catch { /* A broken or inaccessible import history must not hide the other skills. */ }
     for (const row of own) {
-      const motion = row.skill?.motion
-      if (!motion) continue
-      const issue = issues.get(motion)
+      const issue = row.skill && problemOf(row.skill)
       if (!issue) continue
       row.unavailableMotion = true
+      const motion = row.skill?.motion
+      if (!motion || issue === 'cuts') continue
       if (removed?.has(motion)) row.removedMotion = true
       if (config?.attacks?.some(a => a.skill === row.id) || config?.phases?.some(p => p.attacks.some(a => a.skill === row.id))) row.enemyUse = true
       if (row.removedMotion || assigned?.has(row.id) || config?.auto === row.id || armed.has(row.id) || row.enemyUse) row.motionIssue = issue

@@ -14,7 +14,7 @@ import * as edit from '../../../shared/skillStage'
 import { dropStatus, editStatus, setCover, setEffect, nameStatus, putEffect, putNamed, putSample, unshareStatus, type NamedStatuses, type StatusChange } from '../../../shared/skillStatus'
 import { resolveStatus, statusRamp, type SkillStatus } from '../../../shared/status/status'
 import type { CharacterRow, CharacterView, PlayAssetList, WeaponItem } from '../../../shared/types'
-import { ownSkills, plainKeys, putOnKey, takeOff } from '../../../shared/characterStage'
+import { availableSkills, plainKeys, putOnKey, takeOff } from '../../../shared/characterStage'
 import { errorText, isEditableTarget } from '../../input'
 import { ignoreKey } from '../../gym/keys'
 import { controlTarget } from '../../ui/decisionKeys'
@@ -114,7 +114,7 @@ export interface SkillStageProps {
 function AimButton({ gameId, character, skill, plays }: { gameId: string; character: string; skill: string; plays: PlayAssetList }) {
   const save = useCharacterGame(gameId, character)
   if (!save.game || save.game.problem) return null
-  const plain = plainKeys(ownSkills(plays.skills, character)), keys = save.settings.keys ?? plain
+  const plain = plainKeys(availableSkills(plays.skills, character)), keys = save.settings.keys ?? plain
   const on = MOUSE.find(([key]) => keys[key] === skill), free = on ?? MOUSE.find(([key]) => !keys[key])
   if (!free) return null
   return <button type="button" aria-pressed={on !== undefined} onClick={() => save.commit((current) => on ? takeOff(current, plain, skill) : putOnKey(current, plain, free[0], skill))}>

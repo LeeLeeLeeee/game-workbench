@@ -242,7 +242,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     const id = holder.weapon !== undefined && arms && Object.hasOwn(arms.weapons, holder.weapon) ? arms.weapons[holder.weapon].skill : undefined
     return own.some((skill) => skill.id === id) ? id : undefined
   }
-  const armed = hero ? armedSkill(settings, skills) : undefined
+  const armed = hero ? armedSkill(settings, available) : undefined
   const plainAttacks = rules.plainDistances(available, tag, cell, character.motions)
   const phases = tag === 'boss' ? settings.phases ?? [] : []
   const shownPhase = Math.min(phase, phases.length)

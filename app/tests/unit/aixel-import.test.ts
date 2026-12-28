@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { availableSkills } from '../../src/shared/characterStage'
 import { movedSkillTimes } from '../../src/main/assets/aixelSkills'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import {
@@ -2396,6 +2397,51 @@ describe('missing attacks outside of a recorded removal', () => {
     set({ keys: { C: 'different' } })
     expect(change('rebind')).toBe(false)
     expect(keys()).toEqual({ C: 'different' })
+  })
+
+  it('gives Z to the attack the game picks: with its picture and enough cuts for the hit', () => {
+    copyFileSync(join(bundle, 'attack.png'), join(game, destination, 'attack.png'))
+    const add = (skillId: string, motion: string, cuts: number, active: number) => {
+      mkdirSync(join(game, 'assets/skills', skillId), { recursive: true })
+      writeFileSync(join(game, 'assets/skills', skillId, 'skill.json'), JSON.stringify(skillDefinition(newSkill(skillId, skillId, shortName, motion, cuts, active, 'melee'))))
+    }
+    add('a-late', 'attack', 9, 8)
+    add('b-none', 'nothing', 4, 2)
+    set({})
+    const z = () => listPlayAssets(game).skills.filter(row => row.playerKeys).map(row => row.id)
+    expect(z()).toEqual([id])
+    // The skill screen writes down this same Z when a mouse button is added.
+    expect(availableSkills(listPlayAssets(game).skills, shortName).map(skill => skill.id)).toEqual([id])
+    expect(listPlayAssets(game).skills.filter(row => row.motionIssue)).toEqual([])
+    // Too few cuts is another problem than a missing motion, even on a key.
+    set({ keys: { Z: 'a-late' } })
+    expect(listPlayAssets(game).skills.filter(row => row.motionIssue)).toEqual([])
+  })
+
+  it('warns in the import about Z of the attack the game uses now, not of one already gone', () => {
+    copyFileSync(join(bundle, 'attack.png'), join(game, destination, 'attack.png'))
+    mkdirSync(join(game, 'assets/skills/a-gone'), { recursive: true })
+    writeFileSync(join(game, 'assets/skills/a-gone/skill.json'), JSON.stringify(skillDefinition(newSkill('a-gone', 'a-gone', shortName, 'nothing', 4, 2, 'melee'))))
+    set({})
+    writeManifest({ exportVersion: 2 })
+    copyFileSync(join(fixtureDir, 'asset.json'), join(bundle, 'asset.json'))
+    const choice = planAixelImport(bundle, game).choices.find(one => one.kind === 'removed-motion')
+    expect(choice?.kind === 'removed-motion' && choice.uses[0]).toMatchObject({ label: '스킬 · 센 주먹 · Z', lostKeys: ['Z'] })
+  })
+
+  it('puts the key back after another motion was chosen, and leaves other keys as they are now', () => {
+    set({ keys: { X: id } })
+    expect(repairSkillMotion(game, id, shortName, 'attack', 'unbind', ['X'])).toEqual({ ok: true })
+    writeFileSync(skillFile(), JSON.stringify(skillDefinition(newSkill(id, '센 주먹', shortName, '기준그림', 1, 0, 'melee'))))
+    set({ hp: 9, keys: { Z: 'new', C: 'other' } })
+    expect(repairSkillMotion(game, id, shortName, 'attack', 'rebind', ['X'])).toEqual({ ok: true })
+    expect(JSON.parse(readFileSync(file(), 'utf8')).characters[shortName]).toEqual({ hp: 9, keys: { Z: 'new', C: 'other', X: id } })
+  })
+
+  it('does not call a broken skill file or a deleted character a missing skill', () => {
+    writeFileSync(skillFile(), '{')
+    writeFileSync(file(), JSON.stringify({ version: 1, characters: { [shortName]: { keys: { X: id } }, deleted: { keys: { Z: 'old' } } } }))
+    expect(listPlayAssets(game).missingSkillKeys).toBeUndefined()
   })
 })
 
