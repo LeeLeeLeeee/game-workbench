@@ -10,7 +10,7 @@ import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { roomViewport } from '../maker/projectScreen'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { isRecord, readSettings } from '../workbench'
-import { readLibraryInfo } from './library'
+import { readLibraryInfo, usesSmoothHeight } from './links'
 import { paletteLinkProblem } from './palettes'
 
 /** Workbench profiles include the exact camera preset as well as side/top. */
@@ -121,7 +121,7 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
   try {
     const info = readLibraryInfo(library)
     if ('why' in info) return { status: 'failed', why: info.why }
-    const { profile, files } = buildProfile(gamePath, gameId, settings, info.app === 'aixel-paint' || info.app === 'aixel-3d')
+    const { profile, files } = buildProfile(gamePath, gameId, settings, usesSmoothHeight(library))
     const hashes = Object.fromEntries([...files].map(([file, source]) => [file, sha256(readFileSync(source))]))
     const profiles = join(library, 'profiles')
     const path = join(profiles, `${gameId}.json`)

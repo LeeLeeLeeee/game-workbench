@@ -83,5 +83,28 @@ func _run() -> void:
 		room._pass[3] = "....=..."
 		smooth.global_position = room.to_global(Vector2(144, 96))
 		result.reaches.append(touches.call())
+		smooth.global_position = room.to_global(Vector2(144, 128))
+		# A landing on the goal stops the game, and its effect still plays to the end.
+		current_scene.get("ending").goal = {"item": null, "count": 0, "area": [0, 0, 8, 8]}
+		hero.scale = Vector2.ONE
+		hero.position = Vector2(40, 64)
+		for frame in 60:
+			await physics_frame
+			if paused:
+				break
+		result.landed = [paused, _flashes(room).size()]
+		for frame in 60:
+			await process_frame
+		result.landed.append(_flashes(room).size())
+	else:
+		# A tall smooth picture covers the floor behind it. Only what lies at its feet is touched.
+		hero.scale = Vector2(6, 12)
+		objects.hero_top = -192
+		objects.hero_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var pickup := {"node": smooth, "sprite": smooth}
+		result.behind = []
+		for up: float in [12, 100]:
+			smooth.global_position = hero.global_position + Vector2(30, -up)
+			result.behind.append(objects._pickup_distance_squared(pickup, hero.position) < INF)
 	print("ITEM_ANIMATION " + JSON.stringify(result))
 	quit()

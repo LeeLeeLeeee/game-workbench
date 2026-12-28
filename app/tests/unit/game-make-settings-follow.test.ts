@@ -152,3 +152,14 @@ it('hands aixel the 사람 기준 키 the settings show: 64px by default, the ev
   // 18 × 2.25 = 40.5: the settings and the room editor show 40px.
   expect(buildProfile(game.path, 'g').profile.referenceHeight).toBe(40)
 })
+
+it('keeps the smooth height through other changes, and goes back to the dot height once it is cleared', () => {
+  const height = (smooth: boolean) => buildProfile(game.path, 'g', undefined, smooth).profile.referenceHeight
+  expect(saveMake('side', 32, 2)).toEqual({ ok: true })
+  expect(saveMake('side', 32, 2, undefined, 384)).toEqual({ ok: true })
+  expect(saveMake('top-down', 16, 2)).toEqual({ ok: true })
+  expect([height(true), height(false)]).toEqual([384, 32])
+  expect(saveMake('top-down', 16, 2, undefined, null)).toEqual({ ok: true })
+  expect(height(true)).toBe(32)
+  expect(JSON.parse(readFileSync(join(game.path, 'art/make/_game.json'), 'utf8'))).not.toHaveProperty('smoothHeight')
+})

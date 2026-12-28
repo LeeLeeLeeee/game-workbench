@@ -2,7 +2,9 @@ import { GAME_GENRES, isGameGenre, type GameGenre } from './gameGenre'
 import type { CameraView } from './maker/kinds'
 import type { Point } from './maker/projection'
 import type { PlannedDoor, PlannedGoal, PlannedSketch } from './maker/roomPlan'
-import { isRecord } from './validators'
+import { isRecord, SCREEN_SIZE, validPlannedHeight } from './validators'
+
+export { SCREEN_SIZE }
 
 export type { PlannedDoor, PlannedGoal, PlannedSketch }
 
@@ -79,7 +81,6 @@ export const FLUSH_SAVES_MS = 3000
 
 export const PLAN_VIEWS = { side: 'side', top: 'top-down', angled: 'quarter' } as const satisfies Record<string, CameraView>
 
-export const SCREEN_SIZE = { min: 64, max: 4096 }
 export const isScreenSize = (value: unknown): value is [number, number] => Array.isArray(value) && value.length === 2 &&
   value.every((side) => Number.isInteger(side) && side >= SCREEN_SIZE.min && side <= SCREEN_SIZE.max)
 
@@ -106,7 +107,6 @@ export function newGameProblem(value: Record<string, unknown>): string | null {
   return null
 }
 
-export const validPlannedHeight = (value: unknown): value is number => isCount(value, SCREEN_SIZE.max)
 const isCount = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
 /** 비어 있어도 되는 한 줄 글. */
 const isNote = (value: unknown): value is string => value === '' || isLine(value, 200)

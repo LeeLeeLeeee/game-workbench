@@ -26,6 +26,12 @@ export function readLibraryInfo(library: string): { libraryId: string; name: str
   return { libraryId: raw.libraryId, name: raw.name, ...(app && { app }) }
 }
 
+/** A library that does not say its app gets the dot height. */
+export function usesSmoothHeight(library: string): boolean {
+  const info = readLibraryInfo(library)
+  return 'app' in info && (info.app === 'aixel-paint' || info.app === 'aixel-3d')
+}
+
 export function libraryLinks(game: LinkedGame): AixelLibraryLink[] {
   const seen = new Set<string>()
   return libraryPaths(game).map(path => {

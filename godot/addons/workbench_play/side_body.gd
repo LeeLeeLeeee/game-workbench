@@ -220,7 +220,9 @@ func _land(distance: float, cell: float) -> void:
 	if not on_floor or velocity.y > 0.0:
 		return
 	if _fallen >= LAND_CELLS * cell:
-		RoomEffects.once(room, land_effect, body.global_position)
+		var flash := RoomEffects.once(room, land_effect, body.global_position)
+		if flash != null:
+			flash.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS) # Landing can reach the goal, which stops the game.
 	_fallen = 0.0
 
 func _move_y(distance: float) -> void:

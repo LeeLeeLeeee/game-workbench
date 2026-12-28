@@ -1,10 +1,9 @@
-import { validPlannedHeight } from '../openRequest'
 import { isMarkupRef, type MarkupRef } from './markupRef'
 import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
 import { WEAPON_POSES, type WeaponPose } from '../weapon'
-import { isRecord } from '../validators'
+import { isRecord, validPlannedHeight } from '../validators'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
 import type { Point } from './projection'
 import { fail, ok, type Problem, type Result } from './result'

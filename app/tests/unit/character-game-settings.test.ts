@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { readCharacterGame, saveCharacterSettings } from '../../src/main/characterSettings'
+import { pickupEffects, readCharacterGame, saveCharacterSettings, savePickupEffect } from '../../src/main/characterSettings'
 
 let game: string
 let file: string
@@ -80,4 +80,16 @@ it('keeps what an enemy leaves, and a chance nobody wrote stays unwritten', () =
   expect(readCharacterGame(game, 'slime').settings).toEqual({ drops })
   expect(saveCharacterSettings(game, 'slime', { drops, hp: 7 })).toEqual({ ok: true })
   expect(JSON.parse(readFileSync(file, 'utf8')).characters.slime).toEqual({ drops, hp: 7 })
+})
+
+it('skips a pickup effect it cannot read, as the game does, and keeps it in the file', () => {
+  const file = join(game, 'workbench-characters.json')
+  const wrong = { gem: 5, coin: '../bad' }
+  writeFileSync(file, JSON.stringify({ version: 1, characters: { hunter: { hp: 7 } }, pickupEffects: { ...wrong, acorn: 'burst', key: null } }))
+  expect(pickupEffects(game)).toEqual({ acorn: 'burst', key: null })
+  expect(savePickupEffect(game, 'acorn', undefined)).toEqual({ key: null })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, characters: { hunter: { hp: 7 } }, pickupEffects: { ...wrong, key: null } })
+  expect(savePickupEffect(game, 'gem', 'star')).toEqual({ gem: 'star', key: null })
+  expect(saveCharacterSettings(game, 'hunter', { hp: 7, landEffect: 'burst' })).toEqual({ ok: true })
+  expect(pickupEffects(game)).toEqual({ gem: 'star', key: null })
 })

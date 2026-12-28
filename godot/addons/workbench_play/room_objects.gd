@@ -802,18 +802,17 @@ func _pickup_distance_squared(pickup: Dictionary, at: Vector2) -> float:
 	return INF
 
 func _can_touch(at: Vector2, there: Vector2, large: bool) -> bool:
+	# A head over a higher platform, or over the floor far behind the hero, collects nothing there.
+	var within := large and at.y - there.y <= _room.tile_size * PICKUP_RADIUS_TILES
 	if _room.view == "side":
-		# Feet stand on the top edge of a solid cell. A head poking through a higher platform cannot collect its items.
-		if at.y - there.y > _room.tile_size * PICKUP_RADIUS_TILES:
-			return false
+		# Feet stand on the top edge of a solid cell.
 		var above := Vector2.UP * 0.01
-		return _room.can_move(at + above, there + above)
-	if not large:
+		return within and _room.can_move(at + above, there + above)
+	if _room.view == "quarter" and not within:
 		# Preserve the neighbouring-diamond rule for pixel art.
 		var cells := (_room.cell_at(at) - _room.cell_at(there)).abs()
-		if cells.x > 1 or cells.y > 1:
-			return false
-	return _room.can_move(at, there)
+		within = cells.x <= 1 and cells.y <= 1
+	return within and _room.can_move(at, there)
 
 func _goal() -> Dictionary:
 	return _host.ending.goal if _host.ending != null else {}

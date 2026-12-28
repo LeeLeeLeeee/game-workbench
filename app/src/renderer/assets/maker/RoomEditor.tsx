@@ -725,7 +725,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [soundListed, setSoundListed] = useState(false)
   const [soundRole, setSoundRole] = useState<RoomSoundRole>('music')
-  const pickups = useWorkbenchQuery(wb => wb.pickupEffects(gameId), [gameId])
+  const pickups = useWorkbenchQuery(wb => wb.pickupEffects(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
   const pickupClock = useEffectClock()
   const [flash, setFlash] = useState<{ id: string; start: number; index: number } | null>(null)
   const roomSounds = useRoomSounds(gameId, soundListed && tool === 'place' ? soundRole : null, map)

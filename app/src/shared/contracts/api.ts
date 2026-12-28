@@ -311,7 +311,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** 새 에셋's starting 그림체와 색 and the game's view and tile size. */
   makerDefaults(gameId: string): Promise<NewAssetDefaults>
   /** 이 게임의 시점 → art/make/_game.json. */
-  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null, floorThickness?: number, smoothHeight?: number): Promise<MakerActionResult>
+  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null, floorThickness?: number, smoothHeight?: number | null): Promise<MakerActionResult>
   /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
