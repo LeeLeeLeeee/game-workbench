@@ -4,15 +4,16 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { isDesignBackground } from '../../shared/maker/map'
+import type { RoomImage } from '../../shared/maker/roomGround'
 import { scaleRoomSprite } from '../../shared/maker/roomLight'
 import { repaintPrompt, repaintSource, type RepaintJob, type RepaintRequest, type RepaintState } from '../../shared/maker/roomRepaint'
 import { toolEnv } from '../agents/executable'
 import { readRoomPicture } from '../assets/mapPictures'
 import { registeredBasePicture } from '../assets/scan'
 import { readJsonOptional, sha256, writeJsonAtomic } from '../infra/jsonStore'
-import { importRoomPicture, repaintRoomInput } from './roomEditor'
+import { currentRoomVersion, importRoomPicture, repaintRoomInput } from './roomEditor'
 
-type Job = RepaintJob & { pid: number; width: number; height: number }
+type Job = RepaintJob & { pid: number }
 const changed = '방이나 배경이 바뀌었습니다. 최신 방에서 다시 확인하세요.'
 
 function heroBytes(game: string, player?: string) {
@@ -26,12 +27,54 @@ export function repaintHero(game: string, room: string) {
   return bytes && readRoomPicture(bytes, '주인공')
 }
 
-export function normalizeRepaint(bytes: Buffer, width: number, height: number) {
+// Search only the narrow rim. Never propagate a borrowed colour across a large hole.
+function nearestSolid(image: RoomImage, before: RoomImage, i: number) {
+  const x = i / 4 % image.width, y = Math.floor(i / 4 / image.width)
+  const radius = 8
+  let nearest = -1, best = radius ** 2 + 1
+  for (let v = Math.max(0, y - radius); v <= Math.min(image.height - 1, y + radius); v++) {
+    for (let u = Math.max(0, x - radius); u <= Math.min(image.width - 1, x + radius); u++) {
+      const j = (v * image.width + u) * 4
+      const distance = (v - y) ** 2 + (u - x) ** 2
+      if (distance >= best || image.data[j + 3] < 240 || before.data[j + 3] < 128) continue
+      best = distance
+      nearest = j
+    }
+  }
+  return nearest
+}
+
+export function normalizeRepaint(bytes: Buffer, before: RoomImage) {
+  const { width, height } = before
   const raw = readRoomPicture(bytes, '받은 배경').image
   if (Math.abs(raw.width * height / (raw.height * width) - 1) > 0.01) {
     throw new Error(`그림 비율이 달라요. 기존 ${width}×${height}, 받은 그림 ${raw.width}×${raw.height}. 배경을 그대로 뒀습니다.`)
   }
-  return { image: scaleRoomSprite(raw, width, height, 'smooth'), size: [raw.width, raw.height] as [number, number] }
+  const image = scaleRoomSprite(raw, width, height, 'smooth')
+  const { data } = image
+  let filled = 0, visible = 0
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = before.data[i + 3]
+    if (!alpha) {
+      data.fill(0, i, i + 4)
+      continue
+    }
+    visible += alpha
+    // PNG stores straight RGB. Keep translucent colours unless a dark fringe contrasts with the solid interior.
+    const opacity = data[i + 3], peak = Math.max(data[i], data[i + 1], data[i + 2])
+    if (opacity >= 240 || (opacity && peak > 24)) continue
+    const j = nearestSolid(image, before, i)
+    if (opacity && (j < 0 || Math.max(data[j], data[j + 1], data[j + 2]) <= peak * 2 + 24)) continue
+    if (j >= 0) {
+      data.set(data.subarray(j, j + 3), i)
+      continue
+    }
+    data.set(before.data.subarray(i, i + 3), i)
+    filled += alpha
+  }
+  for (let i = 3; i < data.length; i += 4) data[i] = before.data[i]
+  const restoredPercent = visible && filled / visible >= 0.01 ? Math.round(filled * 100 / visible) : 0
+  return { image, restoredPercent, size: [raw.width, raw.height] as [number, number] }
 }
 
 // A detached request survives closing the editor. Only a completed gen.sh receipt permits preview or import.
@@ -64,11 +107,11 @@ export async function roomRepaint(game: string, room: string, request: RepaintRe
     child.on('error', () => {})
     child.unref()
     const started = { token, revision, hash: request.hash, picture, prompt }
-    writeJsonAtomic(record, { ...started, pid: child.pid ?? 0, width, height })
+    writeJsonAtomic(record, { ...started, pid: child.pid ?? 0 })
     return { ...started, status: 'running' }
   }
   if (!job) return { status: 'idle' }
-  const { token, pid, width, height, ...details } = job
+  const { token, pid, ...details } = job
   if (request.action !== 'status' && request.token !== token) throw new Error(changed)
   const dir = join(folder, token), base = join(dir, '05-repaint/background-v1')
   if (!existsSync(base + '.json') && pid > 0) {
@@ -86,13 +129,16 @@ export async function roomRepaint(game: string, room: string, request: RepaintRe
     if (!existsSync(base + '.json') || !existsSync(base + '.png') || !lstatSync(base + '.png').isFile()) {
       throw new Error('배경을 받지 못했습니다. 원래 배경은 그대로입니다. Codex 연결을 확인하세요.')
     }
-    const result = normalizeRepaint(readFileSync(base + '.png'), width, height)
+    const before = readRoomPicture(readFileSync(join(dir, 'source.png')), '보낸 배경')
+    if (before.hash !== job.hash) throw new Error('보낸 배경을 확인할 수 없습니다.')
+    const result = normalizeRepaint(readFileSync(base + '.png'), before.image)
     if (request.action === 'status') return { ...details, token, status: 'ready', ...result }
     const { revision, map, bytes } = repaintRoomInput(game, room)
     const source = repaintSource(map)
     if (!source || source === 'paint' || revision !== request.revision || source.id !== job.picture.id ||
         sha256(bytes(source) ?? '') !== job.hash) throw new Error(changed)
-    const png = new PNG({ width, height })
+    currentRoomVersion(game, room, revision)
+    const png = new PNG({ width: result.image.width, height: result.image.height })
     png.data = Buffer.from(result.image.data)
     return { status: 'applied', result: importRoomPicture(game, room, {
       bytes: PNG.sync.write(png), ...(isDesignBackground(source.id) && { repaintDesign: true })

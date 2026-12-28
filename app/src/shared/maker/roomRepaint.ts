@@ -9,6 +9,15 @@ export function repaintSource(map: RoomPlacement) {
   return backs.find(p => isDesignBackground(p.id)) ?? (backs.length === 1 ? backs[0] : undefined)
 }
 
+export function replaceRepaint(map: RoomPlacement, id: string, result: MapPicture): RoomPlacement {
+  const pictures = map.pictures?.map(p => {
+    if (p.id !== id) return p
+    const { singleBackground: _link, ...keep } = p
+    return { ...keep, id: result.id, file: result.file }
+  })
+  return { ...map, pictures }
+}
+
 export function repaintEdges(map: RoomPlacement, picture: MapPicture, before: RoomImage, after: RoomImage) {
   const w = map.tileSize, h = mapTileHeight(map), diamond = map.view === 'quarter'
   const [cx, cy, width, height] = picture.crop ?? [0, 0, before.width, before.height]
@@ -64,7 +73,7 @@ export type RepaintRequest = {
 
 export type RepaintJob = { token: string; revision: string; picture: MapPicture; hash: string; prompt: string }
 export type RepaintState = { status: 'idle' } | { status: 'failed'; message: string; token: string } |
-  (RepaintJob & ({ status: 'running' } | { status: 'ready'; image: RoomImage; size: Point })) |
+  (RepaintJob & ({ status: 'running' } | { status: 'ready'; image: RoomImage; restoredPercent: number; size: Point })) |
   { status: 'applied'; result: import('./room').RoomPictureImport }
 
 export function repaintPrompt(text: string, width: number, height: number, hero: boolean) {

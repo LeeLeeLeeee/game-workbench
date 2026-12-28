@@ -15,11 +15,12 @@ function Reference({ image }: RoomPictureImage) {
   </svg>
 }
 
-export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, setOpen, disabled, settle, saveVersion, replace, undo, brush }: {
+export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, setOpen, disabled, settle, saveVersion, replace, undo, brush, suggestedColor, changeBackdrop }: {
   gameId: string; name: string; map: RoomPlacement; initial: RoomSnapshot; sources: Record<string, RoomPictureImage>
   fresh: boolean; open: boolean; setOpen: (open: boolean) => void; disabled: boolean
   settle: () => Promise<string | null>; saveVersion: () => Promise<RoomVersions | null>
   replace: (id: string, result: Extract<RoomPictureImport, { ok: true }>) => RoomPlacement | null
+  suggestedColor?: string; changeBackdrop: (color: string) => void
   undo: () => void; brush: (point: Point) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -83,7 +84,6 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
       }
       if (job.status !== 'failed' && job.status !== 'ready') return
       if (action === 'apply' && job.status === 'ready') {
-        if (!await saveVersion()) throw new Error('기존 방을 판으로 저장하지 못했습니다.')
         const saved = await window.wb.makerRoomRepaint(gameId, name, { action, token: job.token, revision })
         if (saved.status !== 'applied') throw new Error('요청 기록을 다시 확인하세요.')
         if (!saved.result.ok) throw new Error(saved.result.message)
@@ -99,10 +99,16 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
   }
 
   const compare = ready && source && picture && picture !== 'paint' && picture.id === job.picture.id && source.hash === job.hash
+  const backdrop = map.backdrop ?? initial.clearColor ?? '#4c4c4c'
   const recommend = fresh && source && !dismissed
   return <>
     {applied === map && <div className="room-message" role="status">배경을 바꿨습니다.
-      <Button disabled={disabled || busy} onClick={undo}>배경 되돌리기</Button></div>}
+      <Button disabled={disabled || busy} onClick={undo}>배경 되돌리기</Button>
+      {suggestedColor && backdrop !== suggestedColor && <Button disabled={disabled || busy}
+        title={`그림 가장자리에서 가장 많은 색 ${suggestedColor}`} onClick={() => changeBackdrop(suggestedColor)}>
+        <span className="room-edge-swatch" style={{ background: suggestedColor }} /> 방 바깥 색 추천 · {suggestedColor}
+      </Button>}
+    </div>}
     {!open && (job.status !== 'idle' || recommend || error) && <div className="room-message" role="status">
       {error || (running ? '배경을 그리는 중…' : ready ? '새 배경이 왔습니다.' : job.status === 'failed' ? job.message : '통행과 배치를 두고 배경만 다듬어 보세요.')}
       <Button disabled={disabled} onClick={() => setOpen(true)}>{ready ? '배경 비교' : running || error || job.status === 'failed' ? '요청 확인' : '배경 다시 그리기'}</Button>
@@ -121,17 +127,20 @@ export function RoomRepaint({ gameId, name, map, initial, sources, fresh, open, 
             <label><input type="checkbox" checked={style} onChange={e => setStyle(e.target.checked)} /> 주인공 그림체 참고</label></figure>}
         </div>
         <label>부탁 글<textarea value={text} onChange={e => setText(e.target.value)} rows={4} maxLength={2000} /></label>
-        <p>함께 보낼 조건 · {repaintPrompt('', source.image.width, source.image.height, !!hero && style)}</p>
-        <div className="repaint-row"><span>결과를 비교한 뒤에 바꿀 수 있어요.</span>
+        <details><summary>함께 보낼 조건 · 배율과 지형 유지, 새 물건 추가 안 함</summary>
+          <p>{repaintPrompt('', source.image.width, source.image.height, !!hero && style)}</p>
+        </details>
+        <div className="repaint-row"><span>AI 요청 1회 · 결과를 비교한 뒤에 바꿀 수 있어요.</span>
           <Button variant="primary" disabled={busy || disabled || !text.trim() || !revision || hero === undefined}
-            onClick={() => void run('start')}>배경 부탁하기 · AI 1회</Button></div>
+            onClick={() => void run('start')}>배경 다시 그리기</Button></div>
       </>}
       {running && <><p><Spinner /> 그리는 중입니다. 창을 닫아도 방에서 다시 볼 수 있어요.</p><p>{job.prompt}</p></>}
       {job.status === 'failed' && <p role="alert">{job.message}</p>}
       {ready && !compare && <p>요청한 배경이 바뀌어 적용할 수 없습니다. 기존 배경으로 돌아가 다시 열거나 결과를 버리세요.</p>}
       {compare && overlay && <>
         {revision && revision !== job.revision && <p>받는 동안 방이 바뀌어 최신 배치로 보여 드립니다.</p>}
-        <RoomRepaintCompare map={map} picture={picture} before={source.image} after={job.image} overlay={overlay}
+        {job.restoredPercent > 0 && <p role="status">새 그림에서 크게 빈 부분({job.restoredPercent}%)을 원래 배경으로 채웠습니다.</p>}
+        <RoomRepaintCompare backdrop={backdrop} map={map} picture={picture} before={source.image} after={job.image} overlay={overlay}
           brush={point => { setOpen(false); brush(point) }} />
       </>}
       {(ready || job.status === 'failed') && <div className="repaint-row">

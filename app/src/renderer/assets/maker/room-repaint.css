@@ -6,6 +6,8 @@
 .repaint-sources figure + figure { flex: 0 0 24%; }
 .repaint-sources svg { background: var(--graphite); border-radius: var(--radius-stage); margin-bottom: 8px; max-height: 32vh; }
 .room-repaint textarea { background: var(--graphite); color: inherit; border: 1px solid var(--iron); border-radius: var(--radius-stage); resize: vertical; font: inherit; line-height: 1.6; width: 100%; padding: 10px; margin-top: 8px; }
+.room-repaint summary { cursor: pointer; margin: 12px 0 20px; }
+.room-repaint input { accent-color: var(--white); }
 .room-repaint p { color: var(--pearl); line-height: 1.6; }
 .repaint-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .repaint-row > span { flex: 1; color: #b1bbc7; }

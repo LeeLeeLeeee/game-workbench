@@ -58,10 +58,10 @@ elif [[ $kind != map || $step != 01-design ]]; then
   echo "gen.sh: 방의 01 디자인만 그릴 수 있습니다." >&2
   exit 1
 else
-background="follow the prompt's map footprint and opacity rules"
-layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
-if [[ -n $layout ]]; then refs+=("$layout"); fi
-if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
+  background="follow the prompt's map footprint and opacity rules"
+  layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
+  if [[ -n $layout ]]; then refs+=("$layout"); fi
+  if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
 fi
 style=${char_dir:A}/style-ref.png
 for r in "$@"; do

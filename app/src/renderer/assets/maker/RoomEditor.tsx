@@ -1,5 +1,5 @@
 import { RoomRepaint } from './RoomRepaint'
-import { repaintSource } from '../../../shared/maker/roomRepaint'
+import { repaintSource, replaceRepaint } from '../../../shared/maker/roomRepaint'
 import { RoomPropFlip } from './RoomPropFlip'
 import { faceProps } from './propFlip'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
@@ -3302,16 +3302,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </>}
       </div></>} />
     <RoomRepaint gameId={gameId} name={name} initial={initial} map={map} sources={pictureSources}
+      suggestedColor={suggestedColor} changeBackdrop={backdrop => updatePlacement({ ...latest.current, backdrop })}
       fresh={!registered && !newestVersion && !needsPassCheck} open={repaintOpen} setOpen={setRepaintOpen}
       disabled={locked || pictureImporting} settle={async () => await settled() ? save.current.revision : null}
       saveVersion={saveVersion} replace={(id, result) => {
         if (map !== latest.current) return null
-        const pictures = map.pictures?.map(p => {
-          if (p.id !== id) return p
-          const { singleBackground: _link, ...keep } = p
-          return { ...keep, id: result.picture.id, file: result.picture.file }
-        })
-        if (!updatePlacement({ ...map, pictures })) return null
+        if (!updatePlacement(replaceRepaint(map, id, result.picture))) return null
         setPictureSources(prev => ({ ...prev, [result.picture.id]: result.image }))
         setActivePicture(result.picture.id)
         setCameraPreview(false)
