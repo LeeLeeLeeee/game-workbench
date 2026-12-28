@@ -228,6 +228,7 @@ export function roomResources(game: string, settings: MapSettings,
         displayName: roomMaterialDisplayName(game, name), hasProduction: spec?.kind === 'tileset',
         ...(aixelPair && { aixelMaterials: aixelPair }),
         ...(ids && { materialNames: { upper: materialLabel(ids.materials.upper), lower: materialLabel(ids.materials.lower) } }),
+        ...(meta.display && { display: meta.display, light: meta.light }),
         ...(meta.quarterSides && { quarterSides: meta.quarterSides }),
         layout: meta.layout, upper: pair?.upper ?? '', lower: pair?.lower ?? '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))

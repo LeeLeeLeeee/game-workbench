@@ -227,7 +227,7 @@ export interface MapV2 extends MapLayout {
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
   seed: number
-  ground: { file: 'map-ground.png'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
+  ground: { file: 'map-ground.png'; display?: 'smooth'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
   /** What fills the empty space, under the room's light. Missing: the game's own color, unlit. Top-down rooms are lit only with it. */
@@ -582,6 +582,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   if (!isRecord(v.ground)) return false
   const size = mapCanvas(s)
+  if (v.ground.display !== undefined && (s.view !== 'quarter' || v.ground.display !== 'smooth')) return false
   const floor = v.ground.floor
   if (floor !== undefined) {
     if (s.view !== 'quarter' || !isRecord(floor) || !validFloorThickness(floor.thickness) || floor.thickness === 0 ||
@@ -653,7 +654,8 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
   // Resizing or unlinking can leave the old bake out of bounds or referring to a removed tileset.
   const motion = map.version !== 1 && map.ground.motion && map.ground.size.join() === size.join()
     ? readMapGroundMotion(map.ground.motion, map, map.tilesets.map(({ name }) => name)) : undefined
-  const ground = { file: 'map-ground.png' as const, size, ...(motion ? { motion } : {}) }
+  const ground = { file: 'map-ground.png' as const, size, ...(motion ? { motion } : {}),
+    ...(map.version !== 1 && map.ground.display && { display: map.ground.display }) }
   if (map.version === 3 && !readMapHeight(map, map)) throw new Error('방의 높이 배치 형식을 읽을 수 없습니다.')
   const output: EditableMap = map.version !== 1 ? { ...map, ground } : {
     ...map, version: 2, ground, tilesets, wallSets: [], exits: [], actors: [], feet: {}, passEdits: [], pass: [], seed: 1,

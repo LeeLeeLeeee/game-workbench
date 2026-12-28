@@ -878,6 +878,51 @@ it('keeps the floor metadata with the registered ground in a trial scene while t
     .toEqual(PNG.sync.read(readFileSync(join(folder, groundFile))).data)
 })
 
+function installSmoothTiles() {
+  const folder = registeredRoomPath(game, roomTiles)
+  const files = tilesetFiles({ view: 'quarter' })
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(folder, file), bytes)
+  const meta = { ...JSON.parse(files['tileset.json'].toString()), materials: { upper: lava, lower: floor } }
+  writeJsonAtomic(join(folder, 'tileset.json'), { ...meta, display: 'smooth', light: Array.from({ length: 2048 }, (_, i) => i % 33 - 16) })
+  return () => writeJsonAtomic(join(folder, 'tileset.json'), meta)
+}
+
+it('keeps the smooth flag with the registered ground in a trial scene while tilesets are unlinked', () => {
+  installSmoothTiles()
+  registerNewRoom()
+  const room = openRoom(game, 'new_room')
+  expect(saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, tilesets: [] }, false)).toMatchObject({ ok: true })
+  const unlinked = openRoom(game, 'new_room')
+  expect(unlinked.originalGround?.display).toBe('smooth')
+  const scene = makeRoomScene(game, 'new_room', unlinked.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  expect(JSON.parse(readFileSync(join(game, dirname(scene.scene.path), 'map.json'), 'utf8')).ground.display).toBe('smooth')
+})
+
+it('follows the tileset between smooth and pixel, and offers a smooth room that an older app baked without the flag again', () => {
+  const usePixelTiles = installSmoothTiles()
+  const folder = registerNewRoom()
+  const mapFile = join(folder, 'map.json')
+  const readMap = () => JSON.parse(readFileSync(mapFile, 'utf8'))
+  const publish = () => expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  const lit = sha256File(join(folder, 'map-ground.png'))
+  expect(readMap().ground.display).toBe('smooth')
+  usePixelTiles()
+  publish()
+  expect(readMap().ground).not.toHaveProperty('display')
+  expect(sha256File(join(folder, 'map-ground.png'))).not.toBe(lit)
+  installSmoothTiles()
+  publish()
+  expect(readMap().ground.display).toBe('smooth')
+  expect(sha256File(join(folder, 'map-ground.png'))).toBe(lit)
+  // The older app writes the same material hashes and leaves the flag out.
+  const { display, ...ground } = readMap().ground
+  writeJsonAtomic(mapFile, { ...readMap(), ground })
+  const opened = openRoom(game, 'new_room')
+  expect(opened.changedMaterials ?? []).toEqual([])
+  expect(opened.inGame).toBe(false)
+})
+
 it('gives a room put in the game by 확정하고 게임에 넣기 its scene for exits at once (walk check G2)', async () => {
   registerNewRoom()
   const scene = join(game, 'generated/rooms/new_room/published.tscn')

@@ -448,6 +448,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
       designBackground: hasDesignBackground(fallback.version === 1 ? undefined : fallback.pictures),
       ...(fallback.version !== 1 && fallback.ground.floor && { floor: fallback.ground.floor }),
+      ...(fallback.version !== 1 && fallback.ground.display && { display: fallback.ground.display }),
       hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id), side }
     : null
   const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
@@ -466,8 +467,11 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const resizedGround = originalGround?.side && !placement.tilesets.length && placement.resizeChanges?.length
   const { characterReferenceHeight, floorThickness } = roomGameSettings(game)
   const renderSettings = settings.view === 'quarter' && floorThickness ? { ...settings, floorThickness } : settings
-  const floor = quarterFloor(renderSettings, placement, placement.tilesets.flatMap(({ name, upper, lower }) =>
-    resources.tiles[name] ? [{ ...resources.tiles[name], upper, lower }] : []))
+  const sets = placement.tilesets.flatMap(({ name, upper, lower }) => resources.tiles[name] ? [{ ...resources.tiles[name], upper, lower }] : [])
+  const floor = quarterFloor(renderSettings, placement, sets)
+  // An app from before smooth floors bakes these same files without light, so the material hashes cannot tell. One pixel is enough to ask.
+  const display = sets.some(set => set.display)
+    ? renderRoomGround(renderSettings, placement, sets, undefined, resources.materials, { bounds: [0, 0, 1, 1] }).image.display : undefined
   const sceneDiffers = isRecord(inGame) && inGame.version !== 1 && !matchesInstalledScene(game, files, inGame, configured)
   const savedVersions = roomVersions(game, name, settings)
   const installed = inGame === undefined || savedVersions.inGame !== undefined
@@ -486,7 +490,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined, unusedWallSets: undefined })),
     inGame: !sceneDiffers && isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
-      isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor),
+      isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor) &&
+      (isRecord(inGame.ground) ? inGame.ground.display : undefined) === display,
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
     ...(installed && { unnumberedInstalledTerrain: installed.version === 1 ? {}
       : { terrainOrder: installed.terrainOrder, tilesets: installed.tilesets } }),
@@ -1743,8 +1748,8 @@ export function saveRoom(game: string, name: string, session: string, revision: 
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }
 }
 
-function bakedGround({ width, height, floor }: RoomImage) {
-  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }) }
+function bakedGround({ width, height, floor, display }: RoomImage) {
+  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }), ...(display && { display }) }
 }
 
 function encodePng(image: RoomImage): Buffer {
@@ -2314,7 +2319,8 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     const motion = set?.motion ? [{ motion: set.motion.durations,
       cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
     const sides = room.settings.floorThickness && set?.quarterSides ? [room.settings.floorThickness, set.quarterSides] : []
-    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion, ...sides]
+    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion, ...sides,
+      ...(set.light ? [set.light] : [])]
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]

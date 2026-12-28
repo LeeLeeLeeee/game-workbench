@@ -168,7 +168,7 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     }
     if (!rects.length && files.has(TERRAIN_DETAIL_PNG)) throw new Error('detail.png를 지키려면 장식을 적은 tileset.json도 지켜야 합니다.')
     const camera = CAMERA_VIEWS.find(({ id }) => id === view)!.label
-    const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''
+    const moving = output.display ? ' · 매끈한 바닥' : motion ? ` · 물결 ${motion.cuts}컷` : ''
     return { motions, lowerEmpty, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
   }
   const pictures = wallPictures(raw)

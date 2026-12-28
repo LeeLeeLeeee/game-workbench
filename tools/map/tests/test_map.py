@@ -2585,6 +2585,18 @@ def test_v2_accepts_baked_quarter_sides_only_with_matching_size_and_style(wall_m
     assert not valid_layout(s, layout, ids)
 
 
+def test_v2_accepts_the_smooth_floor_flag_only_in_quarter_view(wall_map):
+    d, path = wall_map
+    layout = read(path)
+    s = read(d / "spec.json")["map"]
+    ids = {t["id"] for t in layout["terrains"]}
+    layout["ground"]["display"] = "smooth"
+    assert s["view"] == "quarter" and valid_layout(s, layout, ids)
+    assert not valid_layout({**s, "view": "top-down"}, layout, ids)
+    layout["ground"]["display"] = "pixel"
+    assert not valid_layout(s, layout, ids)
+
+
 def test_v2_rejects_duplicate_exit_cells(wall_map):
     d, path = wall_map
     layout = read(path)
