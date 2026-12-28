@@ -4,6 +4,7 @@ extends CanvasLayer
 const PixelScreen = preload("pixel_screen.gd")
 const UiLook = preload("ui_look.gd")
 const ScreenFeel = preload("screen_feel.gd")
+const LiveGame = preload("live_game.gd")
 const PAUSE := ["계속하기", "이 방 다시", "설정"]
 const SETTINGS := ["소리 크기", "화면 흔들림과\n번쩍임 줄이기", "돌아가기"]
 const ENGINE_ESCAPE := ["ui_cancel", "ui_close_dialog", "ui_text_clear_carets_and_selection"]
@@ -16,8 +17,13 @@ var _selected := 0
 var _pressed := -1
 var _key := KEY_NONE
 var _dragging := false
+## Keys pressed since the menu opened. The game goes on once they are let go, or they would also jump, talk or open a door.
+var _held := {}
+var _closing := false
+var _restarts := false
 var _buttons: Array[Rect2] = []
 var _scale := 1.0
+var _panel := Rect2()
 var _volume := 10
 var _feel: Script = ScreenFeel
 
@@ -32,7 +38,7 @@ func setup(host: Node2D) -> void:
 	_canvas.draw.connect(_draw_menu)
 	add_child(_canvas)
 	get_viewport().size_changed.connect(_layout)
-	get_window().focus_exited.connect(_release)
+	get_window().focus_exited.connect(_lose_focus)
 	# Published rooms load skills from the play add-on, which has its own copy of screen_feel.gd.
 	var play := "res://addons/workbench_play/screen_feel.gd"
 	if ResourceLoader.exists(play):
@@ -44,24 +50,23 @@ func setup(host: Node2D) -> void:
 			_volume = clampi(roundi(saved / 10.0), 0, 10)
 	_apply_volume()
 
-## The game's Master fader and its other effects are left alone.
-static var _gain: AudioEffectAmplify
-static var _muted := false
+## The game's Master fader, mute and other effects are left alone. Rooms can run from different copies of this script
+## (roomRuntime.ts), so the effect is found on the bus and not kept here.
+const GAIN := &"workbench_volume"
 
 func _apply_volume() -> void:
-	if _volume == 0:
-		if not AudioServer.is_bus_mute(0):
-			_muted = true
-			AudioServer.set_bus_mute(0, true)
-		return
-	if _gain == null and _volume < 10:
-		_gain = AudioEffectAmplify.new()
-		AudioServer.add_bus_effect(0, _gain)
-	if _gain != null:
-		_gain.volume_db = linear_to_db(_volume / 10.0)
-	if _muted:
-		_muted = false
-		AudioServer.set_bus_mute(0, false)
+	var gain: AudioEffectAmplify
+	for i in AudioServer.get_bus_effect_count(0):
+		var effect := AudioServer.get_bus_effect(0, i)
+		if effect.has_meta(GAIN):
+			gain = effect
+	if gain == null:
+		if _volume == 10:
+			return
+		gain = AudioEffectAmplify.new()
+		gain.set_meta(GAIN, true)
+		AudioServer.add_bus_effect(0, gain)
+	gain.volume_db = linear_to_db(_volume / 10.0) # -INF at 0: silent.
 
 func _change(step: int) -> void:
 	var next := clampi(step, 0, 10)
@@ -86,6 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	get_viewport().set_input_as_handled()
 	get_tree().paused = true
+	_held.clear()
 	show()
 	_page(false, 0)
 
@@ -95,19 +101,36 @@ func _page(settings: bool, index: int) -> void:
 	_release()
 	_layout()
 
+## Another window has the keyboard: no key is let go here any more.
+func _lose_focus() -> void:
+	_release()
+	_held.clear()
+	_go_on()
+
 func _release() -> void:
 	_pressed = -1
 	_key = KEY_NONE
 	_dragging = false
 	_canvas.queue_redraw()
 
-func _close() -> void:
+func _close(restarts := false) -> void:
 	hide()
+	_closing = true
+	_restarts = restarts
+	_go_on()
+
+func _go_on() -> void:
+	if not _closing or not _held.is_empty():
+		return
+	_closing = false
 	if not _host.ending.won and not _host.ending.showing:
 		get_tree().paused = false
+	if _restarts:
+		_host.life.restart()
 
 func _exit_tree() -> void:
-	if visible:
+	if visible or _closing:
+		_held.clear()
 		_close()
 
 func _choose(index: int) -> void:
@@ -120,11 +143,16 @@ func _choose(index: int) -> void:
 	if index == 2:
 		_page(true, 0)
 		return
-	_close()
-	if index == 1:
-		_host.life.restart()
+	_close(index == 1)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var pressed: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		if not event.pressed:
+			_held.erase(pressed)
+			_go_on()
+		elif visible and not event.echo and pressed not in [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_DOWN]:
+			_held[pressed] = true
 	if not visible:
 		return
 	if event is InputEventKey:
@@ -152,9 +180,16 @@ func _input(event: InputEvent) -> void:
 				_pressed = _selected
 				_key = key
 	elif event is InputEventMouse:
+		# 「이 방 처음부터」 stands over this menu.
+		if _pressed < 0 and _live_button_at(event.position):
+			return
 		get_viewport().set_input_as_handled()
 		_mouse(event)
 	_canvas.queue_redraw()
+
+static func _live_button_at(at: Vector2) -> bool:
+	var live: Node = Engine.get_meta(LiveGame.META) if Engine.has_meta(LiveGame.META) else null
+	return live != null and live.has_method("covers") and live.covers(at) # An older room may have made it.
 
 func _mouse(event: InputEventMouse) -> void:
 	if _key != KEY_NONE:
@@ -193,6 +228,8 @@ func _layout() -> void:
 	for height: int in [54, 46, 28] if _settings else [28, 28, 28]:
 		_buttons.append(Rect2(start, Vector2(192 if _settings else 160, height) * _scale))
 		start.y += (height + 6) * _scale
+	# On a small screen the edges give way, so the words stay on it.
+	_panel = _buttons[0].merge(_buttons.back()).grow_individual(31 * _scale, 43 * _scale, 31 * _scale, 42 * _scale).intersection(area)
 	_canvas.queue_redraw()
 
 func _bar() -> Rect2:
@@ -237,20 +274,25 @@ func _pointer(rect: Rect2, ink: Color) -> void:
 
 func _draw_menu() -> void:
 	_canvas.draw_rect(_canvas.get_viewport_rect(), Color(0.02, 0.03, 0.11, 0.64))
-	var panel := _buttons[0].merge(_buttons.back()).grow_individual(31 * _scale, 43 * _scale, 31 * _scale, 42 * _scale)
+	var panel := _panel
+	var above := _buttons[0].position.y - panel.position.y
+	var below: float = panel.end.y - _buttons.back().end.y
 	var ink := _box("end", panel)
 	var cx := panel.get_center().x
-	var cy := panel.position.y + 24 * _scale
+	var cy := panel.position.y + above * 24 / 43
 	var accent := Color("#ffe19d") if ink == UiLook.LIGHT_INK else ink
-	_label(Vector2(cx, cy), "설정" if _settings else "일시정지", accent)
-	for side: int in [-1, 1]:
+	var titled := above >= 16 * _scale
+	if titled:
+		_label(Vector2(cx, cy), "설정" if _settings else "일시정지", accent)
+	for side: int in [-1, 1] if titled else []:
 		var x := cx + side * (31 if _settings else 46) * _scale
 		_canvas.draw_rect(Rect2(x - 2 * _scale, cy, 5 * _scale, _scale), accent)
 		_canvas.draw_rect(Rect2(x, cy - 2 * _scale, _scale, 5 * _scale), accent)
 		var edge := cx + side * (panel.size.x / 2 - 18 * _scale)
 		var from: float = x + side * 7 * _scale
 		_canvas.draw_rect(Rect2(minf(from, edge), cy, absf(edge - from), _scale), Color(ink, 0.4))
-	_label(Vector2(cx, panel.end.y - 22 * _scale), "←→ 조절 · Esc 뒤로" if _settings else "↑↓ 고르기 · Enter 결정", ink)
+	if below >= 16 * _scale:
+		_label(Vector2(cx, panel.end.y - below * 22 / 42), "←→ 조절 · Esc 뒤로" if _settings else "↑↓ 고르기 · Enter 결정", ink)
 	for i in _buttons.size():
 		var rect := _buttons[i]
 		var center := rect.get_center()

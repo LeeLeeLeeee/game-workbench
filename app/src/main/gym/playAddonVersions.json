@@ -238,6 +238,7 @@
     "1958ac9fe077f133ad6059f1b98b3be1611eb109a86d0db89af71019a40962f1"
   ],
   "live_game.gd": [
+    "66e62be6dcea2b17524b326a1bd8f1589aadf4277cf01360fc2bef1424149aea",
     "8d74e0942ccaf40693fb4ec988c4d7fa12591a370d3040b9815a215b40505110"
   ],
   "map.gd": [
@@ -603,6 +604,7 @@
     "eb2061383f2f45b6abefef12ff81c428efdf62fdabe895451c8f4a369a4febdb"
   ],
   "screen_menu.gd": [
+    "13c5c7f417dce2387f048dd94acdc92e053f72b70c2af824bc2114e8dc448e8d",
     "d7eeeaa248b4495d49efa9ad4e12ca94474d296d9b1516ca42ca11cd5613196a"
   ],
   "screen_minimap.gd": [

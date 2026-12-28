@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installedRoomRuntime, writeInstalledRoomRuntime } from '../../src/main/maker/roomRuntime'
+import { installedRoomRuntime, legacyInstalledRoomRuntime, writeInstalledRoomRuntime } from '../../src/main/maker/roomRuntime'
 import { projectFiles } from '../fixtures/project-files'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
@@ -153,10 +153,14 @@ it('pauses a published room, changes the game settings, and restarts through the
     // Keep this run's user:// settings apart from the other rooms and the player's games.
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Workbench pause test"\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n[workbench_pixel_screen]\nenabled=true\n')
     cpSync(join(__dirname, '../fixtures/screen-menu.gd'), join(root, 'test.gd'))
+    writeInstalledRoomRuntime(root, addon, legacyInstalledRoomRuntime)
+    mkdirSync(join(root, 'generated/rooms/old_runtime'))
+    writeFileSync(join(root, 'generated/rooms/old_runtime/published.tscn'),
+      readFileSync(join(root, 'generated/rooms/a/published.tscn'), 'utf8').replace(installedRoomRuntime, legacyInstalledRoomRuntime))
     expect(await play(root, 1, 'MENU ')).toEqual({
       old: true, reserved: true, busy: true, down: true, ending: true,
       frozen: true, mouse: true, mute: true, saved: true, master: true,
-      back: true, resumed: true, restarted: true, restored: true, talking: true, arrival: true
+      back: true, resumed: true, restarted: true, restored: true, waits: true, goes_on: true, focus: true, two_copies: true, talking: true, arrival: true
     })
   } finally { rmSync(root, { recursive: true, force: true }) }
 })

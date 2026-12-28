@@ -6,13 +6,16 @@ const Feel = preload("res://addons/workbench_play/screen_feel.gd")
 func _initialize() -> void:
 	_run.call_deferred()
 
+func _press(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = down
+	root.push_input(event, true)
+
 func _key(code: Key) -> void:
-	for down: bool in [true, false]:
-		var event := InputEventKey.new()
-		event.keycode = code
-		event.physical_keycode = code
-		event.pressed = down
-		root.push_input(event, true)
+	_press(code, true)
+	_press(code, false)
 
 func _click(at: Vector2, down: bool) -> void:
 	var event := InputEventMouseButton.new()
@@ -35,6 +38,7 @@ func _run() -> void:
 	await scene_changed
 	var room := current_scene
 	var menu := room.get_node("ScreenMenu")
+	var menu_script: Script = menu.get_script()
 	InputMap.add_action("ui_quit_room")
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
@@ -63,7 +67,7 @@ func _run() -> void:
 	_key(KEY_Z)
 	var bar: Rect2 = menu._bar()
 	_click(bar.position, true)
-	report.mute = AudioServer.is_bus_mute(0)
+	report.mute = AudioServer.get_bus_effect(0, 0).volume_db == -INF
 	var move := InputEventMouseMotion.new()
 	move.position = bar.get_center()
 	root.push_input(move, true)
@@ -87,6 +91,27 @@ func _run() -> void:
 	await process_frame
 	report.restarted = not is_instance_valid(room) and not paused
 	report.restored = current_scene.get_node("ScreenMenu")._volume == 6 and AudioServer.get_bus_effect_count(0) == 1
+	# A key still down when the menu closes waits, or the hero would jump.
+	menu = current_scene.get_node("ScreenMenu")
+	_key(KEY_ESCAPE)
+	_press(KEY_UP, true)
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	report.waits = paused and not menu.visible
+	_press(KEY_UP, false)
+	report.goes_on = not paused
+	_key(KEY_ESCAPE)
+	_press(KEY_UP, true)
+	_key(KEY_ESCAPE)
+	root.focus_exited.emit()
+	report.focus = not paused
+	_press(KEY_UP, false)
+	# A room published by an older app runs from its own copy of these scripts.
+	change_scene_to_file("res://generated/rooms/old_runtime/published.tscn")
+	await scene_changed
+	report.two_copies = AudioServer.get_bus_effect_count(0) == 1 and current_scene.get_node("ScreenMenu")._volume == 6 and current_scene.get_node("ScreenMenu").get_script() != menu_script
+	reload_current_scene()
+	await scene_changed
 	current_scene.talk._start()
 	_key(KEY_ESCAPE)
 	report.talking = current_scene.talk.line == "반가워요." and paused and not current_scene.get_node("ScreenMenu").visible

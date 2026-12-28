@@ -12,7 +12,10 @@ export function menuPlace([width, height]: Point, settings: boolean) {
   const left = Math.floor((width - w * units) / 2)
   const top = Math.floor(height / 2 - (settings ? 68 : 51) * units)
   const again = { left, top, width: w * units, height: (settings ? 140 : 96) * units }
-  const end = { left: left - 31 * units, top: top - 43 * units, width: again.width + 62 * units, height: again.height + 85 * units }
+  // On a small screen the edges give way, so the words stay on it.
+  const endLeft = Math.max(0, left - 31 * units), endTop = Math.max(0, top - 43 * units)
+  const end = { left: endLeft, top: endTop, width: Math.min(width, left + again.width + 31 * units) - endLeft,
+    height: Math.min(height, top + again.height + 42 * units) - endTop }
   return { units, end, again }
 }
 
@@ -27,6 +30,8 @@ export function ScreenMenu({ look, screen, settings, onPage }: {
   const [volume, setVolume] = useState(7)
   const [less, setLess] = useState(true)
   const { units, end, again } = menuPlace(screen, settings)
+  const above = (again.top - end.top) / units, side = (again.left - end.left) / units
+  const below = end.height / units - above - again.height / units
   const ink = look.ink('end') ?? LIGHT_INK
   const px = look.font ? look.pxWithin('text', '가', 1, 16) : 14
   const panel = look.used('end'), button = look.used('again')
@@ -44,8 +49,8 @@ export function ScreenMenu({ look, screen, settings, onPage }: {
     <div className={panel ? 'drawn' : ''} style={{ left: end.left, top: end.top, width: end.width / units, height: end.height / units,
       transform: `scale(${units})`, color: ink, fontSize: px, ...look.text(px, ink, 0), lineHeight: '18px' }}>
       {panel && art(panel, end)}
-      <div className="gs-menu-title" style={{ color: ink === LIGHT_INK ? '#ffe19d' : ink }}><i />{settings ? '설정' : '일시정지'}<i /></div>
-      <div className="gs-menu-rows">
+      {above >= 16 && <div className="gs-menu-title" style={{ top: above * 24 / 43 - 9, color: ink === LIGHT_INK ? '#ffe19d' : ink }}><i />{settings ? '설정' : '일시정지'}<i /></div>}
+      <div className="gs-menu-rows" style={{ inset: `${above}px ${side}px ${below}px` }}>
         {(settings ? settingsRows : pauseRows).map((words, index) => {
           const chosen = index === selected
           const state = chosen ? pressed ? 'pressed' : 'hover' : 'normal'
@@ -80,7 +85,7 @@ export function ScreenMenu({ look, screen, settings, onPage }: {
           </button>
         })}
       </div>
-      <span className="gs-menu-keys">{look.shown(settings ? '←→ 조절 · Esc 뒤로' : '↑↓ 고르기 · Enter 결정')}</span>
+      {below >= 16 && <span className="gs-menu-keys" style={{ bottom: below * 22 / 42 - 9 }}>{look.shown(settings ? '←→ 조절 · Esc 뒤로' : '↑↓ 고르기 · Enter 결정')}</span>}
     </div>
   </div>
 }
