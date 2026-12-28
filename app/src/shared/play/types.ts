@@ -12,6 +12,14 @@ export interface CombatSettings {
   hitstopTarget: 'both' | 'attacker' | 'target'
   stunMs: number
   recoveryMs: number
+  launch?: {
+    to: 'away' | 'keys' | 'up'
+    speed: number
+    ms: number
+    hit: { damage: number; most: number; pass: number }
+    wall: 'stop' | 'bounce' | 'return'
+    again?: { missHurts?: number }
+  }
   knockMs: number
   knockEase: 'linear' | 'out'
   knockDirection: 'away' | 'toward'

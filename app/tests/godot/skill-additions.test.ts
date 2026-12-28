@@ -112,3 +112,30 @@ it('from above a hurt box with `turn: false` stays as it lies on the screen, and
   expect([await hits('stays', 40), await hits('stays', 100), await hits('stays', -40)]).toEqual([true, false, false])
   expect([await hits('turns', 40), await hits('turns', 100), await hits('turns', -40)]).toEqual([true, false, true])
 })
+
+const launch = { to: 'away' as const, speed: 400, ms: 700, wall: 'stop' as const, hit: { damage: 1, most: 1, pass: 80 } }
+it('launch passes force once even on the last hit and counts defeat only on landing', async () => {
+  const at = scene([{ ...target('A', 150, 146), hp: 1 }, target('B', 202, 146), target('C', 239, 146)])
+  const events = await run({ ...base, combat: { ...base.combat!, launch } }, 'top', at)
+  const hits = only(events, 'hit')
+  expect(hits.map((e) => [e.targetId, e.hpAfter])).toEqual([['A', 0], ['B', 59]])
+  expect(only(events, 'wall').map((e) => e.targetId)).toEqual(['A', 'B'])
+  expect(only(events, 'kill').map((e) => e.time)).toEqual([only(events, 'wall')[0].time])
+})
+it('launch up lands on the original side floor', async () => {
+  const events = await run({ ...base, combat: { ...base.combat!, launch: { ...launch, to: 'up', speed: 300, ms: 1200 } } },
+    'side', scene([{ ...target('A', 150, 146), hp: 1 }]))
+  const kill = only(events, 'kill')[0]
+  expect(kill.time - only(events, 'hit')[0].time).toBeGreaterThan(900)
+  expect(kill.y).toBeCloseTo(146)
+})
+it.each(['return', 'bounce'] as const)('launch %s uses the keys at cast even if released before contact', async (wall) => {
+  const at = scene([{ ...target('A', 150, 146), hp: 1 }])
+  at.inputs[0].dy = 1
+  const events = await run({ ...base, combat: { ...base.combat!, launch: { ...launch, wall, to: 'keys', ms: 360 } } }, 'top', at)
+  expect(only(events, 'wall')).toHaveLength(1)
+  const kill = only(events, 'kill')[0]
+  expect(kill.y).toBeLessThan(146)
+  if (wall === 'return') expect(kill.x).toBeLessThan(110)
+  else expect(kill.x).toBeCloseTo(150)
+})

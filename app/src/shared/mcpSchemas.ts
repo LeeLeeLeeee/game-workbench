@@ -122,6 +122,12 @@ const combat = z.object({
   tremor: z.union([z.literal(1), z.literal(2)]).optional(),
   dashDistance: z.number().int().min(0).max(256).optional(), dashMs: z.number().int().min(1).max(2000).optional(), hitstopTarget: z.enum(['both', 'attacker', 'target']),
   stunMs: z.number().int().min(0).max(3000), recoveryMs: z.number().int().min(0).max(3000), knockMs: z.number().int().min(1).max(2000), knockEase: z.enum(['linear', 'out']),
+  launch: z.object({
+    to: z.enum(['away', 'keys', 'up']), speed: z.number().int().min(1).max(2000), ms: z.number().int().min(1).max(10000),
+    hit: z.object({ damage: z.number().int().min(0).max(9999), most: z.number().int().min(0).max(100), pass: z.number().int().min(0).max(100) }),
+    wall: z.enum(['stop', 'bounce', 'return']),
+    again: z.object({ missHurts: z.number().int().min(0).max(99).optional() }).optional()
+  }).optional(),
   knockDirection: z.enum(['away', 'toward']), reaction: z.enum(['light', 'heavy', 'down']),
   flashColor: hex, flashStrength: z.number().int().min(0).max(100),
   safe: windowMs(0).optional().describe('v2. 공격자가 안 맞는 구간. 0은 동작의 첫 컷'),

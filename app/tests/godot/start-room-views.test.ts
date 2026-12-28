@@ -130,7 +130,14 @@ func verify_pixel_screen(scene: Node) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	assert(scene.exit_label.text.is_empty() and not scene.exit_label.visible)
-	assert(is_equal_approx(scene.info_label.get_global_rect().position.y, screen.text.get_global_rect().position.y + 26.0 * screen.units()))
+	var info_top := 26.0
+	if scene.room.view == "quarter":
+		# With the walk keys the text now reaches the magnified hero. Leave two world pixels below it.
+		assert(scene.info_label.text.contains("↑ ↓ ← → 이동"))
+		var picture: Sprite2D = scene.objects.hero_picture
+		var hero_rect := picture.get_global_transform_with_canvas() * picture.get_rect()
+		info_top = hero_rect.end.y + 2.0
+	assert(is_equal_approx(scene.info_label.get_global_rect().position.y, screen.text.get_global_rect().position.y + info_top * screen.units()))
 	scene.links._exits = {long_name: {"cell": [cell.x, cell.y]}}
 	scene.links._closed = {long_name: "key"}
 	scene.links._show_key_notice(long_name)

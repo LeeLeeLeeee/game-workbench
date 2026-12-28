@@ -17,6 +17,7 @@ const StatusLook = preload("status_look.gd")
 const ScreenFeel = preload("screen_feel.gd")
 const SoundBox = preload("sound_box.gd")
 const PROJECTILE_PICTURE_API := 1
+const LAUNCH_API := 1
 const NEAR_MISS_API := 1 # Forwards the nearMiss callback to combat rules.
 const TARGET_BODY_API := 1 # add_target reads options.body.
 const STATUS_API := 2 # A skill can put a status on whom it hits (combat.status, status.gd). 2: made from an effect (status.effect).
@@ -196,6 +197,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 		"defense":options.get("defense", "normal"),"blockPercent":options.get("blockPercent", 0),
 		"invincibleMs":options.get("invincibleMs", 0),"stunUntil":0,"stopUntil":0,"hits":0,"lastHit":-10000,
 		"clock":0,"age":0,"motion":resting,"reactions":{}}
+	if options.get("roomLaunch", false): target.roomLaunch = true
 	if options.has("facing"): target.initialFacing = options.facing
 	if options.has("body"): target.body = options.body # The target whose health this one shares.
 	target.statusBody = options.get("status", Status.new_body(options.get("stopLimited", false)))
@@ -263,6 +265,10 @@ func can_act(id := "") -> bool:
 
 func cast(aim: Vector2) -> bool:
 	if _pending_fire or not can_act(): return false
+	if combat.has("launch") and combat.launch.to == "keys":
+		_core.rules.launchKeys = Vector2(
+			int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
+			int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))).normalized()
 	_pending_aim = aim
 	_pending_fire = true
 	return true
@@ -297,6 +303,7 @@ func _quiet_ms() -> int:
 	if not _delayed_effects.is_empty(): left = mini(left, _delayed_effects.front().at - now)
 	for t in state.targets:
 		if now <= t.stopUntil or not t.has("facing") or not t.get("statusShared", false) or t.statusBody.has("status"): return 0
+		if t.has("flight"): return 0
 		if t.has("knock") and t.knock.age < combat.knockMs: return 0
 		if t.has("reaction") and t.hp > 0: left = mini(left, t.stunUntil - now)
 	if state.casts.is_empty(): return left

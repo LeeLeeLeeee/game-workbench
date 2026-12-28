@@ -42,6 +42,7 @@ export interface PlayAddonState {
   /** workbench_play.gd puts the status of a skill on whom it hits. */
   status: boolean
   /** It also plays a status made from an effect (status.effect). */
+  launch: boolean
   statusEffect: boolean
   /** workbench_play.gd shakes and flashes as a skill says. */
   screenFeel: boolean

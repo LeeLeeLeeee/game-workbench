@@ -143,7 +143,7 @@ func _draw():
 			draw_texture_rect(textures.prop,Rect2(b.x-6,b.y-15,b.width+12,b.height+15),false)
 		draw_rect(Rect2(b.x,b.y,b.width,b.height),Color("b8b8ba"),false,0.5)
 	for t in state.targets:
-		draw_actor("target",t.x,t.y,0 if state.time < t.stunUntil else state.time,true,1.0 if t.hp > 0 else 0.2)
+		draw_actor("target",t.x,t.y,0 if state.time < t.stunUntil else state.time,true,1.0 if t.hp > 0 or t.has("flight") else 0.2)
 		draw_string(ThemeDB.fallback_font,Vector2(t.x-12,t.y+12),t.id+" · "+str(t.hp),HORIZONTAL_ALIGNMENT_LEFT,-1,6,Color("d4d4d5"))
 	var total = 0.0
 	for ms in durations: total += ms

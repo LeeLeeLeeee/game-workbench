@@ -39,6 +39,10 @@ export interface ArenaVictim extends ArenaTarget, StatusBody {
   statusCast?: ArenaCast
   stunUntil: number; stopUntil: number; hits: number; lastHit: number; vx: number; vy: number
   clock?: number; reaction?: keyof NonNullable<ArenaRules['reactions']>; age?: number
+  flight?: {
+    velocity: ArenaPoint; left: number; cast: ArenaCast; cause: number; floor: number
+    seen: string[]
+  }
   knock?: { delta: ArenaPoint; age: number; wall: boolean; cast: ArenaCast }
 }
 export interface ArenaShot { id: number; kind: Delivery['kind']; x: number; y: number; vx: number; vy: number; born: number; hits: Record<string, { time: number; count: number }>
@@ -61,6 +65,7 @@ export interface CombatEvent extends ArenaEvent {
   effectCue?: { effect: string; at: string }
 }
 export interface ArenaCast {
+  launchKeys?: ArenaPoint
   id: number; time: number; clock: number; animFrame: number; facing: ArenaPoint; aim: ArenaPoint
   done: boolean; hit: boolean; ready: boolean
   /** `shot` is the one let go last; `shots` holds every one, also those that are gone. */

@@ -1,5 +1,6 @@
 extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
+const LAUNCH_API := 1
 const NEAR_MISS_API := 1 # Tests near misses against the player hurt shape.
 ## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
 const SHOT_IDS := 1000000
@@ -35,6 +36,30 @@ func vec(p: Dictionary) -> Vector2:
 
 func point(p: Vector2) -> Dictionary:
 	return {"x":p.x,"y":p.y}
+
+static func flight(launch: Dictionary, velocity: Vector2, id: String, chain := {}) -> Dictionary:
+	if chain.is_empty():
+		chain = {"count": 0, "seen": {id: true}}
+	return {"velocity": velocity, "left": float(launch.ms), "launch": launch, "chain": chain}
+
+## The whole chain shares its count. Two bodies that travel together cannot keep hitting each other.
+static func transfer(f: Dictionary, id: String) -> Dictionary:
+	var hit: Dictionary = f.launch.hit
+	f.chain.count += 1
+	f.chain.seen[id] = true
+	return flight(f.launch, f.velocity * (hit["pass"] / 100.0), id, f.chain)
+
+static func rebound(f: Dictionary, to_hero: Vector2, wall_x: bool, wall_y: bool) -> void:
+	if f.launch.wall == "stop":
+		f.left = 0
+		return
+	if f.launch.wall == "return" and to_hero != Vector2.ZERO:
+		f.miss = f.launch.get("again", {}).get("missHurts", 0)
+		f.velocity = to_hero.normalized() * f.velocity.length()
+		return
+	# At a diagonal corner neither axis alone may be blocked.
+	if wall_x or not wall_y: f.velocity.x *= -1
+	if wall_y or not wall_x: f.velocity.y *= -1
 
 func direction(x: float, y: float, fallback := Vector2.RIGHT) -> Vector2:
 	return Vector2(x, y).normalized() if x or y else fallback
@@ -175,7 +200,7 @@ func _step_status(t: Dictionary):
 		var before: int = t.hp
 		t.hp = maxi(0, before - done.damage)
 		log_event(t.statusCast, "status-damage", "%s · 상태 피해 −%d" % [t.id, before - t.hp], {"hpBefore":before,"hpAfter":t.hp,"damage":before - t.hp}, t)
-		if t.hp == 0:
+		if t.hp == 0 and not t.has("flight"):
 			t.reaction = "death"
 			t.age = 0
 			log_event(t.statusCast, "kill", t.id + " · 사망", {"hpBefore":0,"hpAfter":0,"damage":0,"causeSeq":runtime.state.eventSeq}, t)
@@ -352,7 +377,14 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 					replaces.sort()
 				var info := {"contact":hit,"group":group,"attackShape":attack.shape,"hurtShape":hurt.shape,
 					"attackShapeId":attack.id,"hurtShapeId":hurt.id,"hpBefore":hp,"hpAfter":t.hp,"damage":hp-t.hp}
+				var launches: bool = kind == "hit" and c.has("launch") and t.resistance < 100
 				var contact_info := info.duplicate()
+				var way := Vector2.ZERO
+				if launches:
+					way = direction(t.x - s.x, 0 if rules.view == "side" else t.y - s.y, cast.facing)
+					if c.launch.to == "up": way = Vector2.UP
+					if c.launch.to == "keys" and cast.launch_keys != Vector2.ZERO: way = cast.launch_keys
+					if t.has("roomLaunch"): contact_info.launchWay = point(way)
 				if not replaces.is_empty(): contact_info.replaces = replaces
 				log_event(cast, kind, "%s · %s −%s" % [t.id, "무적" if invincible else "방어" if block else "명중", info.damage], contact_info, t, "", shot)
 				var contact_seq: int = s.eventSeq
@@ -371,12 +403,19 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 						log_event(cast, "status", t.id + " · 상태 걸림", {}, t, "", shot)
 					# A body that stands still keeps the cut it is in.
 					if t.hp == 0 or not Status.stops(t.statusBody):
-						t.reaction = "death" if t.hp == 0 else c.reaction
+						t.reaction = "death" if t.hp == 0 and not launches else c.reaction
 						t.age = 0
 					var away := direction(t.x - s.x, 0 if rules.view == "side" else t.y - s.y, cast.facing)
 					var force: float = skill.staging.knockback * (1 - t.resistance / 100.0) * (1 if c.knockDirection == "away" else -1)
-					t.knock = {"age":0,"wall":false,"delta":away*force,"cast":cast}
-					if t.hp == 0:
+					if launches:
+						t.erase("knock")
+						if not t.has("roomLaunch"):
+							var floor_y: float = t.get("flight", {}).get("floor", t.y)
+							t.flight = flight(c.launch, way * c.launch.speed, t.id)
+							t.flight.merge({"cast":cast,"cause":contact_seq,"floor":floor_y})
+					else:
+						t.knock = {"age":0,"wall":false,"delta":away*force,"cast":cast}
+					if t.hp == 0 and not t.has("flight"):
 						info = info.duplicate()
 						info.merge({"hpBefore":0,"damage":0,"causeSeq":contact_seq}, true)
 						log_event(cast, "kill", t.id + " · 사망", info, t, "", shot)
@@ -384,6 +423,55 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 				if d.kind == "projectile" and not d.pierce: return true
 				break
 	return false
+
+## The practice arena uses 8 px bodies and the default 16 px side room gravity.
+## In a room the fight moves a single body shared by all skills instead.
+func _step_flight(t: Dictionary, targets: Array) -> void:
+	var f: Dictionary = t.flight
+	var hit: Dictionary = f.launch.hit
+	var side: bool = rules.view == "side"
+	f.left -= 1
+	if side:
+		f.velocity.y += 0.65
+	var dx: float = f.velocity.x / 1000.0
+	var dy: float = f.velocity.y / 1000.0
+	if side and t.y + dy >= f.floor:
+		dy = f.floor - t.y
+		f.velocity.y = 0
+		if f.launch.to == "up" or f.velocity.x == 0: f.left = 0
+	var x: float = t.x + dx
+	var y: float = t.y + dy
+	runtime.move_body(t, dx, dy, 8)
+	var wall_x := absf(t.x - x) > 0.0000001
+	var wall_y := absf(t.y - y) > 0.0000001
+	if wall_x or wall_y:
+		rebound(f, vec(runtime.state) - vec(t), wall_x, wall_y)
+		log_event(f.cast, "wall", "벽/소품", {}, t)
+	for other in targets:
+		if f.chain.count >= hit.most: break
+		if other.hp <= 0 or f.chain.seen.has(other.id) or other.defense == "invincible" and runtime.state.time < other.invincibleMs: continue
+		if (other.x - t.x) ** 2 + (other.y - t.y) ** 2 > 256: continue
+		var next := transfer(f, other.id)
+		var before: int = other.hp
+		other.hp = maxi(0, before - int(hit.damage))
+		other.hits += 1
+		other.lastHit = runtime.state.time
+		log_event(f.cast, "hit", other.id + " · 충돌", {"hpBefore":before,"hpAfter":other.hp,"damage":before-other.hp}, other)
+		if hit["pass"] > 0:
+			other.erase("knock")
+			other.flight = next.merged({"cast":f.cast,"cause":runtime.state.eventSeq,"floor":other.y})
+		if other.hp == 0 and not other.has("flight"):
+			_kill(other, f.cast, runtime.state.eventSeq)
+	if f.left > 0: return
+	t.erase("flight")
+	if t.hp == 0:
+		_kill(t, f.cast, f.cause)
+
+func _kill(t: Dictionary, cast: Dictionary, cause: int) -> void:
+	t.reaction = "death"
+	t.age = 0
+	log_event(cast, "kill", t.id + " · 사망", {"hpBefore":0,"hpAfter":0,"damage":0,"causeSeq":cause}, t)
+	_drop_status(t)
 
 func step(input: Dictionary):
 	var s: Dictionary = runtime.state
@@ -414,6 +502,9 @@ func step(input: Dictionary):
 			t.clock += 1
 			if t.has("reaction"): t.age += 1
 		if t.hp > 0 and time >= t.stunUntil and not Status.stops(t.statusBody): t.erase("reaction")
+		if t.has("flight"):
+			_step_flight(t, targets)
+			continue
 		var k = t.get("knock")
 		if not k or k.age >= c.knockMs: continue
 		var a: float = k.age / float(c.knockMs)
@@ -448,6 +539,8 @@ func step(input: Dictionary):
 			s.facing = direction(s.aimX-s.x, 0 if side else s.aimY-s.y, s.facing)
 			var cast := {"id":s.serial,"time":time,"clock":-lead_ms(c),"animFrame":0,"facing":s.facing,"aim":{"x":s.aimX,"y":s.aimY},
 				"hit":false,"done":false,"ready":false,"begun":false,"shot":null,"shots":[],"contacts":{}}
+			if c.has("launch"):
+				cast.launch_keys = rules.get("launchKeys", Vector2(input.dx, input.dy).normalized())
 			casts.append(cast)
 			log_event(cast, "cast", "시전")
 	var current = casts.back() if casts.size() else null

@@ -23,6 +23,17 @@ describe('values added to a skill', () => {
     expect(Object.keys(raw.combat)).not.toEqual(expect.arrayContaining(['safe']))
   })
 
+  it('saves the return penalty only when chosen and rejects invalid amounts', () => {
+    const raw = file(make('melee'))
+    const launch = { to: 'away', speed: 400, ms: 900, hit: { damage: 1, most: 5, pass: 80 }, wall: 'return' }
+    raw.combat.launch = launch
+    expect(file(read(raw)).combat.launch).toEqual(launch)
+    raw.combat.launch = { ...launch, again: { missHurts: 1 } }
+    expect(file(read(raw)).combat.launch.again).toEqual({ missHurts: 1 })
+    raw.combat.launch.again.missHurts = -1
+    expect(parseSkill(raw).ok).toBe(false)
+  })
+
   it('keeps them through reading, a change of attack kind and a merge', () => {
     const raw = file(make('projectile'))
     Object.assign(raw.combat, additions)

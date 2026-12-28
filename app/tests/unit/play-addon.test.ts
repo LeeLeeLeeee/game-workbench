@@ -79,8 +79,8 @@ it('M38: reads layer effect support from workbench_play.gd', () => {
 it('reports an old attack runtime even with new room scripts, and updates it in place', () => {
   const combat = join(addon, 'combat.gd')
   writeFileSync(combat, firstVersion('combat.gd'))
-  expect(readPlayAddon(game, source)).toMatchObject({ touch: true, nearMiss: false, old: ['combat.gd'] })
-  expect(update()).toMatchObject({ ok: true, state: { nearMiss: true, old: [] } })
+  expect(readPlayAddon(game, source)).toMatchObject({ touch: true, launch: false, nearMiss: false, old: ['combat.gd'] })
+  expect(update()).toMatchObject({ ok: true, state: { launch: true, nearMiss: true, old: [] } })
 })
 
 it.each(['side_fight.gd', 'workbench_play.gd'])('needs the near miss callback in %s too', (file) => {
