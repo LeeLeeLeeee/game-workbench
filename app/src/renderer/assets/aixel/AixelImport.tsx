@@ -1633,6 +1633,9 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
         <BatchWarnings problems={batchProblems.filter(issue => !issue.blockedSource || entries.some(row =>
           issue.blockedSource === sourceKey(gameId, row.source) && issue.blockedVersion === row.source.exportVersion))} />
+        {roomTargets.some(room => room.renamedMotions) && <span className="ai-sub">
+          방을 다시 넣기 전까지 게임에서 이름이 바뀐 동작이 나오지 않거나 다른 동작이 나올 수 있습니다.
+        </span>}
         {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => afterName(() => { void republishRooms() })}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
         </button>}

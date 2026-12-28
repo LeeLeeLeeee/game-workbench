@@ -38,6 +38,7 @@ export interface AixelRoomMaterial {
   kind: AixelAssetKind
 }
 export interface AixelRoomTarget {
+  renamedMotions?: boolean
   name: string
   title: string
   revision: string

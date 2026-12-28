@@ -37,6 +37,7 @@ import { trailWay } from '../../shared/characterStage'
 import { usesSmoothHeight } from '../aixel/links'
 import { applyStrike, compareStrikes } from './aixelStrike'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
+import { motionReferences } from './aixelRoomMotions'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
   OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationJson, registrationPath, safeRegistrationPath
@@ -74,7 +75,8 @@ function recordedCreationHeight(library: string, bundle: Extract<AixelBundle, { 
   } catch { return null }
 }
 
-function roomUsage(game: string, asset: string, read: (path: string) => Buffer | null) {
+function roomUsage(game: string, asset: string, read: (path: string) => Buffer | null,
+  installed?: Map<string, Record<string, unknown>>) {
   const root = dirname(registeredDirectoryForWrite(game, 'room'))
   const result = { rooms: 0, placements: 0 }
   const folder = registrationPath(game, relative(game, root).split(sep).join('/'))
@@ -87,6 +89,7 @@ function roomUsage(game: string, asset: string, read: (path: string) => Buffer |
     let room: unknown
     try { room = JSON.parse(bytes.toString('utf8')) } catch { continue }
     if (!isRecord(room) || !Array.isArray(room.actors)) continue
+    installed?.set(entry.name, room)
     const count = room.actors.filter(actor => isRecord(actor) && actor.asset === asset).length
     result.rooms += Number(count > 0)
     result.placements += count
@@ -246,7 +249,13 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const gameMake = () => getGameMake(productionSettings(game))
   let camera: ReturnType<typeof gameMake>['view'] | undefined
   try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
-  const rooms = prior ? roomUsage(game, gameAsset, read) : { rooms: 0, placements: 0 }
+  const renames = new Map<string, string>()
+  if (!previous?.same) for (const [name, { id }] of bundle.motions) {
+    const from = oldNames.get(id)
+    if (from && from !== name) renames.set(from, name)
+  }
+  const installed = new Map<string, Record<string, unknown>>()
+  const rooms = prior ? roomUsage(game, gameAsset, read, renames.size ? installed : undefined) : { rooms: 0, placements: 0 }
 
   function file(path: string, oldPath: string, name: string | null, count: number | null, nextCount: number | null,
     oldCount = count, managed = true, original = pictureBasis(oldPath)) {
@@ -288,7 +297,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const oldName = oldNames.get(next.id)
       const oldPath = oldName ? oldName + '.png' : next.path
       const local = oldName ? current?.motions[oldName] : undefined
-      if (name !== oldName && (Object.hasOwn(current?.motions ?? {}, name) || readAsset(next.path))) {
+      if (name !== oldName && !renames.has(name) && (Object.hasOwn(current?.motions ?? {}, name) || readAsset(next.path))) {
         throw new Error('새 동작 이름이 게임에 있는 동작이나 그림과 겹칩니다. ' + name)
       }
       const count = frameCount(local)
@@ -585,7 +594,9 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     notes.push(`캐릭터를 ${bundle.smooth ? '도트에서 매끈한 그림으로' : '매끈한 그림에서 도트로'} 바꿔 그립니다. 게임에서 고친 그림과 게임에서 만든 동작에도 함께 적용됩니다.`)
   }
   if (bundle.targetProfile && !prior && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
-  if (motions.some(pair => pair.gameName && pair.bundleName && pair.gameName !== pair.bundleName)) read(CHARACTER_SETTINGS_FILE)
+  if (renames.size) read(CHARACTER_SETTINGS_FILE)
+  const references = renames.size ? motionReferences(game, dir, gameAsset, renames, read, installed) : null
+  if (references?.summary) notes.push(references.summary + '의 동작 이름도 함께 바꿉니다.')
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -620,7 +631,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')),
     profileHash, motionNames, checks, plan }))
   return { plan: { ...plan, planHash }, rejoin, previous, migrated, current, previousHand, dir, maker, asset, gameAsset, bundle,
-    checks, settingsHash, read, readAsset, basis, frameMoves, skills, camera, motionNames, shadowChanged, trails, trailKinds, trailLeft, sendsModel }
+    checks, settingsHash, read, readAsset, renames, references, basis, frameMoves, skills, camera, motionNames, shadowChanged, trails, trailKinds, trailLeft, sendsModel }
 }
 
 type ImportContext = ReturnType<typeof buildCharacterPlan>
@@ -661,7 +672,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const ids = previous?.oldCutIds?.get(from)
     if (ids && frameCount(current?.motions[from]) === ids.length) cutIds[to] = ids
   }
-  const renames = new Map<string, string>()
+  const { renames, references } = context
   const received: string[] = []
   const kept: string[] = []
   const skillEdits = new Map(context.skills.map(skill => [skill.path, structuredClone(skill.raw)]))
@@ -697,6 +708,14 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   const keptBase = answers['file:기준그림.png']?.pick === 'keep-game' || answers['frames:' + baseId]?.pick === 'keep-game' ||
     (!context.shadowChanged && baseRow?.state === 'game-changed')
 
+  for (const [name, motion] of Object.entries(layout.motions)) {
+    if (typeof motion.of !== 'string' || !renames.has(motion.of)) continue
+    layout.motions[name] = { ...motion, of: renames.get(motion.of) }
+  }
+  for (const from of renames.keys()) {
+    delete layout.motions[from]
+    add(from + '.png', null)
+  }
   for (const pair of plan.motions) {
     const { gameName, bundleName, motionId } = pair
     if (!motionId) continue
@@ -743,6 +762,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const useLocal = keepMotion || (!context.shadowChanged && !takeCut && keepPicture)
     const keepLayout = keepMotion || (useLocal && !fits)
     const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
+    if (keepLayout && typeof updated.of === 'string') updated.of = renames.get(updated.of) ?? updated.of
     // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
     const rigMotion = useLocal && row.game !== row.bundle ? old : motion
     const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
@@ -831,9 +851,6 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     else if ((!useLocal || shift?.dy) && areBodyBoxes(old?.hurtboxes)) updated.hurtboxes = standBodyBoxes(moveBodyBoxes(old.hurtboxes, moves?.mapping.at ?? (frame => frame), motion.frameCount), feet)
     else if (shift?.boxes) updated.hurtboxes = shiftBoxes(updated.hurtboxes, shift)
     if (gameName && gameName !== bundleName) {
-      renames.set(gameName, bundleName)
-      delete layout.motions[gameName]
-      add(oldPath, null)
       received.push(gameName + ' → ' + bundleName)
     }
     if (useLocal && !localBytes && Object.keys(updated).length === 0) delete layout.motions[bundleName]
@@ -954,10 +971,6 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     }
     layout.directions = activeDirections
   }
-  for (const [name, motion] of Object.entries(layout.motions)) {
-    if (typeof motion.of !== 'string' || !renames.has(motion.of)) continue
-    layout.motions[name] = { ...motion, of: renames.get(motion.of) }
-  }
   if (Object.hasOwn(layout, 'reactions')) layout.reactions = renameReactionMotions(layout.reactions, renames)
   for (const skill of context.skills) {
     const raw = skillEdits.get(skill.path)!
@@ -966,6 +979,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   }
   const settings = renames.size ? renamedCharacterMotions(read(CHARACTER_SETTINGS_FILE), gameAsset, renames) : undefined
   if (settings !== undefined) add(CHARACTER_SETTINGS_FILE, registrationJsonBytes(settings), true)
+  if (references?.summary) received.push(references.summary + '의 동작 이름도 함께 바꿨습니다.')
+  for (const [path, value] of references?.writes ?? []) add(path, registrationJsonBytes(value), true)
   for (const [hash, bytes] of context.basis) {
     const path = picturePath(maker, hash)
     if (!read(path)) add(path, bytes, true)
@@ -1030,6 +1045,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
   const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: current ? 'existing' : 'absent', settingsHash: context.settingsHash,
     statusHash: null, makerLayoutHash: null, checks: context.checks.filter(check => !writes.has(check.path)), writes: [...writes.values()] }, checkpoint)
+  references?.committed()
   return { status: current ? 'updated' : 'installed', dir, asset: gameAsset, from: plan.installed?.exportVersion ?? null,
     to: source.exportVersion, received, kept, picturesChanged, gameConnection: connection }
 }

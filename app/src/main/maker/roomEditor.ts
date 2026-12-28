@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
+import { clearRoomMotions, pendingRoomMotions } from '../assets/aixelRoomMotions'
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { ROOM_OUTPUT_OLD } from '../../shared/contracts/maker'
@@ -652,7 +653,10 @@ export function findAixelRooms(game: string, materials: AixelRoomMaterial[], act
     const { files, working, installed } = data
     const count = actor ? Math.max(actorCount(working), actorCount(installed)) : 0
     if (!count && !(installed && materials.some((material) => usesAixelMaterial(installed, material)))) continue
-    targets.push({ name, title, count, revision: files.revision(), unchecked: aixelRoomUnchecked(game, name, data) })
+    const change = pendingRoomMotions(game, name, data.inGame)
+    const renamed = change && materials.some(material => material.kind === 'character' && change.assets.has(material.asset))
+    targets.push({ name, title, count, revision: files.revision(), unchecked: aixelRoomUnchecked(game, name, data),
+      ...(renamed && { renamedMotions: true }) })
   }
   return targets
 }
@@ -661,9 +665,12 @@ const roomDraftProblem = '작업 중인 배치가 있습니다. 방에서 배치
 
 function canRefreshAixelRoom(game: string, name: string, data: ReturnType<typeof readAixelRoom>): boolean {
   const { working, inGame, work } = data
-  return !!working && working.version !== 1 && isRecord(inGame) &&
-    !(isRecord(work) && (work.passCheck || (Array.isArray(work.resizeChanges) && work.resizeChanges.length))) && !openDrafts(game, name).length &&
-    sameRegisteredRoom(inGame, working) && sameWorkingRoomPictures(game, name, working, !!work)
+  if (!working || working.version === 1 || !isRecord(inGame)) return false
+  if (isRecord(work) && (work.passCheck || (Array.isArray(work.resizeChanges) && work.resizeChanges.length))) return false
+  if (openDrafts(game, name).length) return false
+  const change = pendingRoomMotions(game, name, inGame)
+  if (!sameRegisteredRoom(inGame, working) && !(change && sameRegisteredRoom({ ...inGame, actors: change.after }, working))) return false
+  return sameWorkingRoomPictures(game, name, working, !!work)
 }
 
 export function refreshAixelRoom(game: string, target: AixelRoomTarget, confirmed: boolean, legacy?: ReadLegacyPaint, scripts?: string): RoomPublishResult {
@@ -672,7 +679,9 @@ export function refreshAixelRoom(game: string, target: AixelRoomTarget, confirme
   if (data.files.revision() !== revision) return { ok: false, message: conflict }
   if (!canRefreshAixelRoom(game, name, data)) return { ok: false, message: roomDraftProblem }
   if (!confirmed && aixelRoomUnchecked(game, name, data)) return { ok: false, message: '해 본 기록을 먼저 확인하세요.' }
-  return publishRoom(game, name, revision, legacy, undefined, scripts, true)
+  const result = publishRoom(game, name, revision, legacy, undefined, scripts, true)
+  if (result.ok) clearRoomMotions(game, name)
+  return result
 }
 
 export function scaleAixelRoomActors(game: string, target: AixelRoomTarget, asset: string, scale: number, legacy?: ReadLegacyPaint, scripts?: string): RoomPublishResult | null {
@@ -1479,6 +1488,12 @@ function stagedDraft(value: unknown): value is { base: unknown; placement: unkno
   return isRecord(value) && 'base' in value && 'placement' in value
 }
 
+function checkDraftMotions(draft: unknown) {
+  if (isRecord(draft) && draft.motionNamesChanged === true) {
+    throw new Error('가져오기에서 동작 이름이 바뀌었습니다. 방을 다시 열어 초안을 확인하세요.')
+  }
+}
+
 export function keepRoomDraft(game: string, name: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): string {
   const problem = unsupportedMapVersion(placement) ?? unsupportedMapVersion(base)
   if (problem) throw new Error(problem)
@@ -1489,6 +1504,7 @@ export function keepRoomDraft(game: string, name: string, session: string, place
     if (stagedDraft(previous) && equal(previous.base, base) && equal(previous.placement, base)) rmSync(path, { force: true })
     return draft
   }
+  checkDraftMotions(previous)
   // A save can advance the stored base before its reply reaches the editor.
   writeJsonAtomic(path, { base: stagedDraft(previous) ? previous.base : base, placement })
   return draft
@@ -1647,6 +1663,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
     if (problem) throw new Error(problem)
     // The editor has already staged its newest input, which can be ahead of this save.
     const staged = readJsonOptional(draftFile)
+    checkDraftMotions(staged)
     if (!stagedDraft(staged)) writeJsonAtomic(draftFile, placement)
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)

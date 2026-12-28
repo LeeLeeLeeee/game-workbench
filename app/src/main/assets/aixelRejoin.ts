@@ -58,6 +58,15 @@ export function rejoinMotions(bundle: Character, folder: string, dir: string, pa
     groups.set(root, names)
   }
 
+  // A swap or chain frees its old names together, before any incoming name is assigned.
+  const moving = new Set<string>()
+  for (const [root, names] of groups) {
+    if (aliases.has(bundle.motions.get(root)!.id)) continue
+    for (const name of names) {
+      const prior = byId.get(bundle.motions.get(name)!.id)
+      if (prior && motionKey(prior) !== motionKey(name)) moving.add(prior)
+    }
+  }
   const destinations = new Map<string, string | null>()
   for (const [root, names] of groups) {
     if (root === '기준그림') continue
@@ -68,7 +77,7 @@ export function rejoinMotions(bundle: Character, folder: string, dir: string, pa
     const candidate = (name: string) => target === root ? name : target + suffix(name)
     const conflicts = names.filter(name => {
       const match = taken.get(motionKey(candidate(name)))
-      return match && old.get(match) !== bundle.motions.get(name)!.id
+      return match && !moving.has(match) && old.get(match) !== bundle.motions.get(name)!.id
     })
     if (!conflicts.length) {
       if (target !== root) aliases.add(entry.id)

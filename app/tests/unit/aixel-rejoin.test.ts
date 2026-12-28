@@ -161,14 +161,13 @@ it.each(['rename', 'skip'] as const)('W306: a new motion with the name another o
   expect([color('jump'), color('도약')]).toEqual([200, 31])
 })
 
-it('W306: two motions that swapped names can both be left or renamed', () => {
+it('follows both stable IDs when motions trade names without rejoining unrelated motions', () => {
   start({ x: { id: 1, fill: 10 }, y: { id: 2, fill: 20 } })
   send(2, { y: { id: 1, fill: 11 }, x: { id: 2, fill: 21 } })
-  expect(plan().rejoin?.motions.every(({ linkProblem }) => linkProblem)).toBe(true)
-  const skipped = answer('skip')
-  expect(skipped.choices).toEqual([])
-  expect(apply(skipped).status).toBe('updated')
-  expect([color('x'), color('y')]).toEqual([10, 20])
+  const next = plan()
+  expect(next.rejoin).toBeUndefined()
+  expect(apply(next).status).toBe('updated')
+  expect([color('x'), color('y')]).toEqual([21, 11])
 })
 
 it('W306: asks about a loose picture and a name in separate jamo, which cannot be linked', () => {

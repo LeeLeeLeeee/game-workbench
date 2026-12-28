@@ -1,3 +1,4 @@
+import { motionReferenceFile, motionReferenceFolder } from './aixelRoomMotions'
 import { aixelMakerAsset } from './aixelIdentity'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -118,7 +119,7 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
   return file.path === maker + '/pictures/' + file.after + '.png' ||
     (record.kind === 'character' && (file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)) ||
       // Only the motion names in it follow an import, so there is always one before.
-      file.path === CHARACTER_SETTINGS_FILE && file.before !== null))
+      file.before !== null && (file.path === CHARACTER_SETTINGS_FILE || motionReferenceFile(file.path, record.dir))))
 }
 
 function aixelEffectFile(record: RegistrationV2, maker: string, file: JournalFile) {
@@ -1075,7 +1076,8 @@ function recoverProbing(game: string, maker: string, asset: string, path: string
         (!safeRegistrationPath(probe.parent) || !Object.hasOwn(journal.parents, probe.parent) ||
           !(probe.parent === maker || journal.dir === probe.parent || journal.dir.startsWith(probe.parent + '/') ||
             probe.parent.startsWith(journal.dir + '/') ||
-            (isAixelMaker(maker) && (probe.parent === maker + '/pictures' || aixelSkillFolder.test(probe.parent))))))) ||
+            (isAixelMaker(maker) && (probe.parent === maker + '/pictures' || aixelSkillFolder.test(probe.parent) ||
+              motionReferenceFolder(probe.parent))))))) ||
       new Set(journal.probes.map(probe => probe.parent)).size !== journal.probes.length) {
     throw new Error(`검사 일지의 폴더를 확인하세요: ${path}`)
   }
