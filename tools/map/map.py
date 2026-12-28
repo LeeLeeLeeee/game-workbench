@@ -1165,7 +1165,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             for index, terrain in enumerate(layers):
                 previous = old_terrains.get(terrain["id"], {})
                 terrain["pass"] = previous.get("pass", "walk")
-                for key in ("draw", "label", "material"):
+                for key in ("draw", "label", "material", "slip"):
                     if key in previous:
                         terrain[key] = previous[key]
                 style = styles.get(terrain["id"])

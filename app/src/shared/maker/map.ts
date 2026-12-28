@@ -41,7 +41,7 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
 /** 'hazard': walkable ground that sends the player back in play, painted with the room editor's pass brush. */
 export type MapPass = 'walk' | 'block' | 'platform' | 'hazard'
 export type MapFacing = 'left' | 'right'
-export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
+export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; slip?: number; draw?: boolean; label?: string; material?: string }
 export interface TerrainReviewSettings {
   styles: { id: string; label: string; pass: MapPass; hazard?: true; material?: string }[]
   links: { name: string; upper: string; lower: string | null }[]
@@ -544,7 +544,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
-  if (!Array.isArray(v.terrains) || !v.terrains.every((t) => pass(t.pass) && (t.draw === undefined || typeof t.draw === 'boolean'))) return false
+  if (!Array.isArray(v.terrains) || !v.terrains.every((t) => pass(t.pass) && (t.draw === undefined || typeof t.draw === 'boolean') &&
+    (t.slip === undefined || (integer(t.slip) && t.slip >= 0 && t.slip <= 100)))) return false
   if (v.terrainOrder !== undefined) {
     const hidden = new Set(v.terrains.filter((t) => t.draw === false).map((t) => t.id))
     if (!Array.isArray(v.terrainOrder) || v.terrainOrder.length !== ids.size || new Set(v.terrainOrder).size !== ids.size ||

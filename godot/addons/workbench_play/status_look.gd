@@ -208,7 +208,7 @@ static func ramp_of(look: Dictionary) -> Array:
 
 func _colour(status: Dictionary, cut: Dictionary, figure: Dictionary) -> void:
 	var on: bool = not figure.is_empty() and not status.has("endedAt") and status.look.layers.body.on
-	if on != _coloured:
+	if on != _coloured and not _sprite.has_meta(&"sinking"):
 		_coloured = on
 		if on:
 			_own_material = _sprite.material

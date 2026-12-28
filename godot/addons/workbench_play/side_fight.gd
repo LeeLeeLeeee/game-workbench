@@ -1129,14 +1129,17 @@ func _drown(enemy: Dictionary, at: Vector2, direction: Vector2) -> void:
 	enemy.node.position = at
 	enemy.hp = 0
 	Status.end(enemy.status, enemy.status.clock)
-	# Carry the feet past the lip, staying on this stretch of water.
+	enemy.erase("flight")
+	_defeat(enemy, _sink_point(at, direction, sole))
+
+# Carry the feet past the lip, staying on this stretch of water.
+func _sink_point(at: Vector2, direction: Vector2, sole: Vector2) -> Vector2:
 	for i in range(roundi(room.tile_size * 0.65)):
 		var next := at + direction
 		if not room.hazard_at(room.cell_at(next - sole)) or not room.blocked_by(at - sole, next - sole).is_empty():
 			break
 		at = next
-	enemy.erase("flight")
-	_defeat(enemy, at)
+	return at
 
 ## A side room's body touches a hazard with its shoulder, or by falling, before its feet are over one, and would go back
 ## to its start. One that starts on a hazard still does.
@@ -1214,7 +1217,7 @@ func _protect() -> void:
 	_shield("player", player_plays, against)
 
 func _shield(id: String, own: Array, against: Array[Node2D]) -> void:
-	var safe_ms := 0.0
+	var safe_ms := 1000.0 if id == "player" and _down() else 0.0
 	var guard: Variant = null
 	for play: Node2D in own:
 		safe_ms = maxf(safe_ms, _part_left(play, "safe"))
@@ -1759,7 +1762,7 @@ func _let_go_of_hero() -> void:
 
 ## True while the hero lies fallen.
 func _down() -> bool:
-	return _life() != null and _life().down
+	return _life() != null and (_life().down or _life().get("sinking") == true)
 
 ## Out of the enemy group at once (exits count it), then its falling picture if it has one, a short fade and gone.
 static var _sink_shader: Shader
@@ -1781,7 +1784,32 @@ static func _submerge(one: Dictionary, fade: Tween, seconds: float) -> void:
 	var water := ShaderMaterial.new()
 	water.shader = _sink_shader
 	one.sprite.material = water
+	one.sprite.set_meta(&"sinking", true) # status_look.gd leaves the material alone.
 	fade.tween_method(func(y: float) -> void: water.set_shader_parameter("surface", y), 0.0, -one.height / one.sprite.scale.y, seconds)
+
+func sink_hero(picture: Sprite2D, fade: Tween, direction: Vector2) -> void:
+	for play in player_plays:
+		if play.delivery.kind == "dash":
+			play.state.casts.clear()
+	for enemy in _with_parts():
+		for entry: Dictionary in enemy.plays:
+			for target: Dictionary in entry.play.state.targets:
+				if target.id == "player":
+					target.erase("knock")
+	var sole := Vector2(0, 0.01) if room.view == "side" else Vector2.ZERO
+	var at := _sink_point(_host.player.position, direction, sole)
+	_sink_picture({"node": _host.player, "sprite": picture, "height": picture.get_rect().size.y * picture.scale.y}, fade, at)
+
+func _sink_picture(one: Dictionary, fade: Tween, sink_at: Vector2) -> void:
+	if sink_at != Vector2.INF:
+		fade.tween_property(one.node, "position", sink_at, 0.12)
+		if one.node == _host.get("player"):
+			fade.tween_callback(_life().hit_water)
+		fade.tween_callback(_host.fall_at.bind(room.to_global(sink_at)))
+	var sink_seconds := 0.48
+	_submerge(one, fade, sink_seconds)
+	fade.parallel().tween_property(one.node, "scale", Vector2.ONE * 0.05, sink_seconds)
+	fade.parallel().tween_property(one.node, "modulate:a", 0.0, 0.25).set_delay(sink_seconds - 0.25)
 
 func _defeat(enemy: Dictionary, sink_at := Vector2.INF) -> void:
 	var sinking := sink_at != Vector2.INF
@@ -1811,13 +1839,7 @@ func _defeat(enemy: Dictionary, sink_at := Vector2.INF) -> void:
 	for one: Dictionary in all:
 		var fade := create_tween()
 		if sinking:
-			if is_same(one, enemy):
-				fade.tween_property(one.node, "position", sink_at, 0.12)
-				fade.tween_callback(_host.fall_at.bind(room.to_global(sink_at)))
-			var sink_seconds := 0.48
-			_submerge(one, fade, sink_seconds)
-			fade.parallel().tween_property(one.node, "scale", Vector2.ONE * 0.05, sink_seconds)
-			fade.parallel().tween_property(one.node, "modulate:a", 0.0, 0.25).set_delay(sink_seconds - 0.25)
+			_sink_picture(one, fade, sink_at if is_same(one, enemy) else Vector2.INF)
 			fade.tween_callback(_remove.bind(one))
 			continue
 		if one.snake == null:

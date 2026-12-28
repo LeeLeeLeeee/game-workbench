@@ -516,7 +516,7 @@ func _player() -> Node2D:
 ## A fallen hero leaves by no exit: player_life.gd starts this room again instead.
 func _hero_down() -> bool:
 	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
-	return life is Object and is_instance_valid(life) and life.get("down") == true
+	return life is Object and is_instance_valid(life) and (life.get("down") == true or life.get("sinking") == true)
 
 ## The game is over: no door leads out (room_end.gd).
 func _won() -> bool:
@@ -605,6 +605,8 @@ func _physics_process(delta: float) -> void:
 	task_left = maxf(0.0, task_left - delta)
 	if task_left < 0.000001:
 		task_left = 0.0
+	if hold and _host.life != null and _host.life.get("fatal_sink") == true:
+		return # Let the fall finish. The push before the splash still counts as time alive.
 	if down or (task.has("seconds") and task_left == 0.0):
 		_host.fight.land_killed(true) # Count the last blow even if the enemy is still in the air.
 		if _won():

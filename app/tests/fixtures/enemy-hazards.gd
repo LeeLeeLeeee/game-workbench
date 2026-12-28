@@ -57,7 +57,7 @@ func _run() -> void:
 		await physics_frame
 		await process_frame
 		await process_frame
-		_check(life.hp == hp - 2, "%s: hero pays exactly once" % name)
+		_check(life.sinking and life.hp == hp, "%s: hero sinks before returning" % name)
 		_check(fight.enemies.is_empty() == (name != "flyWater"), "%s: only walkers sink" % name)
 		if name != "flyWater":
 			await create_timer(0.22).timeout
@@ -65,6 +65,9 @@ func _run() -> void:
 			_check(_on_hazard(one), "%s: sinks inside the water" % name)
 			await create_timer(0.6).timeout
 			_check(not is_instance_valid(one.node), "%s: gone" % name)
+		else:
+			await create_timer(0.8).timeout
+		_check(not life.sinking and life.hp == hp - 2, "%s: hero pays exactly once" % name)
 		scene.free()
 
 	# Pushed a little each tick: its shoulder is over the water, or it falls in, before its feet get there.

@@ -111,7 +111,7 @@ func goal_lines(show_count := true) -> Array[String]:
 	return lines
 
 func _physics_process(_delta: float) -> void:
-	if goal.is_empty() or won or get_tree().paused or _host.life.down or not is_instance_valid(_host.player):
+	if goal.is_empty() or won or get_tree().paused or _host.life.down or _host.life.get("sinking") == true or not is_instance_valid(_host.player):
 		return
 	# The room editor finds the hero's cell the same way: on a floor seen from the side it is the open cell above.
 	var feet: Vector2 = _host.player.position - Vector2(0, 0.5 if _host.room.view == "side" else 0.0)

@@ -62,7 +62,7 @@ import { flushRoomSaves, holdRoomSave, useRoomDraft } from './useRoomDraft'
 import { useRoomPublish } from './useRoomPublish'
 import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
-import { ledgePasses, withTerrainPass } from './terrainPaint'
+import { ledgePasses, withTerrainPass, withTerrainSlip } from './terrainPaint'
 import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
 import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
@@ -895,6 +895,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
     ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
+    ...(map.view !== 'side' && map.terrains.some((item) => (item.pass ?? 'walk') === 'walk' && item.slip) ? ['slip' as const] : []),
     ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
@@ -3449,7 +3450,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <div className="room-stage-column">
         {tool === 'terrain' && !inspectingDoodle && (() => {
           const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
-          return chosen && <RoomTerrainBar entry={chosen} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+          return chosen && <RoomTerrainBar entry={chosen} tileSize={map.tileSize}
+            onSlip={(value, all) => {
+              const next = withTerrainSlip(latest.current, terrain, value, all)
+              if (next !== latest.current) edit(next, false, remember)
+            }} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
             onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
             onDraw={(draw) => {
               remember()
@@ -3596,7 +3601,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <RoomOverlay map={stageMap} zoom={zoom} above={above} grid={grid && !showOriginal}
                   platforms={passOpacity ? noCells : emptyPlatforms}
                   problemCells={passOpacity > 0 ? stageProblemCells : noCells} hitPadding={canInspectPlacement ? hitPadding : undefined}
-                  passOpacity={passOpacity} hazardCell={guideCell && map.pass[guideCell[1]]?.[guideCell[0]] === '!' ? guideCell.join() : ''} heightLabels={tool === 'height' ? map : null}
+                  showSlip={tool === 'terrain' && map.view !== 'side' && !inspectingDoodle} passOpacity={passOpacity} hazardCell={guideCell && map.pass[guideCell[1]]?.[guideCell[0]] === '!' ? guideCell.join() : ''} heightLabels={tool === 'height' ? map : null}
                   heightTiles={heightTiles} closedEdges={r ? noEdges : closedEdges} tabIndex={0}
                   aria-describedby={stageHintId} onKeyDown={stageKeys}
                   onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
@@ -4405,13 +4410,13 @@ function RoomPassLabel({ pass }: { pass: keyof typeof passMarks }) {
   return <span className={pass === '=' ? 'room-platform-chip' : undefined}>{passMarks[pass]}</span>
 }
 
-function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPadding, passOpacity, hazardCell, heightLabels, heightTiles, closedEdges, ...handlers }: {
+function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPadding, passOpacity, showSlip, hazardCell, heightLabels, heightTiles, closedEdges, ...handlers }: {
   /** Thin cell lines over the floor. */
   grid: boolean
   platforms: readonly Point[]
   /** Cells nobody can reach: a yellow dashed outline, drawn while 통행 보기 is on. */
   problemCells: readonly Point[]
-  map: RoomPlacement; zoom: number; above: number; passOpacity: number; hazardCell: string; heightLabels: RoomPlacement | null
+  map: RoomPlacement; zoom: number; above: number; passOpacity: number; showSlip: boolean; hazardCell: string; heightLabels: RoomPlacement | null
   heightTiles: ReturnType<typeof heightTileSurfaces>; closedEdges: [Point, Point][]
   hitPadding?: { top: number; left: number; right: number; bottom: number }
   tabIndex: number
@@ -4436,7 +4441,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, width, height + above)
-    if (!passOpacity && !heightLabels && !grid && !platforms.length) return
+    if (!passOpacity && !showSlip && !heightLabels && !grid && !platforms.length) return
     ctx.save()
     ctx.translate(0, above)
     const h = mapTileHeight(map)
@@ -4450,7 +4455,22 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
       for (const point of points.slice(1)) ctx.lineTo(...point)
       ctx.closePath()
     }
-    const markPass = (points: Point[], mark: string) => {
+    const ice = new Set(showSlip ? map.terrains.filter((item) => (item.pass ?? 'walk') === 'walk' && item.slip).map((item) => item.id) : [])
+    const markPass = (points: Point[], [x, y]: Point) => {
+      const mark = map.pass[y][x]
+      if (mark === '.' && ice.has(map.terrain[y][x])) {
+        shape(points)
+        ctx.globalAlpha = 0.23
+        ctx.fillStyle = '#00cbff'
+        ctx.fill()
+        ctx.globalAlpha = 0.7
+        ctx.fillStyle = '#126887'
+        const cx = (points[0][0] + points[2][0]) / 2
+        const cy = (points[0][1] + points[2][1]) / 2
+        ctx.fillText('〃', cx, cy)
+        return
+      }
+      if (!passOpacity) return
       if (mark !== '.' && mark !== '!') return
       shape(points)
       ctx.globalAlpha = passOpacity * (mark === '!' ? 0.46 : 0.24)
@@ -4495,7 +4515,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
     for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
       const cell: Point = [x, y]
       if (raised.has(cell.join())) continue
-      if (!heightLabels && passOpacity) markPass(cellShape(cell), map.pass[y][x])
+      if (!heightLabels && (passOpacity || ice.size)) markPass(cellShape(cell), cell)
       if (grid) {
         shape(cellShape(cell))
         ctx.globalAlpha = 0.14
@@ -4512,7 +4532,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
         ctx.clip()
         ctx.clearRect(0, -above, width, height + above)
         ctx.restore()
-        if (!heightLabels && passOpacity && surface.kind === 'top') markPass(surface.points, map.pass[cell[1]][cell[0]])
+        if (!heightLabels && (passOpacity || ice.size) && surface.kind === 'top') markPass(surface.points, cell)
       }
       if (surfaces.some(({ kind }) => kind === 'top')) labelCell(cell)
     }
@@ -4564,7 +4584,7 @@ function RoomOverlay({ map, zoom, above, grid, platforms, problemCells, hitPaddi
       ctx.stroke()
     }
     ctx.restore()
-  }, [map, width, height, above, grid, platforms, problemCells, passOpacity, hazardCell, heightLabels, heightTiles, closedEdges])
+  }, [map, width, height, above, grid, platforms, problemCells, passOpacity, showSlip, hazardCell, heightLabels, heightTiles, closedEdges])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height + above} style={{ width: width * zoom, height: (height + above) * zoom,
       top: -(above + (hitPadding?.top ?? 0)) * zoom, left: -(hitPadding?.left ?? 0) * zoom,

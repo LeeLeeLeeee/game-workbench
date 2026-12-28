@@ -162,9 +162,11 @@ func step(delta: float, direction: int, jump: bool, held := true) -> void:
 	_move_y((fell + velocity.y) / 2.0 * delta if _jump.exact and not walks else velocity.y * delta)
 	var wet := _touches_hazard(body.position)
 	if wet or body.position.y - box_cells.y * cell > room.size.y * cell:
+		var controlled := player_input
 		if wet:
 			touched_hazard.emit()
-		body.position = room.safe_spot(start, room.spot("player"))
+		if not controlled or player_input: # A sinking hero returns after the splash.
+			body.position = room.safe_spot(start, room.spot("player"))
 		velocity = Vector2.ZERO
 		_jump.forget()
 		_fallen = 0.0

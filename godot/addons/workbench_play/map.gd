@@ -52,6 +52,7 @@ const TOP_WALL_API := 1
 const BOX_WALL_API := 2
 const SHADOW_FREE_ROOM_API := 1
 const SHADOW_LIFT_API := 1
+const SLIP_API := 1
 # An enemy set to trail is drawn as a snake that follows its own way (snake_trail.gd).
 const TRAIL_API := 1
 # Or as one that walks on legs of its own (walk_trail.gd).
@@ -117,6 +118,7 @@ var tile_size := 32
 var view := ""
 var has_quarter_box_walls := false
 var hazard: Dictionary = {}
+var _slip := {}
 var _pass: Array = []
 var _shadow_floor: Image
 var _spawns: Array = []
@@ -289,6 +291,11 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_release_canvas(actor)
 	_map_data = data
 	hazard = data.get("hazard", {})
+	_slip.clear()
+	if view != "side" and data.has("terrain"):
+		for terrain: Dictionary in data.get("terrains", []):
+			if terrain.get("pass", "walk") == "walk" and terrain.get("slip", 0) > 0:
+				_slip[terrain.id] = terrain.slip / 100.0
 	_saved_rows = _pass.duplicate()
 	_platform_thickness = platform_thickness
 	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
@@ -631,6 +638,11 @@ func closed_edge_cells() -> Array:
 ## Segments (room points) of the closed edges between two walkable cells: cliffs and stair sides.
 func closed_edges() -> Array[PackedVector2Array]:
 	return _closed_edges.duplicate()
+
+func slip_at(cell: Vector2i) -> float:
+	if _slip.is_empty() or pass_at(cell) != "walk" or hazard_at(cell):
+		return 0.0
+	return _slip.get(_map_data.terrain[cell.y][cell.x], 0.0)
 
 func pass_at(cell: Vector2i) -> String:
 	if _blocked_exits.has(cell):

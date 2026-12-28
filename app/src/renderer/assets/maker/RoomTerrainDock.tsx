@@ -51,12 +51,14 @@ export function RoomTerrainDock({ map, settings, sets, materials, tiles, picked,
 }
 
 /** What the picked floor does, over the room. */
-export function RoomTerrainBar({ entry, view, passes, disabled, detail, footing, label, onFill, onPass, onDraw, onDetail }: {
+export function RoomTerrainBar({ entry, tileSize, onSlip, view, passes, disabled, detail, footing, label, onFill, onPass, onDraw, onDetail }: {
+  tileSize: number; onSlip: (value: number, all: boolean) => void
   entry: RoomPlacement['terrains'][number]; view: RoomPlacement['view']; passes: readonly MapPass[]; disabled: boolean; detail: boolean
   /** Focused when the room has nothing to stand on yet. */
   footing?: Ref<HTMLButtonElement>; label: ReactNode
   onFill: () => void; onPass: (pass: MapPass) => void; onDraw: (draw: boolean) => void; onDetail: (open: boolean) => void
 }) {
+  const distance = (value: number) => (150 * (1 / 9 - 1 / 120) * value / 100 / tileSize).toFixed(2)
   return <section className="room-terrain-bar" aria-label="고른 지형">
     {label}
     <span className="room-seg" role="group" aria-label="지형의 통행">
@@ -66,5 +68,24 @@ export function RoomTerrainBar({ entry, view, passes, disabled, detail, footing,
     {view !== 'side' && <button type="button" className="btn btn-ghost" disabled={disabled} title="벽과 높이는 그대로 둡니다. 한 번에 되돌릴 수 있습니다." onClick={onFill}>바닥 전체 채우기</button>}
     {view === 'side' && <button type="button" className="btn btn-ghost" aria-pressed={entry.draw === false} disabled={disabled} title="게임 배경이 보임" onClick={() => onDraw(entry.draw === false)}>그리지 않음</button>}
     <button type="button" className="btn btn-ghost" aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</button>
+    {view !== 'side' && (entry.pass ?? 'walk') === 'walk' && <div className="room-terrain-slip">
+      <label>미끄러움 <input key={`${entry.id}:${entry.slip ?? 0}`} type="number" min={0} max={100} defaultValue={entry.slip ?? 0}
+        disabled={disabled} onKeyDown={(event) => {
+          event.stopPropagation()
+          if (event.key === 'Escape') event.currentTarget.value = String(entry.slip ?? 0)
+          if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+        }} onBlur={({ currentTarget }) => {
+          const value = currentTarget.valueAsNumber
+          currentTarget.value = String(entry.slip ?? 0)
+          if (Number.isFinite(value)) onSlip(value, false)
+        }} /></label>
+      <button type="button" className="btn btn-ghost" disabled={disabled}
+        onMouseDown={(event) => event.preventDefault() /* Keep the typed value unsaved, so one undo takes back the whole press. */}
+        onClick={({ currentTarget }) => {
+          const value = currentTarget.parentElement?.querySelector('input')?.valueAsNumber
+          onSlip(value !== undefined && Number.isFinite(value) ? value : entry.slip ?? 0, true)
+        }}>걸을 수 있는 지형 전체에 적용</button>
+      <span>초당 150px에서 키를 놓으면 0 → 0칸 · 50 → {distance(50)}칸 · 100 → {distance(100)}칸 더 이동</span>
+    </div>}
   </section>
 }

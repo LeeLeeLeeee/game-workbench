@@ -83,6 +83,22 @@ func _run() -> void:
 	up.physical_keycode = KEY_UP
 	up.pressed = true
 	Input.parse_input_event(up)
+	# Take a step on ice, release, then interrupt the glide as a conversation would.
+	Input.flush_buffered_events()
+	top._process(0.05)
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.flush_buffered_events()
+	var before := walker.position
+	top._process(0.05)
+	result.coast = walker.position.y < before.y
+	paused = true
+	paused = false
+	before = walker.position
+	top._process(0.05)
+	result.stopped = walker.position == before
+	up.pressed = true
+	Input.parse_input_event(up)
 	for i in 200:
 		await process_frame
 		if current_scene != null and current_scene != top and current_scene.scene_file_path == HALL:
@@ -94,6 +110,7 @@ func _run() -> void:
 		await _frames(3)
 		var hall: Node2D = current_scene.get("room")
 		var cell: Vector2i = hall.cell_at(current_scene.get("player").position)
+		result.arrived_still = current_scene.get("_ice_velocity") == Vector2.ZERO
 		result.arrived_cell = [cell.x, cell.y]
 	# R1e: a lamp facing left in a quarter room, its picture and light in room pixels.
 	change_scene_to_file("res://rooms/quarter/room.tscn")

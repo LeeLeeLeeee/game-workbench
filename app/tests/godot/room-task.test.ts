@@ -27,6 +27,8 @@ it('counts, times and restarts a room challenge once', async () => {
       returning: room([foe([120, 72]), line([184, 72], 3, 0)], { task: { fell: 1, seconds: 10, end: 'lose' }, rest: [24, 40], exits: [door] }),
       air: room([foe([184, 72])], { task: { fell: 1, seconds: 1, end: 'lose' } }),
       king: room([foe([184, 72], { tag: 'boss', end: true })], { task: { fell: 5, seconds: 1, end: 'lose' } }),
+      water: room([], { task: { seconds: 1, end: 'win' }, hazard: { hero: 1, enemy: 'fall' } }, pool),
+      late: room([], { task: { fell: 1, seconds: 1, end: 'lose' }, hazard: { hero: 1, enemy: 'fall' } }, pool),
       alive: room([], { task: { seconds: 1, end: 'win' }, exits: [door] }),
       both: room(three, { task: { fell: 2, end: 'win' }, exits: [door, { id: 'clear', cell: [23, 6], opens: 'enemy-clear' }] }),
       goal: room(three, { task: { seconds: 5, end: 'win' }, goal: { item: null, count: 0, area: [1, 1, 1, 1] } }),

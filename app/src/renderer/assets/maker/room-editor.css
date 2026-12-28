@@ -325,6 +325,8 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 
 /* 고른 지형의 이름과 통행 */
 .room-terrain-bar { flex: none; align-self: flex-start; margin: 4px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); font-size: 12px; }
+.room-terrain-slip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex-basis: 100%; }
+.room-terrain-slip input { width: 62px; height: 28px; }
 .room-terrain-bar .room-terrain-label { display: flex; align-items: center; margin: 0; }
 .room-terrain-bar .room-terrain-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .room-terrain-bar .room-terrain-label input { width: 130px; height: 28px; }

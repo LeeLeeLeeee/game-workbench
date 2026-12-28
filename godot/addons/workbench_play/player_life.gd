@@ -25,6 +25,12 @@ var hp: int = CharacterSettings.HP.player
 var max_hp: int = CharacterSettings.HP.player
 ## True from the fall until the room starts again.
 var down := false
+var sinking: bool:
+	get: return _sink != null
+## Only after the splash. Hearts are taken on returning to the starting spot.
+var fatal_sink := false
+var _sink: Tween
+var _restore: Callable
 ## The physics step the hero fell in.
 var fell_step := -1
 var reaction_picture := false
@@ -73,6 +79,8 @@ func hit(damage: int) -> bool:
 	if damage <= 0 or not open():
 		return false
 	_lose(damage)
+	if _host.has_method("_stop_slide"):
+		_host._stop_slide()
 	if hp > 0:
 		_safe_left = SAFE_SECONDS
 		reaction_picture = _state_motion != null and _state_motion.report_state("hit")
@@ -93,21 +101,64 @@ func _lose(damage: int) -> void:
 
 ## Whether a hit now would hurt the hero.
 func open() -> bool:
-	return not down and _safe_left <= 0.0 and not _won()
+	return not down and not sinking and _safe_left <= 0.0 and not _won()
 
 ## What a status takes each second: also while the hero is safe from hits, and without making it safe.
 func drain(damage: int) -> void:
-	if down or damage <= 0 or _won():
+	if down or sinking or damage <= 0 or _won():
 		return
 	_lose(damage)
 	if hp <= 0:
 		_fall_down()
+
+# Keep the room clock running. A time limit can interrupt the return via _fall_down.
+func sink(direction: Vector2) -> void:
+	var hero: Node2D = _host.player
+	var material := _picture.material
+	var shadow := _picture.get_node_or_null("Shadow")
+	var scale_before := hero.scale
+	var alpha := hero.modulate.a
+	_safe_left = 0.0
+	reaction_picture = false
+	_show_picture(true)
+	if _host.side_body != null:
+		_host.side_body.player_input = false
+	_restore = func() -> void:
+		_sink = null
+		fatal_sink = false
+		hero.scale = scale_before
+		hero.modulate.a = alpha
+		_picture.material = material
+		_picture.remove_meta(&"sinking")
+		if shadow != null:
+			shadow.set_process(true)
+			shadow.show()
+		if _host.side_body != null:
+			_host.side_body.player_input = true
+	_sink = create_tween()
+	_host.fight.sink_hero(_picture, _sink, direction)
+	_sink.tween_callback(_resurface)
+
+func hit_water() -> void:
+	fatal_sink = hp <= int(_host.room.hazard.get("hero", 0))
+
+func _resurface() -> void:
+	_restore.call()
+	var start: Vector2 = _host.side_body.start if _host.side_body != null else _host.walk_start
+	_host.player.position = _host.room.safe_spot(start, _host.room.spot("player"))
+	drain(int(_host.room.hazard.get("hero", 0)))
+	if not down:
+		_safe_left = SAFE_SECONDS
+		_blink = 0.0
 
 func time_up() -> void:
 	_fall_down()
 	_host.info_label.text = "시간이 끝났습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다"
 
 func _fall_down() -> void:
+	if sinking:
+		_sink.kill()
+		_restore.call()
 	down = true
 	fell_step = Engine.get_physics_frames()
 	_down_left = RESTART_SECONDS

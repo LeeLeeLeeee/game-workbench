@@ -381,7 +381,7 @@ func _advance_line() -> void:
 		_show_hints(true)
 
 func _start() -> void:
-	if get_tree().paused or not is_instance_valid(_picture) or (_host.life != null and _host.life.down):
+	if get_tree().paused or not is_instance_valid(_picture) or (_host.life != null and (_host.life.down or _host.life.get("sinking") == true)):
 		return
 	var reach := float(_host.room.tile_size) / 2.0
 	var hero := _rect(_picture)

@@ -534,7 +534,7 @@ func _physics_process(delta: float) -> void:
 		if _notice_left <= 0.0:
 			_notice = ""
 			_show()
-	if not is_instance_valid(player):
+	if not is_instance_valid(player) or (_host.get("life") != null and _host.life.get("sinking") == true):
 		return
 	var at := _room.to_local(player.global_position)
 	for pickup: Dictionary in _pickups.duplicate():
@@ -720,7 +720,7 @@ func _is_weapon(pickup: Dictionary) -> bool:
 ## The nearest weapon under the hero that is not the one in the hand, or {}.
 func _other_weapon() -> Dictionary:
 	var player := _host.get("player") as Node2D if is_instance_valid(_host) else null
-	if _weapons == null or _weapons.held.item.is_empty() or not is_instance_valid(player) or (_host.life != null and _host.life.down):
+	if _weapons == null or _weapons.held.item.is_empty() or not is_instance_valid(player) or (_host.life != null and (_host.life.down or _host.life.get("sinking") == true)):
 		return {}
 	var at := _room.to_local(player.global_position)
 	var best := {}

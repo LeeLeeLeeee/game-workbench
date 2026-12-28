@@ -38,6 +38,14 @@ func _throw(one: Dictionary, velocity: Vector2, ms := 600) -> void:
 func _kill(one: Dictionary) -> void:
 	fight._hurt(one, one, 0)
 
+func _water(name: String, hearts: int, seconds: float) -> void:
+	await _open(name)
+	scene.life.hp = hearts
+	links.task_left = seconds
+	scene.player.position = scene.room.cell_center(Vector2i(11, 4))
+	await _frames(roundi(seconds / STEP))
+	_check(links.task_left == 0.0 and (scene.life.sinking or scene.life.down), "the clock ran out during the fall")
+
 func _run() -> void:
 	root.size = Vector2i(640, 360)
 
@@ -90,6 +98,17 @@ func _run() -> void:
 	_kill(fight.enemies[0])
 	await _frames(2)
 	_check(scene.ending.won, "a final kill in flight in the same step wins even at the deadline")
+
+	await _water("water", 1, 7 * STEP) # Just before the 0.12 s splash.
+	_check(not scene.life.fatal_sink and scene.player.scale == Vector2.ONE and scene.ending.won, "the push before the splash is still safe")
+	await _water("water", 1, 9 * STEP)
+	_check(scene.life.fatal_sink and scene.player.scale.x < 1.0 and not scene.ending.won and not links.task_done, "the last heart is lost at the splash")
+	await _frames(30)
+	_check(scene.life.down and not scene.life.fatal_sink and not scene.ending.won, "a lethal fall finishes before restart")
+	await _water("water", 2, 0.30)
+	_check(scene.player.scale.x < 1.0 and scene.ending.won and links.task_done, "holding out succeeds under water with a heart to spare")
+	await _water("late", 2, 0.30)
+	_check(scene.life.down and not scene.life.sinking and scene.player.scale == Vector2.ONE, "a missed quota interrupts the fall and restores the hero")
 
 	await _open("alive")
 	var left: float = links.task_left
