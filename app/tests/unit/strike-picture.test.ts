@@ -48,6 +48,16 @@ it('measures the punch even when the opposite foot sticks out farther', () => {
   expect(weaponTip(cut(34, 78), idle, 1, 'nw')).toBeUndefined()
 })
 
+it('covers the connected side-view glove up to its soft edge, without adding the arm or a detached pixel', () => {
+  const idle = cut(34, 46), punch = cut(34, 56)
+  // In the standing pose the glove overlaps the top of the punching glove.
+  for (let y = 1; y < 5; y++) for (let x = 46; x < 56; x++) idle.data[(y * 80 + x) * 4 + 3] = 255
+  for (let x = 51; x < 55; x++) punch.data[(2 * 80 + x) * 4 + 3] = 48
+  punch.data[53 * 4 + 3] = 255
+  expect(weaponTip(punch, idle, 1, 'e')).toEqual({ left: 8, right: 16, top: -5, bottom: -3 })
+  expect(weaponTip(punch, idle, 1, 'e', true)).toEqual({ left: 8, right: 16, top: -10, bottom: -3 })
+})
+
 it('seeds new attacks from both side pictures, not the right edge of the front picture', () => {
   const badge = { text: '', tier: 'done' } as const
   const motion = (name: string, dir?: MotionView['dir']): MotionView => ({
