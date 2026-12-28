@@ -286,7 +286,8 @@ function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] 
   const layout = readJson(join(bundle.folder, 'asset.json'))
   const motion = isRecord(layout) && isRecord(layout.motions) ? layout.motions['기준그림'] : undefined
   const size = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
-  return { path: join(bundle.folder, '기준그림.png'), frameWidth: isRecord(motion) ? size(motion.frameWidth) : 0,
+  return { path: join(bundle.folder, '기준그림.png'), ...(isRecord(layout) && layout.display === 'smooth' && { smooth: true }),
+    frameWidth: isRecord(motion) ? size(motion.frameWidth) : 0,
     frameHeight: isRecord(motion) ? size(motion.frameHeight) : 0, frameCount: 1 }
 }
 

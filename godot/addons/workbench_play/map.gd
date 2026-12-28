@@ -2159,11 +2159,13 @@ func _on_floor(foot: Vector2, prop: Dictionary) -> bool:
 	return Rect2i(Vector2i.ZERO, size).has_point(cell) and fmod(foot.y, tile_size) == 0 and pass_at(cell) in ["block", "platform"]
 
 # Only the lower half touches the ground. The painted edge can curve inside a solid cell.
-func surface_shadow(foot: Vector2, radius: Vector2) -> Texture2D:
+func surface_shadow(foot: Vector2, radius: Vector2, smooth: Image = null) -> Texture2D:
 	if _shadow_floor == null:
 		_shadow_floor = $Ground.texture.get_image()
 		if _shadow_floor.is_compressed():
 			_shadow_floor.decompress()
+	if smooth != null:
+		return _clip_shadow(Vector2i(foot.round()) - Vector2i(smooth.get_width() / 2, 0), smooth)
 	var rx := maxi(1, roundi(radius.x))
 	var ry := maxi(1, roundi(radius.y))
 	var mask := Image.create(2 * rx, ry, false, Image.FORMAT_RGBA8)
@@ -2175,6 +2177,29 @@ func surface_shadow(foot: Vector2, radius: Vector2) -> Texture2D:
 				continue
 			if pass_at(at / tile_size) in ["block", "platform"] and _shadow_floor.get_pixelv(at).a == 1:
 				mask.set_pixel(x + rx, y, Color(0, 0, 0, 0.4))
+	return ImageTexture.create_from_image(mask)
+
+# Clip solid floor a cell at a time. Only inspect individual pixels along painted edges.
+func _clip_shadow(origin: Vector2i, ellipse: Image) -> Texture2D:
+	var rect := Rect2i(origin, ellipse.get_size())
+	var bounds := Rect2i(Vector2i.ZERO, _shadow_floor.get_size())
+	var mask: Image = ellipse.duplicate()
+	for row in range(floori(float(origin.y) / tile_size), ceili(float(rect.end.y) / tile_size)):
+		for col in range(floori(float(origin.x) / tile_size), ceili(float(rect.end.x) / tile_size)):
+			var cell := Vector2i(col, row)
+			var part := rect.intersection(Rect2i(cell * tile_size, Vector2i.ONE * tile_size))
+			if not pass_at(cell) in ["block", "platform"] or not bounds.intersects(part):
+				mask.fill_rect(Rect2i(part.position - origin, part.size), Color.TRANSPARENT)
+				continue
+			# detect_alpha() counts 254 as opaque. The editor clips everything below 255.
+			var opaque := BitMap.new()
+			opaque.create_from_image_alpha(_shadow_floor.get_region(part), 0.999)
+			if opaque.get_true_bit_count() == part.get_area():
+				continue
+			for y in range(part.position.y, part.end.y):
+				for x in range(part.position.x, part.end.x):
+					if not bounds.has_point(Vector2i(x, y)) or _shadow_floor.get_pixel(x, y).a < 1.0:
+						mask.set_pixel(x - origin.x, y - origin.y, Color.TRANSPARENT)
 	return ImageTexture.create_from_image(mask)
 
 func _put_foot_shadow(sprite: Sprite2D, shade: Sprite2D, pictures: Array[Texture2D], spot: Vector2) -> void:

@@ -355,14 +355,30 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-campfire { position: absolute; pointer-events: none; }
 
 .pt-dialog { position: fixed; inset: 44px 0 0; margin: 0; width: 100%; height: calc(100% - 44px); max-width: none; max-height: none; box-sizing: border-box; padding: 0 16px 16px; background: #030303; color: var(--white); border: 0; overflow: hidden; font-size: 13px; text-align: left; }
-.pt-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 272px; grid-template-rows: 44px minmax(0, 1fr) 124px; gap: 16px; }
+.pt-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 306px; grid-template-rows: 44px minmax(0, 1fr) 124px; gap: 16px; }
 .pt-dialog::backdrop { background: transparent; }
 .pt-dialog header { grid-column: 1/-1; display: flex; align-items: center; gap: 14px; color: var(--fog); border-bottom: 1px solid var(--iron); }
 .pt-dialog header strong { font-size: 16px; color: var(--white); }
 .pt-dialog header span { margin-left: auto; }
 .pt-dialog header button { color: var(--white); background: transparent; border: 1px solid var(--iron); padding: 6px 14px; border-radius: 8px; }
 .pt-dialog :is(.pt-box, .pt-bubble) textarea { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; outline: 0; resize: none; font: inherit; background: transparent; color: inherit; }
-.pt-controls { position: relative; display: grid; grid-template-rows: auto 74px auto 48px auto 66px minmax(0, 1fr); gap: 8px; min-height: 0; }
+.pt-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.pt-smooth .pt-screen > canvas { image-rendering: auto; }
+.pt-after-preview .pt-screen > :not(canvas) { display: none; }
+.pt-compare, .pt-repeat { display: flex; gap: 6px; justify-content: center; }
+.pt-compare { padding-top: 10px; }
+.pt-compare button { color: var(--fog); background: transparent; border: 1px solid var(--iron); padding: 7px 12px; border-radius: 7px; }
+.pt-compare button[aria-pressed=true] { background: #1e392e; color: #a7d9b5; border-color: #a7d9b5; }
+.pt-controls { position: relative; display: grid; grid-template-rows: auto 34px 74px auto 48px auto 66px minmax(0, 1fr); gap: 8px; min-height: 0; }
+.pt-controls:has(.pt-after) { grid-template-rows: auto 34px minmax(0, 1fr); }
+.pt-after { overflow: auto; display: flex; flex-direction: column; gap: 14px; line-height: 1.5; }
+.pt-after section { display: grid; gap: 7px; }
+.pt-after section:last-child { border-top: 1px solid var(--iron); padding-top: 12px; }
+.pt-after strong { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.pt-after label { display: grid; align-items: center; grid-template-columns: 54px minmax(0, 1fr); color: var(--fog); }
+.pt-after select, .pt-after input { width: 100%; padding: 7px; border: 1px solid var(--iron); color: var(--white); background: var(--graphite); border-radius: 6px; }
+.pt-after select:has(option:checked:not([value=""])) { color: #a7d9b5; }
+.pt-repeat button { flex: 1 0 auto; min-height: 32px; font-size: 12px; }
 .pt-controls small { color: var(--fog); font-size: 12px; }
 .pt-controls > button { flex-direction: row; justify-content: start; padding: 8px; background: transparent; gap: 10px; }
 .pt-faces { position: absolute; inset: 60px 0 auto; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); background: #070707; padding: 6px; gap: 4px; max-height: calc(100% - 60px); overflow: auto; }
@@ -372,7 +388,7 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .pt-actors > button[aria-expanded=true] { border-color: #a7d9b5; }
 .pt-actors > button span, .pt-actors small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-actors small { margin-top: 4px; color: #a7d9b5; }
-.pt-poses { inset: 168px 0 0; align-content: start; gap: 8px; padding: 6px 0; }
+.pt-poses { inset: 210px 0 0; align-content: start; gap: 8px; padding: 6px 0; }
 .pt-poses > small { grid-column: 1/-1; white-space: normal; overflow-wrap: anywhere; }
 .pt-poses strong { grid-column: 1/-1; padding-bottom: 4px; }
 .pt-poses button { min-height: 94px; overflow-wrap: anywhere; }

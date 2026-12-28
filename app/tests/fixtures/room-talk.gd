@@ -6,6 +6,7 @@ const RoomTalk = preload("res://addons/workbench_play/room_talk.gd")
 class Host extends Node2D:
 	var room := {"tile_size": 16, "view": "top-down"}
 	var life: Variant = null
+	var screen_hud: Node
 	var pixel_screen: Variant = null
 	var info_label: Label = null
 	var exit_label: Label = null
@@ -245,11 +246,129 @@ func _check_idle() -> void:
 	paused = false
 	host.free()
 
+func _conversation(links: Node, words: Dictionary, asset := "bird") -> Node:
+	var host := Host.new()
+	root.add_child(host)
+	var hero := _person(0)
+	var speaker := _person(0)
+	host.add_child(hero)
+	host.add_child(speaker)
+	var body := {"file": "res://offer.png", "size": [16, 32]}
+	var travel := preload("res://addons/workbench_play/character_motion.gd").new()
+	host.add_child(travel)
+	travel.setup(hero, "res://asset.json")
+	var talk := RoomTalk.new()
+	host.add_child(talk)
+	var placed := [{"sprite": hero, "mark": {"asset": asset}}, {"id": "guide", "sprite": speaker,
+		"anchor": Vector2(8, 32), "mark": {"asset": "guide", "talk": words}}]
+	var assets := {"guide": body}
+	assets[asset] = body
+	talk.setup(host, placed, assets, hero, -32.0, links.talk_memory(), travel)
+	return talk
+
+func _check_after() -> void:
+	var entry := {"frameWidth": 20, "frameHeight": 36, "frameCount": 3, "durations": [100, 220, 60]}
+	var file := FileAccess.open("res://asset.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"motions": {"offer": entry.merged({"loop": false}), "back": entry}}))
+	file.close()
+	var image := Image.create_empty(60, 36, false, Image.FORMAT_RGBA8)
+	image.fill(Color.TEAL)
+	image.save_png("res://offer.png")
+	image.save_png("res://back.png")
+	var links := preload("res://addons/workbench_play/room_links.gd").new()
+	links._room_id = "yard"
+	var words := {"lines": ["Give", "Bye"], "again": {"line": "Thanks"}, "lineMotions": [
+		{"line": "Give", "motion": null, "heroMotion": "back", "speakerMotion": "back",
+			"after": {"hero": {"asset": "bird", "idle": "offer", "move": "back"}, "speakerIdle": "offer"}},
+		{"line": "Bye", "motion": null, "bubble": true, "after": {"hero": {"asset": "bird", "idle": "back"}}}]}
+	var talk := _conversation(links, words)
+	_press(talk)
+	assert(talk._travel._chosen.is_empty())
+	_press(talk)
+	assert(talk.line == "Bye" and talk._picture.get_meta(&"workbench_motion") == "offer")
+	assert(talk._speaker.sprite.get_meta(&"workbench_motion") == "offer")
+	talk._speaker.idle._process(0.42)
+	talk._travel._show_travel(420)
+	assert(talk._speaker.sprite.get_meta(&"workbench_cut") == 2)
+	assert(talk._picture.get_meta(&"workbench_cut") == 2)
+	talk.get_parent().free()
+	# Leaving mid-sentence keeps only what was acknowledged.
+	talk = _conversation(links, words)
+	_press(talk)
+	assert(talk.line == "Give" and talk._travel._chosen == {"idle": "offer", "move": "back"})
+	_press(talk)
+	_press(talk)
+	assert(not paused and talk._travel._chosen == {"idle": "back", "move": "back"})
+	_press(talk)
+	assert(talk.line == "Thanks" and talk._bubble)
+	_press(talk)
+	talk.get_parent().free()
+	links._room_id = "street"
+	var next := {"lines": ["New"], "again": "off", "lineMotions": [{"line": "New", "motion": null,
+		"after": {"hero": {"asset": "bird", "idle": "offer", "move": "missing"}, "speakerIdle": "missing"}}]}
+	talk = _conversation(links, next)
+	assert(talk._travel._chosen.idle == "back")
+	_press(talk)
+	_press(talk)
+	_press(talk)
+	assert(not paused and talk._travel._chosen == {"idle": "offer", "move": "back"})
+	talk.get_parent().free()
+	talk = _conversation(links, next)
+	assert(talk._speakers.is_empty())
+	talk.get_parent().free()
+	links._room_id = "yard"
+	talk = _conversation(links, words)
+	_press(talk)
+	assert(talk.line == "Thanks" and talk._travel._chosen == {"idle": "offer", "move": "back"})
+	assert(talk._speaker.sprite.get_meta(&"workbench_motion") == "offer")
+	talk.get_parent().free()
+	links._room_id = "home"
+	talk = _conversation(links, words, "mouse")
+	_press(talk)
+	_press(talk)
+	_press(talk)
+	assert(talk._travel._chosen.is_empty())
+	talk.get_parent().free()
+	links.free()
+
+func _check_health() -> void:
+	var talk := _open(0, "안녕!", 200, 240, "box")
+	var host := talk.get_parent()
+	var layer := CanvasLayer.new()
+	host.add_child(layer)
+	var life := preload("res://addons/workbench_play/player_life.gd").new()
+	host.add_child(life)
+	life.setup(host, layer, talk._picture)
+	var hud := preload("res://addons/workbench_play/screen_hud.gd").new()
+	host.screen_hud = hud
+	hud.setup({"version": 1}, null, life, false, {})
+	layer.add_child(hud)
+	talk._lay_out()
+	assert(paused and not life.can_process() and life._hearts.visible)
+	hud.layout.hideHealthInTalk = true
+	life._hearts.position.y = talk._box.get_rect().end.y
+	talk._lay_out()
+	assert(life._hearts.visible)
+	life._hearts.position.y -= 1
+	talk._lay_out()
+	assert(not life._hearts.visible)
+	talk._bubble = true
+	talk._lay_out()
+	assert(life._hearts.visible)
+	talk._bubble = false
+	talk._lay_out()
+	assert(not life._hearts.visible)
+	_press(talk)
+	assert(not paused and life._hearts.visible)
+	host.free()
+
 func _run() -> void:
 	root.size = Vector2i(480, 270)
 	await process_frame
 	_check_portrait()
+	_check_health()
 	_check_bodies()
+	_check_after()
 	var gaps := []
 	for empty: int in [0, 8, 24]:
 		var talk := _open(empty, "안녕!")

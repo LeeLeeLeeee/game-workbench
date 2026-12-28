@@ -250,6 +250,20 @@ test('aixel에서 한 벌을 열고 그림을 둘러본 뒤, 입히기와 되돌
   await expect.poll(saved).toEqual(mixed)
 })
 
+test('대화 상자와 겹치는 기본 하트를 숨기고 되돌린다', async () => {
+  await launch([480, 270], { version: 1 })
+  await button('대사').click()
+  const toggle = editor().getByRole('checkbox', { name: '대화 상자와 겹치는 하트·체력 막대 숨기기' })
+  const hearts = editor().getByLabel('기본 하트')
+  await expect(hearts).toBeVisible()
+  await toggle.click()
+  await expect.poll(saved).toEqual({ version: 1, hideHealthInTalk: true })
+  await expect(hearts).toHaveCount(0)
+  await button('되돌리기').click()
+  await expect.poll(saved).toEqual({ version: 1 })
+  await expect(hearts).toBeVisible()
+})
+
 test('기존 게임의 일시정지는 직접 켜고 한 번에 되돌린다. 설정 미리 보기는 저장하지 않는다', async () => {
   await launch([480, 270], { version: 1 }, false, true)
   await button('일시정지 메뉴').click()

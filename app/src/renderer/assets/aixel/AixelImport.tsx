@@ -1,3 +1,6 @@
+import type { RejoinAnswers, RejoinMotion, RejoinPrompt } from '../../../shared/aixelImport'
+import { rejoinProblem } from '../../../shared/aixelRejoin'
+import { frameAt } from '../../../shared/combat'
 import { aixelAppName } from '../../../shared/aixelScreen'
 import type { GameMapRoom } from '../../../shared/maker/gameMap'
 import { PortraitPreview, type Expression } from '../Portrait'
@@ -205,11 +208,11 @@ function useImage(gameId: string, ref: AixelImageRef | null, thumb = false, stam
 const pixelScale = (fit: number): number => fit < 1 ? fit : Math.floor(fit)
 
 /** One frame of a sheet, scaled to fit `box` px. */
-function Frame({ sheet, index = 0, box, dim, scale }: { sheet: SpriteSheet | null; index?: number; box: number; dim?: boolean; scale?: number }) {
+function Frame({ sheet, index = 0, box, dim, scale, smooth }: { sheet: SpriteSheet | null; index?: number; box: number; dim?: boolean; scale?: number; smooth?: boolean }) {
   if (!sheet) return <span className="ai-frame" style={{ width: box, height: box }} />
   const zoom = scale ?? pixelScale(box / Math.max(sheet.frameWidth, sheet.frameHeight))
   return <span className={`ai-frame${dim ? ' ai-dim' : ''}`} style={{ width: box, height: box }}>
-    <span style={{ width: sheet.frameWidth * zoom, height: sheet.frameHeight * zoom, backgroundImage: `url(${sheet.image})`,
+    <span style={{ imageRendering: smooth ? 'auto' : undefined, width: sheet.frameWidth * zoom, height: sheet.frameHeight * zoom, backgroundImage: `url(${sheet.image})`,
       backgroundSize: `${sheet.sheetWidth * zoom}px ${sheet.sheetHeight * zoom}px`, backgroundPosition: `${-index * sheet.frameWidth * zoom}px 0` }} />
   </span>
 }
@@ -217,7 +220,7 @@ function Frame({ sheet, index = 0, box, dim, scale }: { sheet: SpriteSheet | nul
 function Thumb({ gameId, entry, stamp }: { gameId: string; entry: AixelLibraryEntry; stamp: string }) {
   const sheet = useImage(gameId, entry.thumbnail, true, stamp)
   if (entry.effect) return <EffectRowThumb gameId={gameId} effect={entry.effect} stamp={stamp} />
-  return <Frame sheet={sheet} box={64} />
+  return <Frame sheet={sheet} box={64} smooth={entry.thumbnail?.smooth} />
 }
 
 /**
@@ -286,6 +289,76 @@ function EffectRowThumb({ gameId, effect, stamp }: { gameId: string; effect: Non
 
 /** Fallback play time per frame when a motion has no durations (the asset list's 12 fps). */
 const DEFAULT_FRAME_MS = 83
+
+function RejoinPictures({ gameId, row }: { gameId: string; row: RejoinMotion }) {
+  const game = useImage(gameId, row.game.image, false, row.id)
+  const incoming = useImage(gameId, row.incoming.image, false, row.id)
+  const [time, setTime] = useState(0)
+  const times = (side: RejoinMotion['game']): number[] => side.times.length ? side.times :
+    Array.from({ length: side.image?.frameCount ?? 1 }, () => DEFAULT_FRAME_MS)
+  const left = times(row.game), right = times(row.incoming)
+  const sum = (list: number[]) => list.reduce((a, b) => a + b)
+  const period = Math.max(sum(left), sum(right))
+  useEffect(() => {
+    if (!game || !incoming || (game.frameCount === 1 && incoming.frameCount === 1)) return
+    const start = performance.now()
+    const timer = setInterval(() => setTime((performance.now() - start) % period), 33)
+    return () => clearInterval(timer)
+  }, [game, incoming, period])
+  const show = (label: string, sheet: SpriteSheet | null, durations: number[], smooth: boolean) => <div>
+    <span>{label}</span>
+    <Frame sheet={sheet} smooth={smooth} box={138} index={frameAt(time * sum(durations) / period, durations)} />
+    <span className="ai-sub">{durations.length}컷 · {sum(durations) / 1000}초</span>
+  </div>
+  const frames = right.length - left.length, ms = sum(right) - sum(left)
+  const difference = [frames && Math.abs(frames) + '컷 ' + (frames > 0 ? '많음' : '적음'),
+    ms && (Math.abs(ms) / 1000) + '초 ' + (ms > 0 ? '김' : '짧음')].filter(Boolean).join(' · ')
+  return <div><div className="ai-rejoin-pictures">
+    {show('게임 · ' + row.game.name, game, left, row.game.smooth)}
+    {show('새 묶음 · ' + row.incoming.name, incoming, right, row.incoming.smooth)}
+  </div>
+    {difference && <span className="ai-sub">새 묶음이 {difference}</span>}
+  </div>
+}
+
+function Rejoin({ gameId, prompt, onNext }: { gameId: string; prompt: RejoinPrompt; onNext: (answers: RejoinAnswers) => void }) {
+  const [answers, setAnswers] = useState<RejoinAnswers>({})
+  const [names, setNames] = useState<Record<string, string>>({})
+  const left = prompt.motions.filter(row => !answers[row.id] || rejoinProblem(prompt, row, answers)).length
+  return <>
+    <p className="ai-sub">같은 동작인지 확인할 기록이 없습니다. 두 그림을 보고 어떻게 받을지 고르세요.</p>
+    {prompt.motions.map(row => {
+      const { id } = row
+      const name = names[id] ?? row.suggested
+      const choose = (answer: RejoinAnswers[string]) => setAnswers(all => ({ ...all, [id]: answer }))
+      const problem = rejoinProblem(prompt, row, answers)
+      return <section className="ai-card" key={id}>
+        <header><b>게임에 같은 이름이 있습니다 · {row.name}</b>
+          {row.suffixes.length > 1 && <span className="ai-sub">{row.suffixes.length}방향 함께</span>}</header>
+        <div className="ai-rejoin">
+          <RejoinPictures gameId={gameId} row={row} />
+          <div className="ai-rejoin-answers">
+            <label><input type="radio" name={id} disabled={!!row.linkProblem} checked={answers[id]?.pick === 'link'} onChange={() => choose({ pick: 'link' })} />
+              게임 것과 잇기<small>{row.linkProblem ?? '게임에서 고친 부분과 스킬을 다음 단계에서 확인합니다.'}</small></label>
+            <label><input type="radio" name={id} checked={answers[id]?.pick === 'rename'} onChange={() => choose({ pick: 'rename', name })} />
+              다른 이름으로 받기<small>두 동작을 모두 남깁니다.</small></label>
+            {answers[id]?.pick === 'rename' && <input aria-label={row.name + ' 새 이름'} type="text" value={name} aria-invalid={!!problem}
+              onChange={e => {
+                const value = e.currentTarget.value
+                setNames({ ...names, [id]: value })
+                choose({ pick: 'rename', name: value })
+              }} />}
+            {problem && <span role="alert" className="ai-warn">{problem}</span>}
+            <label><input type="radio" name={id} checked={answers[id]?.pick === 'skip'} onChange={() => choose({ pick: 'skip' })} />
+              이번에는 받지 않기<small>{row.skipped && '지난번 선택 · '}다음 묶음에서 다시 묻습니다.</small></label>
+          </div>
+        </div>
+      </section>
+    })}
+    <div className="ai-rejoin-next"><span className="ai-sub">{left ? left + '개 더 고르세요' : '아직 게임에는 반영되지 않았습니다.'}</span>
+      <button className="ai-go" type="button" disabled={left > 0} onClick={() => onNext(answers)}>다음 단계에서 확인</button></div>
+  </>
+}
 
 function motionLabel(name: string | null): string {
   const use = motionUse(name)
@@ -1137,13 +1210,13 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   const selectedSource = entry ? sourceKey(gameId, entry.source) : null
   shown.current = selectedSource
 
-  const loadPlan = useCallback(async (row: AixelLibraryEntry) => {
+  const loadPlan = useCallback(async (row: AixelLibraryEntry, rejoins?: RejoinAnswers) => {
     const key = sourceKey(gameId, row.source)
     const ticket = ++planTicket.current
     const fresh = (): boolean => ticket === planTicket.current && shown.current === key
     setPlanProblem(null)
     try {
-      const asked = window.wb.aixelPlan(gameId, row.bundle)
+      const asked = window.wb.aixelPlan(gameId, row.bundle, rejoins)
       holdThumbs(asked)
       const next = await asked
       if (!fresh()) return
@@ -1185,7 +1258,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     // A reload of the same bundle keeps the plan on screen (no layout shift); another bundle starts empty.
     const previous = last.current.plan
     if (previous && (!entry || !sameSource(previous.source, entry.source))) { setPlan(null); setAnswers({}) }
-    if (entry) void loadPlan(entry)
+    if (entry) void loadPlan(entry, previous && sameSource(previous.source, entry.source) ? previous.rejoins : undefined)
     // Reload when the picked bundle or its version changes
   }, [entry?.bundle, entry?.source.exportVersion, gameId, loadPlan, reread, selectedSource])
 
@@ -1307,7 +1380,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
           const listedUpdate = row.status === 'newer' && next.status === 'update' && next.installed && row.installed &&
             next.installed.exportVersion === row.installed.exportVersion && next.installed.asset === row.installed.asset
           const firstInstall = row.status === 'new' && next.status === 'first-install'
-          if (!(firstInstall || newerThanSet || listedUpdate)) {
+          if (next.rejoin || !(firstInstall || newerThanSet || listedUpdate)) {
             issues.push({ text: `${name} · 묶음 선택 필요` })
             continue
           }
@@ -1340,14 +1413,14 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   }
 
   const install = async (roomApproval?: string): Promise<void> => {
-    if (!plan || !entry || plan.status === 'blocked' || !selectedSource || !planFits || busy) return
+    if (!plan || !entry || plan.rejoin || plan.status === 'blocked' || !selectedSource || !planFits || busy) return
     const target = plan.source.assetId
     const folder = entry.bundle
     setBusy(target)
     // The count of an earlier 한꺼번에 가져오기 is not this install's result.
     setBatchNote('')
     try {
-      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, strikes, roomApproval, ...((plan.status === 'first-install' || offerPortrait) && values ? { gameValues: values } : {}) })
+      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, rejoins: plan.rejoins, answers, strikes, roomApproval, ...((plan.status === 'first-install' || offerPortrait) && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
       if (finished) {
         editedValues.current.delete(selectedSource)
@@ -1365,7 +1438,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       // Another asset was picked meanwhile: its screen stays; only the list learns about the install.
       if (shown.current !== selectedSource) { if (finished) await read(); return }
       setResult(next)
-      if (next.status === 'stale') { await loadPlan(entry); return }
+      if (next.status === 'stale') { await loadPlan(entry, plan.rejoins); return }
       if (next.status === 'failed' && !next.unchanged) { await read(); await loadPlan(entry) }
       if (finished) {
         if ((plan.status === 'first-install' || offerPortrait) && values) setSaved(values)
@@ -1486,7 +1559,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const edition = plan?.source.exportVersion
   const v = edition === undefined ? '' : aixelBundleLabel(edition)
-  const listedInstall = plan?.status === 'blocked' || imported ? entry?.installed : plan?.installed
+  const listedInstall = plan?.status === 'blocked' || plan?.rejoin || imported ? entry?.installed : plan?.installed
   const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
   const offerPortrait = !imported && plan?.status === 'update' && plan.bundleSummary.portrait && plan.gameKeeps && plan.gameKeeps.role !== 'portrait'
   const beforeInstall = plan?.status === 'first-install' && !imported
@@ -1641,6 +1714,10 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
             {plan.status === 'update' && plan.installed?.exportVersion === plan.source.exportVersion && ' · 새로 찾은 자세 있음'}
           </p>
 
+          {plan.rejoin && result?.status === 'stale' && <p className="ai-warn" role="status">{result.why}</p>}
+          {plan.rejoins && !imported && <p><button type="button" className="ai-small" disabled={installing} onClick={() => void loadPlan(entry)}>이름이 같은 동작 다시 고르기</button></p>}
+          {plan.rejoin ? <Rejoin key={plan.rejoin.motions.map(row => row.id).join()} gameId={gameId} prompt={plan.rejoin}
+            onNext={answers => void loadPlan(entry, answers)} /> : <>
           {offerPortrait && saved && values && <section className="ai-card">
             <div className="ai-roles">
               <button type="button" disabled={valuesDisabled} aria-pressed={values.role === saved.role} onClick={() => setValues(saved)}>{roleLabel(saved.role)} · 현재</button>
@@ -1730,11 +1807,12 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
 
           </>}
           {values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
+          </>}
         </>}
       </main>
     </div>
 
-    {entry && plan && planFits && <footer className="ai-bar">
+    {entry && plan && planFits && !plan.rejoin && <footer className="ai-bar">
       <div className="ai-bar-text" role="status">
         {busy === plan.source.assetId ? <b>가져오는 중</b>
           : plan.status === 'blocked' ? <><b>가져오기 불가</b><span className="ai-warn">{blockedPlanText(plan)}</span></>

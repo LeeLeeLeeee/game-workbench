@@ -186,3 +186,13 @@
 .ai-direct > div { display: flex; align-items: center; gap: 16px; }
 .ai-direct span { overflow-wrap: anywhere; }
 .ai-direct select { max-width: 160px; }
+
+.ai-rejoin, .ai-rejoin-pictures, .ai-rejoin-next { display: flex; gap: 14px; align-items: center; }
+.ai-rejoin { flex-wrap: wrap; }
+.ai-rejoin-pictures > div { display: grid; width: 138px; text-align: center; gap: 6px; overflow-wrap: anywhere; }
+.ai-rejoin-answers { display: grid; gap: 8px; flex: 1 1 210px; }
+.ai-rejoin-answers label { cursor: pointer; }
+.ai-rejoin-answers small { display: block; margin: 3px 0 0 22px; color: var(--fog); font-size: 12px; }
+.ai-rejoin-answers input[type=radio] { margin: 0 8px 0 0; }
+.ai-rejoin-answers input[type=text] { margin-left: 22px; min-width: 0; color: inherit; background: var(--midnight); border: 1px solid var(--graphite); border-radius: 5px; padding: 6px; }
+.ai-rejoin-next { justify-content: flex-end; }

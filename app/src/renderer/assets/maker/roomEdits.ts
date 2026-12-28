@@ -179,8 +179,12 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
     return { selected, next: moved(next, selected, at, cell, snap, footprints) }
   }
   const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
+  const character = asset.kind === 'actor' ? assets.actors[asset.name] : undefined
+  const role = character?.role ?? ''
+  // A stand-in keeps no real hero from being the hero.
+  const tag = role === 'player' && !character?.standin && current.actors.some(actor => actor.tag === 'player' && !assets.actors[actor.asset]?.standin) ? '' : role
   const next: RoomPlacement = asset.kind === 'actor'
-    ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: assets.actors[asset.name]?.gameScale ?? 1, tag: assets.actors[asset.name]?.role ?? '', order }] }
+    ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: character?.gameScale ?? 1, tag, order }] }
     : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
       ...(change && { change }) }] }
   if (asset.kind === 'prop' && current.version === 3 && !snap) {

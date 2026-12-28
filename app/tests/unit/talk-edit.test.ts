@@ -1,7 +1,7 @@
 import { talkDirection } from '../../src/renderer/assets/maker/TalkBodies'
 import { talkRows } from '../../src/shared/maker/map'
 import { expect, it } from 'vitest'
-import { talkFace, withLine } from '../../src/renderer/assets/maker/talkEdit'
+import { afterLine, talkFace, withLine } from '../../src/renderer/assets/maker/talkEdit'
 import { withActorTag } from '../../src/renderer/assets/maker/spawnEdit'
 
 it('writes, adds and takes away lines, keeping the portrait', () => {
@@ -60,4 +60,16 @@ it('shows both faces only for nearly level quarter-view dialogue', () => {
     expect(pair(-dy)).toEqual(['ne', 'sw'])
   }
   expect([talkDirection(40, 0, 'top-down', 'top-down'), talkDirection(-40, 0, 'top-down', 'top-down')]).toEqual(['e', 'w'])
+})
+
+it('keeps the later pose on its own line, replacing both player slots when the character changes', () => {
+  const talk = { lines: ['봐', '봐'], again: { line: '고마워' } }
+  const first = afterLine(talk, 1, 'bird', 'move', 'step')
+  const both = afterLine(first, 1, 'bird', 'speakerIdle', 'smile')
+  const swapped = afterLine(both, 1, 'fox', 'idle', 'look')
+  expect(talkRows(swapped)[0].after).toBeUndefined()
+  const renamed = withLine(swapped, 1, '받아')!
+  expect(talkRows(renamed)[1].after).toEqual({ speakerIdle: 'smile', hero: { asset: 'fox', idle: 'look' } })
+  expect(renamed.again).toEqual(talk.again)
+  expect(afterLine(first, 1, 'bird', 'move', '')).toEqual(talk)
 })

@@ -15,7 +15,7 @@ import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapExit, type MapOutput, type MapTerrain } from '../../src/shared/maker/map'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapExit, type MapOutput, type MapTalk, type MapTerrain } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, samePreviewProps, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
@@ -3009,6 +3009,26 @@ it('asks for a new add-on only when a character moves while it stands', () => {
   }
   expect(put({ idleMotion: 'idle' })).toMatchObject({ ok: false, addonOutdated: true, message: expect.stringContaining('가만히 있을 때') })
   expect((put({}) as { message?: string }).message ?? '').not.toContain('가만히 있을 때')
+})
+
+it('asks for a new add-on only for dialogue with post-line actions or a repeat policy', () => {
+  registerNewRoom()
+  const talk = join(game, 'addons/workbench_play/room_talk.gd')
+  writeFileSync(talk, readFileSync(talk, 'utf8').replace(/^const AFTER_API := .*$/m, ''))
+  const room = openRoom(game, 'new_room')
+  const actor = { asset: Object.keys(room.actors)[0] ?? 'film_actor', at: [40, 40] as [number, number], scale: 1, tag: 'npc', order: 900 }
+  const put = (talk: MapTalk) => {
+    const { revision, placement } = openRoom(game, 'new_room')
+    const saved = saveRoom(game, 'new_room', randomUUID(), revision, { ...placement, actors: [{ ...actor, talk }] }, true)
+    if (!saved.ok) throw new Error(saved.message)
+    return publishRoom(game, 'new_room', saved.revision)
+  }
+  const lines = ['받아!']
+  const outdated = { ok: false, addonOutdated: true, message: expect.stringContaining('대사 뒤') }
+  expect(put({ lines, again: 'off' })).toMatchObject(outdated)
+  expect(put({ lines, again: { line: '고마워!' } })).toMatchObject(outdated)
+  expect(put({ lines, lineMotions: [{ line: lines[0], motion: null, after: { speakerIdle: 'idle' } }] })).toMatchObject(outdated)
+  expect((put({ lines }) as { message?: string }).message ?? '').not.toContain('대사 뒤')
 })
 
 it('asks for a new add-on before publishing a prop whose cells follow its flip', () => {

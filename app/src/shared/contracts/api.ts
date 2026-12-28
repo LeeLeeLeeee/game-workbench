@@ -480,7 +480,7 @@ export interface AixelApi {
   aixelLibrary(gameId: string, recover?: boolean, library?: string, focus?: string): Promise<import('../aixelScreen').AixelLibraryScreen>
   /** A picture inside the game or its library folder, as a sheet; null when unreadable or outside both. */
   aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
-  aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
+  aixelPlan(gameId: string, bundle: string, rejoins?: import('../aixelImport').RejoinAnswers): Promise<import('../aixelImport').AixelImportPlan>
   aixelApply(gameId: string, request: import('../aixelImport').AixelImportApply): Promise<import('../aixelImport').AixelImportResult>
   aixelAffectedRooms(gameId: string, materials: import('../aixelImport').AixelRoomMaterial[]): Promise<import('../aixelImport').AixelRoomTarget[]>
   aixelRepublishRooms(gameId: string, targets: import('../aixelImport').AixelRoomTarget[], confirmed: boolean): Promise<import('../aixelImport').AixelRoomBatchResult>

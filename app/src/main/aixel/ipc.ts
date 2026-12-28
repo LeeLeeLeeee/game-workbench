@@ -2,7 +2,7 @@ import { libraryLinks, libraryPaths } from './links'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AixelProfileWrite } from '../../shared/aixelImport'
@@ -70,9 +70,18 @@ function pngSize(bytes: Buffer): { width: number; height: number } | null {
  * A picture read off the main process's turn. A whole sheet (frame 0×0, no thumbnail: the import list's effect sheets)
  * takes its size from the header, so the main process does not decode it while an import plan waits.
  */
-async function sheet(path: string, frameWidth: number, frameHeight: number, frameCount: number, thumb: boolean): Promise<SpriteSheet | null> {
+async function sheet(path: string, frameWidth: number, frameHeight: number, frameCount: number, thumb: boolean, smooth?: boolean): Promise<SpriteSheet | null> {
   try {
     const bytes = await readFile(path)
+    if (thumb && smooth) {
+      const image = nativeImage.createFromBuffer(bytes)
+      const { width, height } = image.getSize()
+      if (!width || !height) return null
+      const scale = Math.min(1, 64 / Math.max(width, height))
+      const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale))
+      return { image: image.resize({ width: w, height: h, quality: 'best' }).toDataURL(), sheetWidth: w,
+        sheetHeight: h, frameWidth: w, frameHeight: h, frameCount: 1 }
+    }
     const whole = !thumb && frameWidth <= 0 && frameHeight <= 0 ? pngSize(bytes) : null
     const decoded = whole ? null : PNG.sync.read(bytes)
     const png = whole ?? decoded!
@@ -263,11 +272,11 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelImage', (gameId, ref, thumb) => {
     const game = getGame(gameId)
     if (!inside(ref.path, game.path) && !libraryPaths(game).some(path => inside(ref.path, path))) return null
-    return sheet(ref.path, ref.frameWidth, ref.frameHeight, ref.frameCount, thumb === true)
+    return sheet(ref.path, ref.frameWidth, ref.frameHeight, ref.frameCount, thumb === true, ref.smooth)
   })
-  handle('aixelPlan', (gameId, bundle) => {
+  handle('aixelPlan', (gameId, bundle, rejoins) => {
     const game = getGame(gameId)
-    return planImport(bundle, game.path, importReceiver(game, bundle))
+    return planImport(bundle, game.path, importReceiver(game, bundle), rejoins)
   })
   handle('aixelApply', (gameId, request) => {
     const game = getGame(gameId)

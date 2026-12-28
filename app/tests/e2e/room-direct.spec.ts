@@ -189,6 +189,58 @@ test('W163 H1·H2: 아이템은 상자 안으로, 적은 등장 위치의 줄로
   await expect.poll(() => saved().actors[0].spawn?.gapMs).toBe(2000)
 })
 
+test('W311: 하나뿐인 시작은 지키고, 복제하거나 다시 놓은 주인공은 바로 말한다', async () => {
+  asset('bird', { 'idle.png': png(32, 32, [65, 54, 33, 255]),
+    'asset.json': { version: 1, kind: 'character', role: 'player', motions: { idle: { frameWidth: 32, frameHeight: 32, frameCount: 1 } } } })
+  await open()
+  await kind('캐릭터')
+  const tags = () => saved().actors.map(actor => actor.tag)
+  const button = (name: string) => picked().getByRole('button', { name, exact: true })
+  const line = picked().getByRole('textbox', { name: '대사', exact: true })
+  await card('놓을 것', 'bird').click()
+  await page.mouse.click(...await at(12, ground - 2))
+  await expect.poll(tags).toEqual(['player'])
+  await button('말하기').click()
+  await expect(picked().getByText(/주인공 시작이 한 곳뿐/)).toBeVisible()
+  await expect(button('주인공 시작을 풀고 말하기')).toHaveCount(0)
+  await button('하나 더').click()
+  await expect.poll(tags).toEqual(['player', ''])
+  await button('말하기').click()
+  await expect(line).toBeFocused()
+  await button('닫기').click()
+  await undo()
+  await expect.poll(tags).toEqual(['player'])
+
+  await card('놓을 것', 'bird').click()
+  await page.mouse.click(...await at(24, ground - 2))
+  await expect.poll(tags).toEqual(['player', ''])
+  await button('말하기').click()
+  await expect(line).toBeFocused()
+  await line.fill('새싹이 났어!')
+  await button('닫기').click()
+  await expect.poll(() => saved().actors[1].talk?.lines).toEqual(['새싹이 났어!'])
+})
+
+test('W311: 저장한 주인공 시작 둘 중 고른 것만 확인 후 풀고 되돌릴 수 있다', async () => {
+  setRoom(now => ({ ...now, actors: [knight(200, 0, 'player'), knight(400, 1, 'player')] }))
+  const file = placementPath(game, name)
+  const before = readFileSync(file)
+  const actors = saved().actors
+  const button = (name: string) => picked().getByRole('button', { name, exact: true })
+  await open()
+  await page.mouse.click(...await at(24, ground - 2))
+  await button('말하기').click()
+  await button('취소').click()
+  expect(readFileSync(file)).toEqual(before)
+  await button('말하기').click()
+  await button('주인공 시작을 풀고 말하기').click()
+  await expect(picked().getByRole('textbox', { name: '대사', exact: true })).toBeFocused()
+  await button('닫기').click()
+  await expect.poll(() => saved().actors).toEqual([actors[0], { ...actors[1], tag: '' }])
+  await undo()
+  await expect.poll(() => saved().actors).toEqual(actors)
+})
+
 test('W163 I3·J3: 해를 끌면 방이 어두워지고, 말풍선에 적은 대사가 저장된다', async () => {
   setRoom((now) => ({ ...now, actors: [knight(400, 0, 'npc')] }))
   await open()
@@ -254,6 +306,58 @@ test('가만히 있을 때 움직이던 인물을 주인공 시작으로 정해�
   await pickFrom(room().getByLabel('주인공 시작 캐릭터'), '0')
   await expect.poll(() => saved().actors[0].tag, { timeout: 5000 }).toBe('player')
   expect(saved().actors[0]).not.toHaveProperty('idleMotion')
+})
+
+test('대사를 넘긴 뒤의 동작과 다시 걸 때의 대사를 고르고 원래대로 돌린다', async () => {
+  bird()
+  setRoom(now => ({ ...now, actors: [
+    { ...knight(400, 0, 'npc'), asset: 'bird', talk: { lines: ['받아!', '고마워!'] } },
+    { ...knight(352, 1, 'player'), asset: 'bird' }
+  ] }))
+  const original = readFileSync(placementPath(game, name), 'utf8')
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  const button = (name: string) => picked().getByRole('button', { name, exact: true })
+  const field = (name: string) => picked().getByRole('combobox', { name })
+  const talk = () => saved().actors[0].talk
+  await button('말하기').click()
+  await button('이 대사 뒤로').click()
+  await expect(button('같은 대사')).toHaveAttribute('aria-pressed', 'true')
+  await expect(field('상대 걷기')).toHaveCount(0)
+  await expect(field('주인공 대기').locator('optgroup[label="되풀이"] option')).toHaveText(['idle'])
+  await button('말 걸지 않음').click()
+  await expect.poll(() => talk()?.again).toBe('off')
+  await button('같은 대사').click()
+  for (const title of ['주인공 대기', '주인공 걷기', '상대 대기']) await field(title).selectOption('idle')
+  await expect(picked().getByText(/바뀐 모습으로/)).toBeVisible()
+  await button('한 줄만').click()
+  await picked().getByLabel('다시 걸 때 대사').fill('밝아졌어!')
+  await expect.poll(() => talk()?.again).toEqual({ line: '밝아졌어!' })
+  expect(talk()?.lineMotions?.[0].after).toEqual({ hero: { asset: 'bird', idle: 'idle', move: 'idle' }, speakerIdle: 'idle' })
+  await picked().locator('.pt-card').nth(1).click()
+  await expect(field('주인공 대기')).toHaveValue('')
+  await expect(picked().getByLabel('다시 걸 때 대사')).toHaveValue('밝아졌어!')
+  await picked().locator('.pt-card').first().click()
+  await button('같은 대사').click()
+  for (const title of ['주인공 대기', '주인공 걷기', '상대 대기']) await field(title).selectOption('')
+  await expect.poll(() => readFileSync(placementPath(game, name), 'utf8')).toBe(original)
+})
+
+test('대사 뒤에 쓸 동작이 없어지거나 주인공이 바뀌면 그 대사에 표시한다', async () => {
+  bird()
+  const lines = ['하나', '둘', '셋']
+  const after = [{ speakerIdle: 'idle' }, { speakerIdle: 'gone' }, { hero: { asset: 'someone', idle: 'idle' } }]
+  setRoom(now => ({ ...now, actors: [
+    { ...knight(400, 0, 'npc'), asset: 'bird', talk: { lines, lineMotions: lines.map((line, i) => ({ line, motion: null, after: after[i] })) } },
+    { ...knight(352, 1, 'player'), asset: 'bird' }
+  ] }))
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  await picked().getByRole('button', { name: '말하기', exact: true }).click()
+  const cards = picked().locator('.pt-card')
+  for (const at of [1, 2]) await expect(cards.nth(at)).toContainText('⚠ 이후 동작 변경')
+  await expect(cards.first()).toContainText('이후 동작 변경')
+  await expect(cards.first()).not.toContainText('⚠')
 })
 
 test('몸 동작은 대사와 함께 옮겨지고, 초상과 말풍선을 바꿔도 두 사람의 선택이 남는다', async () => {

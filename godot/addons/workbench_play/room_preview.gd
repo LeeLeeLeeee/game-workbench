@@ -329,7 +329,7 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	var shade: CharacterShadow
 	if shadow and not mark.get("noFootShadow", false):
 		shade = CharacterShadow.new()
-		shade.setup(room, stand, data.has("footShadows"))
+		shade.setup(room, stand, data.has("footShadows"), display.get("display") == "smooth")
 	if not room._prop_blocks.is_empty() and body == null and (mark.tag == "player" or mark.tag in SideFight.ENEMY_TAGS):
 		var radius := Vector2.ZERO
 		if room.view != "side":
@@ -404,10 +404,13 @@ func _put_in_hand(sprite: Sprite2D, picture_file: String, item_path: String, mou
 ## The hero took another weapon: its picture, and what Z does now in the keys line.
 func _show_weapon(sprite: Sprite2D, picture_file: String) -> void:
 	_put_in_hand(sprite, picture_file, weapons.item_path())
+	_show_keys()
+
+func _show_keys() -> void:
 	var before := controls
-	controls = _keys_line()
+	controls = UiLook.shown(_keys_line())
 	if not before.is_empty() and info_label.text.begins_with(before):
-		info_label.text = controls + info_label.text.trim_prefix(before)
+		info_label.text = (controls + info_label.text.trim_prefix(before)).trim_prefix("\n")
 
 func _keys_line() -> String:
 	return " · ".join(["← → 이동 · Space 점프" if side_body != null else "", fight.hint, objects.hint, talk.hint, fight.screen_hint()].filter(
@@ -577,7 +580,8 @@ func _ready() -> void:
 	talk = RoomTalk.new()
 	talk.name = "RoomTalk"
 	add_child(talk)
-	talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top)
+	talk.setup(self, placed, data.get("actorAssets", {}), player_picture, player_top, room_links.talk_memory(), character_motion)
+	talk.hint_changed.connect(_show_keys)
 	if life != null:
 		ending = RoomEnd.new()
 		ending.name = "RoomEnd"
