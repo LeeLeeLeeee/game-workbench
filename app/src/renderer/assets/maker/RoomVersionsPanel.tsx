@@ -41,6 +41,14 @@ export function newlyImportedActor(actor: RoomActorImage | undefined, savedAt?: 
   return source && source.importedAt !== acknowledgedAt && savedAt && Date.parse(source.importedAt) > Date.parse(savedAt) ? source : undefined
 }
 
+/** One key for each character the import notice names. */
+export function newImportKeys(actors: Record<string, RoomActorImage>, placed: readonly string[], savedAt: string | undefined, acknowledged: Record<string, string>) {
+  return [...new Set(placed)].flatMap(name => {
+    const source = newlyImportedActor(Object.hasOwn(actors, name) ? actors[name] : undefined, savedAt, acknowledged[name])
+    return source ? [`${name} ${source.importedAt}`] : []
+  })
+}
+
 export function RoomImportNotices({ actors, placed, savedAt, acknowledged, onAcknowledge }: {
   actors: Record<string, RoomActorImage>; placed: readonly string[]; savedAt?: string
   acknowledged: Record<string, string>; onAcknowledge: (asset: string, importedAt: string) => void
@@ -68,7 +76,7 @@ export interface RoomPublishAction {
 }
 
 /** The 「Godot에서 해 보기」 row under the room. */
-export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, startRoom, onMark }: {
+export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, alertKeys, playerStartAlert, publish, approvalPending, publishNote, startRoom, onMark }: {
   versions: RoomVersions
   current: RoomVersionEntry | undefined
   changes: number
@@ -81,6 +89,8 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   disabledReason?: string
   problem?: string
   alerts: ReactNode
+  /** One for each alert in the row, so a narrow window can say how many came since it was last opened. */
+  alertKeys: readonly string[]
   playerStartAlert?: ReactNode
   publish?: RoomPublishAction
   approvalPending: boolean
@@ -91,6 +101,10 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   onMark: (mark: RoomCheckMark) => void
 }) {
   const [showAlerts, setShowAlerts] = useState(false)
+  const [seen, setSeen] = useState<readonly string[]>([])
+  const nowSeen = showAlerts ? alertKeys : seen.filter((key) => alertKeys.includes(key)) // One that comes back is new again.
+  if (nowSeen.length !== seen.length || nowSeen.some((key, i) => key !== seen[i])) setSeen(nowSeen)
+  const unseen = alertKeys.length - nowSeen.length
   const [memo, setMemo] = useState<string | null>(null)
   const check = current?.check
   const tried = check?.tried
@@ -107,7 +121,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
     <div className="room-godot-status">
       <p className="room-godot-headline" role="status" title={headline}>{headline}</p>
       <Button className="room-godot-toggle" aria-expanded={showAlerts} onClick={() => setShowAlerts(!showAlerts)}>
-        {showAlerts ? '알림 닫기' : '알림 보기'}
+        {showAlerts ? '알림 닫기' : unseen ? `새 알림 ${unseen}` : '알림 보기'}
       </Button>
       <div className="room-godot-notes" data-open={showAlerts || undefined}>
         <div className="room-godot-line">{alerts}</div>

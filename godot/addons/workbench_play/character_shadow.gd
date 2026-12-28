@@ -132,6 +132,11 @@ func _face(delta: float) -> void:
 	radius = _from.size.lerp(_to.size, weight)
 	queue_redraw()
 
+## A talk changes the picture while the game, and so this, stands still.
+func match_pose() -> void:
+	if _body_height > 0.0:
+		_process(TURN_SECONDS)
+
 # Both sources are in body heights. Half a body above the floor reaches the limit.
 func _lift(gap: float) -> void:
 	var cut: float = get_parent().get_meta(&"workbench_lift", 0.0)

@@ -120,7 +120,7 @@
 .room-bottom-bar > .read-bar { flex: none; height: 100%; padding: 0 12px; border: 0; }
 .room-godot { flex: 1; display: flex; align-items: center; gap: 16px; height: 100%; min-width: 0; box-sizing: border-box; padding: 4px 12px; border-left: 1px solid var(--graphite); }
 @media (max-width: 1400px) {
-  .room-bottom-bar { flex-direction: column; align-items: stretch; height: 88px; }
+  .room-bottom-bar { position: relative; flex-direction: column; align-items: stretch; height: 88px; }
   .room-bottom-bar > .read-bar, .room-godot { height: 44px; }
   .room-godot { flex: none; border: 0; }
 }
@@ -136,7 +136,7 @@
 .room-godot .room-godot-toggle { display: none; }
 .room-godot-notes { display: contents; }
 @media (max-width: 1400px) {
-  .room-godot-status { position: relative; flex-wrap: nowrap; overflow: visible; gap: 8px; }
+  .room-godot-status { flex-wrap: nowrap; overflow: visible; gap: 8px; }
   .room-godot-headline, .room-godot-actions .room-reason { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .room-godot-actions { max-width: 55%; }
   .room-godot-status > .room-godot-line { flex-wrap: nowrap; }
@@ -145,7 +145,7 @@
   .room-godot-notes { display: none; }
   .room-godot-notes > .room-godot-line > .room-reason:not(:only-child) { display: none; }
   .room-godot-notes[data-open] {
-    display: grid; gap: 8px; position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 10;
+    display: grid; gap: 8px; position: absolute; bottom: calc(100% + 8px); left: 12px; z-index: 10; /* Above both rows, so undo and save stay in reach. */
     width: fit-content; max-width: min(760px, 90vw); max-height: 40vh; overflow: auto;
     padding: 12px; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal);
   }

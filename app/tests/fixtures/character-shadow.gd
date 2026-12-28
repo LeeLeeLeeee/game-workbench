@@ -74,6 +74,12 @@ func _run() -> void:
 	var file := FileAccess.open(FILE, FileAccess.WRITE)
 	file.store_string(JSON.stringify(asset))
 	file.close()
+	scene = load("res://rooms/flat/room.tscn").instantiate()
+	root.add_child(scene)
+	await _frames(4)
+	shadow = _shadow(scene.get("player"))
+	_check(shadow.radius == Vector2(10, 3), "a side room keeps the width of its one picture: %s" % shadow.radius)
+	scene.free()
 	for name: String in ["top", "small", "quarter", "hop"]:
 		scene = load("res://rooms/%s/room.tscn" % name).instantiate()
 		root.add_child(scene)
@@ -106,6 +112,20 @@ func _run() -> void:
 			await _frames(12)
 			_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, name + " full shadow on idle")
 		if name == "hop":
+			# A talk stops the game in the middle of a hop, and the pose on show stands on the floor.
+			_key(KEY_RIGHT, true)
+			await _frames(5)
+			_key(KEY_RIGHT, false)
+			paused = true
+			var picture: Sprite2D = shadow.get_parent()
+			var pose = load("res://rooms/hop/room_talk.gd").Pose.new()
+			pose.begin({"sprite": picture, "file": "res://assets/characters/hero/기준그림.png", "room_feet": false, "anchor": Vector2(8, 16), "width": 16}, null, "기준그림", "top-down")
+			_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, "a full shadow under a standing talk pose: %s" % shadow._factor)
+			pose.restore()
+			pose.free()
+			_check(is_equal_approx(shadow._factor, 0.8), "and the hop's own again after it: %s" % shadow._factor)
+			paused = false
+			await _frames(12)
 			shadow._motions.test = {"dir": "e"}
 			shadow.get_parent().set_meta(&"workbench_motion", "test")
 			shadow._process(0.05)

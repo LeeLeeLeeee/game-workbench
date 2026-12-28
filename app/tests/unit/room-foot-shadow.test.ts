@@ -53,6 +53,25 @@ it('includes separated paws on both sides of a quadruped', () => {
   expect(standingShadow(image, 10, 30, false)).toEqual({ x: 0, y: 0, rx: 14, ry: 4 })
 })
 
+it('leaves a tail or a scarf beside the paws out of a quadruped, whose paws stand evenly around the pivot', () => {
+  const image = roomImage(40, 30)
+  const paint = (l: number, r: number) => image.data.fill(255, (29 * 40 + l) * 4, (29 * 40 + r) * 4)
+  paint(12, 15)
+  paint(25, 28)
+  const bare = standingShadow(image, 20, 30, false)
+  expect(bare).toEqual({ x: 0, y: 0, rx: 12, ry: 3 })
+  paint(0, 11)
+  expect(standingShadow({ ...image }, 20, 30, false)).toEqual(bare)
+})
+
+it('uses the shadow of each direction only where a character turns', () => {
+  const { map, room, shade } = sample('side', 16, 16)
+  map.pass[10] = '#'.repeat(20)
+  const plain = shade('actor')
+  room.actors.hero.shadowShapes = { base: { x: 6, y: 4, rx: 18, ry: 9 } }
+  expect(shade('actor')).toEqual(plain)
+})
+
 it('starts a new quarter room with low front walls before the first wall and honours both shadow switches', () => {
   const { map, shade } = sample('quarter')
   expect(map.lowFrontWalls).toBe(true)
