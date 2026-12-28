@@ -27,14 +27,20 @@ test('비어 있는 왼쪽은 오른쪽을 뒤집고, 옆뷰와 방향 없는 �
   expect(fightMotion({ ...actor, directions: undefined }, attack, 'top', left, false)).toEqual({ motion: attack, flip: true })
 })
 
-
-
-test('방향 없는 위보기와 옆보기는 기존 반 배율과 시트 아래를 발로 쓰는 방식을 유지한다', () => {
+test('옆보기와 방향 없는 위보기도 공격자와 표적 각각의 게임 배율과 발 위치를 쓴다', () => {
   const motion = { ...attack, groundY: 136, sheet: { frameWidth: 160, frameHeight: 192 } } as MotionView
-  const picture = { view: 'top', scale: { attacker: 0.25 }, attacker: actor } as ArenaPicture
-  expect(rehearsalFrame({ ...picture, view: 'side' }, motion, 'attacker')).toEqual({ scale: 0.5, left: 40, top: 96 })
-  expect(rehearsalFrame({ ...picture, attacker: { ...actor, directions: undefined } }, motion, 'attacker')).toEqual({ scale: 0.5, left: 40, top: 96 })
-  expect(rehearsalFrame(picture, motion, 'attacker')).toEqual({ scale: 0.25, left: 20, top: 34 })
+  const character = { ...actor, directions: undefined }
+  for (const view of ['side', 'top']) {
+    const picture = { view, scale: { attacker: 0.25, target: 0.75 }, attacker: character, target: character } as ArenaPicture
+    expect(rehearsalFrame(picture, motion, 'attacker')).toEqual({ scale: 0.25, left: 20, top: 34 })
+    expect(rehearsalFrame(picture, motion, 'target')).toEqual({ scale: 0.75, left: 60, top: 102 })
+  }
+})
+
+test('발 위치를 따로 정하지 않은 그림은 게임 크기에서 그림 맨 아래가 발이다', () => {
+  const motion = { ...attack, sheet: { frameWidth: 96, frameHeight: 84 } } as MotionView
+  const picture = { view: 'side', scale: { attacker: 1 } } as ArenaPicture
+  expect(rehearsalFrame(picture, motion, 'attacker')).toEqual({ scale: 1, left: 48, top: 84 })
 })
 
 test('한쪽만 방향 그림이 있어도 둘 다 게임 크기로 그린다', () => {

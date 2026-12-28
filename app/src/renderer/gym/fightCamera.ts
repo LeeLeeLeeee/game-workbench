@@ -54,7 +54,7 @@ function drawnPart(bitmap: ImageBitmap, { frameWidth, frameHeight }: MotionView[
 function figure(parts: readonly [MotionView | null, ImageBitmap | null | undefined][], scale: number): Bounds {
   return parts.flatMap(([motion, bitmap]) => {
     if (!motion || !bitmap) return []
-    const part = drawnPart(bitmap, motion.sheet), { left, top } = bodyFrame(motion, scale, true)
+    const part = drawnPart(bitmap, motion.sheet), { left, top } = bodyFrame(motion, scale)
     const reach = Math.max(left - part.left * scale, part.right * scale - left)
     return [{ left: -reach, right: reach, top: part.top * scale - top, bottom: part.bottom * scale - top }]
   }).reduce(union, { left: -8, right: 8, top: -16, bottom: 0 })

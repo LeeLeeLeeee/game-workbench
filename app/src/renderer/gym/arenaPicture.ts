@@ -71,15 +71,12 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
     [bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, directionImages, effectImages, statusEffect, scale, ready, complete])
 }
 
-export function bodyFrame({ sheet, groundY }: MotionView, scale: number, game: boolean): { scale: number; left: number; top: number } {
-  return game ? { scale, left: sheet.frameWidth * scale / 2, top: (groundY ?? sheet.frameHeight) * scale } : { scale: 0.5, left: sheet.frameWidth / 4, top: sheet.frameHeight / 2 }
+export function bodyFrame({ sheet, groundY }: MotionView, scale: number): { scale: number; left: number; top: number } {
+  return { scale, left: sheet.frameWidth * scale / 2, top: (groundY ?? sheet.frameHeight) * scale }
 }
 
-/** From above, both are as large as in the game once either has directional sheets. The old side and single-picture previews stay. */
-export const gameSized = ({ view, attacker, target }: ArenaPicture): boolean => view === 'top' && !!(attacker?.directions || target?.directions)
-
-export function rehearsalFrame(picture: ArenaPicture, motion: MotionView, who: 'attacker' | 'target', game = false) {
-  return bodyFrame(motion, picture.scale[who], game || gameSized(picture))
+export function rehearsalFrame(picture: ArenaPicture, motion: MotionView, who: 'attacker' | 'target') {
+  return bodyFrame(motion, picture.scale[who])
 }
 
 export function sampleArena<T extends { time: number }>(replay: readonly T[], time: number, duration: number): T {
@@ -181,7 +178,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number, equipped = false, held?: ArenaState['targets'][number]['status']): void => {
     if (!image || !m) return
     const px = Math.round(x), py = Math.round(y)
-    const { scale: size, left: halfWidth, top: frameHeight } = rehearsalFrame(picture, m, equipped ? 'attacker' : 'target', game)
+    const { scale: size, left: halfWidth, top: frameHeight } = rehearsalFrame(picture, m, equipped ? 'attacker' : 'target')
     if (annotations) {
       const start = overlay.point({ x: px - halfWidth, y: py - frameHeight + (m.paintedTop ?? 0) * size })
       const end = overlay.point({ x: px + halfWidth, y: py })
@@ -231,7 +228,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const casting = clock < attackDuration
     const { motion, bitmap, flip } = attackerArt(casting, poseFacing(pose))
     if (!motion || !bitmap) return null
-    const actor = actorSprite(bitmap, motion, weapon), body = rehearsalFrame(picture, motion, 'attacker', game)
+    const actor = actorSprite(bitmap, motion, weapon), body = rehearsalFrame(picture, motion, 'attacker')
     return { actor, frame: cutAt(motion, casting, clock, pose.time),
       x: Math.round(pose.x) - body.left, y: Math.round(pose.y) - body.top,
       flip, scale: body.scale }
@@ -248,7 +245,7 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     const point = event.anchors.attacker
     if (!attack || !point || event.animFrame === null) return null
     const { motion, flip } = fightMotion(attacker, attack, view, event.direction, false)
-    const body = rehearsalFrame(picture, motion, 'attacker', game)
+    const body = rehearsalFrame(picture, motion, 'attacker')
     return weaponTipPosition(motion.partRig, event.animFrame, { x: Math.round(point.x) - body.left,
       y: Math.round(point.y) - body.top, width: motion.sheet.frameWidth, scale: body.scale, flip }, weapon, motion.hand)
   }
@@ -472,7 +469,7 @@ export function attackerCut({ attack, idle, durations, scale, attacker, view }: 
   if (!base) return null
   const { motion, flip } = fightMotion(attacker, base, view, poseFacing(state), !casting)
   const own = motionDurations(motion), cut = casting ? frameAt(clock, durations) : frameAt(state.time % own.reduce((sum, ms) => sum + ms, 0), own)
-  const { left, top, scale: size } = bodyFrame(motion, scale.attacker, true), way = flip ? -1 : 1
+  const { left, top, scale: size } = bodyFrame(motion, scale.attacker), way = flip ? -1 : 1
   return { motion, cut, way, size,
     /** The middle of a sheet pixel on the map. */
     place: ([x, y]: readonly [number, number]) => ({ x: Math.round(state.x) + ((x + 0.5) * size - left) * way, y: Math.round(state.y) + (y + 0.5) * size - top }) }

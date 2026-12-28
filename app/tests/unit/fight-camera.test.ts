@@ -30,10 +30,10 @@ describe('저장한 싸움의 화면', () => {
     expect([...fightCamera(at(24), tall, 1).hidden]).toEqual([])
     expect([...fightCamera(at(36), tall, 1).hidden]).toEqual(['C'])
   })
-  test('게임 표시 크기로 발을 자리에 맞추고, 기본 장면은 절반 크기 그대로다', () => {
+  test('게임 배율에 맞춰 발 위치도 함께 바뀐다', () => {
     const motion = { sheet: { frameWidth: 96, frameHeight: 96 }, groundY: 90 } as MotionView
-    expect(bodyFrame(motion, 2, true)).toEqual({ scale: 2, left: 96, top: 180 })
-    expect(bodyFrame(motion, 2, false)).toEqual({ scale: 0.5, left: 24, top: 48 })
+    expect(bodyFrame(motion, 2)).toEqual({ scale: 2, left: 96, top: 180 })
+    expect(bodyFrame(motion, 0.5)).toEqual({ scale: 0.5, left: 24, top: 45 })
   })
   test.each([[1, 2], [2, 2], [0.5, 2], [0.4, 4], [0.25, 4], [0.2, 6]])('게임 크기 %s배에서 그림 한 점이 견주는 그림의 한 점보다 작지 않다', (scale, by) => {
     expect(compareScale([1, scale])).toBe(by)

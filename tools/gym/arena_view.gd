@@ -117,7 +117,8 @@ func draw_actor(key: String, x: float, y: float, time: float, flip: bool, alpha 
 	var f = anim_frame(fmod(time, total), art.durations)
 	# Mirror around the actor's ground point; negative destination rectangles shift the sprite.
 	draw_set_transform(Vector2(20 + x * 3, 48 + y * 3), 0, Vector2(-3 if flip else 3, 3))
-	var rect = Rect2(-art.width * 0.25, -art.height * 0.5, art.width * 0.5, art.height * 0.5)
+	var size := float(art.get("scale", 0.5)) # Old arena snapshots used half size.
+	var rect := Rect2(-art.width * size / 2.0, -art.get("groundY", art.height) * size, art.width * size, art.height * size)
 	draw_texture_rect_region(textures[key], rect, Rect2(f * art.width, 0, art.width, art.height), Color(1,1,1,alpha))
 	draw_set_transform(Vector2(20,48), 0, Vector2(3,3))
 

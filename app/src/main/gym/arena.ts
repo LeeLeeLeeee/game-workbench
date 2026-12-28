@@ -90,17 +90,18 @@ function stageArena(arena: ArenaInput, repo: string, engine: ArenaEngine, makeCh
   mkdirSync(join(dir, 'art'), { recursive: true })
   mkdirSync(sceneDir, { recursive: true })
   const files: { path: string; sha256: string }[] = []
-  const art: Record<string, { path: string; width: number; height: number; durations: number[] }> = {}
-  const saveArt = (key: string, m: MotionView | undefined): void => {
+  const art: Record<string, { path: string; width: number; height: number; durations: number[]; scale?: number; groundY?: number }> = {}
+  const saveArt = (key: string, m: MotionView | undefined, actor?: CharacterView): void => {
     if (!m) return
     const bytes = readFileSync(join(game.path, m.file)), destination = join(dir, 'art', `${key}.png`)
     writeFileSync(destination, bytes)
     files.push({ path: m.file, sha256: sha256(bytes) })
-    art[key] = { path: `res://${relative(game.path, destination).replaceAll('\\', '/')}`, width: m.sheet.frameWidth, height: m.sheet.frameHeight, durations: motionDurations(m) }
+    art[key] = { path: `res://${relative(game.path, destination).replaceAll('\\', '/')}`, width: m.sheet.frameWidth, height: m.sheet.frameHeight,
+      durations: motionDurations(m), ...(actor && { scale: actor.gameScale ?? 1, groundY: m.groundY }) }
   }
-  saveArt('attack', motion)
-  saveArt('idle', idleMotion(attacker.motions))
-  saveArt('target', idleMotion(target.motions))
+  saveArt('attack', motion, attacker)
+  saveArt('idle', idleMotion(attacker.motions), attacker)
+  saveArt('target', idleMotion(target.motions), target)
   if (prop) saveArt('prop', prop.motions[0])
   files.push(...installArenaRuntime(repo, dir, engine))
   const runScript = `res://${relative(game.path, dir).replaceAll('\\', '/')}/runtime.gd`

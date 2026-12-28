@@ -6,7 +6,7 @@ import type { PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
-import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, gameSized, rehearsalFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
+import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, rehearsalFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
 import { fightCamera, seenState, type FightCamera, type FightLook } from './fightCamera'
 import { Playhead, usePlayhead } from './playback'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
@@ -288,15 +288,15 @@ const WHOLE_MAP = { x: 0, y: 0, width: ARENA_W, height: ARENA_H }
 /** While recording the map keeps its size on screen. From the side nobody moves up or down, so it goes up as far as the highest head needs and the lowest feet allow. */
 function recordView({ arena, view, attack, victim, scale }: ArenaPicture): typeof WHOLE_MAP {
   if (view !== 'side' || !attack || !victim) return WHOLE_MAP
-  const head = Math.min(arena.attacker.y - bodyFrame(attack, scale.attacker, true).top, ...arena.targets.map(({ y }) => y - bodyFrame(victim, scale.target, true).top))
+  const head = Math.min(arena.attacker.y - bodyFrame(attack, scale.attacker).top, ...arena.targets.map(({ y }) => y - bodyFrame(victim, scale.target).top))
   const feet = Math.max(arena.attacker.y, ...arena.targets.map(({ y }) => y))
   return { ...WHOLE_MAP, y: Math.min(0, Math.max(Math.floor(head) - 4, feet + 24 - ARENA_H)) }
 }
 
 function caseCamera(picture: ArenaPicture, events: CombatEvent[]) {
   const { arena, attack, victim } = picture
-  const above = Math.max(52, attack && gameSized(picture) ? rehearsalFrame(picture, attack, 'attacker').top + 4 : 0,
-    victim && gameSized(picture) ? rehearsalFrame(picture, victim, 'target').top + 4 : 0)
+  const above = Math.max(52, attack ? rehearsalFrame(picture, attack, 'attacker').top + 4 : 0,
+    victim ? rehearsalFrame(picture, victim, 'target').top + 4 : 0)
   const points = [arena.attacker, ...arena.targets]
   for (const event of events) for (const key of ['attacker', 'target', 'projectile']) {
     const point = event.anchors[key]
