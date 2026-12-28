@@ -982,7 +982,7 @@ func _follow_skills(enemy: Dictionary) -> void:
 
 ## One flight per enemy across all of the hero's skills, including the hit that took its last heart.
 func _launch(enemy: Dictionary, f: Dictionary) -> void:
-	if enemy.mark.get("noLaunch", false):
+	if enemy.mark.get("noLaunch", false) and not enemy.mark.has("spawn"):
 		return
 	enemy.flight = f
 	if enemy.has("body") and not enemy.fly:
@@ -1090,6 +1090,8 @@ func _hit_bodies(enemy: Dictionary, f: Dictionary) -> void:
 			_launch(other, next)
 		if hit.damage > 0:
 			_hurt(other, other, maxi(0, other.hp - int(hit.damage)))
+			if other.hp > 0 and not other.has("flight"): # _hurt shows a blow without a skill only on one in flight.
+				_react(other, other)
 
 ## Skills move the bodies between physics ticks. Check the whole push, even past a narrow strip.
 func _before_pushes() -> void:

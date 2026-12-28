@@ -125,12 +125,12 @@ it('shrinks shadows by default only for new rooms', () => {
   expect(emptyRoom({ ...old, shadowLift: false }, [20, 12]).shadowLift).toBe(true)
 })
 
-it('exports noLaunch only on a checked enemy or boss', () => {
+it('exports noLaunch and opens a room where an older app left it on another role', () => {
   const actor = change(flat, 'actors').actors[0]
   const room = { ...flat, actors: [{ ...actor, tag: 'enemy' }, { ...actor, tag: 'boss', order: 1, noLaunch: true as const }] }
   const saved = JSON.parse(JSON.stringify(gameRoom(room)))
   expect(readMapOutput(saved, settings)).toMatchObject({ actors: room.actors })
-  expect(readMapOutput({ ...saved, actors: [{ ...actor, noLaunch: true }] }, settings)).toBeNull()
+  for (const tag of ['player', 'npc', '']) expect(readMapOutput({ ...saved, actors: [{ ...actor, tag, noLaunch: true }] }, settings)).not.toBeNull()
   expect(readMapOutput({ ...saved, actors: [{ ...actor, tag: 'enemy', noLaunch: 'true' }] }, settings)).toBeNull()
 })
 
