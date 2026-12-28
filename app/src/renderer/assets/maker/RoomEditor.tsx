@@ -884,7 +884,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
-    ...(map.actors.some(actor => actor.noLaunch) ? ['noLaunch' as const] : []),
+    ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
     ...(roomUsesTalkBodies(map) ? ['talkBodies' as const] : []),

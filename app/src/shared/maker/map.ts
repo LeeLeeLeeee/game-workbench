@@ -596,7 +596,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) &&
     (name(a.asset) || a.asset === STANDIN_HERO && a.tag === 'player' || a.asset === STANDIN_ENEMY && a.tag === 'enemy') &&
     point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
-    (a.noLaunch === undefined || a.noLaunch === true && (a.tag === 'enemy' || a.tag === 'boss')) &&
+    (a.noLaunch === undefined || a.noLaunch === true) && // An app from before it leaves it on through a change of role.
     (a.noFootShadow === undefined || a.noFootShadow === true) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right') && (a.override === undefined || validOverride(a.override)) &&
     (a.lunge === undefined || (isRecord(a.lunge) && integer(a.lunge.warnMs) && a.lunge.warnMs >= 100 && a.lunge.warnMs <= 3000 &&

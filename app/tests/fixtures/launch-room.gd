@@ -104,7 +104,14 @@ func _run() -> void:
 		fight._hit_bodies(sender, sender.flight)
 	_check(not fight.enemies.has(guard), "a checked enemy dies at once on contact")
 	_check(boss.hp == hp - 1 and not boss.has("flight") and boss.node.position == at, "the next boss takes one collision without flying")
+	_check(boss.sprite.modulate == fight.FLASH, "and shows the hit")
 	blow.free()
+	scene.free()
+
+	await _open("line")
+	await _frames(70)
+	_throw(fight.enemies[0], Vector2(100, 0))
+	_check(fight.enemies[0].has("flight"), "one that comes in from a spot flies, whatever an older app left on the spot")
 	scene.free()
 
 	await _open("waterDeath")
