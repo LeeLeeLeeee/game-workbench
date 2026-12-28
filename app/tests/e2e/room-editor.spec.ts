@@ -887,9 +887,9 @@ test('places a registered base-picture character and replaces the old room playe
 
   await pickAsset('마당지기', true) // The list sorts knight before yard_keeper by asset ID.
   await sentDoodleCell(8, 5)
-  await expect.poll(() => readPlacement(game, sentDoodleRoom).actors[2]).toMatchObject({
-    asset: 'yard_keeper', at: roomCellFoot(before, [8, 5]), tag: 'player'
-  })
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).actors).toEqual([...replaced, {
+    asset: 'yard_keeper', at: roomCellFoot(before, [8, 5]), tag: '', scale: 1, order: 2
+  }])
   expect(sha256File(fixture.installedMap)).toBe(installed)
 })
 
