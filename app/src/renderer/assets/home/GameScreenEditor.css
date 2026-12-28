@@ -189,6 +189,8 @@
 .gs-look > .gs-icon-picker > button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-look > .gs-icon-picker small { color: #bcb9c6; }
 .gs-look > button { grid-area: 1 / 3 / 3; justify-self: start; margin-left: 16px; }
+.gs-look > button.gs-enemy { grid-row: 2; }
+.gs-look:has(.gs-enemy) > button:not(.gs-enemy) { grid-row: 1; }
 .gs-history { grid-area: 1 / 3 / 3; justify-self: end; }
 .gs-ui-card { min-width: max-content; min-height: 54px; justify-items: center; }
 .gs-look .gs-to-dots { border: 1px solid #a58b65; background: #322d30; }

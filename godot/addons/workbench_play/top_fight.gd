@@ -340,5 +340,9 @@ func _draw() -> void:
 			continue
 		var feet: Vector2 = enemy.sprite.global_position if is_instance_valid(enemy.sprite) else enemy.node.global_position
 		var top: Vector2 = to_local(feet) - Vector2(8, _bar_height(enemy))
+		if not UiLook.enemy_bar.is_empty():
+			var units := _bar_units(enemy)
+			UiLook.draw_enemy(self, top - Vector2(8 * (units - 1), 0), units, float(enemy.hp) / enemy.max_hp)
+			continue
 		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2)), Color("d94b4b"))

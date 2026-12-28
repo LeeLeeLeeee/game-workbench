@@ -286,7 +286,11 @@ class Hearts extends Control:
 				draw_string_outline(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units, 2 * _units, Color(0, 0, 0, 0.8))
 				draw_string(ThemeDB.fallback_font, at, _number(life.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT * _units)
 		for i in _count():
-			var shape := _heart(Vector2(i * (SIZE + GAP), 0) * _units, SIZE * _units)
+			var pos := Vector2(i * (SIZE + GAP), 0) * _units
+			if UiLook.has("heart"):
+				UiLook.draw_picture(self, "heart", Rect2(pos, Vector2.ONE * SIZE * _units), i < life.hp)
+				continue
+			var shape := _heart(pos, SIZE * _units)
 			# Full: red. Lost: dark with the same light edge, so both read on dark and light rooms.
 			draw_colored_polygon(shape, Color("e8506a") if i < life.hp else Color(0, 0, 0, 0.5))
 			shape.append(shape[0])

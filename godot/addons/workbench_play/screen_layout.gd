@@ -3,12 +3,13 @@ extends RefCounted
 const START_API := 1
 const PAUSE_API := 1
 const HIDDEN_COUNTERS_API := 1
+const SMOOTH_UI_API := 1
 const UI_EXTRAS_API := 1
 const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
 const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
 ## Which part of a UI set goes where, and the kinds of text a pixel font can enlarge. As screenUi.ts.
-const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"], "pointer": ["pointer"], "bubble": ["bubble"]}
+const SLOTS := {"health": ["bar"], "boss": ["bar"], "minimap": ["window", "dialog"], "talk": ["dialog", "window"], "end": ["window", "dialog"], "again": ["button"], "pointer": ["pointer"], "bubble": ["bubble"], "heart": ["heart"], "enemy": ["bar"]}
 const TEXT_ROLES := ["text", "damage", "talk", "end"]
 const FONT_TIMES := 4
 

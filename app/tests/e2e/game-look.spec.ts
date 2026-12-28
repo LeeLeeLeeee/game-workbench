@@ -12,7 +12,7 @@ import { MANUAL_AGENTS } from './agents-off'
 const appDir = join(__dirname, '..', '..')
 let root: string, game: string, app: ElectronApplication | undefined, page: Page
 
-async function launch(screen: [number, number], layout?: object, fromLibrary = false, oldAddon = false): Promise<void> {
+async function launch(screen: [number, number], layout?: object, fromLibrary = false, oldAddon = false, smooth = false): Promise<void> {
   root = mkdtempSync(join(tmpdir(), 'wb-game-look-e2e-'))
   game = join(root, 'game')
   mkdirSync(join(game, '.workbench'), { recursive: true })
@@ -24,6 +24,14 @@ async function launch(screen: [number, number], layout?: object, fromLibrary = f
   cpSync(join(appDir, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
   if (oldAddon) rmSync(join(game, 'addons/workbench_play/screen_menu.gd'))
   if (layout) writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify(layout))
+  if (smooth) {
+    const dir = join(game, 'assets/ui/sea')
+    cpSync(join(appDir, 'resources/ui/basic'), dir, { recursive: true })
+    const raw = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+    raw.parts.heart = { full: { file: 'full.png' }, empty: { file: 'empty.png' } }
+    for (const file of ['full.png', 'empty.png']) writeFileSync(join(dir, file), PNG.sync.write(new PNG({ width: 56, height: 56, fill: true })))
+    writeFileSync(join(dir, 'asset.json'), JSON.stringify({ ...raw, display: 'smooth' }))
+  }
   const userData = join(root, 'userData')
   mkdirSync(userData, { recursive: true })
   const aixelLibrary = fromLibrary ? join(root, 'lib') : undefined
@@ -375,4 +383,65 @@ test('시작 화면의 글을 고치는 칸을 연 채 되돌려도 되돌린 �
   await button('플레이').click()
   await expect(button('다시 하기')).toBeEnabled()
   expect(saved().start.title).toBe('첫째')
+})
+
+test('도트 한 벌의 적 막대는 직접 켜고 한 번에 되돌린다', async () => {
+  await launch([960, 540])
+  expect(existsSync(file())).toBe(false)
+  await button('적의 막대에도 쓰기').click()
+  await expect.poll(() => saved().ui?.enemy).toEqual({ set: 'basic', part: 'bar' })
+  await button('되돌리기').click()
+  await expect.poll(() => saved().ui).toBeUndefined()
+})
+
+test('큰 화면의 매끈한 한 벌은 직접 맞춤을 켤 때만 미리 보기가 커진다', async () => {
+  const layout = { version: 1, ui: { heart: { set: 'sea', part: 'heart' } } }
+  await launch([1920, 1080], layout, false, false, true)
+  await expect(button('적의 막대에도 쓰기')).toHaveCount(0)
+  const fit = button('화면 맞춤 켜기')
+  await expect(fit).toBeVisible()
+  const heart = editor().locator('.gs-hearts canvas').first()
+  await expect(heart).toHaveAttribute('width', '56')
+  const width = (await heart.boundingBox())!.width
+  const project = () => readFileSync(join(game, 'project.godot'), 'utf8')
+  const before = project()
+  expect(before).not.toContain('smooth=true')
+  await fit.click()
+  await expect(fit).toHaveCount(0)
+  await expect.poll(async () => (await heart.boundingBox())!.width).toBeGreaterThan(width * 3)
+  expect(project()).toContain('smooth=true')
+  expect(project().replace('smooth=true\n', '')).toBe(before)
+  expect(readFileSync(file(), 'utf8')).toBe(JSON.stringify(layout))
+})
+
+test('매끈한 한 벌을 입히면 기본 하트가 바뀌고 한 번에 돌아온다', async () => {
+  await launch([960, 540], undefined, false, false, true)
+  await expect(button('화면 맞춤 켜기')).toHaveCount(0)
+  await button('한 벌 입히기').click()
+  await expect.poll(() => saved().ui?.heart).toEqual({ set: 'sea', part: 'heart' })
+  expect(saved().ui.enemy).toBeUndefined()
+  expect(saved().health).toBeUndefined()
+  await expect(editor().locator('.gs-hearts canvas').first()).toBeVisible()
+  await button('되돌리기').click()
+  await expect.poll(() => saved().ui).toBeUndefined()
+  await expect(editor().locator('.gs-hearts canvas')).toHaveCount(0)
+})
+
+test('한 벌을 바꾸면 하트와 적 막대도 바뀔 그림에 나오고, 한 번에 되돌린다', async () => {
+  const layout = { version: 1, ui: { heart: { set: 'sea', part: 'heart' }, health: { set: 'basic', part: 'bar' }, enemy: { set: 'basic', part: 'bar' } } }
+  await launch([960, 540], layout, false, false, true)
+  const picker = editor().getByRole('button', { name: /UI 한 벌/ })
+  const row = (name: string) => editor().locator('.gs-set').filter({ hasText: name })
+  await picker.click()
+  await expect(row('sea')).toContainText('적 막대')
+  await expect(row('기본 UI')).toContainText('하트')
+  await row('sea').click()
+  await expect.poll(() => saved().ui.health.set).toBe('sea')
+  expect(saved().ui.enemy).toBeUndefined()
+  await button('되돌리기').click()
+  await expect.poll(saved).toEqual(layout)
+  await picker.click()
+  await row('기본 UI').click()
+  await expect.poll(() => saved().ui.heart).toBeUndefined()
+  expect(saved().ui.enemy).toEqual({ set: 'basic', part: 'bar' })
 })

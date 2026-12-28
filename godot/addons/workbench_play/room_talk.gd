@@ -618,13 +618,13 @@ func _bubble_ink() -> Color:
 func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 	var margin := 4.0 * _units
 	var width := minf(_area.size.x - 2.0 * margin, 184.0 * _units)
-	var edge := UiLook.edge("bubble") if UiLook.has("bubble") else 0
+	var edge := UiLook.edge("bubble") if UiLook.has("bubble") else 0.0
 	var padding := maxf(PADDING, edge + 3.0) * _units
 	# Reserve the arrow's width on both sides, so the words stay centred.
 	var sides := 2.0 * (padding + 8.0 * _units)
-	var tail := UiLook.picture("bubble")
-	_tail.size = (tail.get_size() if tail else Vector2(18, 12)) * _units
-	var overlap := (UiLook.tail_overlap() if tail else 4) * _units
+	var tail := UiLook.has("bubble")
+	_tail.size = (UiLook.picture_size("bubble") if tail else Vector2(18, 12)) * _units
+	var overlap := (UiLook.tail_overlap() if tail else 4.0) * _units
 	var gap := _tail.size.y - overlap + 3.0 * _units
 	var above := speaker.position.y - _area.position.y - margin - gap
 	var under := _area.end.y - speaker.end.y - margin - gap
@@ -684,7 +684,7 @@ func _draw_bubble() -> void:
 		_box.draw_set_transform(Vector2(0, _box.size.y), 0, Vector2(1, -1))
 	if UiLook.has("bubble"):
 		UiLook.draw_box(_box, "bubble", body, _units)
-		_box.draw_texture_rect(UiLook.picture("bubble"), _tail, false)
+		UiLook.draw_picture(_box, "bubble", _tail)
 	else:
 		for i in [0, 2]:
 			var rect := body.grow(-i * _units)
