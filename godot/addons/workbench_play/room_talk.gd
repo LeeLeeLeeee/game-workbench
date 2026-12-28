@@ -28,7 +28,7 @@ var _host: Node2D
 var _picture: Sprite2D
 var _hero_top := 0.0
 var _speaker_rect: Rect2
-## The same without the empty rows of its picture, for the bubble.
+## The same without the empty rows of its picture, and as narrow as its body allows around the same middle, for the bubble.
 var _speaker_body: Rect2
 var _speakers: Array[Dictionary] = []
 var _faces := {}
@@ -215,7 +215,9 @@ static func _body(sprite: Sprite2D) -> Rect2:
 	var rect := sprite.get_rect()
 	var painted := CharacterShadow.image_of(sprite).get_used_rect()
 	if painted.has_area():
-		rect = Rect2(rect.position.x, rect.position.y + painted.position.y, rect.size.x, painted.size.y)
+		var middle := rect.size.x / 2.0
+		var half := maxf(middle - painted.position.x, painted.end.x - middle)
+		rect = Rect2(rect.position.x + middle - half, rect.position.y + painted.position.y, half * 2.0, painted.size.y)
 	return sprite.get_global_transform() * rect
 
 func _show_line() -> void:
@@ -391,6 +393,8 @@ func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 	_label.size = Vector2(width - sides, 0)
 	if UiLook.font != null:
 		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
+	# A larger window can leave fewer lines than were already read.
+	_label.lines_skipped = mini(_label.lines_skipped, maxi(0, _label.get_line_count() - 1))
 	# Keep the wrap width fixed. Only the paper shrinks to the lines on this page.
 	var longest := 0.0
 	var spans := {}
