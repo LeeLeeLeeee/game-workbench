@@ -51,14 +51,18 @@ if [[ $step == 01-design ]]; then
   fi
 fi
 kind=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("kind", "character"))' "$char_dir/spec.json" 2>/dev/null) || kind=character
-if [[ $kind != map || $step != 01-design ]]; then
+if [[ $kind == map && $step == 05-repaint && $name == background-v1 && $# == 1 && -s "$out/$name.prompt.txt" ]]; then
+  # A separate private request with only the approved background and optional style reference.
+  background="keep the first image's framing and transparency"
+elif [[ $kind != map || $step != 01-design ]]; then
   echo "gen.sh: 방의 01 디자인만 그릴 수 있습니다." >&2
   exit 1
+else
+  background="follow the prompt's map footprint and opacity rules"
+  layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
+  if [[ -n $layout ]]; then refs+=("$layout"); fi
+  if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
 fi
-background="follow the prompt's map footprint and opacity rules"
-layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
-if [[ -n $layout ]]; then refs+=("$layout"); fi
-if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
 style=${char_dir:A}/style-ref.png
 for r in "$@"; do
   r=${r:A}

@@ -137,6 +137,8 @@ export const IPC = {
   editRoomPlan: 'wb:edit-room-plan',
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',
+  makerRoomRepaint: 'wb:maker-room-repaint',
+  makerRoomRepaintHero: 'wb:maker-room-repaint-hero',
   makerRoomImportPicture: 'wb:maker-room-import-picture',
   makerRoomBackgrounds: 'wb:maker-room-backgrounds',
   makerRoomLinkedIds: 'wb:maker-room-linked-ids',
