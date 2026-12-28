@@ -8,8 +8,15 @@ const middleLeft = ([left, top, right, bottom]: UiSlice, [width, height]: [numbe
 /** A UI set's parts with every picture read and measured. Throws a sentence that says which picture is wrong. */
 export function readUiSet(layout: Buffer, read: (file: string) => Buffer) {
   const raw: unknown = JSON.parse(layout.toString('utf8'))
+  if (isRecord(raw) && raw.display !== undefined && raw.display !== 'pixel' && raw.display !== 'smooth') {
+    throw new Error('asset.json의 display에는 pixel 또는 smooth만 쓸 수 있습니다.')
+  }
   const parts = readUiParts(raw)
-  if (!parts || !isRecord(raw)) throw new Error('asset.json의 UI 부분을 확인하세요.')
+  if (!parts || !isRecord(raw)) {
+    const named = isRecord(raw) && isRecord(raw.parts) ? raw.parts : {}
+    const wrong = Object.keys(named).filter(part => !readUiParts({ version: 1, kind: 'ui', display: isRecord(raw) ? raw.display : undefined, parts: { [part]: named[part] } }))
+    throw new Error(['asset.json의 UI 부분을 확인하세요.', ...(wrong.length ? [`parts.${wrong.join(', parts.')}`] : [])].join(' '))
+  }
   const scale = raw.display === 'smooth' ? 4 : 1
   const pictures = new Map<string, Buffer>()
   const sizes = new Map<string, [number, number]>()

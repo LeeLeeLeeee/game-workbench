@@ -265,12 +265,14 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   useEffect(() => {
     let active = true
-    void window.wb.getSettings(gameId).then(settings => {
+    const load = () => { void window.wb.getSettings(gameId).then(settings => {
       if (!active) return
       setFit(settings.pixelScreen === 'enabled' ? { path: settings.path, enabled: !!settings.smoothScreen } : undefined)
       setPixel(settings.pixelScreen === 'available' || settings.pixelScreen === 'enabled')
-    }, () => {})
-    return () => { active = false }
+    }, () => {}) }
+    load()
+    const off = window.wb.onChanged(event => { if (event.gameId === gameId && event.scope === 'settings') load() })
+    return () => { active = false; off() }
   }, [gameId])
 
   useEffect(() => {
@@ -418,7 +420,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     if (!layout) return
     dress(name => {
       const next = uiSlots.reduce((made, slot) => {
-        if (slot === 'enemy') return made.ui?.enemy && made.ui.enemy.set !== name && set.parts.bar ? withUi(made, slot, undefined) : made
+        // Enemies follow a smooth bar by themselves; a dot bar stays on for them.
+        if (slot === 'enemy') return made.ui?.enemy && set.parts.bar ? withUi(made, slot, set.display ? undefined : { set: name, part: 'bar' }) : made
         if (slot === 'heart' && !set.parts.heart && made.ui?.heart) return withUi(made, slot, undefined)
         const used = made.ui?.[slot]?.part
         const part = used && set.parts[used] ? used : UI_SLOTS[slot].find(entry => set.parts[entry])

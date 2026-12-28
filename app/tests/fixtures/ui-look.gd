@@ -33,6 +33,17 @@ func _init() -> void:
 	var pointer := UiLook.picture_size("pointer")
 	result.smooth = [UiLook.has("heart"), pointer.x, pointer.y, UiLook.bar_height("health")]
 	result.enemy.append(not UiLook.enemy_bar.is_empty())
+	# A box still on screen outlives the ones made after it.
+	var bar: Dictionary = UiLook._slots.health
+	var kept: WeakRef = weakref(UiLook._texture(bar, bar.part.frame.file, bar.part.frame.slice, Vector2i(40, 40), Vector2(10, 10)))
+	for i in UiLook.KEPT:
+		UiLook._texture(bar, bar.part.frame.file, bar.part.frame.slice, Vector2i(41 + i, 40), Vector2(10, 10))
+	result.kept = kept.get_ref() != null
+	# Black clear pixels around a white dot do not darken it when it is made smaller.
+	var dot := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	dot.fill_rect(Rect2i(5, 5, 6, 6), Color.WHITE)
+	var small := UiLook._sampled(dot, Vector2i(4, 4))
+	result.rim = small.get_pixel(1, 1).r8
 	UiLook.setup(cases.layouts[2])
 	result.enemy.append(not UiLook.enemy_bar.is_empty())
 	UiLook.setup({})

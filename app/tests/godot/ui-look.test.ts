@@ -72,6 +72,8 @@ it('reads and draws the UI set and the pixel font as the app does, and neither w
     expect(game.barHeight).toBe(PNG.sync.read(readFileSync(join(resources, 'ui/basic', parts.bar!.frame.file))).height)
     expect(game.smooth).toEqual([true, 12, 9, game.barHeight / 4])
     expect(game.enemy).toEqual([false, true, true, false])
+    expect(game.kept).toBe(true)
+    expect(game.rim).toBeGreaterThan(250)
     expect(game.shown).toBe('▲ -1')
     expect(game.wrapped[0].split('\n').join(' ')).toBe('등불이 꺼지기 전에 레버를 당기세요.')
     expect(game.wrapped[0].split('\n').length).toBeGreaterThan(1)

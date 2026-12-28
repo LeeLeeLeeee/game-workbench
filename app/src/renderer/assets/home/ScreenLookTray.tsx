@@ -24,8 +24,9 @@ export function ScreenLookTray({ layout, choices, set, disabled, tooBig, pointer
   const bare = !layout.ui && !layout.font
   const font = gameFont(layout.font?.id)
   const mixed = new Set(Object.values(layout.ui ?? {}).map(use => use.set)).size > 1
-  const changes = (target: UiSet) => uiSlots.filter(slot => slot !== 'enemy' &&
-    layout.ui?.[slot]?.set !== setName(target) && UI_SLOTS[slot].some(part => target.parts[part]))
+  // As dressAll in GameScreenEditor.tsx: an enemy bar only where one is in use, and the hearts of another set go.
+  const changes = (target: UiSet) => uiSlots.filter(slot => layout.ui?.[slot]?.set !== setName(target) &&
+    (slot === 'enemy' ? layout.ui?.enemy && target.parts.bar : slot === 'heart' && layout.ui?.heart || UI_SLOTS[slot].some(part => target.parts[part])))
   const apply = (target: UiSet) => {
     onSet(target.key)
     onAll(target, bare ? BASIC_FONT : undefined)

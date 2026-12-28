@@ -404,11 +404,13 @@ test('큰 화면의 매끈한 한 벌은 직접 맞춤을 켤 때만 미리 보�
   await expect(heart).toHaveAttribute('width', '56')
   const width = (await heart.boundingBox())!.width
   const project = () => readFileSync(join(game, 'project.godot'), 'utf8')
-  expect(project()).not.toContain('smooth=true')
+  const before = project()
+  expect(before).not.toContain('smooth=true')
   await fit.click()
   await expect(fit).toHaveCount(0)
   await expect.poll(async () => (await heart.boundingBox())!.width).toBeGreaterThan(width * 3)
   expect(project()).toContain('smooth=true')
+  expect(project().replace('smooth=true\n', '')).toBe(before)
   expect(readFileSync(file(), 'utf8')).toBe(JSON.stringify(layout))
 })
 
@@ -423,4 +425,23 @@ test('매끈한 한 벌을 입히면 기본 하트가 바뀌고 한 번에 돌�
   await button('되돌리기').click()
   await expect.poll(() => saved().ui).toBeUndefined()
   await expect(editor().locator('.gs-hearts canvas')).toHaveCount(0)
+})
+
+test('한 벌을 바꾸면 하트와 적 막대도 바뀔 그림에 나오고, 한 번에 되돌린다', async () => {
+  const layout = { version: 1, ui: { heart: { set: 'sea', part: 'heart' }, health: { set: 'basic', part: 'bar' }, enemy: { set: 'basic', part: 'bar' } } }
+  await launch([960, 540], layout, false, false, true)
+  const picker = editor().getByRole('button', { name: /UI 한 벌/ })
+  const row = (name: string) => editor().locator('.gs-set').filter({ hasText: name })
+  await picker.click()
+  await expect(row('sea')).toContainText('적 막대')
+  await expect(row('기본 UI')).toContainText('하트')
+  await row('sea').click()
+  await expect.poll(() => saved().ui.health.set).toBe('sea')
+  expect(saved().ui.enemy).toBeUndefined()
+  await button('되돌리기').click()
+  await expect.poll(saved).toEqual(layout)
+  await picker.click()
+  await row('기본 UI').click()
+  await expect.poll(() => saved().ui.heart).toBeUndefined()
+  expect(saved().ui.enemy).toEqual({ set: 'basic', part: 'bar' })
 })

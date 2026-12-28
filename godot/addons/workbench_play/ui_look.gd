@@ -23,12 +23,17 @@ static var _slots := {}
 static var enemy_bar := {}
 static var _images := {}
 static var _boxes := {}
+static var _older_boxes := {}
+## The hearts, tail and pointer on screen, one size each. Apart from the boxes: hearts are drawn once and stay.
+static var _pictures := {}
 
 static func setup(layout: Dictionary) -> void:
 	font = null
 	_slots = {}
 	_images = {}
 	_boxes = {}
+	_older_boxes = {}
+	_pictures = {}
 	var chosen: Dictionary = layout.get("font", {})
 	if not chosen.is_empty():
 		_read_font(chosen)
@@ -108,9 +113,11 @@ static func has(slot: String) -> bool:
 
 static func draw_enemy(canvas: CanvasItem, at: Vector2, units: int, share: float) -> void:
 	var use := enemy_bar
-	if not use.has(units):
-		use[units] = [_mini(use, use.part.frame, Vector2i(16, 4), units), _mini(use, use.part.fill, Vector2i(14, 2), units)]
-	var pair: Array = use[units]
+	# A camera that enlarges the room shows more of a smooth source.
+	var dots := units * maxi(1, roundi(canvas.get_canvas_transform().get_scale().x)) if use.scale == 4 else units
+	if not use.has(dots):
+		use[dots] = [_mini(use, use.part.frame, Vector2i(16, 4), dots), _mini(use, use.part.fill, Vector2i(14, 2), dots)]
+	var pair: Array = use[dots]
 	var top := at - Vector2(0, 2 * units)
 	canvas.draw_texture_rect(pair[0], Rect2(top, Vector2(16, 4) * units), false)
 	if share > 0:
@@ -118,7 +125,7 @@ static func draw_enemy(canvas: CanvasItem, at: Vector2, units: int, share: float
 		var shown := Vector2(maxi(minimum, roundi(14 * units * minf(share, 1))), 2 * units)
 		# At one dot, show the solid centre instead of the transparent rounded cap.
 		var from := Vector2(7 * units, 0) if use.scale == 4 and shown.x == minimum else Vector2.ZERO
-		canvas.draw_texture_rect_region(pair[1], Rect2(top + Vector2.ONE * units, shown), Rect2(from, shown))
+		canvas.draw_texture_rect_region(pair[1], Rect2(top + Vector2.ONE * units, shown), Rect2(from * dots / units, shown * dots / units))
 
 ## Keep a one-dot rim, independent of the big bar's inset. Always sample the original for each screen size.
 static func _mini(use: Dictionary, part: Dictionary, size: Vector2i, units: int) -> Texture2D:
@@ -141,8 +148,16 @@ static func draw_picture(canvas: CanvasItem, slot: String, rect: Rect2, full := 
 		part = part.tail
 	elif slot == "heart":
 		part = part.full if full else part.empty
-	var size := _image(use.set, part.file).get_size()
-	canvas.draw_texture_rect(_texture(use, part.file, [], size, rect.size), rect, false)
+	var source := _image(use.set, part.file)
+	if slot == "heart": # Smaller hearts keep their size, in the middle of their 14 pixels.
+		var units := rect.size.x / 14.0
+		var side := Vector2(source.get_size())
+		rect = Rect2(rect.position + ((Vector2.ONE * 14 * use.scale - side) / 2.0).floor() * units / use.scale, side * units / use.scale)
+	var raster := Vector2i(rect.size.round()).max(Vector2i.ONE) if use.scale == 4 else source.get_size()
+	var key := [slot, part.file]
+	if not _pictures.has(key) or Vector2i(_pictures[key].get_size()) != raster:
+		_pictures[key] = ImageTexture.create_from_image(_sampled(source, raster))
+	canvas.draw_texture_rect(_pictures[key], rect, false)
 
 static func tail_overlap() -> float:
 	return _slots.bubble.part.slice[3] / float(_slots.bubble.scale)
@@ -211,22 +226,28 @@ static func _texture(use: Dictionary, file: String, slice: Array, size: Vector2i
 	var key := [use.set, file, slice, size, raster]
 	if not _boxes.has(key):
 		if _boxes.size() >= KEPT:
-			_boxes.clear()
-		var source := _image(use.set, file)
-		var image := source if slice.is_empty() else compose(source, slice, size.max(Vector2i.ONE))
-		if raster != size:
-			if image == source:
-				image = source.duplicate()
-			image.resize(raster.x, raster.y, Image.INTERPOLATE_LANCZOS)
-		_boxes[key] = ImageTexture.create_from_image(image)
+			_older_boxes = _boxes # Some of them are still on screen.
+			_boxes = {}
+		_boxes[key] = _older_boxes[key] if _older_boxes.has(key) else ImageTexture.create_from_image(_sampled(compose(_image(use.set, file), slice, size.max(Vector2i.ONE)), raster))
 	return _boxes[key]
+
+static func _sampled(source: Image, size: Vector2i) -> Image:
+	if source.get_size() == size:
+		return source
+	var image := source.duplicate() as Image
+	image.fix_alpha_edges() # Clear pixels are often black, which would darken the rim.
+	image.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+	return image
 
 ## Corners as they are; edges and middle repeated from the top left and cut at the end, never stretched.
 static func compose(source: Image, slice: Array, size: Vector2i) -> Image:
-	var made := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	# One side at a time: a middle of one pixel would otherwise be copied once for every pixel of the box.
+	var wide := Image.create_empty(size.x, source.get_height(), false, Image.FORMAT_RGBA8)
 	for across: Array in _cuts(source.get_width(), int(slice[0]), int(slice[2]), size.x):
-		for down: Array in _cuts(source.get_height(), int(slice[1]), int(slice[3]), size.y):
-			made.blit_rect(source, Rect2i(across[0], down[0], across[2], down[2]), Vector2i(across[1], down[1]))
+		wide.blit_rect(source, Rect2i(across[0], 0, across[2], source.get_height()), Vector2i(across[1], 0))
+	var made := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for down: Array in _cuts(source.get_height(), int(slice[1]), int(slice[3]), size.y):
+		made.blit_rect(wide, Rect2i(0, down[0], size.x, down[2]), Vector2i(0, down[1]))
 	return made
 
 ## [from, to, length] along one side.

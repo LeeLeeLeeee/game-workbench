@@ -202,18 +202,18 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
     const draw = (file: string, slice: Parameters<typeof nineSlice>[1], at: readonly [number, number], box: readonly [number, number]): void => {
       const picture = art.get(artKey(set, file))
       if (!picture || box.some((side) => side < 1)) return
-      for (const { from, to, size: [w, h] } of nineSlice(picture.size, slice, box)) context.drawImage(picture.image, ...from, w, h, at[0] + to[0], at[1] + to[1], w, h)
+      // One side at a time, as compose() in ui_look.gd: a middle of one pixel would otherwise be drawn once for every pixel of the box.
+      const wide = document.createElement('canvas')
+      wide.width = box[0]
+      wide.height = picture.size[1]
+      const across = wide.getContext('2d')!
+      for (const { from, to, size: [w, h] } of nineSlice(picture.size, [slice[0], 0, slice[2], 0], [box[0], picture.size[1]])) across.drawImage(picture.image, ...from, w, h, ...to, w, h)
+      for (const { from, to, size: [w, h] } of nineSlice([box[0], picture.size[1]], [0, slice[1], 0, slice[3]], box)) context.drawImage(wide, ...from, w, h, at[0] + to[0], at[1] + to[1], w, h)
     }
     const picture = partPicture(set.parts, part, state)
-    if (part === 'heart' && set.parts.heart) {
-      const image = art.get(artKey(set, set.parts.heart[share > 0 ? 'full' : 'empty'].file))?.image
-      const side = Math.min(width, height, 14 * scale)
-      context.imageSmoothingEnabled = scale > 1
-      if (image) context.drawImage(image, (width - side) / 2, (height - side) / 2, side, side)
-      return
-    }
-    if (part === 'pointer' && picture) {
-      const image = art.get(artKey(set, picture.file))?.image
+    if (part === 'pointer' || part === 'heart') {
+      const file = part === 'heart' ? set.parts.heart?.[share > 0 ? 'full' : 'empty'].file : picture?.file
+      const image = file && art.get(artKey(set, file))?.image
       if (image) context.drawImage(image, Math.floor((width - image.width) / 2), Math.floor((height - image.height) / 2))
       return
     }

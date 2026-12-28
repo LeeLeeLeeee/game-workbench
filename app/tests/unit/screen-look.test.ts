@@ -174,4 +174,12 @@ it('installs the four-times originals, validates the pair and keeps one whole ga
   }
   send({ asset: { ...layout, parts }, files })
   expect(read).toThrow('14×14')
+  send({ asset: { ...asset, parts: { ...parts, heart: { full: heart.full } } }, files })
+  expect(read).toThrow('parts.heart')
+  send({ asset: { ...asset, parts: { ...parts, window: { ...layout.parts.window, slice: [1.5, 0, 0, 0] } } }, files })
+  expect(read).toThrow('parts.window')
+  send({ asset: { ...asset, parts: { ...parts, pointer: { file: 'none.png' } } }, files })
+  expect(read).toThrow('none.png')
+  send({ asset: { ...asset, display: '4x' }, files })
+  expect(read).toThrow('display')
 })
