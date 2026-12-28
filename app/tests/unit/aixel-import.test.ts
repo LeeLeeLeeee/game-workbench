@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { movedSkillTimes } from '../../src/main/assets/aixelSkills'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import {
@@ -2331,6 +2331,72 @@ it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists th
   const path = join(game, destination, 'attack.png')
   expect(existsSync(path)).toBe(pick === 'keep')
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
+})
+
+describe('missing attacks outside of a recorded removal', () => {
+  const id = 'slime-strike'
+  const file = () => join(game, 'workbench-characters.json')
+  const set = (settings: object) => writeFileSync(file(), JSON.stringify({ version: 1, characters: { [shortName]: settings } }))
+  const entry = () => listPlayAssets(game).skills.find(row => row.id === id)
+  beforeEach(() => {
+    writeMotionEdition(1, 'attack', 4)
+    importAixelBundle(bundle, game)
+    writeFileSync(skillFile(), JSON.stringify(skillDefinition(newSkill(id, '센 주먹', shortName, 'attack', 4, 2, 'melee'))))
+    rmSync(join(game, destination, 'attack.png'))
+  })
+
+  it('skips the missing PNG for default Z, warns for real bindings and leaves work in progress quiet', () => {
+    expect(entry()?.playerKeys).toBeUndefined()
+    expect(entry()?.motionIssue).toBeUndefined()
+    set({ keys: { X: id, C: 'lost' } })
+    expect(entry()).toMatchObject({ motionIssue: 'png', playerKeys: ['X'] })
+    expect(entry()?.removedMotion).toBeUndefined()
+    expect(listPlayAssets(game).missingSkillKeys).toEqual([{ character: shortName, id: 'lost', keys: ['C'] }])
+    set({ auto: id })
+    expect(entry()).toMatchObject({ motionIssue: 'png', playerUse: ['auto'] })
+    const attacks = [{ skill: id, to: 2 }]
+    set({ attacks })
+    expect(entry()).toMatchObject({ motionIssue: 'png', enemyUse: true })
+    set({ phases: [{ belowPercent: 50, attacks }] })
+    expect(entry()).toMatchObject({ motionIssue: 'png', enemyUse: true })
+    set({})
+    writeFileSync(join(game, 'workbench-weapons.json'), JSON.stringify({ version: 1, weapons: { wand: { skill: id } } }))
+    rmSync(join(game, destination, 'asset.json'))
+    expect(entry()).toMatchObject({ motionIssue: 'motion', playerUse: ['weapon'] })
+  })
+
+  it('checks the first remaining direction and does not offer recovery without a journal', () => {
+    set({ keys: { X: id } })
+    const dir = join(game, destination)
+    const file = join(dir, 'asset.json')
+    const layout = JSON.parse(readFileSync(file, 'utf8'))
+    const timing = layout.motions.attack
+    delete layout.motions.attack
+    rmSync(join(game, '.workbench/registration'), { recursive: true, force: true })
+    writeFileSync(file, JSON.stringify(layout))
+    expect(entry()?.motionIssue).toBe('motion')
+    expect(entry()?.removedMotion).toBeUndefined()
+    layout.motions['attack-e'] = { ...timing, of: 'attack', dir: 'e' }
+    writeFileSync(file, JSON.stringify(layout))
+    expect(entry()?.motionIssue).toBe('png')
+    copyFileSync(join(bundle, 'attack.png'), join(dir, 'attack-e.png'))
+    expect(entry()?.motionIssue).toBeUndefined()
+    expect(repairSkillMotion(game, id, shortName, 'attack', 'unbind', ['X']).ok).toBe(false)
+  })
+
+  it('undoes only the unbound keys and refuses to overwrite later assignments', () => {
+    set({ keys: { Z: 'other', X: id, C: id } })
+    const change = (action: 'unbind' | 'rebind') => repairSkillMotion(game, id, shortName, 'attack', action, ['X', 'C']).ok
+    const keys = () => JSON.parse(readFileSync(file(), 'utf8')).characters[shortName].keys
+    expect(change('unbind')).toBe(true)
+    expect(keys()).toEqual({ Z: 'other' })
+    expect(change('rebind')).toBe(true)
+    expect(keys()).toEqual({ Z: 'other', X: id, C: id })
+    expect(change('unbind')).toBe(true)
+    set({ keys: { C: 'different' } })
+    expect(change('rebind')).toBe(false)
+    expect(keys()).toEqual({ C: 'different' })
+  })
 })
 
 it('warns only for a deleted motion and unbinds only the chosen skill on request', () => {

@@ -33,7 +33,7 @@ export function motionLabels(motions: readonly StageMotion[], settings: Characte
 }
 
 export function skillKeys(entries: readonly SkillEntry[], character: string, assigned: CharacterSettings['keys']) {
-  const keys = assigned ?? plainKeys(ownSkills(entries, character))
+  const keys = assigned ?? plainKeys(availableSkills(entries, character))
   const result = new Map<string, SkillKey[]>()
   for (const key of SKILL_KEYS) {
     const id = keys[key]
@@ -99,6 +99,10 @@ export function ownSkills(entries: readonly SkillEntry[], character: string): Sk
   return entries.filter(({ skill }) => skill?.version === 2 && skill.character === character && deliveryOf(skill))
     .sort((a, b) => Number(!a.gameNames?.length) - Number(!b.gameNames?.length) || natural.compare(a.id, b.id))
     .flatMap(({ skill }) => skill ? [skill] : [])
+}
+
+export function availableSkills(entries: readonly SkillEntry[], character: string): SkillFile[] {
+  return ownSkills(entries.filter(entry => !entry.unavailableMotion), character)
 }
 
 /** How far ahead a skill strikes, in px (side_fight.gd _reach). */

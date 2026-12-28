@@ -234,7 +234,8 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const stats = fighterStats(tag, settings)
   const skills = useMemo(() => rules.ownSkills(plays?.skills ?? [], character.name), [plays, character.name])
   const skillOf = (id: string): SkillFile | undefined => skills.find((skill) => skill.id === id)
-  const plainKeys = rules.plainKeys(skills)
+  const available = useMemo(() => rules.availableSkills(plays?.skills ?? [], character.name), [plays, character.name])
+  const plainKeys = rules.plainKeys(available)
   const keys = settings.keys ?? plainKeys
   /** The skill the weapon in the hand puts on Z in the game, over the character's own (weapons.gd). */
   const armedSkill = (holder: CharacterSettings, own: readonly SkillFile[]): string | undefined => {
@@ -242,7 +243,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
     return own.some((skill) => skill.id === id) ? id : undefined
   }
   const armed = hero ? armedSkill(settings, skills) : undefined
-  const plainAttacks = rules.plainDistances(skills, tag, cell, character.motions)
+  const plainAttacks = rules.plainDistances(available, tag, cell, character.motions)
   const phases = tag === 'boss' ? settings.phases ?? [] : []
   const shownPhase = Math.min(phase, phases.length)
   const attacks = rules.distancesOf(settings, shownPhase, plainAttacks)
@@ -890,7 +891,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       return
     }
     if (trying || near || trailing) return
-    const theirs = opponent ? rules.ownSkills(plays?.skills ?? [], opponent.view.name) : []
+    const theirs = opponent ? rules.availableSkills(plays?.skills ?? [], opponent.view.name) : []
     const heroKeys = hero ? keys : opponent ? opponent.settings.keys ?? rules.plainKeys(theirs) : {}
     const skill = key && ((key === 'Z' && (hero ? armed : opponent && armedSkill(opponent.settings, theirs))) || heroKeys[key])
     if (skill && !event.repeat) { event.preventDefault(); preview.current = null; asked.current.skill = skill }
@@ -1249,16 +1250,29 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
           const mine = key !== 'Z' || !armed
           const id = mine ? keys[key] : armed, skill = id === undefined ? undefined : skillOf(id)
           const model = art?.all.get(skill?.motion ?? '')?.motion.pictureSource === 'model'
-          const press = (node: Element): void => { if (picked && (!mine || picked !== id)) pickKey(key); else if (id && !mine) pressArmed(id, node); else if (id) pressSkill(id, node) }
+          const press = (node: Element): void => {
+            if (picked && (!mine || picked !== id)) return pickKey(key)
+            if (!id) return
+            if (!mine) return pressArmed(id, node)
+            if (skill) return pressSkill(id, node)
+            openPop(node, `${label} · 없는 스킬`, act('키에서 빼기', () => save.commit(current => {
+              if (current.keys?.[key] !== id) return current
+              const keys = { ...current.keys }
+              delete keys[key]
+              return { ...current, keys }
+            })), true)
+          }
           return <button key={key} type="button" className="cs-key" data-key={key} data-drop={`key:${key}`} data-full={id !== undefined || undefined} data-plain={mine && id !== undefined && !settings.keys || undefined}
             data-picked={mine && id !== undefined && picked === id || undefined} aria-label={`${label}, ${id === undefined ? '비어 있음' : skill?.name ?? '없는 스킬'}${mine || !weapon ? '' : `, ${weaponName(weapon)}의 스킬`}${model ? ', 모형' : ''}`} title={skill?.name}
             onPointerDown={(event) => {
               const node = event.currentTarget
-              if (id === undefined || !mine) drag(event, { click: () => press(node) })
+              if (!skill || !mine || !id) drag(event, { click: () => press(node) })
               else carry(event, { kind: 'skill', id }, { click: () => press(node), miss: () => save.commit((current) => rules.takeOff(current, plainKeys, id)) })
             }}
             onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
-            <span>{MOUSE_KEYS[key] ?? key}</span>{skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}{!mine && weapon && <em><WeaponThumb weapon={weapon} size={20} /></em>}{model && <small className="cs-model">모형</small>}</button>
+            <span>{MOUSE_KEYS[key] ?? key}</span>
+            {id && !skill && <small className="cs-missing-key">없음</small>}
+            {skill && <MotionThumb art={art?.all.get(skill.motion)} width={compact ? 32 : 40} height={compact ? 28 : 36} />}{!mine && weapon && <em><WeaponThumb weapon={weapon} size={20} /></em>}{model && <small className="cs-model">모형</small>}</button>
         })}</div>)}</div>)}
         <div className="cs-board cs-moves" aria-hidden="true">
           <div><span className="cs-key cs-space"><span>Space</span><MotionThumb art={side ? pictures?.jump : null} width={compact ? 32 : 40} height={compact ? 28 : 36} /></span></div>

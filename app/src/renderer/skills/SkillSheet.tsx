@@ -35,6 +35,7 @@ import { hasFeel } from '../../shared/screenFeel'
 import { Playhead, useHitSound } from '../gym/playback'
 import { StageView, type StagePlay } from '../gym/StageView'
 import { useAttackerItem } from '../gym/heldWeapon'
+import type { SkillKey } from '../../shared/characterSettings'
 import { errorText, isEditableTarget } from '../input'
 import { Button, FloatingPanel, Icon, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { LiveGameLine } from '../wb/LiveGameLine'
@@ -130,7 +131,7 @@ function useGodotReady(gameId: string): boolean | null {
 /** Weapon hands by "character/motion"; null where the motion has none. */
 type HandEdits = Record<string, MotionHand | null>
 /** `statuses` and `hands` hold only what that step changed; null where there was none. */
-interface Step { skill: SkillFile; statuses: StatusEdits; hands: HandEdits; timing?: MotionTiming }
+interface Step { keys?: SkillKey[]; skill: SkillFile; statuses: StatusEdits; hands: HandEdits; timing?: MotionTiming }
 
 /**
  * 스킬 한 장: the stage with 앱 / Godot / 맵 views and 지금 값 / 에이전트 제안 / 번갈아 보기, 바뀐 곳,
@@ -467,6 +468,17 @@ export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, p
   const step = (from: 'back' | 'forth', to: 'back' | 'forth'): void => {
     const next = history[from].at(-1)
     if (!next || writing) return
+    if (next.keys) {
+      if (dirty) return tell('저장이 끝나면 다시 눌러 주세요.')
+      setWriting(true)
+      void window.wb.repairSkillMotion(gameId, entry.id, next.skill.character, next.skill.motion, from === 'back' ? 'rebind' : 'unbind', next.keys)
+        .then(result => {
+          if (!result.ok) return tell(result.message)
+          setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], next] })
+          onMotionRepair?.()
+        }).catch((error: unknown) => tell(errorText(error))).finally(() => setWriting(false))
+      return
+    }
     if (next.timing) { void retime(next.skill, next.timing, from); return }
     setHistory({ ...history, [from]: history[from].slice(0, -1), [to]: [...history[to], stepOf(next.statuses, next.hands)] })
     setDraft(next.skill)
@@ -726,9 +738,14 @@ export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, p
   const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={playable(shown.skill)} locked={locked} old={old} onChange={put}
     findBox={findBox ? { close: () => setFindBox(false), agent: showAgent } : undefined}
     undo={undo} onWeight={dirty ? undefined : retime}
-    removedMotion={entry.removedMotion && entry.skill?.character === shown.skill.character && entry.skill.motion === shown.skill.motion && aView && !aMotion
+    removedMotion={entry.motionIssue && entry.skill?.character === shown.skill.character && entry.skill.motion === shown.skill.motion
       ? onPick => <RemovedMotionNotice stage gameId={gameId} entry={entry} onPick={onPick} pickNow={pickRemovedMotion && !undo.can && !undo.canRedo} disabled={!!locked || dirty}
-          onChanged={() => { tell(''); onMotionRepair?.(); setRevision(value => value + 1) }} /> : undefined}
+          onChanged={keys => {
+            if (keys) setHistory(({ back }) => ({ back: [...back.slice(-99), { ...stepOf({}), keys }], forth: [] }))
+            tell('')
+            onMotionRepair?.()
+            setRevision(value => value + 1)
+          }} /> : undefined}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
     result={shownResult} onResult={(next) => { setResult(next); setStage({ ...shownStage, scene: next === 'miss' ? 'miss' : 'hit' }) }} gap={gap} onGap={setGap}

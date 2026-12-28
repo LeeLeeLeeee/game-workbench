@@ -166,7 +166,7 @@ export interface AssetsApi {
   saveWeaponArms(gameId: string, item: string, arms: WeaponArms | null): Promise<ActionResult>
 
   listPlayAssets(gameId: string): Promise<PlayAssetList>
-  repairSkillMotion(gameId: string, id: string, character: string, motion: string, action: 'restore' | 'unbind'): Promise<ActionResult>
+  repairSkillMotion(gameId: string, id: string, character: string, motion: string, action: 'restore' | 'unbind' | 'rebind', expected?: import('../characterSettings').SkillKey[]): Promise<ActionResult>
   skillNames(gameId: string, includeImports?: boolean): Promise<SkillNamesRead>
   setSkillNames(gameId: string, skillId: string, names: string[], sha256: string | null): Promise<ActionResult>
   /** An empty source opens a file picker; otherwise source is a game-relative JSON path. */
