@@ -422,7 +422,7 @@ export function GodotView({ gameId, bundle, attacker, target: stageTarget, motio
 }
 
 /** 맵에서 싸워 보기: the skill on a map with three targets, and the same scene opened in Godot to play by hand. */
-export function MapView({ gameId, named, bundle, attacker, target, targetName, map, prop, item, scene, playhead, sheets, ready, onOpenSettings, onCombat, fights = null, now, fightAttacker = null, fightTarget = null, edits = null, undo }: ViewProps & { named: NamedStatuses; map: CharacterView | null; prop: CharacterView | null; item?: WeaponItem | null
+export function MapView({ rangeCheck, gameId, named, bundle, attacker, target, targetName, map, prop, item, scene, playhead, sheets, ready, onOpenSettings, onCombat, fights = null, now, fightAttacker = null, fightTarget = null, edits = null, undo }: ViewProps & { rangeCheck: boolean; named: NamedStatuses; map: CharacterView | null; prop: CharacterView | null; item?: WeaponItem | null
   /** Recording here, and the recorded fights; without it the tab only plays the scene. */
   fights?: Fights | null; now: FightNow; fightAttacker?: CharacterView | null; fightTarget?: CharacterView | null; edits?: FightEdit | null; undo?: ReactNode }) {
   const [busy, setBusy] = useState(false)
@@ -449,7 +449,7 @@ export function MapView({ gameId, named, bundle, attacker, target, targetName, m
       ? <FightView key={chosen.id ?? 'new'} gameId={gameId} fight={chosen} now={{ ...now, attacker: now.attacker }} recorded={fightAttacker} target={fightTarget} map={map} prop={prop} playhead={playhead} sheets={sheets} edits={edits}
         onRecord={(recorded) => record(recorded, chosen.scene, now, fightTarget)} />
       : <p className="sk-meta" role="status">캐릭터 읽는 중…</p>
-      : <ArenaReplay gameId={gameId} named={named} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} prop={prop} playhead={playhead} effectSheets={sheets} inspect quiet effectRows
+      : <ArenaReplay rangeCheck={rangeCheck} gameId={gameId} named={named} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} prop={prop} playhead={playhead} effectSheets={sheets} inspect quiet effectRows
         onRecord={fights && attacker && target ? (recorded) => record(recorded, scene, { ...now, bundle, named, item: item ?? null, attacker }, target) : undefined} stopWord="조작 끝내기"
         recordLook={fights ? { room: view === 'side' ? room : null, floor: arena.attacker.y, home: arena.attacker.x } : undefined} />}
     <div className="sk-row">

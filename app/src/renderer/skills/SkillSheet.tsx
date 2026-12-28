@@ -370,7 +370,7 @@ export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, p
   const mapTarget = views[mapTargetName] ?? null
   const mapAsset = views[mapName] ?? null
   const mapProp = views[mapPropName] ?? null
-  const mapPlaced = savedArena ?? mapPreviewScene(mapBundle.skill, mapName || null, mapAttacker, mapTarget, combatView)
+  const { scene: mapPlaced, rangeCheck } = savedArena ? { scene: savedArena, rangeCheck: false } : mapPreviewScene(mapBundle.skill, mapName || null, mapAttacker, mapTarget, combatView)
   // A boss and the hero stand still for a short time only, here as in the game.
   const mapScene = mapBundle.skill.combat?.status !== undefined && mapPlaced.arena && (mapTarget?.role === 'boss' || mapTarget?.role === 'player')
     ? { ...mapPlaced, arena: { ...mapPlaced.arena, targets: mapPlaced.arena.targets.map((one) => ({ ...one, stopLimited: true })) } } : mapPlaced
@@ -598,7 +598,7 @@ export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, p
   const mapView = <MapView gameId={gameId} named={statuses.named} item={item} bundle={mapBundle} attacker={mapAttacker} target={mapTarget} targetName={mapTargetName} map={fight ? views[fight.scene.map ?? ''] ?? null : mapAsset} prop={fight ? views[fight.scene.prop ?? ''] ?? null : mapProp}
     fights={decision ? null : fights} now={{ bundle: withCombat(shown), named: statuses.named, item, attacker: aView, view: combatView }} fightAttacker={fight ? views[fight.values.attacker.name] ?? null : null} fightTarget={fight ? views[fight.values.target.name] ?? null : null} edits={fightEdits}
     undo={fightEdits && <FightUndo undo={undo} />}
-    scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={side === 'current' && savedArena ? '실험 값' : sideLabel}
+    rangeCheck={rangeCheck} scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={side === 'current' && savedArena ? '실험 값' : sideLabel}
     onCombat={onCombat ? () => onCombat(entry.id, savedArena ? { bundle: mapBundle, scene: savedArena, target: mapTargetName } : undefined) : undefined} />
   // The basis that only says "from the values now" is in the help; one that names a result or a hand edit stays.
   const basis = basisOf(plan())

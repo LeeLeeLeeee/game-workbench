@@ -1,4 +1,4 @@
-import type { CharacterDirections, DirectionId } from './contracts/assets'
+import type { CharacterDirections, DirectionId, DirectionSet, CharacterView, MotionView } from './contracts/assets'
 import { CHARACTER_MOTION_DEFAULTS, type CharacterMotionNames } from './characterMotions'
 import motionNames from './motionNames.json'
 import { towards } from './particle'
@@ -55,6 +55,21 @@ const DIRECTIONS = {
 } as const
 
 const MIRROR: Partial<Record<DirectionId, DirectionId>> = { e: 'w', w: 'e', se: 'sw', sw: 'se', ne: 'nw', nw: 'ne' }
+
+export function directionSector(dx: number, dy: number, set: DirectionSet) {
+  const quarter = set === 'quarter'
+  const sector = Math.atan2(dy, dx) / (Math.PI / 2) - (quarter ? 0.5 : 0)
+  const order = quarter ? ['se', 'sw', 'nw', 'ne'] as const : ['e', 's', 'w', 'n'] as const
+  return order[(4 + Math.sign(sector) * Math.round(Math.abs(sector))) % 4]
+}
+
+/** Pick only the drawing. Timing and hit boxes always come from the skill's original motion. */
+export function fightMotion(character: CharacterView | null, motion: MotionView, view: 'side' | 'top', facing: { x: number; y: number }, idle: boolean) {
+  const { x, y } = facing
+  if (view === 'side' || !character?.directions || (!x && !y)) return { motion, flip: x < 0 }
+  const direction = directionSector(x, y, character.directions.set)
+  return directionChoice(character.motions.filter(m => !m.unregistered && m.hasVisibleFrames), motion, character.directions, direction, idle, x < 0)
+}
 
 export function directionChoice<T extends NamedMotion>(
   motions: readonly T[], motion: T, directions: CharacterDirections, direction: DirectionId, idle: boolean,

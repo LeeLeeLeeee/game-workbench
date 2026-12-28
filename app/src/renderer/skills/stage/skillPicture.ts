@@ -1,4 +1,5 @@
 import type { ArenaPoint, ArenaState, CombatEvent } from '../../../shared/arena'
+import { fightMotion } from '../../../shared/motionUse'
 import { warnShapes } from '../../../shared/arenaCombat'
 import { effectMirrored } from '../../../shared/effectPixels'
 import { castLead, castLength, deliveryOf } from '../../../shared/play/combatPrimitives'
@@ -93,7 +94,7 @@ export function statusArt(art: Pick<Art, 'bitmap' | 'motion' | 'feet'>): StatusA
 }
 
 const NO_EFFECTS: Cast['effects'] = new Map()
-export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { flatShadows?: boolean; gap?: { point: ArenaPoint; edge: ArenaPoint } | null; testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
+export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: number, { floor, zoom, home, origin }: Camera, extra: { turn?: number; flatShadows?: boolean; gap?: { point: ArenaPoint; edge: ArenaPoint } | null; testAt: number | null; targetLeft: boolean; /** Pixel for pixel as the game draws it, without the outlines of what hits and is hit: no colors come in between. */ asGame?: boolean; /** Without the outlines, or without what the hit sets off. */ hide?: { ranges: boolean; effects: boolean } }): void {
   const { skill, durations, view, fight, attack, idle, attacker, target, sheets, palettes, weapon } = cast
   const plain = extra.hide?.effects === true, bare = extra.asGame || extra.hide?.ranges, effects = plain ? NO_EFFECTS : cast.effects
   const combat = skill.combat ?? DEFAULT_COMBAT, lead = castLead(skill), state = stateAt(fight.states, time), events = plain ? [] : fight.events.filter((event) => event.time <= state.time)
@@ -103,18 +104,35 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   ctx.save()
   ctx.translate(Math.round(home + shake.x * zoom), Math.round(floor + shake.y * zoom))
   ctx.scale(zoom, zoom)
+  const turn = extra.turn ?? 0, angle = turn * Math.PI / 2
+  ctx.rotate(angle)
   ctx.translate(-origin, -COMBAT_FLOOR)
   ctx.imageSmoothingEnabled = false
 
-  const pose = (at: ArenaState): { actor: ActorSprite; frame: number; x: number; y: number; flip: boolean; scale: number } => {
-    const clock = at.clock ?? -lead, casting = clock < motionMs
-    const art = casting ? attack : idle, idleMs = art.ms.reduce((sum, ms) => sum + ms, 0)
-    const { frameWidth } = art.motion.sheet, scale = attacker.scale
-    return { actor: actorSprite(art.bitmap, art.motion, weapon), frame: casting ? frameAt(Math.max(0, clock), durations) : frameAt(at.time % idleMs, art.ms),
-      x: at.x - frameWidth * scale / 2, y: at.y - art.feet * scale, flip: (at.facing?.x ?? 1) < 0, scale }
+  // The rehearsal always runs in the same coordinates. Rotate its path and boxes, keep the figures upright.
+  const facingArt = (body: CharacterArt, base: Art, facing: ArenaPoint, still: boolean) => {
+    const { x, y } = facing
+    const vector = [facing, { x: -y, y: x }, { x: -x, y: -y }, { x: y, y: -x }][turn]
+    const { motion, flip } = fightMotion(body.view, base.motion, view, vector, still)
+    return { art: body.all.get(motion.name) ?? base, flip }
   }
-  const put = ({ actor, frame, x, y, flip, scale }: ReturnType<typeof pose>, flash = { strength: 0, color: '#ffffff' }, alpha = 1): void => {
+  const upright = (x: number, y: number) => {
+    if (!turn) return
+    ctx.translate(x, y)
+    ctx.rotate(-angle)
+    ctx.translate(-x, -y)
+  }
+  const pose = (at: ArenaState): { actor: ActorSprite; foot: ArenaPoint; frame: number; x: number; y: number; flip: boolean; scale: number } => {
+    const clock = at.clock ?? -lead, casting = clock < motionMs
+    const { art, flip } = facingArt(attacker, casting ? attack : idle, at.facing ?? { x: 1, y: 0 }, !casting)
+    const idleMs = art.ms.reduce((sum, ms) => sum + ms, 0)
+    const { frameWidth } = art.motion.sheet, scale = attacker.scale
+    return { actor: actorSprite(art.bitmap, art.motion, weapon), foot: at, frame: casting ? Math.min(art.ms.length - 1, frameAt(Math.max(0, clock), durations)) : frameAt(at.time % idleMs, art.ms),
+      x: at.x - frameWidth * scale / 2, y: at.y - art.feet * scale, flip, scale }
+  }
+  const put = ({ actor, foot, frame, x, y, flip, scale }: ReturnType<typeof pose>, flash = { strength: 0, color: '#ffffff' }, alpha = 1): void => {
     ctx.save()
+    upright(foot.x, foot.y)
     ctx.translate(Math.round(x * zoom) / zoom, Math.round(y * zoom) / zoom)
     ctx.scale(scale, scale)
     ctx.imageSmoothingEnabled = !extra.asGame && scale * zoom < 1
@@ -133,7 +151,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
       return
     }
     ctx.beginPath()
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+    ctx.ellipse(x, y, rx, ry, -angle, 0, Math.PI * 2)
     ctx.fill()
   }
   const at = (when: number): ArenaState => stateAt(fight.states, when)
@@ -171,7 +189,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
 
   const victim = state.targets[0]
   const reaction = victim?.reaction && target.all.get(cast.reactions[victim.reaction] ?? '')
-  const hurtArt = reaction || cast.targetIdle
+  const { art: hurtArt, flip: victimFlip } = facingArt(target, reaction || cast.targetIdle, victim?.facing ?? { x: -1, y: 0 }, !reaction)
   shadow(state.x, state.y, attacker)
   if (victim) shadow(victim.x, victim.y, target)
   drawWarning(ctx, warnShapes(state, fight.scene, skill, durations, view), state.time)
@@ -181,9 +199,9 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   if (victim) {
     const shakes = combat.tremor && !reaction && events.some((event) => event.time === victim.lastHit && event.targetId === victim.id && event.kind === 'hit')
     const x = victim.x + (shakes ? tremorAt(combat.tremor, state.time - victim.lastHit, victim.stopUntil - victim.lastHit) : 0)
-    const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = hurtArt === cast.targetIdle ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
+    const ms = hurtArt.ms.reduce((sum, one) => sum + one, 0), clock = !reaction ? (victim.clock ?? 0) % ms : Math.min(victim.age ?? 0, ms - 1)
     const { frameWidth } = hurtArt.motion.sheet, flash = feedbackFlash(events, state.time, victim.id, skill.staging.flash, combat.flashStrength / 100, combat.flashColor)
-    const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = plain ? undefined : victim.status, look = held && statusArt(hurtArt)
+    const flip = victimFlip !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = plain ? undefined : victim.status, look = held && statusArt(hurtArt)
     if (victim.hp > 0 && victim.flight?.returning) {
       ctx.save()
       const half = hurtArt.feet * target.scale / 2
@@ -199,11 +217,12 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
     }
     if (held && look) {
       ctx.save()
+      upright(x, victim.y)
       ctx.globalAlpha = victim.hp > 0 || victim.flight ? 1 : 0.35
       drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, effect: statusEffectArt(held.look, effects, sheets, palettes), flash: { strength: flash.strength, color: flashRgb(flash.color) },
         ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()
-    } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
+    } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), foot: { x, y: victim.y }, frame, x: x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
       flip, scale: target.scale }, flash, victim.hp > 0 || victim.flight ? 1 : 0.35)
   }
   const test = extra.testAt === null ? null : testBall(cast, state, extra.testAt)
@@ -225,7 +244,7 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
   ctx.fillStyle = 'rgba(255, 179, 92, 0.24)'
   ctx.strokeStyle = 'rgba(255, 179, 92, 0.85)'
   for (const shape of bare ? [] : state.attackShapes ?? []) {
-    if (shape.kind !== 'circle') continue // The boxes are handles over the picture.
+    if (shape.kind !== 'circle') continue // In the editable view the boxes are handles.
     ctx.beginPath(); ctx.arc(shape.x, shape.y, shape.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
   }
   if (extra.gap && frameAt(state.clock ?? 0, durations) === skill.hitFrame && (state.clock ?? 0) < motionMs) {

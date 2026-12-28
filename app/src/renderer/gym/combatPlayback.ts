@@ -46,6 +46,7 @@ export interface CombatOverlay {
   point(p: ArenaPoint): ArenaPoint
   width: number
   below?: boolean
+  label?: (text: string, x: number, baseline: number) => void
 }
 
 export function drawCombatCross(ctx: CanvasRenderingContext2D, point: ArenaPoint, label: string, overlay?: CombatOverlay): void {
@@ -57,7 +58,9 @@ export function drawCombatCross(ctx: CanvasRenderingContext2D, point: ArenaPoint
   ctx.moveTo(x - radius, y); ctx.lineTo(x + radius, y)
   ctx.moveTo(x, y - radius); ctx.lineTo(x, y + radius)
   ctx.stroke()
-  if (label) combatLabel(ctx, label, x + radius + 1, y + (overlay ? 11 : 5), overlay?.width)
+  if (!label) return
+  if (overlay?.label) overlay.label(label, x + radius + 1, y + 11)
+  else combatLabel(ctx, label, x + radius + 1, y + (overlay ? 11 : 5), overlay?.width)
 }
 
 export function drawCombatShapes(ctx: CanvasRenderingContext2D, shapes: ArenaShape[], kind: 'attack' | 'hurt', label?: string, overlay?: CombatOverlay): void {
@@ -85,7 +88,10 @@ export function drawCombatShapes(ctx: CanvasRenderingContext2D, shapes: ArenaSha
     }
     ctx.stroke()
     const title = label ?? (kind === 'attack' ? '공격' : '피격 범위')
-    if (title) combatLabel(ctx, title, left, overlay?.below ? bottom + 13 : top - (kind === 'attack' ? 3 : 10), overlay?.width)
+    if (!title) continue
+    const y = overlay?.below ? bottom + 13 : top - (kind === 'attack' ? 3 : 10)
+    if (overlay?.label) overlay.label(title, left, y)
+    else combatLabel(ctx, title, left, y, overlay?.width)
   }
 }
 

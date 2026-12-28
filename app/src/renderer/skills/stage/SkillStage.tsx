@@ -149,6 +149,9 @@ export function SkillStage(props: SkillStageProps) {
   const lanePicture = lane ? lanePictures(lane) : null, mapBitmap = useSheetBitmap(lanePicture?.map ?? null), propBitmap = useSheetBitmap(lanePicture?.prop ?? null)
   const now = draft ?? skill, side = view === 'side'
   const combat = now.combat ?? DEFAULT_COMBAT, delivery = deliveryOf(now), way = delivery?.kind ?? 'melee'
+  const [previewTurn, setPreviewTurn] = useState(0)
+  const canTurn = !lane && !side && !mode && !!attacker?.directions
+  const turn = canTurn ? previewTurn : 0
   const enemy = attacker?.role === 'enemy' || attacker?.role === 'boss'
 
   useEffect(() => { void window.wb.makerGameSettings(gameId).then(({ tileSize }) => { if (tileSize) setCell(tileSize) }, () => undefined) }, [gameId])
@@ -207,10 +210,14 @@ export function SkillStage(props: SkillStageProps) {
       const whole = Math.min((height - 128) / (up + down), width / (COMBAT_WIDTH + 24)), zoom = whole >= 1 ? Math.min(6, Math.floor(whole)) : Math.max(0.2, Math.floor(whole * 20) / 20)
       return { width, height, zoom, floor: round(height - 66 - down * zoom), home: round((width - COMBAT_WIDTH * zoom) / 2 + from * zoom), origin: from }
     }
+    if (turn % 2) {
+      const zoom = Math.max(0.2, Math.min(6, (height - 134) / (up + across + down), width * 0.4 / Math.max(half, down)))
+      return { width, height, zoom, floor: round(turn === 1 ? 68 + up * zoom : height - 66 - down * zoom), home: round(width / 2), origin: HOME }
+    }
     const fit = Math.min((height - 128) / (up + down), width * 0.66 / across)
     const zoom = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.2, Math.floor(fit * 20) / 20)
-    return { width, height, zoom, floor: round(height - 66 - down * zoom), home: round(Math.max(width * 0.3, half * zoom + 20)), origin: HOME }
-  }, [size, extent, from])
+    return { width, height, zoom, floor: round(height - 66 - down * zoom), home: round(turn ? width * 0.7 : Math.max(width * 0.3, half * zoom + 20)), origin: HOME }
+  }, [size, extent, from, turn])
   const { zoom, floor, home } = camera
   const X = (x: number): number => home + x * zoom, Y = (y: number): number => floor + y * zoom
   const cells = (px: number): number => round(px / cell * 10) / 10
@@ -296,7 +303,7 @@ export function SkillStage(props: SkillStageProps) {
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
       if (lane && scene) drawLane(ctx, scene, lane, { map: mapBitmap, prop: propBitmap }, camera)
-      drawFight(ctx, cast, playhead.t, camera, { flatShadows: room?.flatShadows, gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
+      drawFight(ctx, cast, playhead.t, camera, { turn, flatShadows: room?.flatShadows, gap: !mode && !open ? tips?.warn : null, testAt: now.combat?.safe || now.combat?.guard ? test : null, targetLeft: props.facesLeft, hide: lane && { ranges: !lane.show.ranges, effects: !lane.show.effects } })
     }
     if (props.guide && !gif) drawGuide(ctx, props.guide, durations, clockOf(state, lead), camera, guideShift(props.guide))
     playhead.publish()
@@ -846,15 +853,16 @@ export function SkillStage(props: SkillStageProps) {
     <div className="ss-preview">
     <div ref={stage} className="ss-stage cs-stage" data-aim={lane ? undefined : now.combat?.aim}
       onPointerDown={(event) => {
-        if (event.target !== canvas.current) return
+        if (turn || event.target !== canvas.current) return
         setBox(null)
         close()
         if (!lane && !enemy && now.combat?.aim === 'mouse' && event.button === 0) { aimAt(event); drag(event, { move: (_dx, _dy, at) => aimAt(at) }) }
       }}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${now.name} 미리 보기`} />
       {props.removedMotion ? props.removedMotion(at => press({ kind: 'motion' }, '동작 고르기', at, false)) : props.waiting && <p className="ss-pill" role="status">{props.waiting}{props.onRequestMotion && attacker && !attack && <button type="button" onClick={props.onRequestMotion}>만드는 곳 보기</button>}</p>}
-      <div className="ss-layer" inert={locked !== null || !cast}>
-        {mode?.kind === 'guide' ? props.guide && props.guideTool && <GuideHandles tool={props.guideTool} zoom={zoom} at={{ x: X(guideShift(props.guide)), y: floor }} /> : mode?.kind === 'hurt' ? hurtLayer : mode?.kind === 'ground' ? ground && knob('ground', X(ground.x), Y(ground.y), `${mode.frame + 1}번 컷 바닥점`,
+      <div className="ss-layer" data-turned={turn || undefined} inert={!!turn || locked !== null || !cast}
+        style={turn ? { transformOrigin: `${home}px ${floor}px`, transform: `rotate(${turn * 90}deg)` } : undefined}>
+        {turn ? boxLayer : mode?.kind === 'guide' ? props.guide && props.guideTool && <GuideHandles tool={props.guideTool} zoom={zoom} at={{ x: X(guideShift(props.guide)), y: floor }} /> : mode?.kind === 'hurt' ? hurtLayer : mode?.kind === 'ground' ? ground && knob('ground', X(ground.x), Y(ground.y), `${mode.frame + 1}번 컷 바닥점`,
           (from, dx, dy) => moveGround(mode.frame)(from, round(dx / zoom), round(dy / zoom)), moveGround(mode.frame), { className: 'ss-cross', look: () => edit.cutStarts(durations)[mode.frame] + 1 })
           : gif || mode?.kind === 'layers' && status ? null : <>{lane && scene && <LaneHandles lane={lane} scene={scene} at={(x) => X(x - scene.attackerX)} floor={floor} zoom={zoom} tall={art?.tall ?? 40} pull={pullScene}
             onAttacker={(node) => press({ kind: 'lane', what: 'skill' }, '스킬 고르기', node)} onProp={(node) => press({ kind: 'lane', what: 'prop' }, '소품 고르기', node)} onWall={(node) => press({ kind: 'lane', what: 'wall' }, '벽', node)} />}{targetLayer}{!lane && coverLayer()}{areaLayer}{boxLayer}{proposing && <div className="ss-moving"><AgentBoxOverlay skill={now} frame={range.state.frame} layout={{ width: size.width / zoom, height: size.height / zoom, ax: home / zoom, floor: floor / zoom }} scale={zoom} view={view} /></div>}{effectLayer}{shotLayer()}{dashLayer}</>}
@@ -865,6 +873,13 @@ export function SkillStage(props: SkillStageProps) {
         <button type="button" className="ss-motion" aria-label={lane ? `스킬 ${now.name}` : `동작 ${now.motion}`} title={lane ? '스킬 고르기' : now.motion} disabled={locked !== null && !lane} onClick={(event) => press(lane ? { kind: 'lane', what: 'skill' } : { kind: 'motion' }, lane ? '스킬 고르기' : '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
         <div>{lane ? <span className="ss-desc">{now.name}</span> : <Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} />}</div>
       </div>
+      {canTurn && <div className="ss-ways ss-directions" role="group" aria-label="공격 방향 미리 보기">
+        {['→', '↓', '←', '↑'].map((arrow, i) => {
+          const label = ['오른쪽 · 상자 편집', '아래로 보기', '왼쪽으로 보기', '위로 보기'][i]
+          return <button key={arrow} type="button" title={label} aria-label={label} aria-pressed={turn === i} onClick={() => { close(); setPreviewTurn(i) }}>{arrow}</button>
+        })}
+        {!!turn && <button type="button" onClick={() => setPreviewTurn(0)}>상자 편집</button>}
+      </div>}
       <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={selectedWay === kind && !props.old?.undecided} disabled={locked !== null && !props.old?.undecided && !props.old?.move} onClick={() => { if (selectedWay !== kind || locked !== null) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view, skill.activeStart), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold, side ? hurtMiddle(rules) : undefined)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       {lane ? <div className="ss-statuses" role="group" aria-label="장면에 놓는 것">{([['map', '맵'], ['prop', '소품']] as const).map(([what, label]) =>
         <button key={what} type="button" aria-label={`${label} 고르기`} onClick={(event) => press({ kind: 'lane', what }, `${label} 고르기`, event.currentTarget, false)}><LaneIcon what={what} /><span>{label}</span></button>)}</div>
@@ -872,7 +887,7 @@ export function SkillStage(props: SkillStageProps) {
         onSample={(kind) => putStatus((from) => putSample(from, kind))} onNamed={(id) => putStatus((from) => putNamed(from, id))}
         onEffect={layerEffects.length ? () => putStatus((from) => putEffect(from, layerEffects[0].id)) : null} />}</>}
       {(props.tag || (locked && !props.old)) && <span className="ss-tag">{[props.tag, props.old ? null : locked].filter(Boolean).join(' · ')}</span>}
-      {!lane && !enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
+      {!turn && !lane && !enemy && now.combat?.aim === 'mouse' && !locked && <div className="ss-tag">빈 곳을 누르면 그쪽을 겨눕니다
         {attacker && <AimButton gameId={gameId} character={attacker.name} skill={skill.id} plays={plays} />}</div>}
       {range.target.only && !mode && <p className="ss-head-only" role="status">그림은 기본 동작 · 게임에서는 {range.target.title}의 {range.target.only.part}(점선)만 맞습니다</p>}
       {mode?.kind === 'hurt' && !lane && range.target.only && <div className="ss-ask" role="group" aria-label="맞는 범위">
