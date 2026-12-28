@@ -11,7 +11,7 @@ import { REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registratio
 // Only a completed import that actually removed this sheet counts. A missing picture by
 // itself (including an old skill with no animation) is not evidence of a deletion.
 export function removedMotions(game: string, character: string, names: string[]) {
-  const found = new Map<string, { work: string; files: unknown[]; revision: number; player: boolean }>()
+  const found = new Map<string, { work: string; files: unknown[]; revision: number }>()
   if (!names.length) return found
   const dir = relative(game, registeredDirectoryForWrite(game, character)).split(sep).join('/')
   const layout = registrationJson(game, dir + '/asset.json')
@@ -33,7 +33,7 @@ export function removedMotions(game: string, character: string, names: string[])
     for (const name of missing) {
       if ((found.get(name)?.revision ?? -1) >= journal.previousRevision) continue
       if (journal.files.some((row: unknown) => isRecord(row) && row.path === name + '.png' && row.before && row.after === null))
-        found.set(name, { work, files: journal.files, revision: journal.previousRevision, player: layout.role === 'player' })
+        found.set(name, { work, files: journal.files, revision: journal.previousRevision })
     }
   }
   return found

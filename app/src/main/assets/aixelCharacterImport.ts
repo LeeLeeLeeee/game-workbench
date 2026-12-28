@@ -445,17 +445,25 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       return typeof motion?.of === 'string' && isDirectionId(motion.dir) ? motion.of : name
     }
     let bindings: ReturnType<typeof skillKeys> | undefined
+    let nextAttack = false
+    // The motion is still there after every 지우기: sent under this name, or a part of it is not aixel's to remove.
+    const stays = (name: string) => bundle.motions.has(name) || [...bundle.motions.values()].some(({ motion }) => motion.of === name) ||
+      Object.keys(current?.motions ?? {}).some(one => (one === name || parentOf(one) === name) &&
+        !(oldMotions.has(one) && (leaving.has(one) || leaving.has(parentOf(one)))))
     const skillUse = (skill: typeof skills[number]): AixelMotionUse => {
       if (!bindings) {
         const bytes = read(CHARACTER_SETTINGS_FILE)
         let raw: unknown
         try { raw = bytes && JSON.parse(bytes.toString('utf8')) } catch { /* Same defaults as the skill list. */ }
         const assigned = readCharacterSettingsFile(raw)[gameAsset]?.keys
-        bindings = skillKeys(assigned || keptValues.role !== 'player' ? [] : skillEntries(game), gameAsset, assigned)
+        const entries = assigned || keptValues.role !== 'player' ? [] : skillEntries(game)
+        bindings = skillKeys(entries, gameAsset, assigned)
+        // Without keys of its own the hero's Z goes to the next attack that has its motion.
+        nextAttack = skillKeys(entries.filter(entry => entry.skill && stays(entry.skill.motion)), gameAsset, undefined).size > 0
       }
       const keys = bindings.get(skill.id)?.map(skillKeyLabel) ?? []
       return { file: skill.path, label: ['스킬', skill.name, ...keys].join(' · '),
-        ...(keys.length && leaving.has(skill.motion) && { lostKeys: keys }) }
+        ...(keys.length && !nextAttack && !stays(skill.motion) && { lostKeys: keys }) }
     }
     const drawnAround = new Set(Object.keys(current?.motions ?? {}).filter(name => parentOf(name) !== name).map(parentOf))
     // Motions this bundle leaves out for the first time. Those kept from an earlier one are not asked about again.

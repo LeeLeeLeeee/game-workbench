@@ -18,6 +18,13 @@ const dash = (): SkillFile => newSkill('rush', '돌진', 'hero', '돌진', 4, 1,
 const valid = (skill: SkillFile): SkillFile => { const read = parseSkill(JSON.parse(JSON.stringify(skill))); expect(read.ok ? [] : read.problems).toEqual([]); return skill }
 
 describe('the bands of the timeline', () => {
+  it('moves the hit onto a shorter motion', () => {
+    const skill = newSkill('swing', '베기', 'hero', '베기', 6, 5, 'melee')
+    const next = valid(stage.withMotion(skill, 'hero', '찌르기', 3))
+    expect(next).toMatchObject({ motion: '찌르기', hitFrame: 2, activeStart: 2, activeEnd: 2, hitboxes: [{ from: 2, to: 2 }] })
+    expect(skillIssues(next, 3, new Map())).toEqual([])
+  })
+
   it('trims only the chosen box, snaps to a cut and restores the original bytes', () => {
     const cuts = [60, 320, 240, 100], skill = strike(), id = skill.hitboxes![0].id
     const original = JSON.stringify(skill)

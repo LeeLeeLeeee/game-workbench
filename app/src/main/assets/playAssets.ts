@@ -224,9 +224,9 @@ export function repairSkillMotion(game: string, id: string, character: string, m
       restoreRemovedMotion(game, character, motion)
       return { ok: true }
     }
-    const removed = removedMotions(game, character, [motion]).get(motion)
     const settings = characterSettingsOf(game)[character] ?? {}
-    if (action !== 'unbind' || !removed || (!removed.player && !settings.keys))
+    // Without keys of its own the game already gives Z to the next attack: writing an empty list would take that away.
+    if (action !== 'unbind' || !settings.keys || !removedMotions(game, character, [motion]).has(motion))
       return { ok: false, message: '동작을 다시 확인하세요.' }
     const bound = skillKeys(entries, character, settings.keys).get(id)
     if (!bound?.length) return { ok: false, message: '이미 키에서 빠졌습니다.' }
@@ -252,15 +252,16 @@ export function listPlayAssets(game: string): PlayAssetList {
     if (!skill.skill) continue
     const { character, motion } = skill.skill
     if (!bindings.has(character)) {
-      bindings.set(character, skillKeys(skills, character, settings.get(character)?.keys))
       const names = skills.flatMap(row => row.skill?.character === character && row.skill.motion ? [row.skill.motion] : [])
       try { removed.set(character, removedMotions(game, character, names)) }
       catch { /* A broken or inaccessible import history must not hide the other skills. */ }
+      const keys = settings.get(character)?.keys, gone = removed.get(character)
+      // As the game does: an attack without its motion is passed over for Z unless a person set the keys.
+      bindings.set(character, skillKeys(keys ? skills : skills.filter(row => !gone?.has(row.skill?.motion ?? '')), character, keys))
     }
-    const deleted = removed.get(character)?.get(motion)
-    if (deleted) skill.removedMotion = true
+    if (removed.get(character)?.has(motion)) skill.removedMotion = true
     const keys = bindings.get(character)?.get(skill.id)
-    if (keys && (!deleted || deleted.player || settings.get(character)?.keys)) skill.playerKeys = keys
+    if (keys) skill.playerKeys = keys
     const use = [...(settings.get(character)?.auto === skill.id ? ['auto' as const] : []), ...(armed.has(skill.id) ? ['weapon' as const] : [])]
     if (use.length) skill.playerUse = use
     skill.missingSounds = skillSoundIds(skill.skill).filter((id) => !knownSounds.has(id))

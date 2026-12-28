@@ -5,7 +5,7 @@ import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
-import { playable } from '../../shared/skillStage'
+import { playable, withMotion } from '../../shared/skillStage'
 import { castLead } from '../../shared/play/combatPrimitives'
 import { SKILL_GAME_NAME, type SkillNamesRead } from '../../shared/skillNames'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
@@ -476,10 +476,7 @@ export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, p
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
   const pickMotion = (character: string, motionView: CharacterView | null | undefined, motion: string): void => {
     const count = findSkillMotion(motionView?.motions, motion)?.sheet.frameCount ?? 1
-    const clamp = (value: number): number => Math.max(0, Math.min(count - 1, value))
-    set({ character, motion, hitFrame: clamp(draft.hitFrame), activeStart: clamp(draft.activeStart), activeEnd: clamp(draft.activeEnd),
-      effects: draft.effects.map((item) => ({ ...item, frame: clamp(item.frame) })),
-      ...(draft.sounds ? { sounds: draft.sounds.map((item) => ({ ...item, frame: clamp(item.frame) })) } : {}) })
+    put(withMotion(draft, character, motion, count))
   }
 
   const plan = (): RequestPlan => {
@@ -730,7 +727,7 @@ export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, p
     findBox={findBox ? { close: () => setFindBox(false), agent: showAgent } : undefined}
     undo={undo} onWeight={dirty ? undefined : retime}
     removedMotion={entry.removedMotion && entry.skill?.character === shown.skill.character && entry.skill.motion === shown.skill.motion && aView && !aMotion
-      ? onPick => <RemovedMotionNotice stage gameId={gameId} entry={entry} onPick={onPick} pickNow={pickRemovedMotion} disabled={!!locked || dirty}
+      ? onPick => <RemovedMotionNotice stage gameId={gameId} entry={entry} onPick={onPick} pickNow={pickRemovedMotion && !undo.can && !undo.canRedo} disabled={!!locked || dirty}
           onChanged={() => { tell(''); onMotionRepair?.(); setRevision(value => value + 1) }} /> : undefined}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
