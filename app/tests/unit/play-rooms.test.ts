@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { sha256File } from '../../src/main/infra/jsonStore'
-import { playRooms } from '../../src/main/maker/playRooms'
+import { otherRoomsToPlay, playRooms } from '../../src/main/maker/playRooms'
 import { createBlankRoom, importRoomPicture, openRoom, publishRoom, saveRoom, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { startSceneOf } from '../../src/main/maker/roomMainScene'
 import type { RoomPlacement } from '../../src/shared/maker/room'
@@ -42,9 +42,11 @@ const installed = (room: string) => JSON.parse(readFileSync(join(registeredRoomP
 
 it('puts two linked rooms in at once, then only the one that changed', () => {
   const [a, b] = [blank('right'), blank('left')]
+  expect(otherRoomsToPlay(game, a)).toHaveLength(1)
   edit(a, (placement) => { placement.exits[0].link = { room: b, exit: 'exit_1' } })
   expect(playRooms(game, scripts)).toEqual({ ok: true, scene: `res://generated/rooms/${a}/published.tscn`, notes: [],
     startVersion: { room: a, version: 1 }, rooms: [{ room: a, version: 1 }, { room: b, version: 1 }] })
+  expect(otherRoomsToPlay(game, a)).toEqual([])
   expect(installed(a).exits[0].link).toMatchObject({ room: b, exit: 'exit_1' })
   expect(installed(b).exits[0].link).toMatchObject({ room: a, exit: 'exit_1' })
 

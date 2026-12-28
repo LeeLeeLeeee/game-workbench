@@ -22,7 +22,7 @@ import { installFont, installUiSet, readScreenLook } from './screenLook'
 import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorReturns } from './gameMap'
 import { changePlayer, stepPlayerChange } from './playerChange'
 import { makePlannedRooms } from './plannedRooms'
-import { playRooms } from './playRooms'
+import { otherRoomsToPlay, playRooms } from './playRooms'
 import { identifyRoomBackgrounds, importRoomBackground, roomBackgroundLayers } from './roomBackground'
 import { libraryLinks } from '../aixel/links'
 import { readBackgrounds } from '../aixel/library'
@@ -171,6 +171,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     const result = tryRoomVersion(game, room, revision, roomScripts())
     return result.ok && adoptRoomMainScene(game, `res://${result.scene.path}`) ? { ...result, mainSceneSet: true as const } : result
   })
+  handle('makerOtherRoomsToPlay', (gameId, open) => otherRoomsToPlay(getGame(gameId).path, open))
   handle('makerRoomsPlay', async (gameId, open, skip) => {
     const game = getGame(gameId)
     const result = playRooms(game.path, roomScripts(), await legacyPaintReader(), open, skip)
