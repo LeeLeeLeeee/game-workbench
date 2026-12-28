@@ -1362,8 +1362,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!updatePlacement(next)) return
     setItem(selected)
     setSelectedCell(null)
-    // A room has one hero; everything else is placed again and again until Esc.
-    if (selected.kind === 'effect' || selected.kind === 'actor' && next.actors[selected.index].tag === 'player') setAsset(null)
+    // Show the picked bar even when a second copy of a hero was placed as a conversation partner.
+    if (asset.kind === 'effect' || asset.kind === 'actor' && initial.actors[asset.name]?.role === 'player') setAsset(null)
     setJustPlaced(asset.kind === 'prop' ? null : selected)
     setTarget(null)
   }
@@ -1993,6 +1993,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const order = roomNextOrder(map)
     if (item.kind === 'actor') {
       const { end: _, ...actor } = map.actors[item.index]
+      if (actor.tag === 'player') actor.tag = ''
       if (updatePlacement({ ...map, actors: [...map.actors, { ...actor, order }] })) {
         setItem({ ...item, index: map.actors.length })
       }

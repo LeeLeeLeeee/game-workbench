@@ -299,7 +299,10 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
   const setActor = (patch: Partial<RoomPlacement['actors'][number]>) => change({
     ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
-  const [talking, setTalking] = useState(false)
+  const [talkRequested, setTalkRequested] = useState(false)
+  const talking = talkRequested && actor !== undefined && canTalk(actor.tag)
+  const changeRole = (tag: string) => change({ ...map, actors: map.actors.map((value, index) =>
+    index === item.index ? withActorTag(value, tag) : value) })
   useEffect(() => {
     if (!talking) return
     onTalk(true)
@@ -372,6 +375,18 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
         onClick={() => (prop ? setProp : setActor)({ noFootShadow: (prop ?? actor)?.noFootShadow ? undefined : true })}>발밑 그림자</Button>}
       {prop && map.view === 'side' && <Button aria-pressed={!!prop.front} disabled={disabled} onClick={() => front(!prop.front)}>캐릭터 앞에</Button>}
   </>
+  const talkButton = <Button aria-pressed={talkRequested} disabled={disabled} onClick={() => setTalkRequested(!talkRequested)}>말하기</Button>
+  function talkHint(tag: string) {
+    if (tag !== 'player') return <>「{roomActorTagName(tag)}」 역할로는 말할 수 없습니다. 자세히에서 역할을 「안 정함」으로 바꾸세요.</>
+    if (!map.actors.some((other, index) => index !== item.index && other.tag === 'player')) {
+      return <>주인공 시작이 한 곳뿐입니다. 「하나 더」로 대화 상대를 놓으세요.</>
+    }
+    return <>
+      <span>이 인물만 대화 상대로 바꿉니다.</span>
+      <Button disabled={disabled} onClick={() => changeRole('')}>주인공 시작을 풀고 말하기</Button>
+      <Button onClick={() => setTalkRequested(false)}>취소</Button>
+    </>
+  }
   const another = <Button disabled={disabled} onClick={duplicate}>하나 더</Button>
   const lunge = actor?.lunge
   const attack = <div className="room-popup-row">
@@ -404,8 +419,10 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
         {!!picks.length && <>바꾸기<RoomPicks label="캐릭터로 바꾸기" value={actor.asset} picks={picks} disabled={disabled}
           onPick={to => hero ? onPlayer(actor.asset, to, true) : setActor({ asset: to, scale: room.actors[to].gameScale ?? 1,
             tag: room.actors[to].role === 'boss' ? 'boss' : 'enemy' })} /></>}
+        {talkButton}
         <Button disabled={disabled} onClick={remove}>빼기</Button>
       </div>
+      {talkRequested && <span role="status">임시 인물은 캐릭터로 바꾼 뒤에 말할 수 있습니다.</span>}
       {!hero && attack}
     </>
   }
@@ -436,11 +453,12 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
       }}>원래대로</Button>}
       {flies && <span className="room-reason">나는 적 · 놓은 높이에 머묾</span>}
       {!full && another}
-      {actor && canTalk(actor.tag) && <Button aria-pressed={talking} disabled={disabled} onClick={() => setTalking(!talking)}>말하기</Button>}
+      {actor && talkButton}
       <Button disabled={disabled} onClick={remove}>빼기</Button>
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
+    {actor && talkRequested && !talking && <div className="room-popup-row" role="status">{talkHint(actor.tag)}</div>}
     {pickup && pickup.pickup !== false && pickupEffect}
     {prop && <PropBlockButtons map={map} room={room} props={[prop]} disabled={disabled} set={setProp} />}
     {actor && canTalk(actor.tag) && asset && (!!asset.idleChoices?.length || actor.idleMotion) && <div className="room-popup-row">
@@ -462,8 +480,8 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
           aria-pressed={everyRoom === value} onClick={() => setEveryRoom(value)}>{label}</button>)}
       </span>
     </div>}
-    {actor && canTalk(actor.tag) && talking && <RoomTalk gameId={gameId} actor={actor} map={map} room={room} frame={frame} title={title}
-      close={() => setTalking(false)} disabled={disabled} change={(talk) => {
+    {actor && talking && <RoomTalk gameId={gameId} actor={actor} map={map} room={room} frame={frame} title={title}
+      close={() => setTalkRequested(false)} disabled={disabled} change={(talk) => {
       const { talk: _, ...rest } = actor
       change({ ...map, actors: map.actors.map((value, index) => index === item.index ? { ...rest, ...(talk && { talk }) } : value) })
     }} />}
@@ -479,7 +497,7 @@ export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, t
         {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
         {actor && <>
           <dt>역할</dt>
-          <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => change({ ...map, actors: map.actors.map((value, index) => index === item.index ? withActorTag(value, tag) : value) })} /></dd>
+          <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={tag => { setTalkRequested(false); changeRole(tag) }} /></dd>
           <dt>크기</dt>
           <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기 읽기 실패'}</dd>
           <dt>배치 배율</dt>
