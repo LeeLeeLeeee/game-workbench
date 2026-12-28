@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { paintedBounds } from '../../../shared/skillStage'
+import type { RoomItemImage } from '../../../shared/maker/room'
 import { propLayerFrame, type RoomPropLayer } from '../../../shared/maker/propLayers'
 import type { Point } from '../../../shared/maker/projection'
 import { roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -51,6 +53,19 @@ function layerCut(layer: RoomPropLayer, left: number, top: number): RoomImage {
     cut.data.set(sheet.data.subarray(start, start + cellWidth * 4), y * cellWidth * 4)
   }
   return cut
+}
+
+// Items have one row of equal-sized cuts. Freeze the visible center when the preview starts.
+export function pickupCenter({ x, y, prop }: { x: number; y: number; prop: Pick<RoomItemImage, 'image' | 'layers'> }, elapsed?: number): Point {
+  const layer = prop.layers?.[0]
+  let image = prop.image
+  if (layer && elapsed !== undefined) {
+    let end = 0
+    const cut = propLayerFrame(layer.durations.map(duration => end += duration), elapsed, layer.once)
+    image = layerCut(layer, cut * layer.cellWidth, 0)
+  }
+  const bounds = paintedBounds(image.data, image, { frameWidth: image.width, frameHeight: image.height, frameCount: 1 })
+  return [x + (bounds.x0 + bounds.x1) / 2, y + (bounds.y0 + bounds.y1) / 2]
 }
 
 export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,

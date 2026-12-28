@@ -246,6 +246,8 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if "display" in ground and (s["view"] != "quarter" or ground["display"] != "smooth"):
         return False
+    if "smoothOutside" in ground and (ground["smoothOutside"] is not True or "display" not in ground):
+        return False
     size = list(canvas(s))
     if "floor" in ground:
         floor = ground["floor"]
@@ -264,7 +266,7 @@ def valid_v2(s, layout, ids, in_map):
         size[1] += depth
     return (isinstance(rendered, list) and len(rendered) == rows
             and all(isinstance(row, str) and len(row) == cols and all(c in marks for c in row) for row in rendered)
-            and {k: v for k, v in ground.items() if k not in ("motion", "floor", "display")} == {"file": "map-ground.png", "size": size})
+            and {k: v for k, v in ground.items() if k not in ("motion", "floor", "display", "smoothOutside")} == {"file": "map-ground.png", "size": size})
 
 
 def valid_fix(s, edits, layout):

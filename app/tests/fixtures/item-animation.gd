@@ -46,12 +46,22 @@ func _run() -> void:
 	var once := _picture(room.get_node("once"))
 	result.stays = (once.texture as AtlasTexture).region.position.x
 	var hero: Node2D = current_scene.get("player")
-	var origin := loop.global_position
+	# Floating second cut has ink from (2,1) to (10,7), not at the floor or the icon center.
+	loop.get_node("ItemAnimation").set_process(false)
+	loop.texture = loop.get_node("ItemAnimation").cuts[1]
+	var origin := loop.to_global(Vector2(-2, -12))
 	hero.position = room.get_node("loop").position
 	for frame in 5:
 		await physics_frame
 	result.taken = objects.get("_taken")
 	result.flashes = [_flashes(room).size()]
+	# A character placed as an item can look left.
+	var mirrored := loop.duplicate() as Sprite2D
+	loop.get_parent().add_child(mirrored)
+	mirrored.flip_h = true
+	result.mirrored = objects._pickup_center(mirrored) == mirrored.to_global(Vector2(2, -12))
+	mirrored.free()
+	result.smoothCenter = objects._pickup_center(smooth) == smooth.to_global(Vector2(0, -8))
 	result.atItem = not _flashes(room).is_empty() and _flashes(room)[0].global_position == origin
 	for name: String in ["once", "still"]:
 		hero.position = room.get_node(name).position

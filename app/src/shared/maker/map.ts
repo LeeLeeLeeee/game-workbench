@@ -227,7 +227,7 @@ export interface MapV2 extends MapLayout {
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
   seed: number
-  ground: { file: 'map-ground.png'; display?: 'smooth'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
+  ground: { file: 'map-ground.png'; display?: 'smooth'; smoothOutside?: true; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
   /** What fills the empty space, under the room's light. Missing: the game's own color, unlit. Top-down rooms are lit only with it. */
@@ -279,6 +279,20 @@ export function baseWalkTerrain(terrain: readonly (readonly string[])[], terrain
     if (!base || (counts.get(choice.id) ?? 0) > (counts.get(base.id) ?? 0)) base = choice
   }
   return base
+}
+
+/** Plain base-terrain cells a quarter room's floor continues outside from, as map.gd's outside_cells. Empty: darker copies of the room instead. */
+export function outsideCells({ size: [columns, rows], tileSize, terrain = [], terrains = [], heights }: {
+  size: readonly number[]; tileSize: number; terrain?: readonly (readonly string[])[]; terrains?: readonly MapTerrain[]; heights?: readonly string[]
+}): Point[] {
+  const base = tileSize % 4 === 0 ? baseWalkTerrain(terrain, terrains)?.id : undefined
+  if (!base) return []
+  const cells: Point[] = []
+  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < columns - 1; x++) {
+    if (heights?.length && heights[y]?.[x] !== '0') continue
+    if ([-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => terrain[y + dy]?.[x + dx] === base))) cells.push([x, y])
+  }
+  return cells
 }
 
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.label ?? (terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name)

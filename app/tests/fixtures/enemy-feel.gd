@@ -93,6 +93,7 @@ func _run() -> void:
 	for view: String in ["side", "top", "quarter"]:
 		var side := view == "side"
 		await _bar(view + "_plain", 28)
+		await _bar(view + "_smooth", 40)
 		# A raised spear is not the body. From above the boxes lie on the floor, so there the picture tells.
 		await _bar(view + "_spear", 28 if side else 40)
 		await _bar(view + "_spear_big", 56 if side else 80)

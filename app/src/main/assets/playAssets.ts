@@ -7,13 +7,15 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type MotionTiming, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
-import type { CombatView } from '../../shared/play/types'
+import { DEFAULT_SCENE, type CombatView } from '../../shared/play/types'
+import { arenaRules, hurtMiddle } from '../../shared/arenaCombat'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
+import { boxForBody, paintedBounds, paintedReach, startShot, withNewBox } from '../../shared/skillStage'
 import { decodePng } from './checks'
 import { listSounds } from './sounds'
-import { getCharacter, readPalette } from './scan'
+import { getCharacter, listCharacters, readPalette } from './scan'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
 import { DISPLAY_EDGE } from '../../shared/display'
@@ -405,8 +407,31 @@ export function createRoomPlayerAttack(game: string, character: string, view: Co
     let name = nameWith('')
     for (let number = 2; names.has(name); number++) name = nameWith(' ' + number)
     const { frameCount } = motion
-    return createSkill(game, newSkill('new', name, character, motionName, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
+    const hit = defaultHitFrame(frameCount, motion.frameIntents)
+    const skill = newSkill('new', name, character, motionName, frameCount, hit, kind, view)
+    if (motion.sheet.display !== 'smooth') return createSkill(game, skill)
+    const { frameWidth, frameHeight } = motion.sheet
+    const image = decodePng(readFileSync(join(game, motion.file)))
+    const bounds = paintedBounds(image.data, image, motion.sheet, hit)
+    const reach = paintedReach(bounds, frameWidth, motion.groundY ?? frameHeight, actor?.gameScale ?? 1)
+    if (kind === 'projectile') {
+      const middle = -(reach.top + reach.bottom) / 2
+      return createSkill(game, startShot(skill, { x: 0, y: -(view === 'side' ? Math.min(middle, lowestEnemyMiddle(game)) : middle) }, view))
+    }
+    return createSkill(game, withNewBox(skill, boxForBody(reach, view, true)))
   } catch (error) { return fail(error) }
+}
+
+/** Side shots fly level, so a new one leaves low enough for the game's shortest enemy. */
+function lowestEnemyMiddle(game: string): number {
+  return Math.min(...listCharacters(game).characters.filter(({ role }) => role === 'enemy' || role === 'boss')
+    .map(({ name }) => hurtMiddle(arenaRules('side', DEFAULT_SCENE, getCharacter(game, name)))))
+}
+
+function projectilePicture(game: string, skill: SkillFile, mapped?: string): string | undefined {
+  const body = deliveryOf(skill)?.bodyEffect
+  if (!body || body === mapped) return body
+  return hasCurrentEffectBake(game, readEffect(game, body)) ? body : undefined
 }
 
 export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
@@ -419,7 +444,15 @@ export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
     const problems = validateSkillReferences(game, parsed.value)
     if (problems.length) return { ok: false, message: problems.join(' · ') }
-    writeJsonAtomic(join(dir, FILE.skills), skillDefinition(parsed.value))
+    const body = projectilePicture(game, parsed.value)
+    const file = join(dir, FILE.skills)
+    writeJsonAtomic(file, skillDefinition(parsed.value))
+    try {
+      if (body) setSkillProjectileEffect(game, id, body)
+    } catch (error) {
+      rmSync(file)
+      throw error
+    }
     unfinished = undefined
     return { ok: true, id }
   } catch (error) { return fail(error) } finally {
@@ -464,9 +497,7 @@ export function saveSkill(game: string, skill: SkillFile, statuses: Readonly<Rec
     const problems = validateSkillReferences(game, parsed.value, statuses)
     if (problems.length) return { ok: false, message: problems.join(' · ') }
     const mappedBody = readSkillNames(game).table.projectileEffects?.[skill.id]
-    const body = deliveryOf(parsed.value)?.bodyEffect
-    const baked = body && body !== mappedBody && hasCurrentEffectBake(game, readEffect(game, body))
-    const nextBody = baked || body === mappedBody ? body : undefined
+    const nextBody = projectilePicture(game, parsed.value, mappedBody)
     const before = nextBody !== mappedBody ? readJson(file) : null
     if (before && 'problem' in before) return { ok: false, message: before.problem }
     if (Object.keys(statuses).length) putBack = writeStatuses(game, statuses)
