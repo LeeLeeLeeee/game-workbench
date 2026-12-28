@@ -936,7 +936,7 @@ function sendStrike(version: number, hit: number | null, firstMs = 70, reach = 2
     files: { ...fixture.files, 'attack.png': sha256(strip), 'asset.json': sha256(bytes) } })
 }
 
-function strikeSkill(kind: 'melee' | 'projectile' = 'melee') {
+function strikeSkill(kind: 'melee' | 'projectile' | 'dash' | 'area' = 'melee') {
   const path = skillFile()
   const skill = newSkill('slime-strike', '별', shortName, 'attack', 5, 3, kind)
   if (kind === 'melee') skill.hitboxes![0].box = { x: 3, y: -7, width: 15, height: 9 }
@@ -1018,7 +1018,7 @@ it('keeps picks local to each skill and does not ask again for an installed edit
   const plan = planAixelImport(bundle, game)
   const cards = plan.motions.flatMap(m => m.strikes ?? [])
   expect(cards.map(s => s.id).sort()).toEqual(['shot', 'slime-strike'])
-  expect(cards.find(s => s.projectile)?.boxes).toEqual([])
+  expect(cards.find(s => s.kind === 'projectile')?.boxes).toEqual([])
   expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {},
     strikes: { 'slime-strike': { range: true }, shot: { timing: true } } }).status).toBe('updated')
   expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ hitFrame: 3, hitboxes: [{ from: 3, box: { width: 23 } }] })
@@ -1062,7 +1062,7 @@ function resendStrike(cuts: string[] | null, change: (motion: Record<string, unk
   writeFileSync(join(bundle, 'export.json'), JSON.stringify(manifest))
 }
 const strikesOf = (plan: AixelImportPlan) => plan.motions.flatMap(m => m.strikes ?? [])
-const pickStrike = (plan: AixelImportPlan, pick: { timing?: boolean; range?: boolean }) =>
+const pickStrike = (plan: AixelImportPlan, pick: { timing?: boolean; range?: boolean; warning?: boolean }) =>
   applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {}, strikes: { 'slime-strike': pick } })
 const intents = (...hits: number[]) => Array.from({ length: 5 }, (_, i) => ({ intent: hits.includes(i) ? '타격' : '준비', next: '다음' }))
 
@@ -1217,6 +1217,9 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     const settings = join(game, 'workbench-characters.json')
     const moves = (motion: string) => ({ version: 1, characters: { [shortName]: { hp: 7, motions: { move: motion } } } })
     writeFileSync(settings, JSON.stringify(moves('attack')))
+    const judgments = join(game, '.workbench/judgments.json')
+    const speeds = (motion: string) => ({ version: 1, fps: { [shortName + '/' + motion]: 17, 'other/attack': 8 }, gym: { test: [] } })
+    writeFileSync(judgments, JSON.stringify(speeds('attack')))
     const file = motionRoom('yard', 'attack')
     const old = JSON.parse(readFileSync(file, 'utf8'))
     const draft = join(game, keepRoomDraft(game, 'yard', '12345678-1234-1234-1234-123456789012', { ...old, seed: 1 }, old))
@@ -1242,6 +1245,7 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     expect(JSON.parse(readFileSync(file, 'utf8')).actors[0].idleMotion).toBe(committed ? 'slash' : 'attack')
     expect(JSON.parse(readFileSync(draft, 'utf8')).placement.actors[0].idleMotion).toBe(committed ? 'slash' : 'attack')
     expect(Object.keys(JSON.parse(readFileSync(effects, 'utf8')).targets)).toEqual([committed ? 'slash' : 'attack'])
+    expect(JSON.parse(readFileSync(judgments, 'utf8'))).toEqual(speeds(committed ? 'slash' : 'attack'))
     expect(JSON.parse(readFileSync(settings, 'utf8'))).toEqual(moves(committed ? 'slash' : 'attack'))
     expect(existsSync(join(game, destination, 'attack.png'))).toBe(!committed)
     expect(existsSync(join(game, destination, 'slash.png'))).toBe(committed)
@@ -2958,4 +2962,254 @@ it('W202: a new character of a side-view game starts with the easy jump, and no 
   writeFileSync(file, JSON.stringify(others))
   expect(importAixelBundle(bundle, game).status).toBe('installed')
   expect(read()).toEqual({ ...others, characters: { ...others.characters, [shortName]: easy } })
+})
+
+function useStrike(settings: Record<string, unknown>) {
+  writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { [shortName]: settings } }))
+}
+
+it('W320 shows only the timing that applies to each user, falling back to the role for an unassigned skill', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill('dash')
+  const skill = JSON.parse(readFileSync(path, 'utf8'))
+  skill.combat.warn = { fromMs: -100, toMs: 210 }
+  writeFileSync(path, JSON.stringify(skill))
+  sendStrike(2, 1)
+  const hints = () => {
+    const { warning, delay } = strikesOf(planAixelImport(bundle, game))[0]
+    return [warning?.after, delay?.after]
+  }
+  const attacks = [{ skill: skill.id, to: 3 }]
+  expect(hints()).toEqual([undefined, 170])
+  useStrike({ attacks })
+  expect(hints()).toEqual([70, undefined])
+  useStrike({ attacks, keys: { Z: skill.id } })
+  expect(hints()).toEqual([70, 170])
+  useStrike({ auto: skill.id, attacks: [], phases: [{ belowPercent: 50, attacks }] })
+  expect(hints()).toEqual([70, 170])
+  useStrike({ attacks })
+  writeFileSync(join(game, 'workbench-weapons.json'), JSON.stringify({ version: 1, weapons: { bow: { skill: skill.id } } }))
+  expect(hints()).toEqual([70, 170])
+})
+
+it.each(['dash', 'area'] as const)('W320 asks before changing %s and leaves unrelated settings intact', kind => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill(kind)
+  useStrike({ attacks: [{ skill: 'slime-strike', to: 3 }] })
+  const skill = JSON.parse(readFileSync(path, 'utf8'))
+  skill.combat.warn = { fromMs: -100, toMs: 210 }
+  writeFileSync(path, JSON.stringify(skill))
+  sendStrike(2, 1)
+  const plan = planAixelImport(bundle, game)
+  expect(strikesOf(plan)).toMatchObject([{ kind, skillFrame: 3, warning: { before: 210, after: 70 } }])
+  expect(apply(plan)).toMatchObject({ status: 'updated', kept: expect.arrayContaining([expect.stringContaining('별 스킬의')]) })
+  expect(readFileSync(path, 'utf8')).toBe(JSON.stringify(skill))
+})
+
+it('W320 leaves a non-attacking roll alone and moves a linked warning even if only the cut duration changed', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill('dash')
+  const skill = JSON.parse(readFileSync(path, 'utf8'))
+  useStrike({ attacks: [{ skill: skill.id, to: 3 }] })
+  skill.combat.warn = { fromMs: 0, toMs: 210 }
+  writeFileSync(path, JSON.stringify({ ...skill, hitboxes: [] }))
+  sendStrike(2, 3, 100)
+  expect(strikesOf(planAixelImport(bundle, game))).toEqual([])
+  writeFileSync(path, JSON.stringify(skill))
+  const plan = planAixelImport(bundle, game)
+  expect(strikesOf(plan)).toMatchObject([{ warning: { before: 210, after: 240 } }])
+  expect(pickStrike(plan, { warning: true }).status).toBe('updated')
+  expect(JSON.parse(readFileSync(path, 'utf8')).combat.warn.toMs).toBe(240)
+})
+
+it('W320 moves a dash with its box and departure, preserving the lead and the dash length', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill('dash')
+  const skill = JSON.parse(readFileSync(path, 'utf8'))
+  useStrike({ attacks: [{ skill: skill.id, to: 3 }] })
+  skill.activeStart = 2
+  skill.combat.warn = { fromMs: 0, toMs: 130 }
+  skill.motionEvents = [{ id: 'launch', frame: 2 }, { id: 'hit', frame: 3 }]
+  skill.effects = [{ effect: 'puff', at: 'frame', frame: 3, when: 'always', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1, flip: false }]
+  skill.sounds = [{ sound: 'pop', at: 'frame', frame: 2, when: 'always', volume: 80 }]
+  skill.feedbacks = [{ id: 'bump', kind: 'shake', trigger: { kind: 'motion', id: 'hit' }, delayMs: 0, amount: 2, ms: 60 }]
+  writeFileSync(path, JSON.stringify(skill))
+  sendStrike(2, 4)
+  const plan = planAixelImport(bundle, game)
+  expect(strikesOf(plan)).toMatchObject([{ kind: 'dash', warning: { before: 130, after: 210 } }])
+  expect(pickStrike(plan, { timing: true, warning: true }).status).toBe('updated')
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  expect(saved).toMatchObject({ activeStart: 3, hitFrame: 4, activeEnd: 4, hitboxes: [{ from: 4, to: 4 }],
+    effects: [{ frame: 4 }], sounds: [{ frame: 3 }], feedbacks: skill.feedbacks,
+    motionEvents: [{ frame: 3 }, { frame: 4 }], combat: { ...skill.combat, warn: { fromMs: 0, toMs: 210 } } })
+  expect(parseSkill(saved).ok).toBe(true)
+  expect(strikesOf(planAixelImport(bundle, game))).toEqual([])
+})
+
+it('W320 moves area creation and its origin, keeping radius, lifetime and warning unless requested', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill('area')
+  const skill = JSON.parse(readFileSync(path, 'utf8'))
+  useStrike({ attacks: [{ skill: skill.id, to: 3 }] })
+  skill.combat.warn = { fromMs: -250, toMs: 210 }
+  skill.combat.delivery.origin = 'ring'
+  skill.anchors = { ring: [{ frame: 3, x: 20, y: -12 }] }
+  skill.hitFrame = skill.activeEnd = 4
+  writeFileSync(path, JSON.stringify(skill))
+  sendStrike(2, 1, 70, 26)
+  const plan = planAixelImport(bundle, game)
+  expect(strikesOf(plan)[0].range).toBeUndefined()
+  expect(pickStrike(plan, { timing: true }).status).toBe('updated')
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  expect(saved).toMatchObject({ activeStart: 1, hitFrame: 1, combat: skill.combat,
+    anchors: { ring: [{ frame: 1, x: 20, y: -12 }, { frame: 3, x: 20, y: -12 }] } })
+  expect(parseSkill(saved).ok).toBe(true)
+})
+
+function editStrike(kind: 'melee' | 'projectile' | 'dash' | 'area', change: Record<string, unknown>, warn?: { fromMs: number; toMs: number }) {
+  const path = strikeSkill(kind)
+  const skill = { ...JSON.parse(readFileSync(path, 'utf8')), ...change }
+  if (warn) skill.combat.warn = warn
+  writeFileSync(path, JSON.stringify(skill))
+  return path
+}
+const readSkill = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
+const soundAt = (frame: number, when = 'always') => ({ sound: 'pop', at: 'frame', frame, when, volume: 80 })
+
+it('W320 finds enemies that a room, a missing attack list or a boss body gives the skill', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  editStrike('dash', {}, { fromMs: 0, toMs: 210 })
+  sendStrike(2, 4)
+  const asked = () => strikesOf(planAixelImport(bundle, game))[0].warning?.after
+  const keys = { Z: 'slime-strike' }
+  useStrike({ keys })
+  expect(asked()).toBeUndefined()
+  const room = join(game, 'generated/rooms/yard/published.tscn')
+  const place = (actor: Record<string, unknown>) => {
+    mkdirSync(dirname(room), { recursive: true })
+    const map = JSON.stringify({ version: 2, actors: [{ asset: shortName, at: [0, 0], ...actor }] })
+    writeFileSync(room, '[node]\nmap_json = ' + JSON.stringify(map) + '\n')
+  }
+  place({ tag: 'player' })
+  expect(asked()).toBeUndefined()
+  // An enemy without a list picks by itself.
+  place({ tag: 'enemy' })
+  expect(asked()).toBe(260)
+  useStrike({ keys, attacks: [{ skill: 'other', to: 3 }] })
+  expect(asked()).toBeUndefined()
+  place({ tag: 'boss', override: { phases: [{ belowPercent: 50, attacks: [{ skill: 'slime-strike', to: 3 }] }] } })
+  expect(asked()).toBe(260)
+  rmSync(room)
+  writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: {
+    [shortName]: { keys }, giant: { parts: [{ character: shortName, at: [0, 0] }] } } }))
+  expect(asked()).toBe(260)
+})
+
+it('W320 moves the warning of a melee skill that is active before its hit', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = editStrike('melee', { activeStart: 2 }, { fromMs: 0, toMs: 130 })
+  useStrike({ attacks: [{ skill: 'slime-strike', to: 3 }] })
+  sendStrike(2, 4)
+  const plan = planAixelImport(bundle, game)
+  expect(strikesOf(plan)[0].warning).toMatchObject({ before: 130, after: 210 })
+  expect(pickStrike(plan, { timing: true, warning: true }).status).toBe('updated')
+  expect(readSkill(path)).toMatchObject({ activeStart: 3, hitFrame: 4, combat: { warn: { fromMs: 0, toMs: 210 } } })
+})
+
+it.each(['dash', 'area'] as const)('W320 keeps what %s plays on other cuts in order around the strike', kind => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const box = { x: 0, y: -10, width: 10, height: 10 }
+  const path = editStrike(kind, { activeStart: kind === 'dash' ? 1 : 3, activeEnd: 3, hitFrame: 3,
+    ...(kind === 'dash' && { hitboxes: [{ id: 'a', from: 3, to: 3, group: 1, box }] }),
+    sounds: [soundAt(2), soundAt(4)], motionEvents: [{ id: 'dust', frame: 2 }] })
+  sendStrike(2, 1)
+  expect(pickStrike(planAixelImport(bundle, game), { timing: true }).status).toBe('updated')
+  const early = readSkill(path)
+  expect(early).toMatchObject({ hitFrame: 1, sounds: [{ frame: 1 }, { frame: 4 }], motionEvents: [{ frame: 1 }] })
+  expect(parseSkill(early).ok).toBe(true)
+  // Later again: a sound after the strike does not come before it. The dash now starts on the first cut, so that sound goes along.
+  early.sounds = [soundAt(0), soundAt(2)]
+  writeFileSync(path, JSON.stringify(early))
+  sendStrike(3, 4)
+  expect(pickStrike(planAixelImport(bundle, game), { timing: true }).status).toBe('updated')
+  expect(readSkill(path)).toMatchObject({ hitFrame: 4, sounds: [{ frame: kind === 'dash' ? 3 : 0 }, { frame: 4 }] })
+})
+
+it('W320 says when the hits of a dash end up on one cut, and which windows stay behind', () => {
+  sendStrike(1, 2)
+  importAixelBundle(bundle, game)
+  const box = { x: 0, y: -10, width: 10, height: 10 }
+  const path = editStrike('dash', { activeStart: 2, hitFrame: 2, activeEnd: 4,
+    hitboxes: [2, 3, 4].map((cut, i) => ({ id: 'h' + i, from: cut, to: cut, group: i + 1, box })) })
+  const skill = readSkill(path)
+  skill.combat.safe = { fromMs: 130, toMs: 330 }
+  writeFileSync(path, JSON.stringify(skill))
+  sendStrike(2, 4)
+  const result = pickStrike(planAixelImport(bundle, game), { timing: true })
+  expect(result).toMatchObject({ status: 'updated', kept: expect.arrayContaining([
+    expect.stringMatching(/판정 3개.*5컷/), expect.stringContaining('안 맞음 시작 130ms')]) })
+  expect(parseSkill(readSkill(path)).ok).toBe(true)
+})
+
+it('W320 keeps a departure and its warning as shown when the old cuts are gone', () => {
+  sendStrike(1, 4)
+  importAixelBundle(bundle, game)
+  const path = editStrike('dash', { activeStart: 3, hitFrame: 4, activeEnd: 4 }, { fromMs: 0, toMs: 210 })
+  const skill = readSkill(path)
+  skill.hitboxes[0].from = skill.hitboxes[0].to = 4
+  writeFileSync(path, JSON.stringify(skill))
+  useStrike({ attacks: [{ skill: 'slime-strike', to: 3 }] })
+  sendStrike(2, 2)
+  const file = join(bundle, 'attack.png'), old = PNG.sync.read(readFileSync(file))
+  const strip = new PNG({ width: 64 * 3, height: 16 })
+  PNG.bitblt(old, strip, 0, 0, 64 * 3, 16, 0, 0)
+  writeFileSync(file, PNG.sync.write(strip))
+  resendStrike(null, motion => {
+    motion.frameCount = 3
+    motion.durations = [70, 60, 80]
+    motion.frameIntents = intents(2).slice(0, 3)
+  })
+  const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8'))
+  manifest.files['attack.png'] = sha256(readFileSync(file))
+  writeFileSync(join(bundle, 'export.json'), JSON.stringify(manifest))
+  const plan = planAixelImport(bundle, game)
+  const lost = plan.choices.find(choice => choice.kind === 'lost-frames')!
+  const [strike] = strikesOf(plan)
+  expect(strike).toMatchObject({ departure: { after: 1 }, warning: { after: 70 } })
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: { [lost.id]: { kind: 'lost-frames', pick: 'drop' } },
+    strikes: { 'slime-strike': { timing: true, warning: true } } }).status).toBe('updated')
+  const saved = readSkill(path)
+  expect(saved).toMatchObject({ activeStart: 1, hitFrame: 2, activeEnd: 2, combat: { warn: { toMs: 70 } } })
+  expect(parseSkill(saved).ok).toBe(true)
+})
+
+it.each(['after-originals', 'after-publish', 'after-commit'] as const)('W320 keeps a dash, its warning and its picture together when stopped %s', phase => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = editStrike('dash', {}, { fromMs: 0, toMs: 210 })
+  useStrike({ attacks: [{ skill: 'slime-strike', to: 3 }] })
+  const picture = join(game, destination, 'attack.png')
+  const before = [readFileSync(path), readFileSync(picture)]
+  sendStrike(2, 1)
+  const plan = planAixelImport(bundle, game)
+  const run = registration.executeRegistration
+  const cut = vi.spyOn(registration, 'executeRegistration').mockImplementationOnce((root, tx) => run(root, tx, point => {
+    if (point === phase) throw new Error('interrupted')
+  }))
+  try { pickStrike(plan, { timing: true, warning: true }) } finally { cut.mockRestore() }
+  const committed = readSkill(path).hitFrame === 1
+  expect(committed).toBe(phase === 'after-commit')
+  if (!committed) expect([readFileSync(path), readFileSync(picture)]).toEqual(before)
+  else {
+    expect(readSkill(path)).toMatchObject({ activeStart: 1, combat: { warn: { toMs: 70 } } })
+    expect(readFileSync(picture)).toEqual(readFileSync(join(bundle, 'attack.png')))
+  }
 })

@@ -74,9 +74,10 @@ export function withScreenSize(text: string, [width, height]: readonly [number, 
 
 // project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
 // universal or arm64 export works without changing project settings first.
-export function newGameProject(name: string, size: readonly [number, number] = [960, 540], smooth = false): string {
+export function newGameProject(name: string, size: readonly [number, number] = [960, 540], smooth = false, quarterWalk = true): string {
   return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n${ownDisplayOf(size)}${smooth ? 'smooth=true\n' : ''}\n[rendering]\n` +
-    'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n'
+    'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n' +
+    (quarterWalk ? '\n[workbench_movement]\nquarter_walk=true\n' : '')
 }
 
 let config: AppConfig | null = null
@@ -509,7 +510,7 @@ export function registerConfigIpc(
     mkdirSync(dirname(folder), { recursive: true })
     mkdirSync(folder)
     try {
-      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size, fit), { flag: 'wx' })
+      writeFileSync(join(folder, 'project.godot'), newGameProject(name, size, fit, PLAN_VIEWS[view] === 'quarter'), { flag: 'wx' })
       const saved = saveGameMake(productionSettings(folder), PLAN_VIEWS[view], preset?.tileSize, ratio, undefined, fit ? heroHeight : undefined)
       if (!saved.ok) throw new Error(saved.problems.map((entry) => entry.message).join(' '))
       saveRegistrationSettings(folder, { view: combatViewOf(PLAN_VIEWS[view]) })
@@ -625,6 +626,7 @@ export function registerConfigIpc(
       genre: game.genre,
       screen: game.screen,
       pixelScreen: pixelScreenStatus(project),
+      quarterWalk: !!project && projectValue(project, 'workbench_movement', 'quarter_walk') === 'true',
       smoothScreen,
       smoothAddonOld: smoothScreen && needsSmoothScreenUpdate(game.path),
       ownScreen: ownScreen(game.path),
@@ -633,6 +635,26 @@ export function registerConfigIpc(
       suggestFirstPalette,
       paletteSuggestion: suggestion?.ok && suggestion.colors.length >= 2 ? suggestion.colors : undefined
     }
+  })
+
+  handle('setQuarterWalk', async (gameId, expectedPath, enabled) => {
+    const game = getGame(gameId)
+    if (game.path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
+    if (typeof enabled !== 'boolean') throw new Error('바닥 선 따라가기 설정을 확인하세요.')
+    const original = readFileSync(resolveInside(game.path, 'project.godot'))
+    const text = original.toString('utf8')
+    if ((projectValue(text, 'workbench_movement', 'quarter_walk') === 'true') === enabled) return
+    const eol = text.includes('\r\n') ? '\r\n' : '\n'
+    const lines = text.split(/(?<=\n)/)
+    const start = lines.findIndex(line => /^\s*\[workbench_movement\]/.test(line))
+    const end = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line))
+    const at = lines.findIndex((line, i) => i > start && (end < 0 || i < end) && /^\s*quarter_walk\s*=/.test(line))
+    if (start < 0) lines.push(eol + '[workbench_movement]' + eol + 'quarter_walk=true' + eol)
+    else if (at < 0) lines.splice(start + 1, 0, (lines[start].endsWith('\n') ? '' : eol) + 'quarter_walk=true' + eol)
+    else lines[at] = lines[at].replace(/(=\s*)[^;\s]+/, '$1' + enabled)
+    checkEditor(game.path)
+    writeGymProject(game.path, original, lines.join(''))
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
   handle('setSmoothScreen', async (gameId, expectedPath, smooth) => {

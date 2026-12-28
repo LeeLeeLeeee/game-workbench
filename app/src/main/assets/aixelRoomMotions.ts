@@ -9,18 +9,19 @@ import { hasMotionPicture } from './layout'
 import { registeredDirectory } from './registeredDirectory'
 import { REGISTRATION_MARKER, registrationPath } from './registrationOutput'
 
+const judgments = '.workbench/judgments.json'
 const drafts = '.workbench/room-drafts'
 const draftName = /^[a-z][a-z0-9_]{1,31}--([a-f0-9-]{36})\.json$/
 const placement = (name: string) => `art/make/${name}/05-map/placement.json`
 
 export function motionReferenceFolder(path: string) {
   const name = path.split('/')[2]
-  return path === drafts || (ASSET_NAME.test(name) && path === 'art/make/' + name + '/05-map')
+  return path === '.workbench' || path === drafts || (ASSET_NAME.test(name) && path === 'art/make/' + name + '/05-map')
 }
 
 export function motionReferenceFile(path: string, dir: string) {
   const parts = path.split('/')
-  return path === dir + '/' + ASSET_EFFECTS_FILE ||
+  return path === judgments || path === dir + '/' + ASSET_EFFECTS_FILE ||
     (ASSET_NAME.test(parts[2]) && path === placement(parts[2])) ||
     (parts.length === 3 && path.startsWith(drafts + '/') && draftName.test(parts[2]))
 }
@@ -199,6 +200,20 @@ export function motionReferences(game: string, dir: string, asset: string, names
   if (lines) summary.push(`대사 ${lines}곳`)
   if (rooms) summary.push(`방 ${rooms}곳`)
   if (draftCount) summary.push(`방 초안 ${draftCount}개`)
+  const preview = json(judgments, '에셋 미리 보기 속도')
+  if (isRecord(preview) && isRecord(preview.fps)) {
+    const saved = preview.fps
+    const keys = Array.from(names, ([from, to]) => [asset + '/' + from, asset + '/' + to])
+      .filter(([from]) => Object.hasOwn(saved, from))
+    // Read both sides of a name swap before replacing either.
+    const fps = { ...saved }
+    for (const [from] of keys) delete fps[from]
+    for (const [from, to] of keys) fps[to] = saved[from]
+    if (keys.length) {
+      writes.set(judgments, { ...preview, fps })
+      summary.push(`미리 보기 속도 ${keys.length}곳`)
+    }
+  }
   const path = dir + '/' + ASSET_EFFECTS_FILE
   const effects = json(path, ASSET_EFFECTS_FILE)
   if (isRecord(effects) && isRecord(effects.targets)) {
