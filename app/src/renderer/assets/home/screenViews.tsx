@@ -28,55 +28,74 @@ export function talkPlace(look: ScreenLook, screen: Point, pixel: boolean,
   return { units, padding, px, row, lines, limit, box: { left: Math.round((screen[0] - width) / 2), top: 6 * units, width, height } satisfies Box }
 }
 
-export type Speaker = { x: number; top: number; bottom: number }
+export type Speaker = { x: number; width?: number; top: number; bottom: number }
 
 /** Keep the tail on the speaker while the body slides clear of the sides. As room_talk.gd. */
 export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, words: string, speaker?: Speaker, page?: number) {
   const units = hudUnits(screen, pixel)
   const margin = 4 * units
-  const maxWidth = Math.min(screen[0] - 2 * margin, 184 * units)
+  let maxWidth = Math.min(screen[0] - 2 * margin, 184 * units)
   const edge = look.edge('bubble')
   const padding = Math.max(8, edge + 3) * units
   const px = look.px('talk', 12) * units
   const row = (look.font ? look.height(px) : Math.ceil(look.ascent(px)) + Math.ceil(look.descent(px))) + 4 * units
   const sides = 2 * (padding + 8 * units)
-  const lines = words.split('\n').flatMap(line => look.wrapped(line, px, maxWidth - sides))
-  const shown = page === undefined ? lines : lines.slice(page * 2, page * 2 + 2)
-  const longest = shown.reduce((w, line) => Math.max(w, look.width(line, px)), 0)
-  const width = Math.min(maxWidth, Math.max(64 * units, Math.ceil(longest / units) * units + sides))
-  const height = Math.ceil((Math.min(2, lines.length) * row + padding * 2) / units) * units
   const [tw, th] = look.picture('bubble')?.size ?? [18, 12]
   const overlap = look.used('bubble')?.set.parts.bubble?.slice[3] ?? 4
   const gap = (th - overlap + 3) * units
   const anchor = speaker ?? { x: screen[0] / 2, top: screen[1] * .74, bottom: screen[1] * .8 }
-  const left = Math.round(Math.max(margin, Math.min(anchor.x - width / 2, screen[0] - margin - width)))
-  const below = anchor.top - gap - height < margin
-  const top = Math.round(Math.max(margin, Math.min(below ? anchor.bottom + gap : anchor.top - gap - height, screen[1] - margin - height)))
+  const above = anchor.top - margin - gap
+  const under = screen[1] - anchor.bottom - margin - gap
+  const space = Math.max(above, under)
+  const paper = (rows: number) => Math.ceil((rows * row + padding * 2) / units) * units
+  const limit = space >= paper(2) ? 2 : 1
+  // Only turn the paper sideways when even a single line cannot clear the speaker.
+  const half = (anchor.width ?? 0) / 2
+  const across = Math.max(anchor.x, screen[0] - anchor.x) - half - margin - gap
+  const side = space < paper(1) && across >= Math.max(64 * units, sides + px) ? (anchor.x <= screen[0] / 2 ? 1 : -1) : 0
+  if (side) maxWidth = Math.min(maxWidth, Math.floor(across / units) * units)
+  const lines = words.split('\n').flatMap(line => look.wrapped(line, px, maxWidth - sides))
+  const shown = page === undefined ? lines : lines.slice(page * limit, (page + 1) * limit)
+  const longest = shown.reduce((w, line) => Math.max(w, look.width(line, px)), 0)
+  const width = Math.min(maxWidth, Math.max(64 * units, Math.ceil(longest / units) * units + sides))
+  const height = paper(Math.min(limit, lines.length))
+  const below = !side && above < height && under > above
+  const mid = (anchor.top + anchor.bottom) / 2
+  const x = anchor.x - width / 2 + side * (half + gap + width / 2)
+  const y = side ? mid - height / 2 : below ? anchor.bottom + gap : anchor.top - gap - height
+  const left = Math.round(Math.max(margin, Math.min(x, screen[0] - margin - width)))
+  const top = Math.round(Math.max(margin, Math.min(y, screen[1] - margin - height)))
   const inset = Math.max(4, edge) * units
-  const tail = { left: Math.max(inset, Math.min(Math.round(anchor.x - left - tw * units / 2), width - inset - tw * units)),
-    top: height - overlap * units, width: tw * units, height: th * units }
-  return { box: { left, top, width, height }, below, tail, units, padding, lines, row, px }
+  const target = side > 0 ? mid - top : side < 0 ? top + height - mid : anchor.x - left
+  const tail = { left: Math.max(inset, Math.min(Math.round(target - tw * units / 2), (side ? height : width) - inset - tw * units)),
+    top: (side ? width : height) - overlap * units, width: tw * units, height: th * units }
+  return { box: { left, top, width, height }, below, side, tail, units, padding, lines, limit, row, px }
 }
 
 export function Bubble({ look, place, children, more }: { look: ScreenLook; place: ReturnType<typeof bubblePlace>; children: ReactNode; more?: boolean }) {
-  const { box, below, tail, units, padding, px, row } = place
+  const { box, below, side, tail, units, padding, px, row } = place
+  const width = side ? box.height : box.width
+  const height = side ? box.width : box.height
+  const transform = side > 0 ? 'translateX(' + box.width + 'px) rotate(90deg)'
+    : side < 0 ? 'translateY(' + box.height + 'px) rotate(-90deg)' : below ? 'scaleY(-1)' : undefined
   const used = look.used('bubble')
   const color = look.ink('bubble') ?? '#241f2b'
   return <div className="pt-bubble" style={{ ...box, color, fontSize: px, ...look.text(px, color, 0), lineHeight: row + 'px',
     padding: padding + 'px ' + (padding + 8 * units) + 'px' }}>
-    <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, transform: below ? 'scaleY(-1)' : undefined }}>
+    <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, width, height, transform, transformOrigin: side ? '0 0' : undefined }}>
       {used ? <>
-        <UiPiece used={used} art={look.art} size={[box.width / units, box.height / units]} zoom={units} />
+        <UiPiece used={used} art={look.art} size={[width / units, height / units]} zoom={units} />
         <img src={used.set.images[used.set.parts.bubble!.tail.file]} style={{ position: 'absolute', ...tail }} />
-      </> : <svg width={box.width} height={box.height + 8 * units} style={{ display: 'block' }} shapeRendering="crispEdges">
+      </> : <svg width={width} height={height + 8 * units} style={{ display: 'block' }} shapeRendering="crispEdges">
         <g transform={'scale(' + units + ')'} stroke="#251d33" strokeWidth="2" fill="#fff3d9">
-          <rect x="1" y="1" rx="6" width={box.width / units - 2} height={box.height / units - 2} />
+          <rect x="1" y="1" rx="6" width={width / units - 2} height={height / units - 2} />
           <path transform={'translate(' + tail.left / units + ',' + tail.top / units + ')'} d="M0 3 L9 11 L18 3" />
         </g>
       </svg>}
     </div>
     {children}
-    {more && <i className="pt-more" />}
+    {more && <i className="pt-more" style={place.limit === 1 ? { right: padding - units, bottom: padding,
+      borderWidth: 3 * units, borderTopWidth: 4 * units } : undefined} />}
   </div>
 }
 

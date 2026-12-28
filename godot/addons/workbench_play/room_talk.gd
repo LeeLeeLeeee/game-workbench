@@ -41,6 +41,7 @@ var _expression := ""
 var _row := 0
 var _bubble := false
 var _below := false
+var _side := 0
 var _tail := Rect2()
 var _frame := 0
 var _hold := 0
@@ -370,7 +371,23 @@ func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 	var padding := maxf(PADDING, edge + 3.0) * _units
 	# Reserve the arrow's width on both sides, so the words stay centred.
 	var sides := 2.0 * (padding + 8.0 * _units)
-	_label.max_lines_visible = 2
+	var tail := UiLook.picture("bubble")
+	_tail.size = (tail.get_size() if tail else Vector2(18, 12)) * _units
+	var overlap := (UiLook.tail_overlap() if tail else 4) * _units
+	var gap := _tail.size.y - overlap + 3.0 * _units
+	var above := speaker.position.y - _area.position.y - margin - gap
+	var under := _area.end.y - speaker.end.y - margin - gap
+	var space := maxf(above, under)
+	var one := ceilf((row + padding * 2.0) / _units) * _units
+	var two := ceilf((row * 2.0 + padding * 2.0) / _units) * _units
+	_label.max_lines_visible = 2 if space >= two else 1
+	var west := speaker.position.x - _area.position.x
+	var east := _area.end.x - speaker.end.x
+	var across := maxf(west, east) - margin - gap
+	_side = 0
+	if space < one and across >= maxf(64.0 * _units, sides + font_size):
+		_side = 1 if east >= west else -1
+		width = minf(width, floorf(across / _units) * _units)
 	_label.size = Vector2(width - sides, 0)
 	if UiLook.font != null:
 		_label.text = UiLook.wrapped(line, font_size, _label.size.x)
@@ -386,26 +403,32 @@ func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 			longest = maxf(longest, span.y - span.x)
 	width = minf(width, maxf(64.0 * _units, ceilf(longest / _units) * _units + sides))
 	_label.position = Vector2((width - _label.size.x) / 2.0, padding)
-	_label.size.y = clampi(_label.get_line_count(), 1, 2) * row
+	_label.size.y = clampi(_label.get_line_count(), 1, _label.max_lines_visible) * row
 	_box.size = Vector2(width, ceilf((_label.size.y + padding * 2.0) / _units) * _units)
-	var tail := UiLook.picture("bubble")
-	_tail.size = (tail.get_size() if tail else Vector2(18, 12)) * _units
-	var overlap := (UiLook.tail_overlap() if tail else 4) * _units
-	var gap := _tail.size.y - overlap + 3.0 * _units
-	var x := speaker.get_center().x
-	var y := speaker.position.y - gap - _box.size.y
-	_below = y < _area.position.y + margin
-	if _below:
-		y = speaker.end.y + gap
-	_box.position = Vector2(x - width / 2, y).clamp(_area.position + Vector2.ONE * margin, _area.end - _box.size - Vector2.ONE * margin).round()
+	_below = _side == 0 and above < _box.size.y and under > above
+	var pos := speaker.get_center() - _box.size / 2.0
+	if _side != 0:
+		pos.x += _side * (speaker.size.x / 2.0 + gap + width / 2.0)
+	else:
+		pos.y = speaker.end.y + gap if _below else speaker.position.y - gap - _box.size.y
+	_box.position = pos.clamp(_area.position + Vector2.ONE * margin, _area.end - _box.size - Vector2.ONE * margin).round()
 	var inset := maxf(4.0, edge) * _units
-	_tail.position = Vector2(clampf(roundf(x - _box.position.x - _tail.size.x / 2.0), inset, width - inset - _tail.size.x), _box.size.y - overlap)
+	var target := speaker.get_center() - _box.position
+	var paper := _box.size
+	if _side != 0:
+		target.x = target.y if _side > 0 else _box.size.y - target.y
+		paper = Vector2(_box.size.y, width)
+	_tail.position = Vector2(clampf(roundf(target.x - _tail.size.x / 2.0), inset, paper.x - inset - _tail.size.x), paper.y - overlap)
 	_box.queue_redraw()
 
 func _draw_bubble() -> void:
-	if _below:
-		_box.draw_set_transform(Vector2(0, _box.size.y), 0, Vector2(1, -1))
 	var body := Rect2(Vector2.ZERO, _box.size)
+	if _side != 0:
+		body.size = Vector2(_box.size.y, _box.size.x)
+		var origin := Vector2(_box.size.x, 0) if _side > 0 else Vector2(0, _box.size.y)
+		_box.draw_set_transform(origin, _side * PI / 2.0)
+	elif _below:
+		_box.draw_set_transform(Vector2(0, _box.size.y), 0, Vector2(1, -1))
 	if UiLook.has("bubble"):
 		UiLook.draw_box(_box, "bubble", body, _units)
 		_box.draw_texture_rect(UiLook.picture("bubble"), _tail, false)
@@ -422,10 +445,10 @@ func _draw_bubble() -> void:
 		var at := _tail.position
 		_box.draw_colored_polygon([at + Vector2(-2, 3) * _units, at + Vector2(9, 12) * _units, at + Vector2(20, 3) * _units], BORDER)
 		_box.draw_colored_polygon([at + Vector2(0, 2) * _units, at + Vector2(9, 9) * _units, at + Vector2(18, 2) * _units], PAPER)
-	if _below:
+	if _below or _side != 0:
 		_box.draw_set_transform(Vector2.ZERO)
-	if _index + 1 < _talk.lines.size() or _label.lines_skipped + 2 < _label.get_line_count():
-		var tip := body.end - Vector2(_label.position.y + 2.0 * _units, _label.position.y)
+	if _index + 1 < _talk.lines.size() or _label.lines_skipped + _label.max_lines_visible < _label.get_line_count():
+		var tip := _box.size - Vector2(_label.position.y + 2.0 * _units, _label.position.y)
 		_box.draw_colored_polygon([tip + Vector2(-3, -4) * _units, tip + Vector2(3, -4) * _units, tip], _bubble_ink())
 
 func _draw_box() -> void:

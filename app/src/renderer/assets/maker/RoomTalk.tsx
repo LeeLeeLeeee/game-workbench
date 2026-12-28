@@ -114,7 +114,7 @@ export function RoomTalk({ gameId, actor, map, room, frame, title, disabled, cha
       }}>{playing ? '■ 멈추기' : '▶ 이어 보기'}</button>
       <button onClick={finish}>닫기</button></header>
     <TalkScreen {...{ gameId, width, height, info, large, background, replay }} motion={current}
-      bubble={bubble ? { words: text, more: at + 1 < count, speaker: { x: x - sx, top: y - sy - speakerHeight, bottom: y - sy } } : undefined}
+      bubble={bubble ? { words: text, more: at + 1 < count, speaker: { x: x - sx, width: body?.width, top: y - sy - speakerHeight, bottom: y - sy } } : undefined}
       legacyFace={size ? { size, picture: <RoomThumb image={head!} size={size} /> } : undefined}
       reading={playing ? { words: text, index: at, space: Math.max(y - sy - heroHeight, height - y + sy), next: nextLine } : undefined}
       left={(x + actor.at[0]) / 2 - sx >= width / 2} above={y - sy - heroHeight > height - y + sy}>

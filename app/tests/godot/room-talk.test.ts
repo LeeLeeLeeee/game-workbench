@@ -19,6 +19,6 @@ it('puts a bubble right over the painted head and keeps long words on its paper'
     expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
     const line = output.split('\n').find((text) => text.startsWith('ROOM_TALK '))
     expect(line, output).toBeDefined()
-    expect(JSON.parse(line!.slice('ROOM_TALK '.length))).toEqual({ gaps: [3, 3, 3], outside: 0, pages: 3 })
+    expect(JSON.parse(line!.slice('ROOM_TALK '.length))).toEqual({ gaps: [3, 3, 3], outside: 0, pages: 3, starts: [0, 1, 2], beside: true })
   } finally { rmSync(root, { recursive: true, force: true }) }
 })

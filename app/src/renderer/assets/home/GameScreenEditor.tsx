@@ -668,6 +668,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const viewTools = view === 'play' ? null : [textRole && sizeButtons(textRole),
     ...(view === 'talk' ? [plainButton('talk', '상자 빼기'), plainButton('bubble', '말풍선 빼기')] : [plainButton('end', '창 빼기'), plainButton('again', '단추 빼기'), view === 'pause' && plainButton('pointer', '표시 빼기')])].filter(Boolean)
   const hasViewTools = !!viewTools?.length
+  const bubble = view === 'talk' && shown && look.used('bubble') && bubblePlace(look, screen, pixel, '안녕하세요!')
 
   return <section className="gs-editor" aria-label="게임 화면">
     <ScreenHeader title="게임 화면" back={{ label: '게임 지도', onClick: onBack }}
@@ -749,7 +750,9 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
           })}
           {(view === 'pause' || view === 'start') && shown && <ScreenMenu key={view + menuSettings} start={view === 'start' ? start : undefined} images={images}
             onStart={next => { if (layout) save({ ...layout, start: next }) }} screen={screen} look={look} settings={menuSettings} onPage={setMenuSettings} />}
-          {view === 'talk' && shown && look.used('bubble') && <Bubble look={look} place={bubblePlace(look, screen, pixel, '안녕하세요!')}>안녕하세요!</Bubble>}
+          {bubble && <Bubble look={look} place={bubble} more={bubble.limit === 1 && bubble.lines.length > 1}>
+            {bubble.limit === 1 ? bubble.lines[0] : '안녕하세요!'}
+          </Bubble>}
           {view === 'talk' && shown && <TalkScreen look={look} screen={screen} pixel={pixel} selected={textRole === 'talk'} onText={() => setTextRole('talk')} />}
           {view === 'end' && shown && <EndScreen key={shown.end?.text ?? ''} look={look} text={shown.end?.text ?? DEFAULT_END_TEXT} screen={screen} pixel={pixel} disabled={saving}
             onText={() => setTextRole('end')} onChange={(text) => { if (layout) save(withEndText(layout, text)) }} />}
