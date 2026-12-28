@@ -113,6 +113,7 @@ export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' |
 function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   if (!bundle.targetCamera) return
   getGameMake(productionSettings(game))
+  if (bundle.smooth) return
   const { palette, paletteIssue } = readPalette(game, readSettings(game).palette)
   if (paletteIssue) throw new Error('게임 팔레트를 확인하세요. ' + paletteIssue)
   if (!palette) return

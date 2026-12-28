@@ -28,10 +28,10 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
     const animation = (name: string, loop: boolean) => ({ sheet: `${name}.animation.png`, frameCount: 3, durations, loop })
     const values: Record<string, unknown> = { loop: animation('loop', true), once: animation('once', false), still: undefined,
       broken: { ...animation('broken', true), frameCount: 4 } }
-    const names = Object.keys(values)
+    const names = [...Object.keys(values), 'smooth']
     for (const name of names) {
       mkdirSync(join(root, name))
-      write(`${name}/item.json`, JSON.stringify({ size: 16, grip: null, animation: values[name] }))
+      write(`${name}/item.json`, JSON.stringify({ size: 16, grip: null, animation: name === 'smooth' ? animation(name, true) : values[name], display: name === 'smooth' ? 'smooth' : undefined }))
       png(`${name}/${name}.png`, 16, 16)
       if (name !== 'still') png(`${name}/${name}.animation.png`, 48, 16)
     }
@@ -41,7 +41,7 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
       ground: { file: 'map-ground.png', size: ground },
       actors: [{ asset: 'hero', at: view === 'quarter' ? [128, 112] : [16, 128], tag: 'player', scale: 1, order: 0 }],
       actorAssets: { hero: { file: 'res://hero.png', size: [16, 16], anchor: [8, 16] } },
-      items: names.map((asset, order) => ({ asset, at: view === 'quarter' ? [80 + order * 32, 64] : [80 + order * 40, 128], order: order + 1 })),
+      items: names.map((asset, order) => ({ asset, at: asset === 'smooth' ? [128, 64] : view === 'quarter' ? [80 + order * 32, 64] : [80 + order * 40, 128], order: order + 1 })),
       itemAssets: Object.fromEntries(names.map(name => [name, { file: `res://${name}/${name}.png`, anchor: [8, 16] }]))
     }))
     const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 30_000 })
@@ -56,7 +56,7 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
     expect(JSON.parse(line![1])).toEqual({
       loop: { ...same, plays: true, cuts: cuts(false) }, once: { ...same, plays: true, cuts: cuts(true) },
       still: { ...same, plays: false, cuts: [] }, broken: { ...same, plays: false, cuts: [] },
-      runs: 3, stays: 32, taken: 1
+      smooth: [true, true, true, true], runs: 3, stays: 32, taken: 1
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

@@ -93,7 +93,7 @@ export function RoomGoalDock({ map, room, goal, show, disabled, onStart, onChang
     <div className="room-goal-part" data-need={item === undefined || undefined}>
       <h3>무엇을 모으나요?</h3>
       <RoomPicks label="모을 아이템" value={item === null ? '@none' : item ?? ''} disabled={disabled} onPick={(next) => onChange({ item: next === '@none' ? null : next })}
-        picks={[{ value: '@none', label: '모을 것 없음' }, ...kinds.map((value) => ({ value, label: roomAssetName(room, { kind: 'item', name: value }), image: room.items?.[value]?.image }))]} />
+        picks={[{ value: '@none', label: '모을 것 없음' }, ...kinds.map((value) => ({ value, label: roomAssetName(room, { kind: 'item', name: value }), image: room.items?.[value]?.image, display: room.items?.[value]?.display }))]} />
       {item ? <span className="room-goal-line">
         <strong className="room-goal-name">{roomAssetName(room, { kind: 'item', name: item })}</strong>
         <Button aria-label="하나 덜" disabled={disabled || (count ?? 1) <= 1} onClick={() => setCount((count ?? 1) - 1)}>−</Button>

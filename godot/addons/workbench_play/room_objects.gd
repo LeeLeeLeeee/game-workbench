@@ -416,7 +416,10 @@ func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	var anchor: Variant = asset.get("anchor")
 	if (path.is_empty() and not asset.has("standin")) or not at is Array or at.size() != 2 or not anchor is Array or anchor.size() != 2:
 		return null
-	var texture := standin_texture(asset) if asset.has("standin") else _picture(path)
+	var folder := path.get_base_dir()
+	var meta := {} if path.is_empty() else _room._read(folder.path_join("item.json"))
+	var smooth: bool = meta.get("display") == "smooth"
+	var texture := standin_texture(asset) if asset.has("standin") else _room._prop_texture(path, smooth)
 	if texture == null:
 		push_warning("Cannot read item: " + str(item.get("asset", "")))
 		return null
@@ -426,14 +429,14 @@ func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
 	sprite.texture = texture
 	sprite.offset = -Vector2(float(anchor[0]), float(anchor[1]))
 	sprite.position = Vector2(float(at[0]), float(at[1]))
-	if not path.is_empty() and not is_same(item.get("still"), true):
-		_animate(sprite, path)
+	if smooth:
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if not is_same(item.get("still"), true):
+		_animate(sprite, folder, meta.get("animation"))
 	return sprite
 
 ## item.json's "animation". The icon stays when there is none or it cannot be used.
-func _animate(sprite: Sprite2D, path: String) -> void:
-	var folder := path.get_base_dir()
-	var animation: Variant = _room._read(folder.path_join("item.json")).get("animation")
+func _animate(sprite: Sprite2D, folder: String, animation: Variant) -> void:
 	if not animation is Dictionary:
 		return
 	var player := _cuts(sprite, animation, folder, sprite.texture.get_size())

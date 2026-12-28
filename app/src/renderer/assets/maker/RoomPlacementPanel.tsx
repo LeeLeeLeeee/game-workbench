@@ -87,7 +87,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
             event.dataTransfer.setData(roomAssetDrag, name)
             onSelect({ kind, name })
           }} onDragEnd={onDragEnd}>
-          {image && <RoomThumb display={actor?.display} image={image} size={48} />}
+          {image && <RoomThumb display={kind === 'item' ? room.items?.[name]?.display : actor?.display} image={image} size={48} />}
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
             <span>{newlyImported && <><span className="room-chip">새로 가져옴</span>{' '}</>}{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
@@ -116,7 +116,7 @@ function PropChangeBar({ now, states, room, disabled, change }: {
         onClick={() => { if (now?.to !== state) change(changeTo(now, state)) }}>{PROP_STATE_NAMES[state]}</button>)}
     </span>
     {now && (now.drop ? <span className="room-held" role="group" aria-label="안에 든 것" title={`안에 든 것 · ${name}`}>
-      {held?.image ? <RoomThumb image={held.image} size={22} /> : name}
+      {held?.image ? <RoomThumb image={held.image} display={held.display} size={22} /> : name}
       <Button disabled={disabled} onClick={() => { const { drop: _, ...rest } = now; change(rest) }}>꺼내기</Button>
     </span> : <span className="room-reason" title="아이템을 위에 놓으면 안에 듭니다">비어 있음</span>)}
   </>

@@ -83,6 +83,23 @@ it('installs the cuts beside a still icon and hands them to the room preview', (
   expect(planAixelImport(bundle, game).status).toBe('same')
 })
 
+it('keeps smooth icons and cuts through installation and removes the flag on a pixel update', () => {
+  publish(1, { display: 'smooth', animation: moves() }, image(48, 16))
+  const { name, json } = install()
+  expect(read(json).display).toBe('smooth')
+  expect(room(false).items[name].display).toBe('smooth')
+  expect(room().items[name]).toMatchObject({ display: 'smooth', layers: [{ columns: 3 }] })
+  publish(2, { animation: moves() }, image(48, 16))
+  expect(apply().status).toBe('updated')
+  expect(read(json)).not.toHaveProperty('display')
+  expect(room().items[name]).not.toHaveProperty('display')
+})
+
+it('rejects an unknown item display mode', () => {
+  publish(1, { display: 'linear' })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('item.json') })
+})
+
 it('leaves a still item exactly as before', () => {
   publish(1, {})
   const { name, dir } = install()

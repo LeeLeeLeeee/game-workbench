@@ -72,7 +72,7 @@ export function RoomPlanPanel({ gameId, room, map, snapshot, disabled, onGoal, o
       <span className="room-plan-state" data-need={linked === undefined || lost || undefined}>{lost ? '연결한 아이템 없음' : linked === undefined ? '연결 필요' : '연결함'}</span>
       {names.length ? <RoomPicks label={`${name}에 이을 게임 아이템`} value={linked ?? ''} disabled={disabled} onPick={(asset) => save({ item: { id, asset: asset || null } })}
         picks={[{ value: '', label: '고르지 않음' }, ...[...names].sort((a, b) => Number(b === first) - Number(a === first))
-          .map((item) => ({ value: item, label: item === first ? `${label(item)} · 같은 aixel 에셋` : label(item), image: snapshot.items?.[item]?.image }))]} />
+          .map((item) => ({ value: item, label: item === first ? `${label(item)} · 같은 aixel 에셋` : label(item), image: snapshot.items?.[item]?.image, display: snapshot.items?.[item]?.display }))]} />
         : <p>게임에 아이템 없음 · aixel에서 만들어 가져온 뒤 연결</p>}
     </>
   }

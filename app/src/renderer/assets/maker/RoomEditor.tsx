@@ -3567,13 +3567,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }))}
             {marksShown && layerOpacity('prop') > 0 && displayed.map((sprite) => {
               if (sprite.kind !== 'prop') return null
-              const drop = visual.props[sprite.index]?.change?.drop, held = drop && initial.items?.[drop.asset]?.image
+              const drop = visual.props[sprite.index]?.change?.drop, held = drop && initial.items?.[drop.asset]
               if (!held && heldOver !== sprite.index) return null
               const box = placementStageBox(sprite)
               return box && visibleBox(box) && <span key={`held:${sprite.index}`} className="room-holder" data-over={heldOver === sprite.index || undefined}
                 style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
                 {heldOver === sprite.index ? <span className="room-holder-note">안에 넣기</span>
-                  : held && <span className="room-held-mark" title={`안에 든 것 · ${roomAssetName(initial, { kind: 'item', name: drop.asset })}`}><RoomThumb image={held} size={20} /></span>}
+                  : held && <span className="room-held-mark" title={`안에 든 것 · ${roomAssetName(initial, { kind: 'item', name: drop.asset })}`}><RoomThumb image={held.image} display={held.display} size={20} /></span>}
               </span>
             })}
             {marksShown && layerOpacity('actor') > 0 && displayed.map((sprite) => {

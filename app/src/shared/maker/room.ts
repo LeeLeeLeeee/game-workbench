@@ -41,9 +41,8 @@ export interface RoomPropImage { display?: 'smooth'; skipShadow?: boolean; image
   exitWallHeight?: ExitFrameFields['exitWallHeight']; doorSetLockRemoved?: boolean }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
 /** layers: an item's own cuts as one layer (item.json `animation`). */
-export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
+export interface RoomItemImage { display?: 'smooth'; image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
 export interface RoomActorImage extends RoomItemImage {
-  display?: 'smooth'
   stitch?: PathStyle
   shadow?: boolean; skipShadow?: boolean
   file: string

@@ -461,20 +461,20 @@ export function roomResources(game: string, settings: MapSettings,
       const image = png(from, `${name}.png`)
       items[name] = { image: pixels(image), anchor: [Math.floor(image.width / 2), image.height], file: join(from, `${name}.png`),
         displayName: readAssetInfo(dirname(file(from, 'item.json'))).displayName }
-      if (includePropLayers) {
-        try {
-          const meta = readJsonOptional(file(from, 'item.json'))
-          const animation = isRecord(meta) ? meta.animation : undefined
-          if (isItemAnimation(animation)) {
-            const bytes = readFileSync(file(from, animation.sheet))
-            if (image.width === image.height && itemAnimationFits(animation, image.width, bytes)) {
-              items[name].layers = [{ sheet: pixels(PNG.sync.read(bytes)), cellWidth: image.width, cellHeight: image.height,
-                columns: animation.frameCount, durations: animation.durations, x: 0, y: 0, blend: 'normal', ...(!animation.loop && { once: true as const }) }]
-            }
+      try {
+        const meta = readJsonOptional(file(from, 'item.json'))
+        if (!isRecord(meta)) continue
+        if (meta.display === 'smooth') items[name].display = 'smooth'
+        const { animation } = meta
+        if (includePropLayers && isItemAnimation(animation)) {
+          const bytes = readFileSync(file(from, animation.sheet))
+          if (image.width === image.height && itemAnimationFits(animation, image.width, bytes)) {
+            items[name].layers = [{ sheet: pixels(PNG.sync.read(bytes)), cellWidth: image.width, cellHeight: image.height,
+              columns: animation.frameCount, durations: animation.durations, x: 0, y: 0, blend: 'normal', ...(!animation.loop && { once: true as const }) }]
           }
-        } catch {
-          // Keep the icon when the cuts are missing or invalid, as in Godot.
         }
+      } catch {
+        // Keep the icon when the cuts are missing or invalid, as in Godot.
       }
     } catch {
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)

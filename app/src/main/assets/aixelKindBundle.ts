@@ -15,7 +15,7 @@ const fields = (raw: Record<string, unknown>, keys: string[]) => Object.keys(raw
 /** What aixel and the game merge by field. `animation` is compared apart, with its sheet (aixelKindImport.ts). */
 export function itemProduction(raw: Record<string, unknown>) {
   const { size, grip, poseSet, hold } = raw
-  return { size, grip, ...(isItemHold(hold) && { hold }), ...(isRecord(poseSet) ? { poseSet: {
+  return { size, grip, ...(raw.display !== undefined && { display: raw.display }), ...(isItemHold(hold) && { hold }), ...(isRecord(poseSet) ? { poseSet: {
     version: poseSet.version, sheet: 'item.poses.png', poses: poseSet.poses
   } } : {}) }
 }
@@ -23,6 +23,7 @@ export function itemProduction(raw: Record<string, unknown>) {
 export function itemFits(raw: Record<string, unknown>, width: number, height: number, poses?: Buffer | null) {
   const { size, grip, poseSet } = raw
   if (size !== width || size !== height || (grip !== null && (!propPoint(grip) || grip.some(n => n < 0 || n >= width)))) return false
+  if (raw.display !== undefined && raw.display !== 'smooth' && raw.display !== 'pixel') return false
   if (raw.hold !== undefined && (grip === null || !isItemHold(raw.hold))) return false
   if (poseSet === undefined) return true
   if (!isRecord(poseSet) || !poses || !isWeaponPoseSet({ ...poseSet, madeFor: 'aixel' }, width)) return false
@@ -105,8 +106,8 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     } else if (madeFor !== undefined) {
       throw new Error('자세를 맞춘 캐릭터는 아이템 자세가 있을 때만 적으세요.')
     }
-    if (!fields(json, ['size', 'grip', 'poseSet', 'hold', 'animation']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
-      throw new Error('item.json의 크기, 잡는 점, 장착 기본값과 자세를 확인하세요.')
+    if (!fields(json, ['size', 'grip', 'poseSet', 'hold', 'animation', 'display']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
+      throw new Error('item.json의 크기, 표시 방식, 잡는 점, 장착 기본값과 자세를 확인하세요.')
     }
     const { animation } = json
     if (animation !== undefined) {
@@ -118,7 +119,7 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
       inputs.set('item.animation.png', sheet)
     }
     if (!palette && (json.grip !== null || poses !== undefined)) throw new Error('손에 드는 아이템 묶음에는 제작 팔레트가 필요합니다.')
-    const detail = '아이템 ' + width + '×' + height + (json.grip === null ? ' · 잡는 점 없음' : ' · 잡는 점 있음') + (target ? ' · 자세 4' : '') +
+    const detail = '아이템 ' + width + '×' + height + (json.grip === null ? ' · 잡는 점 없음' : ' · 잡는 점 있음') + (json.display === 'smooth' ? ' · 매끄러움' : '') + (target ? ' · 자세 4' : '') +
       (isItemAnimation(animation) ? ` · 움직임 ${animation.frameCount}컷${animation.loop ? '' : ' · 한 번 재생'}` : '')
     return { ...base, kind, json, madeFor: target, detail }
   }

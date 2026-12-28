@@ -27,6 +27,12 @@ func _run() -> void:
 				result[name].cuts.append(int((sprite.texture as AtlasTexture).region.position.x / 16.0))
 				player._process(0.01)
 			player.set_process(true)
+	var smooth := _picture(room.get_node("smooth"))
+	var icon: Sprite2D = objects._item_sprite({"asset": "smooth", "at": [0, 0], "still": true}, objects.item_assets.smooth)
+	result.smooth = [smooth.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS,
+		smooth.get_node("ItemAnimation").cuts.all(func(cut: Texture2D) -> bool: return cut.get_width() == 16 and cut.get_image().has_mipmaps()),
+		icon.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, icon.texture.get_image().has_mipmaps() and icon.get_child_count() == 0]
+	icon.free()
 	# It also runs by itself.
 	var loop := _picture(room.get_node("loop"))
 	var seen := {}

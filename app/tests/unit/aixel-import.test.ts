@@ -2289,6 +2289,21 @@ it('lets the same legacy entry through listing and installation when a dedicated
   expect(() => importAixelBundle(old, game)).not.toThrow()
 })
 
+it.each(['smooth', 'pixel'] as const)('checks the game palette for targeted %s characters only when needed', display => {
+  const { targetProfile } = sentToA()
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
+  writeFileSync(join(game, 'game.gpl'), 'GIMP Palette\n1 2 3\n')
+  writeSettings(game, { characterDir: 'assets/characters', palette: 'game.gpl', view: 'side' })
+  const sheet = PNG.sync.read(readFileSync(join(bundle, png)))
+  for (let i = 0; i < sheet.data.length; i += 4) if (sheet.data[i + 3]) sheet.data[i] = 250
+  const bytes = PNG.sync.write(sheet), asset = Buffer.from(JSON.stringify({ ...layout, display }))
+  writeFileSync(join(bundle, png), bytes)
+  writeFileSync(join(bundle, 'asset.json'), asset)
+  writeManifest({ targetProfile, targetCamera: 'side', files: { ...fixture.files, [png]: sha256(bytes), 'asset.json': sha256(asset) } })
+  if (display === 'smooth') expect(importAixelBundle(bundle, game).status).toBe('installed')
+  else expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('팔레트 밖 색') })
+})
+
 it.each(['side', 'quarter', 'top-down'] as const)('rechecks the sent camera and used colors before installing a %s send', view => {
   const { targetProfile } = sentToA()
   const store = productionSettings(game)

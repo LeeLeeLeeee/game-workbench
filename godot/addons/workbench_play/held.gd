@@ -103,7 +103,9 @@ func set_item(path: String) -> void:
 	if texture == null or texture.get_width() != 4 * int(size) or texture.get_height() != int(size):
 		return
 	_size = int(size)
-	if _character.get("display") == "smooth":
+	var smooth: bool = item.get("display") == "smooth" or _character.get("display") == "smooth"
+	_weapon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if smooth else CanvasItem.TEXTURE_FILTER_NEAREST
+	if smooth:
 		_weapon_cuts = Assets.smooth_sheet(texture_path, Vector2i(_size, _size), 4)
 	_weapon.texture = texture if _weapon_cuts.is_empty() else _weapon_cuts[0]
 	_poses = poses
