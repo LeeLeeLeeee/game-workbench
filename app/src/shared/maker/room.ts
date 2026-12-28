@@ -32,7 +32,7 @@ export type RoomPlacement = EditableMap & {
 }
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set, chosen by the wall an exit stands in. */
-export interface RoomPropImage { display?: 'smooth'; skipShadow?: boolean; image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
+export interface RoomPropImage { platform?: boolean; display?: 'smooth'; skipShadow?: boolean; image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
   /** Its own cuts, played once when the room's goal is met (prop.json `animation`). Otherwise it stands still. */
   goalMotion?: RoomPropLayer
   /** The looks it can change to in play whose pictures are there. */

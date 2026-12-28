@@ -335,6 +335,7 @@ export function roomResources(game: string, settings: MapSettings,
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
         ...(meta.display === 'smooth' && { display: 'smooth' as const }),
+        ...(meta.platform === true && { platform: true }),
         ...(meta.shadow === true || meta.bakedShadow === true || meta.fly === true ? { skipShadow: true } : {}),
         ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta), ...(readExitLayer(meta) === 'floor' && { exitLayer: 'floor' as const }) } : {}),

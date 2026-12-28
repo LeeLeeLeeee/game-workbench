@@ -105,6 +105,15 @@ it('keeps the entire floor of a large quarter-view building from import through 
   expect(pass[13]).toBe('.'.repeat(40))
 })
 
+it('imports an explicit platform hint only when true', () => {
+  const prop = { footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 } }
+  const send = (platform: unknown) => publish('prop', 1, { 'prop.json': data({ ...prop, platform }), 'prop.png': image(16, 16) })
+  send('true')
+  expect(() => readAixelBundle(realpathSync(bundle))).toThrow(/prop.json/)
+  send(true)
+  expect(read(join(game, importAixelBundle(bundle, game).dir, 'prop.json'))).toEqual({ ...prop, platform: true })
+})
+
 it('accepts only booleans for bakedShadow and preserves the prop shadow choice', () => {
   const prop = { footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 } }
   const send = (bakedShadow: unknown) => publish('prop', 1, { 'prop.json': data({ ...prop, bakedShadow }), 'prop.png': image(16, 16) })
