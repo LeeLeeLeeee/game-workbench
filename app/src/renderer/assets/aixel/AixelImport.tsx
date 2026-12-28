@@ -892,11 +892,14 @@ function AskRows({ plan, choices, answers, onAnswer }: {
         : `${sender} ${v}에 없습니다`
       const missing = choice.kind === 'removed-motion' && choice.directions?.map(d => DIRECTION_LABELS[d.dir]).join('·')
       const uses = choice.kind === 'removed-motion' && choice.uses.map(use => use.label).join(', ')
+      const lostKeys = choice.kind === 'removed-motion' && a?.kind === 'removed-motion' && a.pick === 'delete'
+        ? [...new Set(choice.uses.flatMap(use => use.lostKeys ?? []))] : []
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
-        <b>{choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
+        <b>{choice.kind === 'removed-direction' ? `${DIRECTION_LABELS[choice.direction]} 기준 그림` : choice.kind === 'removed-trail' ? choice.walk ? '보행 부위' : '뱀의 몸통' : choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
         <span>{missing && <strong>{missing} · </strong>}{text}{uses && ` · 게임에서는 ${uses}에 씁니다`}
+          {lostKeys.length > 0 && <strong className="ai-warn ai-block">지우면 {lostKeys.join(' · ')} 키로 공격할 수 없어요</strong>}
           {offWhy && <span className="ai-warn ai-block">게임 쪽 유지 불가 · {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
@@ -1894,7 +1897,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
               ? summary.motions.map((m) => `${motionLabel(m.name)} ${m.frames}컷${'model' in m && m.model ? '(모형)' : ''}`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p></>}
 
           </>}
-          {!connected && values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
+          {!connected && values?.role !== 'portrait' && (imported?.gameConnection ?? plan.bundleSummary.gameConnection) && <p className="ai-sub">{!imported && '묶음의 '}게임 연결 · {imported?.gameConnection ?? plan.bundleSummary.gameConnection}</p>}
           </>}
         </>}
       </main>

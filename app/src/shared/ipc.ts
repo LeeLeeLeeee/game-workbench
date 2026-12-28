@@ -200,6 +200,7 @@ export const IPC = {
   makerOpenPlacementFile: 'wb:maker-open-placement-file',
   makerPickPalette: 'wb:maker-pick-palette',
   listPlayAssets: 'wb:list-play-assets',
+  repairSkillMotion: 'wb:repair-skill-motion',
   skillNames: 'wb:skill-names',
   setSkillNames: 'wb:set-skill-names',
   skillNamesImportPreview: 'wb:skill-names-import-preview',

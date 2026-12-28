@@ -1,0 +1,14 @@
+.removed-motion:is(.al-notice, .ss-pill) {
+  width: fit-content;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  border-color: #886239;
+  background: #231f1b;
+  color: var(--fog);
+}
+.removed-motion strong, .removed-motion [role="alert"] { color: #ffc681; }
+.removed-motion > span:first-of-type { margin-right: 8px; overflow-wrap: anywhere; }
+.ss-pill.removed-motion { top: 52px; }
+.removed-motion button.btn { color: #eee; }

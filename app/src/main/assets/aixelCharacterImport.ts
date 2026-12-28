@@ -6,7 +6,7 @@ import type {
   AixelImportChoice, AixelImportPlan, AixelMotionPair, AixelMotionUse
 } from '../../shared/aixelImport'
 import { STRIKE_ACTION, trailPartName } from '../../shared/aixelImport'
-import { CHARACTER_SETTINGS_FILE, readCharacterSettings, readCharacterSettingsFile } from '../../shared/characterSettings'
+import { CHARACTER_SETTINGS_FILE, skillKeyLabel, readCharacterSettings, readCharacterSettingsFile } from '../../shared/characterSettings'
 import { readWeaponsFile, WEAPONS_FILE } from '../../shared/weapons'
 import { frameStart } from '../../shared/skillFeedback'
 import { characterMotionsForPlay } from '../characterMotions'
@@ -35,9 +35,10 @@ import {
   compareTrailKinds, compareTrailPart, keepTrailPart, keptTrailNumber, setTrailNumber, TRAIL_PARTS, trailKindName, trailNumberText, trailPath, type TrailVersions
 } from './aixelTrail'
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
-import { trailWay } from '../../shared/characterStage'
+import { skillKeys, trailWay } from '../../shared/characterStage'
 import { usesSmoothHeight } from '../aixel/links'
 import { applyStrike, compareStrikes, strikeMismatch } from './aixelStrike'
+import { skillEntries } from './playAssets'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { motionReferences } from './aixelRoomMotions'
 import { registeredDirectoryForWrite } from './registeredDirectory'
@@ -443,6 +444,19 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const motion = current?.motions[name]
       return typeof motion?.of === 'string' && isDirectionId(motion.dir) ? motion.of : name
     }
+    let bindings: ReturnType<typeof skillKeys> | undefined
+    const skillUse = (skill: typeof skills[number]): AixelMotionUse => {
+      if (!bindings) {
+        const bytes = read(CHARACTER_SETTINGS_FILE)
+        let raw: unknown
+        try { raw = bytes && JSON.parse(bytes.toString('utf8')) } catch { /* Same defaults as the skill list. */ }
+        const assigned = readCharacterSettingsFile(raw)[gameAsset]?.keys
+        bindings = skillKeys(assigned || keptValues.role !== 'player' ? [] : skillEntries(game), gameAsset, assigned)
+      }
+      const keys = bindings.get(skill.id)?.map(skillKeyLabel) ?? []
+      return { file: skill.path, label: ['스킬', skill.name, ...keys].join(' · '),
+        ...(keys.length && leaving.has(skill.motion) && { lostKeys: keys }) }
+    }
     const drawnAround = new Set(Object.keys(current?.motions ?? {}).filter(name => parentOf(name) !== name).map(parentOf))
     // Motions this bundle leaves out for the first time. Those kept from an earlier one are not asked about again.
     const leaving = new Set([...oldMotions].filter(([, id]) => !rejoin.retained.has(id) && !motions.some(pair => pair.motionId === id)).map(([name]) => name))
@@ -457,7 +471,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       // A direction kept earlier has no motion to belong to once its base picture goes, so it goes or stays with it.
       if (!leaving.has(name) && !leaving.has(parent)) continue
       const facing = isDirectionId(local?.dir) ? local.dir : drawnAround.has(name) ? base : undefined
-      const uses = skills.filter(skill => skill.motion === parent || skill.motion === name).map(skill => ({ file: skill.path, label: '스킬 · ' + skill.name }))
+      const uses = skills.filter(skill => skill.motion === parent || skill.motion === name).map(skillUse)
       if (isRecord(current?.reactions)) {
         for (const [key, motion] of Object.entries(current.reactions)) {
           if (motion === parent || motion === name) uses.push({ file: dir + '/asset.json', label: '반응 · ' + key })

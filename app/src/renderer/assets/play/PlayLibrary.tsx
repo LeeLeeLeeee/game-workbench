@@ -12,10 +12,11 @@ import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { AssetLibrary } from '../AssetLibrary'
 import { SkillTable } from './SkillTable'
 import { EffectSheet } from '../../skills/EffectSheet'
+import { RemovedMotionNotice } from '../../skills/RemovedMotionNotice'
 import { SkillSheet } from '../../skills/SkillSheet'
 
 /** An effect or skill to open. Effects are made in aixel, skills on a character's stage. */
-export type PlayOpen = { kind: 'effect'; id: string } | { kind: 'skill'; id: string; focusGameName?: boolean }
+export type PlayOpen = { kind: 'effect'; id: string } | { kind: 'skill'; id: string; focusGameName?: boolean; pickMotion?: boolean }
 
 function SkillImportNotices({ gameId, imports, working, onRequest }: {
   gameId: string; imports: SkillNamesImportSource[]; working: boolean; onRequest: (source: SkillNamesImportSource) => void
@@ -162,6 +163,8 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
 
   if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => void newSkill()}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
+    motionNotice={entry => <RemovedMotionNotice key={entry.id} gameId={gameId}
+      entry={entry} onChanged={loadPlays} onPick={() => setPlay({ kind: 'skill', id: entry.id, pickMotion: true })} />}
     skillNotice={<>
       {needsCharacter && <div className="al-notice" role="status">스킬을 만들려면 동작이 있는 캐릭터를 먼저 가져오세요.
         <Button onClick={() => onNewSkill(null)}>aixel에서 가져오기</Button></div>}
@@ -205,7 +208,7 @@ export function PlayLibrary({ gameId, initial, onCharacter, onShowCharacter, onN
   if (effect) return <EffectSheet key={effect.id} gameId={gameId} entry={effect} characters={rows} onClose={back}
     onDeleted={() => { back(); loadPlays() }} />
   // 이펙트 원본 보기 opens the effect in a panel on the skill sheet (2026-11-17); the list still opens it as a page.
-  if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={onCharacter && play.id === initial?.id ? onCharacter : back} backLabel={onCharacter && play.id === initial?.id ? '캐릭터 무대' : undefined}
+  if (skill) return <SkillSheet key={skill.id} onMotionRepair={loadPlays} pickRemovedMotion={play.kind === 'skill' && play.pickMotion} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={onCharacter && play.id === initial?.id ? onCharacter : back} backLabel={onCharacter && play.id === initial?.id ? '캐릭터 무대' : undefined}
     onRequestMotion={onRequestMotion} onShowCharacter={onShowCharacter} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); loadPlays() }} />
   return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
     <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} 파일 없음</p></main>

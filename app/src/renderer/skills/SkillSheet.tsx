@@ -53,6 +53,7 @@ import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
 import type { GuideTool } from './stage/GuideTools'
+import { RemovedMotionNotice } from './RemovedMotionNotice'
 import { SkillStage } from './stage/SkillStage'
 import { Words } from './stage/Words'
 import { useSnakeHeads } from './useSnakeHeads'
@@ -136,10 +137,12 @@ interface Step { skill: SkillFile; statuses: StatusEdits; hands: HandEdits; timi
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, backLabel = '스킬·이펙트', onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion, onShowCharacter }: {
+export function SkillSheet({ gameId, entry, onMotionRepair, pickRemovedMotion, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, backLabel = '스킬·이펙트', onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion, onShowCharacter }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
   focusGameName?: boolean
+  onMotionRepair?: () => void
+  pickRemovedMotion?: boolean
   /** 할 일's line for the experiment (실험 · …): the decision screen's title. */
   title?: string
   /** 할 일: the experiment and attempt to decide. */
@@ -726,6 +729,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const skillStage = onStage && <SkillStage key={entry.id} gameId={gameId} skill={playable(shown.skill)} locked={locked} old={old} onChange={put}
     findBox={findBox ? { close: () => setFindBox(false), agent: showAgent } : undefined}
     undo={undo} onWeight={dirty ? undefined : retime}
+    removedMotion={entry.removedMotion && entry.skill?.character === shown.skill.character && entry.skill.motion === shown.skill.motion && aView && !aMotion
+      ? onPick => <RemovedMotionNotice stage gameId={gameId} entry={entry} onPick={onPick} pickNow={pickRemovedMotion} disabled={!!locked || dirty}
+          onChanged={() => { tell(''); onMotionRepair?.(); setRevision(value => value + 1) }} /> : undefined}
     onWay={changeWay} onMotion={(character, motion) => pickMotion(character, views[character], motion)} onRequestMotion={onRequestMotion && aView ? () => onRequestMotion(aView.name, shown.skill.motion) : undefined}
     attacker={aView} target={tView} item={item} rows={actors} view={combatView} plays={plays} effects={new Map([...effects, ...play.effects])} sheets={sheets}
     result={shownResult} onResult={(next) => { setResult(next); setStage({ ...shownStage, scene: next === 'miss' ? 'miss' : 'hit' }) }} gap={gap} onGap={setGap}
