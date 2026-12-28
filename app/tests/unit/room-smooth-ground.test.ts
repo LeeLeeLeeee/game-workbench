@@ -38,13 +38,10 @@ it('accepts the paired smooth flag and 64×32 signed light only on still quarter
   }
 })
 
-it('keeps the pre-change pixel bake byte for byte and explains mixed and raised floors', () => {
+it('keeps the pre-change pixel bake byte for byte and explains mixed floors', () => {
   const map = { terrain, terrains }
   const original = renderRoomGround(settings, map, [pixel]).image
   expect(createHash('sha256').update(original.data).digest('hex')).toBe('548d4bfabc083902e2fc5af6ee691b565ac73bd804cebfa3f8b5b58076d8e3c5')
-  const raised = renderRoomGround(settings, { ...map, heights: ['1' + '0'.repeat(7), ...Array(7).fill('00000000')] }, [smooth])
-  expect(raised.smoothStop).toBe('height')
-  expect(raised.image.display).toBeUndefined()
   const stone = { ...pixel, upper: 'stone' }
   expect(renderRoomGround(settings, map, [smooth, stone]).image.display).toBe('smooth')
   expect(renderRoomGround(settings, map, [stone, { ...pixel, lower: 'stone' }, smooth]).smoothStop).toBe('mixed')
@@ -52,6 +49,27 @@ it('keeps the pre-change pixel bake byte for byte and explains mixed and raised 
   const result = renderRoomGround(settings, mixed, [smooth, stone])
   expect(result.smoothStop).toBe('mixed')
   expect(result.image).toEqual(renderRoomGround(settings, mixed, [pixel, stone]).image)
+})
+
+it('lights raised tiles and stairs but only fades the flat part of the outside edge', () => {
+  const map = { terrain, terrains, heights: ['10000000', ...Array<string>(7).fill('00000000')],
+    stairs: [{ cell: [1, 0] as [number, number], up: 'W' as const }] }
+  const raised = renderRoomGround(settings, map, [smooth])
+  const original = renderRoomGround(settings, map, [pixel]).image
+  expect(raised.smoothStop).toBeUndefined()
+  expect(raised.image.display).toBe('smooth')
+  const corner = (i: number) => 4 * (2 * i * raised.image.width + 32 + 4 * i)
+  expect(raised.image.data[corner(0) + 1]).toBe(original.data[corner(0) + 1] + light[32])
+  expect([0, 1, 2].map(i => raised.image.data[corner(i) + 3])).toEqual([255, 255, 64])
+})
+
+it('lights smooth pairs once in tileset order, regardless of the first visible terrain', () => {
+  const stone = { ...smooth, upper: 'stone', light: light.map(n => -n) }
+  const mixed = { terrains, terrain: terrain.map(row => ['stone', 'grass', ...row.slice(2)]) }
+  const lit = renderRoomGround(settings, mixed, [smooth, stone])
+  expect(lit.image.display).toBe('smooth')
+  expect(lit.image).toEqual(renderRoomGround(settings, mixed, [smooth, { ...stone, light }]).image)
+  expect(lit.image.data).not.toEqual(renderRoomGround(settings, mixed, [stone, smooth]).image.data)
 })
 
 it('goes back to pixels when a cell beside a hidden terrain stays a color block', () => {

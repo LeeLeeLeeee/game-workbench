@@ -4009,7 +4009,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </p>
             <div className="room-notes">
             {ground.smoothStop && <span role="status" className="room-height-notice">
-              {ground.smoothStop === 'height' ? '높은 단이 있어' : '다른 지형과 섞여'} 바닥 명암과 매끈한 표시를 껐어요
+              도트나 단색 칸이 섞여 바닥 명암과 매끈한 표시를 껐어요
             </span>}
             {!playerNote?.warning && playerStatus}
             {feedback && <span role="status">{feedback}</span>}

@@ -325,20 +325,24 @@ function lightGround({ data, width, height }: RoomImage, light: number[], tile: 
 }
 
 /** Fade the last pixels inside the diamond into the outside floor underneath. A thick floor keeps its lower edges: its sides hang from them. */
-function softenRim({ data, width, height }: RoomImage, tile: number, left: number, top: number, cols: number, rows: number, thick: boolean) {
+function softenRim({ data, width, height }: RoomImage, tile: number, left: number, top: number, cols: number, rows: number, thick: boolean, map: GroundMap) {
   for (let y = 0; y < height; y++) for (let x = 0, p = (y * width) * 4 + 3; x < width; x++, p += 4) {
     if (!data[p]) continue
     const u = 2 * (left + x) + 4 * (top + y) + 3 - rows * tile, v = 4 * (top + y) - 2 * (left + x) + 1 + rows * tile
     const upper = Math.min(u, v), lower = Math.min(2 * cols * tile - u, 2 * rows * tile - v)
     if (thick && lower < 7) continue
     const inset = Math.min(upper, lower)
-    if (inset > 0 && inset < 7) data[p] = Math.round(data[p] * (inset + 1) / 8)
+    if (inset <= 0 || inset >= 7) continue
+    // Lifted tops and stair treads meet a vertical face, not the outside floor.
+    const col = Math.floor(u / (2 * tile)), row = Math.floor(v / (2 * tile))
+    if (map.heights && (map.heights[row]?.[col] !== '0' || map.stairs?.some(({ cell }) => cell[0] === col && cell[1] === row))) continue
+    data[p] = Math.round(data[p] * (inset + 1) / 8)
   }
 }
 
 /** Mirrors tools/map/map_geometry.py::render_ground for pixel tiles. */
 export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>, options?: GroundRenderOptions): {
-  smoothStop?: 'height' | 'mixed'
+  smoothStop?: 'mixed'
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
   missingOverlays: { terrain: string; under: string }[]
   missingJunctionOverlays: { terrain: string; corners: number }[]
@@ -942,7 +946,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])
     compositeRoomImage(image, layer, 0, 0)
   }
-  let smoothStop: 'height' | 'mixed' | undefined
+  let smoothStop: 'mixed' | undefined
   if (sets.some(set => set.display === 'smooth')) {
     const visible = [...new Set(map.terrain.flat())].filter(id => !hidden.has(id))
     const sources = new Set(visible.map(id => direct.has(id) ? undefined : pure.get(id)?.set))
@@ -952,14 +956,14 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     }
     // A cell with no matching pair stays a color block.
     if (map.terrain.some((row, y) => row.some((id, x) => !hidden.has(id) && blocked.has(y * cols + x)))) sources.add(undefined)
-    const smooth = [...sources].find(set => set?.display === 'smooth')
-    if (smooth?.light && edge) smoothStop = 'height'
-    else if (smooth?.light && sources.size > 1) smoothStop = 'mixed'
+    // Light the whole room once. Tileset order stays stable when the first cell changes.
+    const smooth = sets.find(set => set.display === 'smooth' && sources.has(set))
+    if (smooth?.light && [...sources].some(set => set?.display !== 'smooth')) smoothStop = 'mixed'
     else if (smooth?.light) {
       image.display = 'smooth'
       lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY)
       // Without plain cells the outside is copies of this picture: nothing lies under its edge.
-      if (outsideCells({ ...settings, ...map }).length) softenRim(image, w, originX, originY, cols, rows, !!floor)
+      if (outsideCells({ ...settings, ...map }).length) softenRim(image, w, originX, originY, cols, rows, !!floor, map)
     }
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
