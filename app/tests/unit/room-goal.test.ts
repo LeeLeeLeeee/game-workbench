@@ -334,4 +334,8 @@ it('warns about a closed entrance without a walkable neighbour, including tall l
   const top = room({ view: 'top-down', size: [5, 3], pass: ['.####', '#....', '#####'], exits: [map.exits[0]] })
   expect(unsafeEntries(top).map(e => e.id)).toEqual(['outer'])
   expect(unsafeEntries({ ...top, pass: ['.####', '.....', '#####'] })).toEqual([])
+  // Every cell of a wide door closes.
+  const wide = { ...top, pass: ['#...#', '#####', '#####'], exits: [{ id: 'wide', cell: [2, 0] as [number, number], opens: 'key' as const }] }
+  expect(unsafeEntries(wide)).toEqual([])
+  expect(unsafeEntries({ ...wide, exits: [{ ...wide.exits[0], width: 3 }] }).map(e => e.id)).toEqual(['wide'])
 })

@@ -67,6 +67,39 @@ func _run() -> void:
 			_check(not is_instance_valid(one.node), "%s: gone" % name)
 		scene.free()
 
+	# Pushed a little each tick: its shoulder is over the water, or it falls in, before its feet get there.
+	for name: String in ["sideEdge", "sidePit"]:
+		await _open(name)
+		for i in 5:
+			await physics_frame
+		var one: Dictionary = fight.enemies[0]
+		for i in 90:
+			await process_frame
+			if fight.enemies.is_empty():
+				break
+			if i < 12:
+				one.node.position.x += 4
+		_check(fight.enemies.is_empty(), "%s: a slow push sinks it too: %s" % [name, one.node.position])
+		scene.free()
+
+	await _open("dashOut")
+	for i in 120:
+		await physics_frame
+	_check(fight.enemies.size() == 1 and fight.enemy_casts > 0, "one that starts in a pool lunges out of it alive")
+	scene.free()
+
+	await _open("bossEnd")
+	var king: Dictionary = fight.enemies[0]
+	await physics_frame
+	king.node.position.x = 200
+	for i in 120:
+		await process_frame
+		if paused:
+			break
+	_check(paused and (not is_instance_valid(king.node) or king.node.scale.x < 0.15), "the end screen waits until the boss is under")
+	paused = false
+	scene.free()
+
 	# Driven past a strip, out of sight of the hero, its own spot is out of reach.
 	await _open("cut")
 	fight.enemies[0].node.position = Vector2(400, 72)

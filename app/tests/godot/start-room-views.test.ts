@@ -113,6 +113,7 @@ func verify_pixel_screen(scene: Node) -> void:
 	var long_name := "동쪽 복도와 인쇄실을 연결하는 오래된 잠긴 문에서 활자와 종이를 보관하는 서쪽 창고로 들어가는 두 번째 출입구"
 	for door_name: String in ["east", long_name, "east"]:
 		scene.links._exits = {door_name: {"cell": [cell.x, cell.y]}}
+		scene.room._exits[door_name] = {"data": {"cell": [cell.x, cell.y]}, "cells": [cell]}
 		scene.links._closed = {door_name: "key"}
 		for i in 5:
 			await get_tree().process_frame

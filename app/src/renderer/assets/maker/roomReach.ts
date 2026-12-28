@@ -5,6 +5,7 @@ import { mapCellAt, mapTerrainName, writeMapOutput } from '../../../shared/maker
 import { heightGrid, roomCellReach, type roomExitHeightBlocks } from '../../../shared/maker/heightGeometry'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
+import { doorSpans } from '../../../shared/maker/roomStitch'
 import { cellLabel } from './roomEdits'
 
 /** Where a room can and cannot be walked, read from its placement. `passage`: its height grid, null without heights. */
@@ -32,7 +33,8 @@ export function blockedCampfire(map: RoomPlacement, reach: ReturnType<typeof roo
   const cell = mapCellAt(map, px, py - (side ? 0.001 : 0))
   if (!cell) return null
   const [x, y] = cell
-  const shut = (u: number, v: number) => map.exits.some(exit => exit.opens && exit.cell[0] === u && exit.cell[1] === v)
+  const spans = doorSpans(map)
+  const shut = (u: number, v: number) => map.exits.some((exit, i) => exit.opens && spans[i].cells.some(([a, b]) => a === u && b === v))
   const open = (u: number, v: number) => map.pass[v]?.[u] === '.' && !shut(u, v) &&
     (!side || ['#', '='].includes(map.pass[v + 1]?.[u] ?? ''))
   // A side character spans half a cell. An off-centre fire can put a shoulder in a wall or a closed door.
@@ -78,15 +80,18 @@ export function unsafeEntries(map: RoomPlacement) {
   const [width, height] = map.size
   const side = map.view === 'side'
   const enemies = map.actors.some(actor => ['enemy', 'boss', 'spawn'].includes(actor.tag))
-  const doors = new Set(map.exits.map(exit => exit.cell.join()))
+  const spans = doorSpans(map)
+  const doors = new Set(spans.flatMap(span => span.cells.map(cell => cell.join())))
   // _inside sees every lock. By the time the player lands, an empty room has opened its enemy doors.
   const closed = new Map<string, boolean>()
-  for (const { opens, tall, cell: [x, y] } of map.exits) {
+  for (const [index, { opens, tall }] of map.exits.entries()) {
     if (!opens) continue
     const staysClosed = opens !== 'enemy-clear' || enemies
-    closed.set([x, y].join(), staysClosed)
-    if (!side || !tall) continue
-    for (let v = y - 1; v >= 0 && map.pass[v][x] !== '#' && !doors.has([x, v].join()); v--) closed.set([x, v].join(), staysClosed)
+    for (const [x, y] of spans[index].cells) {
+      closed.set([x, y].join(), staysClosed)
+      if (!side || !tall) continue
+      for (let v = y - 1; v >= 0 && map.pass[v][x] !== '#' && !doors.has([x, v].join()); v--) closed.set([x, v].join(), staysClosed)
+    }
   }
   const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' && !closed.has([x, y].join())
   const warnings: { id: string; index: number; cell: Point; reason: string }[] = []

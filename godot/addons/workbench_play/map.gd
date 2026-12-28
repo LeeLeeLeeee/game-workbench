@@ -402,7 +402,9 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 			_add_room_node(sprite, _flat_wall_floor())
 		else:
 			_add_room_node(sprite)
-		_door_at[Vector2i(_point(exit.cell))] = exit.id
+		var door_cell := Vector2i(_point(exit.cell))
+		if not _door_at.has(door_cell): # Of two exits on one cell the first leads out.
+			_door_at[door_cell] = exit.id
 	for id in _exits:
 		_exits[id].cells = _door_span(id)
 	_build_pictures(folder, data.get("pictures", []))

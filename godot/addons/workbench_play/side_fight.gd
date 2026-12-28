@@ -468,6 +468,8 @@ func _enter(enemy: Dictionary) -> void:
 	enemy.body.player_input = false
 	add_child(enemy.body)
 	enemy.body.setup(room, enemy.node)
+	if room.hazard.get("enemy") == "fall" and not enemy.fly:
+		enemy.body.touched_hazard.connect(_touched_hazard.bind(enemy))
 	# Nothing in this game can fell a stand-in then, so a door for a cleared room does not wait for it.
 	if not enemy.has("standin") or not player_plays.is_empty():
 		enemy.node.add_to_group(GROUP)
@@ -891,6 +893,8 @@ func _physics_process(delta: float) -> void:
 		_settle_enemy(enemy)
 		_follow_skills(enemy)
 		_fall(enemy, delta)
+		if enemy.has("wet_at"):
+			continue
 		enemy.before = enemy.node.position
 		if _mind_parts(enemy):
 			continue
@@ -900,6 +904,7 @@ func _physics_process(delta: float) -> void:
 			_think(enemy, delta * Status.rate(enemy.status))
 		if enemy.snake != null:
 			enemy.snake.follow(true)
+	_drown_touched()
 	_keep_apart(delta)
 	for enemy in enemies:
 		_step_trail(enemy, delta)
@@ -992,21 +997,52 @@ func _fall_on_path(enemy: Dictionary, at: Vector2, to: Vector2) -> void:
 	var direction := at.direction_to(to)
 	# Side actors stand on the upper edge of the solid floor cell.
 	var sole := Vector2(0, 0.01) if enemy.has("body") else Vector2.ZERO
+	# One that starts on a hazard may dash out of it by itself.
+	var leaving: bool = room.hazard_at(room.cell_at(at - sole)) and not player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
 	while at != to:
 		at = at.move_toward(to, 1.0)
-		if not room.hazard_at(room.cell_at(at - sole)):
+		var wet: bool = room.hazard_at(room.cell_at(at - sole))
+		leaving = leaving and wet
+		if wet and not leaving:
+			_drown(enemy, at, direction)
+			return
+
+func _drown(enemy: Dictionary, at: Vector2, direction: Vector2) -> void:
+	var sole := Vector2(0, 0.01) if enemy.has("body") else Vector2.ZERO
+	enemy.node.position = at
+	enemy.hp = 0
+	Status.end(enemy.status, enemy.status.clock)
+	# Carry the feet past the lip, staying on this stretch of water.
+	for i in range(roundi(room.tile_size * 0.65)):
+		var next := at + direction
+		if not room.hazard_at(room.cell_at(next - sole)) or not room.blocked_by(at - sole, next - sole).is_empty():
+			break
+		at = next
+	_defeat(enemy, at)
+
+## A side room's body touches a hazard with its shoulder, or by falling, before its feet are over one, and would go back
+## to its start. One that starts on a hazard still does.
+func _touched_hazard(enemy: Dictionary) -> void:
+	if enemy.hp > 0 and enemy.has("push_from") and not enemy.body._touches_hazard(enemy.push_from):
+		enemy.wet_at = enemy.node.position
+
+func _drown_touched() -> void:
+	for i in range(enemies.size() - 1, -1, -1):
+		var enemy := enemies[i]
+		if not enemy.has("wet_at"):
 			continue
-		enemy.node.position = at
-		enemy.hp = 0
-		Status.end(enemy.status, enemy.status.clock)
-		# Carry the feet past the lip, staying on this stretch of water.
-		for i in range(roundi(room.tile_size * 0.65)):
-			var next := at + direction
-			if not room.hazard_at(room.cell_at(next - sole)) or not room.blocked_by(at - sole, next - sole).is_empty():
+		var at: Vector2 = enemy.wet_at
+		var sole := Vector2(0, 0.01)
+		var direction := Vector2.DOWN
+		for dx in range(1, ceili(enemy.body.box_cells.x * room.tile_size / 2.0) + 1):
+			if room.hazard_at(room.cell_at(at - sole)):
 				break
-			at = next
-		_defeat(enemy, at)
-		return
+			for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT]:
+				if room.hazard_at(room.cell_at(at + way * dx - sole)):
+					at += way * dx
+					direction = way
+					break
+		_drown(enemy, at, direction)
 
 static func _pushes(play: Node2D, id: String) -> bool:
 	for target: Dictionary in play.state.targets:
@@ -1660,7 +1696,7 @@ func _defeat(enemy: Dictionary, sink_at := Vector2.INF) -> void:
 		fade.tween_callback(_remove.bind(one))
 	var ending: Variant = _host.get("ending") if is_instance_valid(_host) else null
 	if _ends_game(enemy) and ending is Object and is_instance_valid(ending):
-		ending.win(seconds + 0.25)
+		ending.win(maxf(seconds + 0.25, 0.6 if sinking else 0.0)) # The end screen stops the game: sink first.
 
 ## Placed with 「쓰러뜨리면 게임 끝」 (map.json actors[].end). Not for those that come in from a spot.
 static func _ends_game(enemy: Dictionary) -> bool:
