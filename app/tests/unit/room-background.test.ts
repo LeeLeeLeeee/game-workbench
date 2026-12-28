@@ -151,6 +151,20 @@ it('그림의 서는 선은 잘라낸 위치와 해상도를 반영하고 맞추
   expect(next.pictures).toEqual([back.picture, { ...picture, at: [0, 32] }])
 })
 
+it('이미 맞춘 배경을 다시 가져와도 옮긴 거리를 두 번 더하지 않고 새 선과의 차이만 제안한다', () => {
+  const [sky, land] = copy('again', 0, 'sky', 'land')
+  const heights = Object.fromEntries([sky, land].flatMap(({ picture, image }) =>
+    [[picture.id, image.image.height], ['new-' + picture.id, image.image.height]]))
+  const old = [sky.picture, land.picture]
+  const start = standingLine(land.picture, 270, 242)!
+  const aligned = alignPicture({ ...room, pictures: old }, land.picture, 300 - start).pictures!
+  expect(standingLine(aligned[1], 270, 242)).toBe(300)
+  const next = placeBackground(aligned, old.map(row => ({ ...row, id: 'new-' + row.id, background: { ...row.background!, exportVersion: 3 } })), heights)
+  expect(next[1].at).toEqual(aligned[1].at)
+  expect(standingLine(next[1], 270, 242)).toBe(300)
+  expect(standingLine(next[1], 270, 245)).toBe(303)
+})
+
 it('바닥 지형을 올리면 캐릭터와 통행도 함께 옮기고 물건이 잘리면 막는다', () => {
   const floor = floorHeight(room)!
   expect(floor).toBeGreaterThan(30)
