@@ -996,10 +996,11 @@ func _launch(enemy: Dictionary, f: Dictionary) -> void:
 		if entry.play.state.shots.is_empty(): # Those already let go fly on.
 			entry.play.set_physics_process(false)
 
-## The hero leaves the room: one killed in the air is down now, with what it drops. A boss that ends the game is not.
-func land_killed() -> void:
+## The hero leaves the room: one killed in the air is down now, with what it drops. A boss that ends the game is not,
+## unless the room's time just ended (bosses).
+func land_killed(bosses := false) -> void:
 	for enemy: Dictionary in enemies.duplicate():
-		if enemy.has("flight") and enemy.hp <= 0 and not _ends_game(enemy):
+		if enemy.has("flight") and enemy.hp <= 0 and (bosses or not _ends_game(enemy)):
 			_land(enemy)
 
 func _land(enemy: Dictionary) -> void:

@@ -257,17 +257,22 @@ func rest_arrival(entry := {}) -> Dictionary:
 		return {}
 	if not task.is_empty():
 		_run.erase("hp")
+		_refill_weapon()
 		return entry.merged({"path": _host.scene_file_path, RUN: _run, KEY_RUN: _key_run}, true)
 	var rest: Dictionary = _run.get("rest", {})
 	_run.erase("hp")
 	_run.erase("felled")
 	_run.erase("dropped") # The enemies are back and drop it again.
-	if _run.has("weapon"):
-		_run.weapon = {"item": _run.weapon.item} # Kept, and full again (weapons.gd).
+	_refill_weapon()
 	var arrival := {"path": rest.get("path", _run.get("start", "")), "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run}
 	if rest.has("at"):
 		arrival.at = rest.at
 	return arrival
+
+## Kept, and full again (weapons.gd).
+func _refill_weapon() -> void:
+	if _run.has("weapon"):
+		_run.weapon = {"item": _run.weapon.item}
 
 ## What the hero holds in this run and the shots left in it, for weapons.gd to keep. start: what a new run begins with.
 func weapon(start: String) -> Dictionary:
@@ -563,7 +568,8 @@ func _pass_campfire(at: Vector2) -> void:
 	_run.rest = {"room": _room_id, "at": [feet.x, feet.y], "path": _host.scene_file_path}
 	_rest_mark.lit = true
 	_rest_mark.queue_redraw()
-	_rest_notice_left = OPEN_NOTICE_SECONDS
+	if task.is_empty(): # A challenge starts again at the door, not here.
+		_rest_notice_left = OPEN_NOTICE_SECONDS
 
 func _show_exit_text(text: String) -> void:
 	_label.text = text
@@ -590,6 +596,10 @@ func _physics_process(delta: float) -> void:
 	task_left = maxf(0.0, task_left - delta)
 	if task_left < 0.000001:
 		task_left = 0.0
+		if task.has("seconds"):
+			_host.fight.land_killed(true) # The last blow came in time, even if the enemy is still in the air.
+			if _won():
+				return
 	var enough := task_felled.size() >= int(task.get("fell", 0))
 	if task.has("seconds"):
 		if task_left > 0.0 and (task.end == "win" or not enough):

@@ -132,6 +132,20 @@ it('round trips challenges and conditional spawns without adding them to old roo
   expect(readMapOutput(saved, settings)).toBeNull()
 })
 
+it('keeps the room goal when one window removes it and another ties a door to it', () => {
+  const east = { id: 'east', cell: [19, 9] as [number, number] }
+  const base: RoomPlacement = { ...change(flat, 'task'), exits: [east] }
+  const removed = { ...base }
+  delete removed.task
+  const door: RoomPlacement = { ...base, exits: [{ ...east, opens: 'task' }] }
+  for (const [saved, mine] of [[removed, door], [door, removed]]) {
+    const { next } = mergeRoomDraft(base, saved, mine, [], () => undefined)
+    expect(next).toMatchObject({ task: base.task, exits: door.exits })
+    expect(readMapOutput(JSON.parse(JSON.stringify(gameRoom(next))), settings)).not.toBeNull()
+  }
+  expect(mergeRoomDraft(base, base, removed, [], () => undefined).next).not.toHaveProperty('task')
+})
+
 it('shrinks shadows by default only for new rooms', () => {
   expect(flat.shadowLift).toBe(true)
   const old = { ...flat }

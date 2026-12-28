@@ -553,6 +553,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.pickupSound
   if (goal) next.goal = goal
   else delete next.goal
+  // One window took the goal away while another tied a door to it. Such a door is not valid without the goal.
+  if (next.exits.some(({ opens }) => opens === 'task')) task ??= placement.task ?? base.task
   if (task) next.task = task
   else delete next.task
   if (hazard) next.hazard = hazard
