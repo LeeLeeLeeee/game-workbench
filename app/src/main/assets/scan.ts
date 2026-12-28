@@ -213,7 +213,7 @@ function readKeyPoses(dir: string, layout: SheetLayout): MotionView['keyPoses'] 
 
 /** `normalImage`: fill light.normal with the normal map's data URL (getCharacter only). */
 function readMotion(ctx: AssetContext, character: string, motion: string, normalImage: boolean, layout: SheetLayout, layoutIssue: string | null, production: ProductionPalette | null,
-  shade: ReturnType<typeof wallShadeSize> = null): MotionView | null {
+  collectPositions: boolean, shade: ReturnType<typeof wallShadeSize> = null): MotionView | null {
   const file = motionFile(ctx, character, motion)
   if (file === null) return null
   const png = readPng(file)
@@ -223,7 +223,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const normal = nFile === null ? null : readPng(nFile)
   const nImage = normal?.image ?? null
   const analysis = analyzeSheet(image, layout, production?.palette.colors ?? ctx.palette,
-    production || ctx.paletteIssue === null ? null : paletteLabel(ctx), layoutIssue)
+    production || ctx.paletteIssue === null ? null : paletteLabel(ctx), layoutIssue, collectPositions)
   const paletteCheck = analysis.checks.find((check) => check.id === 'palette')
   if (paletteCheck) paletteCheck.label = production ? '제작 팔레트' : '게임 팔레트'
   const gameColors = ctx.palette === null ? null : new Set(ctx.palette)
@@ -287,8 +287,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   }
 }
 
-/** A wall set's `wall.json`, or null when there is none or it cannot be read (the sheets then keep the ordinary checks). */
-function readWallJson(file: string): unknown {
+function readSheetMetadata(file: string): unknown {
   try {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
   } catch {
@@ -296,17 +295,20 @@ function readWallJson(file: string): unknown {
   }
 }
 
-function readMotions(ctx: AssetContext, character: string, normalImage = false, manifest?: ReturnType<typeof readAssetLayout>): MotionView[] {
+function readMotions(ctx: AssetContext, character: string, detail?: { kind: ReadyAssetKind; layout: ReturnType<typeof readAssetLayout> }): MotionView[] {
   if (ctx.charRoot === null) return []
-  const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
-  const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
-  const shade = wallShadeSize(readWallJson(join(ctx.charRoot, character, 'wall.json')))
   const dir = join(ctx.charRoot, character)
+  const layout = detail?.layout ?? readAssetLayout(dir)
+  const production = readProductionPalette(ctx.gamePath, dir, character)
+  const shade = wallShadeSize(readSheetMetadata(join(dir, 'wall.json')))
+  // A large room can have millions of off-palette pixels. The viewer finds them on the decoded image when selected.
+  const prop = detail?.kind === 'prop' ? readSheetMetadata(join(dir, 'prop.json')) : null
+  const collectPositions = detail !== undefined && detail.kind !== 'map' && !(isRecord(prop) && prop.display === 'smooth')
   const order = Object.keys(layout.motions)
   const registered = order.filter(name => hasMotionPicture(dir, name))
   return [...registered, ...loosePictures(ctx.charRoot, character, layout)].flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
-    return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []
+    return readMotion(ctx, character, motion, detail !== undefined, sheet, layout.issue, production, collectPositions, shade) ?? []
   })
 }
 
@@ -387,9 +389,9 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   const dir = join(ctx.charRoot, character)
   if (!existsSync(dir)) return null
   const layout = readAssetLayout(dir)
-  const motions = readMotions(ctx, character, true, layout)
   const info = readAssetInfo(dir)
   const kind = info.kind ?? assetKind(gamePath, character)
+  const motions = readMotions(ctx, character, { kind, layout })
   const production = readProductionPalette(gamePath, dir, character)
   const { palette } = ctx.settings
   const paletteFile = production ? production.palette.file : palette

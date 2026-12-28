@@ -12,15 +12,21 @@ export type Highlight = { kind: 'off' } | { kind: 'semi' } | { kind: 'normal' } 
 
 export function highlightPixels(highlight: Highlight, motion: MotionView, bitmap: ImageBitmap | null): PixelPos[] {
   if (!highlight) return NONE
-  if (highlight.kind === 'off') return motion.offPixels
+  // Like analyzeSheet, exclude partial frames from off-palette checks.
+  const wholeWidth = motion.sheet.sheetWidth - motion.sheet.sheetWidth % motion.sheet.frameWidth
+  if (highlight.kind === 'off') {
+    if (motion.offPixels.length || !bitmap || !motion.offPalette.length) return motion.offPixels
+    const colors = new Set(motion.offPalette.map(c => parseInt(c.hex.slice(1), 16)))
+    return findPixels(bitmap, motion.sheet, (r, g, b, a) => a === 255 && colors.has((r << 16) | (g << 8) | b), wholeWidth)
+  }
   if (highlight.kind === 'normal') return motion.normalIssuePixels
   const off = highlight.kind === 'color' ? motion.offPalette.find((c) => c.hex === highlight.hex) : undefined
-  if (off) return off.positions
+  if (off?.positions.length) return off.positions
   if (!bitmap) return NONE
   if (highlight.kind === 'semi') return findPixels(bitmap, motion.sheet, (_r, _g, _b, a) => a > 0 && a < 255)
   const n = parseInt(highlight.hex.slice(1), 16)
   const [R, G, B] = [n >> 16, (n >> 8) & 255, n & 255]
-  return findPixels(bitmap, motion.sheet, (r, g, b, a) => a === 255 && r === R && g === G && b === B)
+  return findPixels(bitmap, motion.sheet, (r, g, b, a) => a === 255 && r === R && g === G && b === B, off ? wholeWidth : undefined)
 }
 
 export function highlightName(highlight: Highlight): string {

@@ -259,7 +259,7 @@ export interface MotionView {
   /** Colors used, sorted by count desc. */
   colors: ColorUse[]
   offPalette: OffPaletteColor[]
-  /** All off-palette pixels (union of offPalette[].positions) for highlighting. */
+  /** Union of offPalette[].positions. For maps and smooth props both arrays stay empty until the viewer scans the bitmap. */
   offPixels: PixelPos[]
   /** `팔레트 밖 2색 · 3픽셀`, or null when none / no palette. */
   offSummary: string | null

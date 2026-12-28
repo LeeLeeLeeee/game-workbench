@@ -54,6 +54,24 @@ afterEach(() => {
   rmSync(h.root, { recursive: true, force: true })
 })
 
+it('keeps off-palette counts and frames but defers coordinates for room images and smooth props', () => {
+  writeFileSync(join(h.root, 'game.gpl'), 'GIMP Palette\n0 0 0\n')
+  writeSettings(h.root, { characterDir: 'assets', palette: 'game.gpl', defaultFps: 10 })
+  const image = new PNG({ width: 32, height: 16 })
+  image.data.fill(255)
+  for (const kind of ['character', 'prop', 'map', 'smooth']) {
+    makeAsset(kind, kind === 'smooth' ? 'prop' : kind, PNG.sync.write(image))
+    if (kind === 'smooth') writeFileSync(join(h.root, 'assets/smooth/prop.json'), JSON.stringify({ display: 'smooth' }))
+    const motion = getCharacter(h.root, kind)!.motions[0]
+    expect(motion.offSummary).toBe('팔레트 밖 1색 · 512픽셀')
+    expect(motion.offPalette).toMatchObject([{ hex: '#ffffff', pixels: 512, frames: [1] }])
+    expect(motion.checks.find(c => c.id === 'palette')?.status).toBe('fail')
+    const count = kind === 'map' || kind === 'smooth' ? 0 : 512
+    expect(motion.offPixels).toHaveLength(count)
+    expect(motion.offPalette[0].positions).toHaveLength(count)
+  }
+})
+
 it('reads 24 bytes only for asset rows that show picture dimensions', () => {
   makeAsset('hero', 'character')
   makeAsset('torch', 'prop')
