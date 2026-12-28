@@ -263,8 +263,8 @@ export function App() {
     ? <p role="status" className="shell-import-wait">새 그림 Godot에 가져오는 중</p>
     : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
-  const toCharacter = (name: string): void => {
-    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null } }))
+  const toCharacter = (name: string, newSkill = false): void => {
+    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null, newSkill } }))
     setTab('assets')
   }
   const onRequestMotion = (character: string, motion: string): void => {
@@ -486,7 +486,7 @@ export function App() {
           {assets(shownRoute, false)}
         </RoomEditorActive.Provider>}
         {!error && game?.pathExists && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
-          initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} character={skillsEntry.character} onCharacter={toCharacter} onNewSkill={(name) => name === null ? toAssets(null, null, Date.now()) : toCharacter(name)} experimentFocus={experimentFocus}
+          initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} character={skillsEntry.character} onCharacter={toCharacter} onNewSkill={(name) => name === null ? toAssets(null, null, Date.now()) : toCharacter(name, true)} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
         {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene}
           scenes={logicFocus.scene !== null || (logicFocus.key === 0 && state?.last.item != null)} onOpen={toFinding} />}

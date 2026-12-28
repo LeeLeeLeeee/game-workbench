@@ -136,7 +136,8 @@ function fighterOf(art: CharacterArt, tag: FighterTag, settings: CharacterSettin
  * A character of the game on its stage: it stands, walks and fights there by the game's own rules, and what the game does
  * with it is set by dragging on that picture. Its frames, checks and colours are in 「그림 살피기」 (AssetSheet).
  */
-export function CharacterScreen({ gameId, character, characters, backLabel, onBack, onCharacter, onReload, onInspect, onShow, onOpenSkill, onRequestMotion, onAixelImport, onMigration, onGym }: {
+export function CharacterScreen({ newSkill, gameId, character, characters, backLabel, onBack, onCharacter, onReload, onInspect, onShow, onOpenSkill, onRequestMotion, onAixelImport, onMigration, onGym }: {
+  newSkill?: boolean
   gameId: string; character: CharacterView; characters: readonly CharacterRow[]; backLabel: string; onBack: () => void
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
@@ -174,7 +175,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const [picked, setPicked] = useState<string | null>(null)
   const [pop, setPop] = useState<PopState | null>(null)
   const [carried, setCarried] = useState<Carried | null>(null)
-  const [said, setSaid] = useState('')
+  const [said, setSaid] = useState<string | { id: string; name: string }>('')
   const [notice, setNotice] = useState('')
   const [renaming, setRenaming] = useState(false)
   const cuts = useCutSounds(gameId, character, save.note, setNotice)
@@ -845,7 +846,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         const id = await makeSkill({ ...draft, name: rules.freeSkillName(draft.name, skills) })
         if (!id) return
         setPicked(id)
-        setSaid(`「${name}」 스킬이 생겼습니다 · ${hero ? '쓸 키를 누르세요' : '거리 띠에 끌어 놓으세요'}`)
+        setSaid({ id, name: draft.name })
       } catch (error) { setNotice(errorText(error)) }
     })())), true)
 
@@ -950,7 +951,21 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
       onClick={(event) => { if (event.detail === 0) press(event.currentTarget) }}>
       <MotionThumb art={skill && art?.all.get(skill.motion)} width={56} height={40} /><b>{skill?.name ?? '없는 스킬'}</b></button>
   }
-  const newPiece = <button type="button" className="cs-piece cs-none" onClick={(event) => pressNew(event.currentTarget)}><i aria-hidden="true">＋</i><b>새 스킬</b></button>
+  const requestedSkill = useRef(newSkill)
+  const newButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!requestedSkill.current || !newButton.current || !save.game || !plays || !art) return
+    requestedSkill.current = false
+    pressNew(newButton.current)
+  })
+  const skillHint = (id: string): string => {
+    if (!hero) return '거리 띠에 끌어 놓으세요'
+    const key = SKILL_KEYS.find(k => (k === 'Z' && armed ? armed : keys[k]) === id)
+    if (!key) return '쓸 키를 누르세요'
+    return MOUSE_KEYS[key] ? `마우스 ${MOUSE_KEYS[key]} 단추` : `${key} 키`
+  }
+  const message = typeof said === 'string' ? said : `「${said.name}」 스킬이 생겼습니다 · ${skillHint(said.id)}`
+  const newPiece = <button ref={newButton} type="button" className="cs-piece cs-none" onClick={(event) => pressNew(event.currentTarget)}><i aria-hidden="true">＋</i><b>새 스킬</b></button>
 
   const title = character.displayName ?? character.name
   const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
@@ -997,7 +1012,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   </>
   if (standin) return <div className="review-screen cs-screen" style={{ height: '100%' }}>
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title="임시 주인공 · 뛰어 보기"
-      notice={<span role="status">{save.problem || said || '← → 걷기 · 스페이스로 점프 · 곡선을 끌어 점프 조절'}</span>} />
+      notice={<span role="status">{save.problem || message || '← → 걷기 · 스페이스로 점프 · 곡선을 끌어 점프 조절'}</span>} />
     <div ref={stage} className="cs-stage" data-hero data-compact={compact || undefined} data-running={runs || undefined} data-jumping style={vars}>
       {jumpTry}{speedControls}
     </div>
@@ -1283,7 +1298,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
         <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!save.canRedo} onClick={save.redo} />
       </div>
       {pop && <Pop key={`${pop.label}:${pop.x}:${pop.y}`} pop={pop} onClose={closePop} />}
-      <p className="cs-said" role="status" data-on={said !== '' || undefined}>{said}</p>
+      <p className="cs-said" role="status" data-on={said !== '' || undefined}>{message}</p>
       <div ref={ghost} className="cs-ghost" hidden={!carried}>{carried?.kind === 'part' ? <CarriedHand row={rowOf(carried.id)} scale={zoom * (art?.scale ?? 1)} /> : carried?.kind === 'weapon' ? weaponOf(carried.id) && <WeaponThumb weapon={weaponOf(carried.id)!} size={64} /> : carried?.kind === 'item' ? thumbOf(carried.id) : carried && <MotionThumb art={art?.all.get(carried.kind === 'motion' ? carried.id : skillOf(carried.id)?.motion ?? '')} width={58} height={58} />}</div>
     </div>
   </div>
