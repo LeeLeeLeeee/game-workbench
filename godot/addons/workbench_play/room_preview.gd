@@ -372,6 +372,8 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	if shadow and not mark.get("noFootShadow", false):
 		shade = CharacterShadow.new()
 		shade.setup(room, stand, data.has("footShadows"), display.get("display") == "smooth", data.get("shadowLift", false))
+		if data.get("shadowLift", false) and asset.has("shadowShapes") and motions is Dictionary and snake == null:
+			shade.set_footprints(asset.shadowShapes, motions)
 	if not room._prop_blocks.is_empty() and body == null and (mark.tag == "player" or mark.tag in SideFight.ENEMY_TAGS):
 		var radius := Vector2.ZERO
 		if room.view != "side":

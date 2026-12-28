@@ -44,6 +44,7 @@ export interface RoomPropImage { display?: 'smooth'; skipShadow?: boolean; image
 /** layers: an item's own cuts as one layer (item.json `animation`). */
 export interface RoomItemImage { display?: 'smooth'; image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
 export interface RoomActorImage extends RoomItemImage {
+  shadowShapes?: Record<string, { x: number; y: number; rx: number; ry: number }>
   idleChoices?: string[]
   stitch?: PathStyle
   shadow?: boolean; skipShadow?: boolean

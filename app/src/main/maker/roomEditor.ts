@@ -2502,7 +2502,7 @@ function portraitData(map: Pick<RoomPlacement, 'actors'>, name: string, actor: R
   return { portrait: actor.portrait, motions }
 }
 
-function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapshot['actors']) {
+function roomActorAssets(map: Pick<RoomPlacement, 'actors' | 'shadowLift' | 'feet'>, actors: RoomSnapshot['actors']) {
   return Object.fromEntries([...roomActorNames(map)].flatMap((name) => {
     const actor = actors[name]
     // The game leaves out one that would only come in later or is only a portrait.
@@ -2510,6 +2510,7 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
     if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     return [[name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor,
       ...(actor.display && { display: actor.display }),
+      ...(map.shadowLift && actor.shadowShapes && !Object.hasOwn(map.feet, name) && { shadowShapes: actor.shadowShapes }),
       ...(actor.standin && { standin: actor.standin }),
       ...(actor.portrait && portraitData(map, name, actor)) }]]
   }))

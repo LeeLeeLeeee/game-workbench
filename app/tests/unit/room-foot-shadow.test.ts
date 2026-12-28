@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { scaleRoomSprite } from '../../src/shared/maker/roomLight'
-import { actorShadowWidth, roomFootShadow } from '../../src/shared/maker/roomFootShadow'
+import { actorShadowWidth, roomFootShadow, standingShadow } from '../../src/shared/maker/roomFootShadow'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomSprites, type RoomSnapshot } from '../../src/shared/maker/room'
 
@@ -29,6 +29,29 @@ function sample(view: 'top-down' | 'side' | 'quarter', w = 12, h = 20) {
     roomSprites(map, room.props, room.actors).find(s => s.kind === kind)!, ground)
   return { map, room, shade, ground }
 }
+
+it('centers a long foot, caps its depth and leaves the old shadow and collision alone', () => {
+  const { map, room, shade } = sample('top-down', 20, 30)
+  const hero = room.actors.hero
+  hero.display = 'smooth'
+  hero.anchor = [6, 10]
+  const base = standingShadow(hero.image, 6, 10, true)!
+  expect(base).toEqual({ x: 4, y: 10, rx: 12, ry: 8 })
+  hero.shadowShapes = { base }
+  expect(shade('actor')).toMatchObject({ x: 40, y: 146, width: 24, height: 16 })
+  map.actors[0].facing = 'left'
+  expect(shade('actor')?.x).toBe(32)
+  delete map.shadowLift
+  expect(shade('actor')).toMatchObject({ x: 36, y: 141, width: 24, height: 6 })
+  expect(actorShadowWidth(hero.image, 1)).toBe(24)
+})
+
+it('includes separated paws on both sides of a quadruped', () => {
+  const image = roomImage(20, 30)
+  image.data.fill(255, 29 * 20 * 4, (29 * 20 + 2) * 4)
+  image.data.fill(255, (29 * 20 + 18) * 4)
+  expect(standingShadow(image, 10, 30, false)).toEqual({ x: 0, y: 0, rx: 14, ry: 4 })
+})
 
 it('starts a new quarter room with low front walls before the first wall and honours both shadow switches', () => {
   const { map, shade } = sample('quarter')

@@ -14,6 +14,12 @@ var _smooth: Image
 var _last_foot := Vector2.INF
 var _body_height := 0.0
 var _factor := 1.0
+var _shapes: Dictionary
+var _motions: Dictionary
+var _from: Rect2
+var _to: Rect2
+var _turn := 0.0
+const TURN_SECONDS := 0.1
 
 func setup(room: Node2D, picture: Sprite2D, clip := false, smooth := false, lift := false) -> void:
 	_clip = clip and room.view == "side"
@@ -103,6 +109,29 @@ static func image_of(picture: Sprite2D) -> Image:
 		image.decompress()
 	return image.get_region(Rect2i(picture.region_rect))
 
+# One footprint per standing direction. Never resize the collision body when turning.
+func set_footprints(shapes: Dictionary, motions: Dictionary) -> void:
+	_shapes = shapes
+	_motions = motions
+	_face(TURN_SECONDS)
+
+func _face(delta: float) -> void:
+	var picture := get_parent() as Sprite2D
+	var motion: Dictionary = _motions.get(picture.get_meta(&"workbench_motion", ""), {})
+	var shape: Dictionary = _shapes.get(motion.get("dir", ""), _shapes.base)
+	var target := Rect2(-shape.x if picture.flip_h else shape.x, shape.y, shape.rx, shape.ry)
+	if _to != target:
+		_from = Rect2(position, radius)
+		_to = target
+		_turn = 0.0
+	if _turn >= TURN_SECONDS:
+		return
+	_turn += delta
+	var weight := smoothstep(0.0, TURN_SECONDS, _turn)
+	position = _from.position.lerp(_to.position, weight)
+	radius = _from.size.lerp(_to.size, weight)
+	queue_redraw()
+
 # Both sources are in body heights. Half a body above the floor reaches the limit.
 func _lift(gap: float) -> void:
 	var cut: float = get_parent().get_meta(&"workbench_lift", 0.0)
@@ -115,8 +144,10 @@ func _lift(gap: float) -> void:
 	_last_foot = Vector2.INF
 	queue_redraw()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _room.view != "side":
+		if not _shapes.is_empty():
+			_face(delta)
 		if _body_height > 0.0:
 			_lift(0.0)
 		global_rotation = 0.0 # It lies on the floor, also under a hand that turns (side_fight.gd).
@@ -156,7 +187,8 @@ func _floor_under(feet: Vector2) -> float:
 func _draw() -> void:
 	if _clip or _smooth != null:
 		if _surface != null:
-			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * (1.0 if _clip else _factor) / global_scale)
+			var size := Vector2.ONE / global_scale if _shapes.is_empty() else 2.0 * radius / _surface.get_size()
+			draw_set_transform(Vector2.ZERO, 0, size * (1.0 if _clip else _factor))
 			draw_texture(_surface, Vector2(-_surface.get_width() * 0.5, 0 if _clip else -_surface.get_height() * 0.5))
 		return
 	if _factor < 1.0:

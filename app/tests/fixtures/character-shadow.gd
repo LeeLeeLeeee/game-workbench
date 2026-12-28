@@ -105,6 +105,16 @@ func _run() -> void:
 			_key(KEY_RIGHT, false)
 			await _frames(12)
 			_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, name + " full shadow on idle")
+		if name == "hop":
+			shadow._motions.test = {"dir": "e"}
+			shadow.get_parent().set_meta(&"workbench_motion", "test")
+			shadow._process(0.05)
+			_check(shadow.position == Vector2(2, 1) and shadow.radius == Vector2(14, 4), "halfway through a turn")
+			shadow._process(0.05)
+			_check(shadow.position == Vector2(4, 2) and shadow.radius == Vector2(18, 5), "side footprint")
+			shadow.get_parent().flip_h = true
+			shadow._process(0.1)
+			_check(shadow.position.x == -4 and shadow.collision_radius == Vector2(10, 3), "mirror without widening collision")
 		scene.free()
 	print("SHADOW_OK")
 	quit()
