@@ -64,7 +64,7 @@ import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass } from './terrainPaint'
 import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
-import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
+import { added, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { ArrivalFields, ArrivalHero, effectPicks, soundPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
@@ -580,6 +580,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : map.pictures ?? []), [map.pictures, pictureMove, singleLayer])
   const pictureCards = useRoomPictureCards(gameId, initial, map, tool === 'picture')
   const [choosePlayer, setChoosePlayer] = useState(false)
+  const [skipStart, setSkipStart] = useState(false)
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
@@ -2909,6 +2910,23 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const toolPanel = (tool === 'exit' && !!doodleExit) || (tool === 'terrain' && terrainDetail) || (showDoodle && !!doodleImport)
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
   const playerStatus = playerNote && <span role={playerNote.warning ? 'alert' : 'status'}>{playerNote.text} <Button variant="text" onClick={() => setPlayerNote(null)}>확인</Button></span>
+  useEffect(() => { if (playerCount) setSkipStart(false) }, [playerCount])
+  // A room entered from another gets its hero there, so it is not asked.
+  const starts = skipStart || playerCount || initial.linksHere?.length ? [] : playerStartChoices(map, initial)
+  function startLabel(index: number) {
+    const actor = map.actors[index]
+    const cell = cellAt(actor.at)
+    return roomAssetName(initial, { kind: 'actor', name: actor.asset }) + (cell ? ' · 칸 ' + cellLabel(cell) : '')
+  }
+  function chooseStart(index: number) {
+    const current = latest.current
+    if (locked || !current.actors[index] || current.actors[index].order !== map.actors[index]?.order ||
+        current.actors.some(({ tag }) => tag === 'player')) return
+    const actors = current.actors.map((actor, i) => i === index ? withActorTag(actor, 'player') : actor)
+    if (!updatePlacement({ ...current, actors })) return
+    setChoosePlayer(false)
+    selectItem({ kind: 'actor', index })
+  }
   const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || !!playerNote?.warning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
     urgentCard.current?.scrollIntoView({ block: 'nearest' })
@@ -2937,23 +2955,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const awaitingResult = !!currentVersion?.check?.sceneOpenedAt && !currentVersion.check.tried
   const playerStart = map.actors.filter(({ asset, tag }) => tag === 'player' && initial.actors[asset])
     .sort((a, b) => a.order - b.order)[0]
-  const playerStartAlert = noPlayer ? <div className="room-godot-line room-player-start">
+  const playerStartAlert = (noPlayer || (skipStart && !playerCount)) && !starts.length ? <div className="room-godot-line room-player-start">
     {!entered && <span className="room-chip">알림</span>}
     <span>{entered ? '다른 방에서 들어오는 방' : '주인공 시작 없음'} · 통행은 출입구에서 셈</span>
     {map.actors.every(actor => initial.actors[actor.asset]?.standin) ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
       : choosePlayer ? <RoomPicks label="주인공 시작 캐릭터" value="" disabled={locked}
-        picks={map.actors.map((actor, index) => {
-          const cell = cellAt(actor.at)
-          return { value: String(index), label: `${roomAssetName(initial, { kind: 'actor', name: actor.asset })}${cell ? ` · 칸 ${cellLabel(cell)}` : ''}` }
-        }).filter(({ value }) => !initial.actors[map.actors[Number(value)].asset]?.standin)} onPick={(value) => {
-          const index = Number(value)
-          const current = latest.current
-          if (!current.actors[index] || current.actors.some(({ tag }) => tag === 'player')) return
-          if (updatePlacement({ ...current, actors: current.actors.map((actor, i) => i === index ? withActorTag(actor, 'player') : actor) })) {
-            setChoosePlayer(false)
-            selectItem({ kind: 'actor', index })
-          }
-        }} />
+        picks={map.actors.flatMap((actor, index) => initial.actors[actor.asset]?.standin ? [] : [{ value: String(index), label: startLabel(index) }])}
+        onPick={(value) => chooseStart(Number(value))} />
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
@@ -3889,7 +3897,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {problemCells.length > 0 && ` · 노랑 점선 = ${checked !== map ? '확인할 칸' : '갈 수 없는 칸'} ${problemCells.length}칸`}
             </p>}
           </div>}
-          {hasUrgent && <section className="room-card room-alerts room-stage-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>
+          {(hasUrgent || starts.length > 0) && <section className="room-card room-alerts room-stage-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>
+          {starts.length > 0 && <>
+            <strong role="status">주인공 시작이 없습니다. 누구로 시작할까요?</strong>
+            {starts.map(index => <Button className="room-start-choice" key={index} disabled={locked}
+              onClick={() => chooseStart(index)}>{startLabel(index)}{map.actors[index].talk && ' · 대화 삭제'}{map.actors[index].idleMotion && ' · 대기 동작 해제'}</Button>)}
+            <Button variant="text" onClick={() => setSkipStart(true)}>나중에 정하기</Button>
+          </>}
           {noticeText && <p role="alert">{noticeText}</p>}
           {tilesetReplacement && <Button className="room-tileset-replace" variant="primary" disabled={locked} onClick={() => {
             const { from, to, placement } = tilesetReplacement

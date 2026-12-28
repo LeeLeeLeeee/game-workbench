@@ -185,6 +185,15 @@ export function flatProp({ view, tileSize }: RoomPlacement, prop: RoomPropImage)
   return filled >= floor * 0.7 && outside <= floor * 0.1
 }
 
+// A second hero is placed without a role. Only offer unassigned heroes, never repurpose an enemy or a stand-in.
+export function playerStartChoices({ actors }: Pick<RoomPlacement, 'actors'>, assets: RoomAssets): number[] {
+  if (actors.some(actor => actor.tag === 'player')) return []
+  return actors.flatMap(({ asset, tag }, index) => {
+    const entry = assets.actors[asset]
+    return !tag && entry?.role === 'player' && !entry.standin ? [index] : []
+  })
+}
+
 /** A card's asset put on a cell, and what is picked then. */
 export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point, snap: boolean, assets: RoomAssets, footprints: Footprints): { selected: RoomItem; next: RoomPlacement } {
   const order = roomNextOrder(current)
