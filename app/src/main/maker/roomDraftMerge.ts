@@ -446,6 +446,9 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   let footShadows = current.footShadows
   mergeItem('footShadows', '발밑 그림자', base.footShadows, footShadows, placement.footShadows,
     (on) => on === undefined ? '캐릭터 설정' : on ? '켬' : '끔', (value) => { footShadows = value })
+  let flatShadows = current.flatShadows
+  mergeItem('flatShadows', '매끈한 그림자 납작하게', base.flatShadows, flatShadows, placement.flatShadows,
+    (on) => on ? '켬' : '끔', (value) => { flatShadows = value })
   let shadowLift = current.shadowLift
   mergeItem('shadowLift', '높이에 따라 줄이기', base.shadowLift, shadowLift, placement.shadowLift,
     (on) => on ? '켬' : '끔', (value) => { shadowLift = value })
@@ -564,6 +567,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.hazard
   if (footShadows === undefined) delete next.footShadows
   else next.footShadows = footShadows
+  if (flatShadows === undefined) delete next.flatShadows
+  else next.flatShadows = flatShadows
   if (shadowLift === undefined) delete next.shadowLift
   else next.shadowLift = shadowLift
   if (brightOutside !== !!current.brightOutside) {

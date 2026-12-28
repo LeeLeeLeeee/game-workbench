@@ -247,6 +247,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
     timedProps: [main, loader].every(source => addonApi(source, 'TIMED_PROPS_API') >= 1),
     slip: [main, loader].every((source) => addonApi(source, 'SLIP_API') >= 1),
     shadowLift: addonApi(loader, 'SHADOW_LIFT_API') >= 1,
+    flatShadows: addonApi(loader, 'FLAT_SHADOW_API') >= 1,
     launch: [main, fight, combat].every((source) => addonApi(source, 'LAUNCH_API') >= 1) && addonApi(top, 'TOP_LAUNCH_API') >= 1,
     shadowFreeRoom: supportsShadowFreeRoom(loader), ownScreen: supportsOwnScreen(screen), status: addonApi(main, 'STATUS_API') >= 1, statusEffect: addonApi(main, 'STATUS_API') >= 2, screenFeel: addonApi(main, 'SCREEN_FEEL_API') >= 1, sounds: addonApi(main, 'SOUND_API') >= 1, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }

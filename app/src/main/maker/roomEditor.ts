@@ -575,6 +575,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(readMapPictures(a.pictures)?.map(visible), (b.pictures ?? []).map(visible)) &&
     a.footShadows === b.footShadows &&
     a.shadowLift === b.shadowLift &&
+    a.flatShadows === b.flatShadows &&
     !!a.brightOutside === !!b.brightOutside &&
     (a.lowFrontWalls ?? false) === (b.lowFrontWalls ?? false) &&
     isDeepStrictEqual(readTerrainDetailEdits(a.terrainDetailEdits, b.size), readTerrainDetailEdits(b.terrainDetailEdits, b.size)) &&

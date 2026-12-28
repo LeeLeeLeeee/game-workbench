@@ -8,7 +8,7 @@ import type { CutStep } from '../../../shared/motionSounds'
 import { airCut, walkCut, walkPlace } from '../../../shared/stride'
 import { getsNowhere, isStuck, swingOf, type StageBody, type StageWorld } from '../../../shared/stageFight'
 import { drawWarning } from '../../gym/skillExtras'
-import type { Art, CharacterArt } from './characterArt'
+import { previewShadow, type Art, type CharacterArt } from './characterArt'
 import { smoothSheet, drawEquipped } from '../sprite'
 import { drawWeapon, type Weapon } from './weapon'
 import type { HandFrame } from '../../../shared/weapon'
@@ -20,7 +20,7 @@ export interface Picture { state: CharacterState | null; art: Art; frame: number
 /** How long the picture on show has been up; it starts over when another takes its place. */
 export interface PictureClock { name: string; since: number }
 
-export interface StageLayout { width: number; height: number; floor: number; zoom: number }
+export interface StageLayout { flatShadows?: boolean; width: number; height: number; floor: number; zoom: number }
 
 const lengthOf = (art: Art): number => art.ms.reduce((sum, ms) => sum + ms, 0)
 
@@ -74,7 +74,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
 }
 
 /** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
-export interface Backdrop { display?: 'smooth'; bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
+export interface Backdrop { flatShadows?: boolean; display?: 'smooth'; bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
 export type Rgb = [number, number, number]
 
 const NIGHT: Rgb = [11, 15, 21]
@@ -164,12 +164,13 @@ export function drawHands(ctx: CanvasRenderingContext2D, body: StageBody, scale:
 /** What a body holds in the cut on show; `alpha` under 1 when the game itself does not show it. */
 export interface InHand { weapon: Weapon; hand: HandFrame | null | undefined; alpha: number }
 
-export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom }: StageLayout, camera: number, held?: InHand | null): void {
+export function drawBody(ctx: CanvasRenderingContext2D, body: StageBody, art: CharacterArt, picture: Picture, { floor, zoom, flatShadows }: StageLayout, camera: number, held?: InHand | null): void {
   const x = Math.round(body.x * zoom - camera)
   if (body.fighter.settings.shadow && picture.alpha > 0) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
     ctx.beginPath()
-    ctx.ellipse(x, floor, art.shadow.rx * zoom, art.shadow.ry * zoom, 0, 0, Math.PI * 2)
+    const { rx, ry } = previewShadow(art, flatShadows)
+    ctx.ellipse(x, floor, rx * zoom, ry * zoom, 0, 0, Math.PI * 2)
     ctx.fill()
   }
   const { motion, bitmap, feet } = picture.art

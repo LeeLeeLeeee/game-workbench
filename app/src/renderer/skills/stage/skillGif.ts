@@ -30,7 +30,7 @@ export function drawGif(ctx: CanvasRenderingContext2D, cast: Cast, time: number,
   ctx.fillStyle = room ? `rgb(${room.edge.join(',')})` : PLAIN
   ctx.fillRect(0, 0, width, height)
   if (room) ctx.drawImage(room.bitmap, Math.round(home - room.at[0]), Math.round(floor - room.at[1]))
-  drawFight(ctx, cast, time, camera, { testAt: null, targetLeft, asGame: true })
+  drawFight(ctx, cast, time, camera, { flatShadows: room?.flatShadows, testAt: null, targetLeft, asGame: true })
 }
 
 export interface Span { from: number; to: number }

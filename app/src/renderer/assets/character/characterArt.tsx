@@ -4,7 +4,7 @@ import { boxForBody, paintedBounds, paintedReach } from '../../../shared/skillSt
 import { defaultHitFrame } from '../../../shared/playAssets'
 import { motionMs } from '../../../shared/characterStage'
 import { isBasePicture } from '../../../shared/animation'
-import { smoothShadowRadius } from '../../../shared/maker/roomFootShadow'
+import { flatShadowHeight, smoothShadowRadius } from '../../../shared/maker/roomFootShadow'
 import { idleMotion } from '../../../shared/motionUse'
 import type { CharacterView, MotionView } from '../../../shared/types'
 import { itemHandFrame, type ItemHold } from '../../../shared/weapon'
@@ -30,6 +30,12 @@ export interface CharacterArt {
   tall: number
   half: number
   shadow: { rx: number; ry: number }
+}
+
+export function previewShadow(art: CharacterArt, flat?: boolean) {
+  if (!flat || art.base.motion.sheet.display !== 'smooth') return art.shadow
+  const { rx, ry } = art.shadow
+  return { rx, ry: flatShadowHeight(rx, ry) }
 }
 
 /** The same ellipse the game draws: measure the standing pose once, before switching motions. */
