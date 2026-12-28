@@ -77,7 +77,9 @@ it('after 한꺼번에 가져오기 the detail of the picked bundle is compared 
   let tree: unknown
   const render = (): void => {
     hooks.cursor = 0
-    tree = AixelImport({ gameId: 'g', focus: assetId, from: { label: '에셋', back: '돌아가기', onBack: () => undefined }, onRooms: () => undefined, onSkills: () => undefined } as unknown as Parameters<typeof AixelImport>[0])
+    const screen = AixelImport({ gameId: 'g', focus: assetId, from: { label: '에셋', back: '돌아가기', onBack: () => undefined }, onRooms: () => undefined, onSkills: () => undefined } as unknown as Parameters<typeof AixelImport>[0])
+    // AixelImport only keeps the picked library; the screen itself is the component it returns.
+    tree = (screen.type as (props: unknown) => unknown)(screen.props)
     for (const effect of hooks.effects.splice(0)) effect()
   }
   const settle = async (): Promise<void> => { for (let n = 0; n < 12; n++) { await new Promise((done) => setTimeout(done, 0)); render() } }

@@ -1,4 +1,5 @@
 import { libraryPaths } from '../aixel/links'
+import { existsSync } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
@@ -66,7 +67,7 @@ export function createTodoReader(agents: AgentOrchestrator, read = collect) {
   async function snapshot(gameId: string) {
     const game = getGame(gameId)
     const library = libraryPaths(game)
-    const [files, assets] = await Promise.all([stamp(game.path), Promise.all(library.map(path => stamp(path)))])
+    const [files, assets] = await Promise.all([stamp(game.path), Promise.all(library.map(path => existsSync(path) ? stamp(path) : ''))])
     const jobs: MakerQuery['jobs'] = new Map()
     for (const char of createMakeStore(game.path).listChars()) {
       const target = { kind: 'make', gameId, char } as const

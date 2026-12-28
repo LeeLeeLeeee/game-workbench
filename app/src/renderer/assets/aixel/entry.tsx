@@ -130,7 +130,7 @@ export function AixelOpenButton({ gameId, target, label = 'aixel에서 열기', 
     void window.wb.aixelSettings(gameId).then(settings => setLinks(settings.links ?? []))
   }, false, choose)
   const link = choose ? links.find(row => row.path === selected) ?? links[0] : undefined
-  const problem = link && aixelRequestProblem(link)
+  const problem = link && aixelRequestProblem(link, links.length)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const open = async (): Promise<void> => {

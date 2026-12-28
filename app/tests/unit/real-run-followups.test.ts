@@ -172,6 +172,22 @@ describe('background todo reads', () => {
     expect(collect).toHaveBeenCalledTimes(3)
   })
 
+  it('still shares results while one of several linked libraries is missing, and rechecks when it comes back', async () => {
+    const { createTodoReader } = await import('../../src/main/maker/todoReader')
+    const library = join(h.dir, 'library'), gone = join(h.dir, 'gone')
+    mkdirSync(library, { recursive: true })
+    m.config.setGameAixel('g', { aixelLibrary: library, aixelExtraLibraries: [gone] })
+    const collect = vi.fn(async () => [])
+    const { readTodo } = createTodoReader(m.ipc, collect)
+    await readTodo('g')
+    await readTodo('g')
+    expect(collect).toHaveBeenCalledTimes(1)
+    mkdirSync(gone)
+    writeFileSync(join(gone, 'library.json'), '{}')
+    await readTodo('g')
+    expect(collect).toHaveBeenCalledTimes(2)
+  })
+
   it('shares verified maker decisions with the map and notices same-size external edits with restored mtime', async () => {
     const { createTodoReader } = await import('../../src/main/maker/todoReader')
     const { makeEntries } = await import('../../src/main/maker/agentTarget')

@@ -47,7 +47,10 @@ const inside = (path: string, root: string | null | undefined): boolean => {
 }
 
 function importReceiver(game: GameEntry, bundle: string) {
-  const link = libraryLinks(game).find(row => row.libraryId && inside(bundle, row.path) &&
+  const links = libraryLinks(game)
+  // A library linked alone takes any bundle inside it, whatever library ID the bundle carries.
+  if (links.length === 1 && inside(bundle, links[0].path)) return { id: game.id, aixelLibrary: links[0].path }
+  const link = links.length > 1 && links.find(row => row.libraryId && inside(bundle, row.path) &&
     (inside(bundle, join(row.path, 'exports')) || inside(bundle, join(row.path, 'exports-by-game', game.id))))
   if (!link) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
   return { id: game.id, aixelLibrary: link.path, libraryId: link.libraryId }
@@ -188,10 +191,13 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelUnlinkLibrary', async (gameId, path) => {
     const game = getGame(gameId)
     const paths = libraryPaths(game)
-    if (!paths.includes(path)) return
-    saveLibraries(gameId, paths.filter(other => other !== path))
+    if (!paths.includes(path)) return {}
+    const next = saveLibraries(gameId, paths.filter(other => other !== path))
     if (game.aixelLibrary === path) await leavePendingStyle(gameId, path)
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+    // The next library is now the one the game palette is read from; it may not have that palette.
+    const palette = game.aixelLibrary === path && next.aixelLibrary && paletteLinkProblem(next.aixelLibrary, readSettings(next.path).aixelPalette)
+    return palette ? { palette } : {}
   })
   handle('aixelPickLibrary', async (gameId, mode, previous) => {
     const current = getGame(gameId)

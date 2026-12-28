@@ -284,3 +284,14 @@ it('keeps game copies and rehearsal copies selectable and surveys them as before
   }
   expect((await call('migrationList', other.id)).copies.map(({ source }) => source)).toEqual([{ mode: 'rehearsal', root: rehearsal }])
 })
+
+it('lets a confirmed original move into any library linked to its game, not only the first', async () => {
+  const game = mock.games[0]
+  const first = library('first-library'), second = library('second-library')
+  game.aixelLibrary = first.root
+  game.aixelExtraLibraries = [second.root]
+  await call('migrationConfirmOriginal', game.id)
+  pick(second.root)
+  await call('migrationPickLibrary', game.id, game.path)
+  expect((await call('migrationList', game.id)).copies[0].library).toEqual(second)
+})

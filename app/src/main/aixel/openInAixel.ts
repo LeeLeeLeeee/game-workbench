@@ -80,11 +80,11 @@ export function aixelRequest(game: GameEntry, target: AixelOpenTarget): AixelOpe
   const links = libraryLinks(game)
   if (!links.length) return { status: 'problem', message: '이 게임에 aixel 라이브러리를 잇지 않았습니다. 설정 › aixel에서 라이브러리를 고르세요.' }
   const owner = assetId && installedAixel(game.path).find(row => row.source.assetId === assetId)?.source.libraryId
-  const link = owner ? links.find(row => row.libraryId === owner)
-    : target.library ? links.find(row => row.path === target.library) : links.length === 1 ? links[0] : undefined
+  const link = links.length === 1 ? links[0] : owner ? links.find(row => row.libraryId === owner)
+    : target.library ? links.find(row => row.path === target.library) : undefined
   if (!link || (target.library && link.path !== target.library)) return { status: 'problem',
     message: owner ? '이 에셋을 가져온 보관함을 다시 연결하세요.' : '요청을 받을 보관함을 고르세요.' }
-  const problem = aixelRequestProblem(link)
+  const problem = aixelRequestProblem(link, links.length, !!owner)
   if (problem) return { status: 'problem', message: problem }
   const library = link.path
   if (target.screen === 'new-prop') {

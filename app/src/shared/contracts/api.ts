@@ -466,7 +466,7 @@ export interface AixelApi {
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
   /** `palette`: the game's palette reference does not fit the picked library (`paletteRefProblem`). */
-  aixelUnlinkLibrary(gameId: string, path: string): Promise<void>
+  aixelUnlinkLibrary(gameId: string, path: string): Promise<{ palette?: string }>
   aixelPickLibrary(gameId: string, mode?: 'add' | 'replace', previous?: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite; palette?: string } | { problem: string } | null>
   /** Folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
   aixelPickApp(): Promise<{ app: string } | { problem: string } | null>

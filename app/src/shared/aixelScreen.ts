@@ -31,10 +31,12 @@ export interface AixelLibraryLink {
 export const aixelAppName = (app?: string) =>
   app === 'aixel' ? '도트' : app === 'aixel-paint' ? '2D' : app === 'aixel-3d' ? '3D' : ''
 
-export function aixelRequestProblem(link: AixelLibraryLink) {
-  if (link.why) return link.why
-  if (link.app === 'aixel-paint' || link.app === 'aixel-3d') return `${link.label} 보관함에서는 아직 게임의 제작 요청을 받을 수 없습니다. 도트 보관함을 고르세요.`
-  return null
+/** `linked`: how many libraries the game has. aixel itself says what is wrong with the only one. `owned`: an asset already imported from it. */
+export function aixelRequestProblem(link: AixelLibraryLink, linked: number, owned = false) {
+  if (link.why && linked > 1) return link.why
+  if (link.app !== 'aixel-paint' && link.app !== 'aixel-3d') return null
+  if (owned) return `${link.label} 보관함의 에셋입니다. ${aixelAppName(link.app)} 앱에서 직접 여세요.`
+  return `${link.label} 보관함에서는 아직 게임의 제작 요청을 받을 수 없습니다. 도트 보관함을 고르세요.`
 }
 
 /** What the import screen reads: the library view, plus the size stage's reference character when ready. */

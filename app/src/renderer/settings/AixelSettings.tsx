@@ -68,10 +68,10 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   }
   const unlink = async (path: string): Promise<void> => {
     try {
-      await window.wb.aixelUnlinkLibrary(gameId, path)
+      const { palette } = await window.wb.aixelUnlinkLibrary(gameId, path)
       await reload()
       setProfileProblem(null)
-      setMessage('연결을 해제했습니다. 가져온 에셋은 게임에 남습니다.')
+      setMessage('연결을 해제했습니다. 가져온 에셋은 게임에 남습니다.' + (palette ? ` · ${palette} · 게임 팔레트 다시 고르기` : ''))
     } catch (e) { setMessage(errorText(e)) }
   }
   const pickLibrary = async (mode: 'add' | 'replace' = 'replace', path?: string): Promise<string | null> => {

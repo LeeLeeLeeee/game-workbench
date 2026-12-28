@@ -53,8 +53,8 @@ function requireSource(game: GameEntry, copy: MigrationApprovedCopy, copies: Mig
 
 function requireLibrary(root: string, game: GameEntry, source: MigrationSource, copies: MigrationApprovedCopy[]) {
   const { games } = loadConfig()
-  const ownLibrary = source.mode === 'original' && game.aixelLibrary ? migrationRealpath(game.aixelLibrary) : null
-  const libraries = configuredLibraries(games).filter(path => root !== ownLibrary || migrationRealpath(path) !== ownLibrary)
+  const own = source.mode === 'original' && libraryPaths(game).some(path => migrationRealpath(path) === root)
+  const libraries = configuredLibraries(games).filter(path => !own || migrationRealpath(path) !== root)
   requireMigrationLibrary(root, [...games.map(item => item.path), ...copies.map(item => item.source.root), ...libraries])
 }
 

@@ -348,15 +348,16 @@ function directConflicts(bundles: LibraryBundle[]): Set<string> {
 }
 
 function readSent(game: Pick<GameEntry, 'id' | 'aixelLibrary' | 'aixelExtraLibraries'>, kind: 'background' | 'ui'): LibraryBundle[] {
-  const sent = libraryLinks(game).flatMap(link => linkedBundles(link, game.id))
+  const sent = linkedBundles(libraryLinks(game), game.id).flat()
     .filter(bundle => madeForGame(bundle, game.id))
   const conflicts = directConflicts(sent)
   return sent.filter(bundle => bundle.kind === kind && !conflicts.has(bundle.source.assetId))
 }
 
-function linkedBundles(link: AixelLibraryLink, gameId?: string): LibraryBundle[] {
-  if (link.why) return []
-  return readBundles(link.path, gameId).filter(bundle => bundle.source.libraryId === link.libraryId)
+/** Each link's bundles. A library linked alone lists all it holds; beside others, only those that carry its own ID. */
+function linkedBundles(links: AixelLibraryLink[], gameId?: string): LibraryBundle[][] {
+  return links.map(link => link.why ? [] : readBundles(link.path, gameId)
+    .filter(bundle => links.length === 1 || bundle.source.libraryId === link.libraryId))
 }
 
 export interface LibraryReadOptions {
@@ -406,7 +407,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 
   if (!links.length) return { state: 'no-library' }
   const installed = installedAixel(game.path)
   const byId = new Map(installed.map(entry => [entry.source.assetId, entry]))
-  const lists = links.map(link => linkedBundles(link, options.gameId))
+  const lists = linkedBundles(links, options.gameId)
   const owner = focus && byId.get(focus)?.source.libraryId
   const active = links.find(link => link.path === selected) ?? links.find(link => owner && link.libraryId === owner)
     ?? links.find((_, i) => focus && lists[i].some(bundle => bundle.source.assetId === focus)) ?? links.find(link => !link.why) ?? links[0]
@@ -440,7 +441,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 
       ...(partOf && { partOf }), ...(bundle.doorSet && { doorSet: bundle.doorSet }), ...(formatWarning && { formatWarning }),
       ...(heightFaces && { heightFaces }),
       ...(differs && bundle.kind === 'wall' && fitsRoom(differs.format) && { fitsRoom: true }),
-      installed: found?.source.libraryId === bundle.source.libraryId ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
+      installed: found && (links.length === 1 || found.source.libraryId === bundle.source.libraryId) ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
     }
   })
@@ -496,12 +497,12 @@ function arrivedPictures(gamePath: string, current: InstalledAixel, folder: stri
 
 /** Installed aixel assets whose library has a higher export. */
 export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary' | 'aixelExtraLibraries'>, recovered: RecoveredImport[] = []): AixelNotices {
-  const links = libraryLinks(game).filter(link => !link.why)
-  const library = links[0]?.path
+  const links = libraryLinks(game)
+  const library = links.find(link => !link.why)?.path
   if (!library) {
     return { library: null, newVersions: [], ...(recovered.length ? describeRecovery(game, recovered) : {}) }
   }
-  const bundles = links.flatMap(link => linkedBundles(link, game.id))
+  const bundles = linkedBundles(links, game.id).flat()
   const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
   let fresh = 0
   const newVersions = bundles.flatMap((bundle) => {
@@ -555,7 +556,7 @@ export type RecoveredImport = { assetId: string; state: 'complete' | 'restored' 
 /** Recovery results in the screen's words: finished imports with their new version, rolled-back ones with what stayed. */
 export function describeRecovery(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 'aixelExtraLibraries'> & Partial<Pick<GameEntry, 'id'>>, found: RecoveredImport[],
   installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry])),
-  bundles = libraryLinks(game).flatMap(link => linkedBundles(link, game.id))): Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
+  bundles = linkedBundles(libraryLinks(game), game.id).flat()): Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
   const name = (assetId: string): string => installed.get(assetId)?.displayName ?? bundles.find((bundle) => bundle.source.assetId === assetId)?.name ?? assetId
   return {
     recovered: found.filter((entry) => entry.state === 'complete').map((entry) => ({
