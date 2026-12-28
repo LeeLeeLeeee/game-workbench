@@ -48,7 +48,7 @@ function publishBlockedBundles(library: string) {
   const topMetadata = JSON.parse(top[`assets/${TOP_WALL_SET}/wall.json`].toString())
   return [
     publish(library, 'wall', '회색 벽 세트', 'wall.json의 조각 구성과 벽 높이를 확인하세요.', quarterWallFiles(65)),
-    publish(library, 'prop', '회색 문틀', 'prop.json의 칸 크기, 기준점, 충돌 영역과 빛을 확인하세요.', propFiles(64)),
+    publish(library, 'prop', '회색 문틀', 'prop.json의 칸 크기, 기준점, 충돌 영역, 빛과 표시 방식을 확인하세요.', propFiles(64)),
     publish(library, 'wall', '조각 빠진 벽 세트', 'wall.json의 위에서 본 조각 구성과 앞면 높이를 확인하세요.', {
       'wall.json': tileJson({ ...topMetadata, pieces: topMetadata.pieces.slice(0, -1) }),
       'walls.png': top[`assets/${TOP_WALL_SET}/walls.png`]
