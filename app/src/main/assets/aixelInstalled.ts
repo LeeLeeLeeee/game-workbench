@@ -206,7 +206,9 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const motions = same || record.kind !== 'character' ? new Map<string, string>() :
     motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined), { requireBasis: !synthesizedBasis })
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
-  return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle, handEditFiles,
+  const ids = (value: unknown) => new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
+  return { retained: ids(raw.aixelRetained), skipped: ids(raw.aixelSkipped), aliases: ids(raw.aixelAliases),
+    record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle, handEditFiles,
     production: isRecord(raw.aixelProduction) ? raw.aixelProduction : undefined, oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
     oldTrail: readMovementTrail(raw.aixelBundleTrail), trailKept: raw.aixelTrailKept === true, oldCutIds: cutIds(raw.aixelCutIds), sentCutIds: cutIds(raw.aixelBundleCutIds), oldMaterials: raw.aixelMaterials, oldBundleMaterials: raw.aixelBundleMaterials }
 }

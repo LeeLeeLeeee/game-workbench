@@ -14,6 +14,7 @@ import { giveFirstControls } from '../characterSettings'
 import { aixelAssetName, aixelBundleHeader, aixelEffectName, interruptedBundles, listedBundle, readAixelBundle, type AixelBundle } from './aixelBundle'
 import type { AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
+import { RejoinRequired } from './aixelRejoin'
 import { buildCharacterPlan, persistCharacter } from './aixelCharacterImport'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildTilePlan, persistTileKind } from './aixelTileImport'
@@ -28,12 +29,12 @@ import { recoverRegistration, withRegistrationLock, type RegistrationCheckpoint 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 const failed = (why: string): AixelImportResult => ({ status: 'failed', why, unchanged: true })
 
-function buildPlan(folder: string, game: string, bundle: AixelBundle) {
+function buildPlan(folder: string, game: string, bundle: AixelBundle, rejoins?: AixelImportApply['rejoins']) {
   if (bundle.kind === 'effect-set') return { kind: 'set' as const, context: buildSetPlan(folder, game, bundle) }
   if (bundle.kind === 'background') throw new Error('배경은 방에서 놓습니다. 방의 「방 그림」에서 고르세요.')
   if (bundle.kind === 'ui') throw new Error('UI 한 벌은 「방」의 「게임 화면」에서 골라 놓습니다.')
   return bundle.kind === 'character'
-    ? { kind: 'character' as const, context: buildCharacterPlan(folder, game, bundle) }
+    ? { kind: 'character' as const, context: buildCharacterPlan(folder, game, bundle, rejoins) }
     : 'materials' in bundle ? { kind: 'tile' as const, context: buildTilePlan(folder, game, bundle) }
       : bundle.kind === 'effect' && bundle.mode !== 'sheet'
         ? { kind: 'values' as const, context: buildValueEffectPlan(folder, game, bundle) }
@@ -163,7 +164,7 @@ function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiv
   }
 }
 
-export function planAixelImport(bundle: string, game: string, receiver?: ImportReceiver): AixelImportPlan {
+export function planAixelImport(bundle: string, game: string, receiver?: ImportReceiver, rejoins?: AixelImportApply['rejoins']): AixelImportPlan {
   let origin: ReturnType<typeof readAixelBundle> | undefined
   let header: ReturnType<typeof aixelBundleHeader> = null
   try {
@@ -174,12 +175,14 @@ export function planAixelImport(bundle: string, game: string, receiver?: ImportR
     origin = readAixelBundle(folder, manifest)
     const warning = checkReceiver(folder, game, origin, receiver)
     for (const id of bundleIds(origin)) recover(game, id)
-    const built = buildPlan(folder, realpathSync(game), origin)
+    const built = buildPlan(folder, realpathSync(game), origin, rejoins)
     const plan: AixelImportPlan = built.context.plan
     if (warning) plan.notes = [...(plan.notes ?? []), warning]
     return { ...plan, comparison: comparisonSnapshot(built, fileHash(bytes)) }
   } catch (error) {
-    return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: header?.kind ?? 'character',
+    const pending = error instanceof RejoinRequired
+    return { status: pending ? 'update' : 'blocked', why: pending ? null : errorText(error), planHash: '', bundle,
+      ...(pending && { rejoin: error.prompt }), kind: header?.kind ?? 'character',
       source: header?.source ?? { type: 'asset-tool', libraryId: '', assetId: '', exportVersion: 0 },
       name: header?.name ?? basename(bundle), exportedAt: header?.exportedAt ?? null, installed: null,
       ...(!origin && { unreadableBundle: true }),
@@ -231,7 +234,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         if (pendingRegistration(game, aixelMaker(id))) throw new Error('중단된 가져오기를 복원하려면 다시 시도하세요.')
       }
       let built: ReturnType<typeof buildPlan>
-      try { built = buildPlan(folder, game, bundle) } catch (error) { return { status: 'stale', why: errorText(error) } }
+      try { built = buildPlan(folder, game, bundle, request.rejoins) } catch (error) { return { status: 'stale', why: errorText(error) } }
       const { context } = built
       const { plan } = context
       if (plan.planHash !== request.planHash) {

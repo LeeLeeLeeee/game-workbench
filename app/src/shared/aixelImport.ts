@@ -60,6 +60,7 @@ export interface InstalledAixelEffectSet {
 
 /** A picture the main process can serve. `path` is absolute; the screen loads it through the existing image IPC. */
 export interface AixelImageRef {
+  smooth?: boolean
   path: string
   /** Frame size when the PNG is a horizontal strip; 0 = the whole PNG. */
   frameWidth: number
@@ -373,7 +374,26 @@ export interface AixelImportComparison {
   files: { path: string; hash: string | null }[]
 }
 
+export type RejoinAnswers = Record<string, { pick: 'link' | 'skip' } | { pick: 'rename'; name: string }>
+export interface RejoinMotion {
+  id: string
+  name: string
+  gameName: string
+  suggested: string
+  suffixes: string[]
+  skipped: boolean
+  game: { image: AixelImageRef | null; times: number[]; smooth: boolean }
+  incoming: { image: AixelImageRef | null; times: number[]; smooth: boolean }
+}
+
+export interface RejoinPrompt {
+  motions: RejoinMotion[]
+  occupied: string[]
+}
+
 export interface AixelImportPlan {
+  rejoin?: RejoinPrompt
+  rejoins?: RejoinAnswers
   refreshDoorSet?: boolean
   /**
    * Hash over the bundle hash, every game file the plan read (registered folder, registration record,
@@ -434,6 +454,7 @@ export interface AixelImportPlan {
 // ───────────────────────── Apply ─────────────────────────
 
 export interface AixelImportApply {
+  rejoins?: RejoinAnswers
   bundle: string
   planHash: string
   comparison?: AixelImportComparison

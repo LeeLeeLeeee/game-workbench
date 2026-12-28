@@ -910,7 +910,7 @@ it('describes the game motion and idle fallback for side, top and quarter views'
 })
 
 function apply(plan: AixelImportPlan, answers: AixelImportApply['answers'] = {}) {
-  return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers, gameValues: plan.suggested ?? undefined })
+  return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, rejoins: plan.rejoins, answers, gameValues: plan.suggested ?? undefined })
 }
 
 function sendStrike(version: number, hit: number | null, firstMs = 70, reach = 20, smooth = false) {
@@ -2034,6 +2034,88 @@ it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists th
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
 })
 
+it('keeps the last sent sheet through two missing editions and reconnects the same ID to the edited game motion', () => {
+  writeMotionEdition(1, 'attack', 4)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const path = join(game, destination, 'attack.png')
+  const edited = PNG.sync.read(readFileSync(path))
+  edited.data.fill(150)
+  const local = PNG.sync.write(edited)
+  writeFileSync(path, local)
+  const skill = skillFile()
+  const settings = JSON.stringify({ version: 1, name: '공격', character: shortName, motion: 'attack' })
+  writeFileSync(skill, settings)
+  copyFileSync(join(fixtureDir, 'asset.json'), join(bundle, 'asset.json'))
+  writeManifest({ exportVersion: 2 })
+  expect(apply(planAixelImport(bundle, game), { ['removed:' + attackId]: { kind: 'removed-motion', pick: 'keep' } }).status).toBe('updated')
+  writeManifest({ exportVersion: 3 })
+  expect(apply(planAixelImport(bundle, game)).status).toBe('updated')
+  writeMotionEdition(4, 'attack', 4)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', motionId: attackId }))
+  expect(plan.files.find(row => row.path === 'attack.png')?.state).toBe('game-changed')
+  expect(apply(plan).status).toBe('updated')
+  expect(readFileSync(path)).toEqual(local)
+  expect(readFileSync(skill, 'utf8')).toBe(settings)
+})
+
+it('asks for a game motion without a recorded ID and protects the local drawing after linking', () => {
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  const { motion, picture } = writeMotionEdition(2, '인사', 4)
+  const path = join(game, destination, 'asset.json')
+  const current = JSON.parse(readFileSync(path, 'utf8'))
+  current.motions['인사'] = motion
+  writeFileSync(path, JSON.stringify(current))
+  const changed = PNG.sync.read(picture)
+  changed.data.fill(200)
+  const edited = PNG.sync.write(changed)
+  const sheet = join(game, destination, '인사.png')
+  writeFileSync(sheet, edited)
+  const ask = planAixelImport(bundle, game)
+  expect(ask.rejoin?.motions).toMatchObject([{ name: '인사', gameName: '인사' }])
+  const id = ask.rejoin!.motions[0].id
+  const plan = planAixelImport(bundle, game, undefined, { [id]: { pick: 'link' } })
+  expect(plan.choices).toContainEqual(expect.objectContaining({ id: 'file:인사.png' }))
+  expect(apply(plan, { 'file:인사.png': { kind: 'file', pick: 'keep-game' } }).status).toBe('updated')
+  writeMotionEdition(3, '인사', 4)
+  expect(apply(planAixelImport(bundle, game)).status).toBe('updated')
+  expect(readFileSync(sheet)).toEqual(edited)
+})
+
+it.each(['link', 'skip', 'rename'] as const)('asks before merging Jump with jump, then remembers %s', pick => {
+  writeMotionEdition(1, 'Jump', 4)
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+  rmSync(join(bundle, 'Jump.png'))
+  const send = (version: number) => {
+    writeMotionEdition(version, 'jump', 4)
+    const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8'))
+    manifest.motions.jump.motionId = 'a124d895-2007-47cb-a563-6cc16ddbbd99'
+    writeManifest(manifest)
+  }
+  send(2)
+  const first = planAixelImport(bundle, game)
+  expect(first.rejoin?.motions, first.why ?? first.status).toMatchObject([{ name: 'jump', gameName: 'Jump', suggested: 'jump 2', skipped: false }])
+  const id = first.rejoin!.motions[0].id
+  expect(apply(first).status).toBe('stale')
+  expect(planAixelImport(bundle, game, undefined, { [id]: { pick: 'rename', name: 'JUMP' } }).rejoin).toBeDefined()
+  const plan = planAixelImport(bundle, game, undefined, { [id]: pick === 'rename' ? { pick, name: '도약' } : { pick } })
+  expect(plan.rejoin).toBeUndefined()
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  const names = Object.keys(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions)
+  expect(names).toContain('Jump')
+  expect(names).not.toContain('jump')
+  expect(names.includes('도약')).toBe(pick === 'rename')
+  expect(planAixelImport(bundle, game).status).toBe('same')
+  send(3)
+  const next = planAixelImport(bundle, game)
+  if (pick === 'skip') {
+    expect(next.rejoin?.motions).toMatchObject([{ skipped: true }])
+    return
+  }
+  expect(next.rejoin).toBeUndefined()
+  expect(apply(next)).toMatchObject({ status: 'updated' })
+})
+
 it('shows published and versioned rooms that pin a removed standing picture', () => {
   writeMotionEdition(1, '서 있기', 1)
   expect(importAixelBundle(bundle, game).status).toBe('installed')
@@ -2122,7 +2204,6 @@ it.each([true, false])('blocks a shadow switch to baked=%s for omitted sheets ev
     expect(plan.why).toContain(path)
     expect(plan.why).toContain('attack.png')
     expect(plan.why).toContain('함께 보내세요')
-    if (edition === 3) expect(plan.why).toContain('게임에서만 관리')
     expect(plan.shadowChange).toBeUndefined()
     expect(apply(plan)).toMatchObject({ status: 'stale', why: plan.why })
     expect(snapshot()).toEqual(before)
@@ -2135,10 +2216,10 @@ it.each([true, false])('blocks a shadow switch to baked=%s for omitted sheets ev
     ['removed-direction:' + path]: { kind: 'removed-direction', pick: 'keep' }
   }).status).toBe('updated')
   checkBlocked(3)
-  // A kept motion no longer has a registered motion ID. Its name alone cannot authorize overwriting it.
+  // The retained ID now proves the returning motion belongs to this character.
   directionEdition(3)
   addBundleFiles({}, { shadow: baked ? 'baked' : undefined })
-  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('겹칩니다. attack') })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update' })
 })
 
 it.each([true, false])('allows a shadow switch to baked=%s with every direction and motion included', baked => {
