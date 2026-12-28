@@ -55,6 +55,7 @@ interface AssetsTabProps {
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
+  newSkill?: { current: boolean }
   rememberSelection?: boolean
   onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void
@@ -90,7 +91,7 @@ function supportsEquipment(view: CharacterView): boolean {
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown, onShowCharacter, onOpenSkill, onRequestMotion }: AssetsTabProps) {
+export function AssetsTab({ gameId, rememberSelection = true, newSkill, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown, onShowCharacter, onOpenSkill, onRequestMotion }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -167,7 +168,7 @@ export function AssetsTab({ gameId, rememberSelection = true, initialCharacter, 
     motions={character.motions.filter(m => !m.unregistered)} />, character.displayName || character.name,
     <Button onClick={() => setInspected({ name: character.name, motion: '기준그림', frame: 0 })}>그림 살피기</Button>)
   const isStage = isCharacter(character) && character.motions.some((motion) => !motion.unregistered)
-  if (isStage && !inspected && !(registrationMigrated && character.name === initialCharacter)) return <CharacterScreen key={JSON.stringify([gameId, character.name])} gameId={gameId}
+  if (isStage && !inspected && !(registrationMigrated && character.name === initialCharacter)) return <CharacterScreen newSkill={initialCharacter === character.name ? newSkill : undefined} key={JSON.stringify([gameId, character.name])} gameId={gameId}
     character={character} characters={list.characters} backLabel={backLabel} onBack={onLibrary} onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
     onInspect={(motion) => setInspected({ name: character.name, motion: motion ?? '', frame: 0 })} onShow={onShowCharacter ?? setSelected} onOpenSkill={onOpenSkill && ((id) => onOpenSkill(id, character.name))}
     onRequestMotion={onRequestMotion} onAixelImport={onAixelImport && ((assetId) => onAixelImport(assetId))} onMigration={onMigration}

@@ -62,24 +62,31 @@ function outlineDistance(hit: CutPixels, idle: CutPixels, stride: number) {
   return distance
 }
 
-export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number): Tip | undefined {
+export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number, dir: DirectionId = 'e', side = false): Tip | undefined {
   const { width, height, feet, data } = hit
   const stride = width + 2
   const distance = outlineDistance(hit, idle, stride)
-  let far = 0
+  // A trailing leg can move farther than the fist. Only measure the attacking side.
+  const facing = horizontal(dir) ? Math.sign(Math.cos(angles[dir] * Math.PI / 180)) : 0
+  const behind = (j: number) => (j % width + 0.5 - width / 2) * facing < 0
+  let far = 0, back = 0, head = height
   for (let j = 0; j < width * height; j++) {
     if (data[j * 4 + 3] < 128) continue
-    far = Math.max(far, distance[j + 2 * Math.floor(j / width) + stride + 1])
+    const row = Math.floor(j / width), d = distance[j + 2 * row + stride + 1]
+    head = Math.min(head, row)
+    if (behind(j)) back = Math.max(back, d)
+    else far = Math.max(far, d)
   }
   if (!Number.isFinite(far) || far < 4) return
   // One connected tip, so an isolated moving foot or stray pixel doesn't enlarge the box.
   const mask = new Uint8Array(distance.length)
   for (let j = 0; j < width * height; j++) {
     const i = j + 2 * Math.floor(j / width) + stride + 1
-    if (distance[i] >= far * 0.6 ** 2 && data[j * 4 + 3] >= 128) mask[i] = 1
+    if (distance[i] >= far * 0.6 ** 2 && data[j * 4 + 3] >= 128 && !behind(j)) mask[i] = 1
   }
   const neighbours = [-stride - 1, -stride, -stride + 1, -1, 1, stride - 1, stride, stride + 1]
-  let largest = 1, tip: Tip | undefined
+  let largest = 1, bounds: Tip | undefined
+  let selected: number[] = []
   const queue: number[] = []
   for (let start = mask.indexOf(1); start !== -1; start = mask.indexOf(1, start + 1)) {
     queue.length = 0
@@ -100,9 +107,43 @@ export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number): Tip |
     }
     if (queue.length <= largest) continue
     largest = queue.length
-    tip = { left: (l - width / 2) * scale, right: (r - width / 2) * scale, top: (t - feet) * scale, bottom: (b - feet) * scale }
+    if (side) selected = queue.slice()
+    bounds = { left: l, right: r, top: t, bottom: b }
   }
-  return tip
+  if (!bounds) return
+  // A weapon swung behind or overhead leaves only the stepping foot in front. That foot is not the strike.
+  if (back > far * 2 && bounds.top - feet > (head - feet) / 4) return
+  let { left, right, top, bottom } = bounds
+  if (side) {
+    // The distance mask locates the end, but can clip a glove. Trace its soft edges
+    // from the selected pixels. Ignore long unbroken runs leading back into the arm.
+    const pad = Math.ceil(Math.max(right - left, bottom - top) / 2) + 1
+    const { left: x0, right: x1, top: y0, bottom: y1 } = bounds
+    const edge = (i: number, step: number) => {
+      if (mask[i + step]) return
+      for (let j = i; ; j += step) {
+        const x = j % stride - 1, y = Math.floor(j / stride) - 1
+        if (x < 0 || x >= width || y < 0 || y >= height || data[(y * width + x) * 4 + 3] < 16) return j - step
+        if (x < x0 - pad || x >= x1 + pad || y < y0 - pad || y >= y1 + pad || behind(y * width + x)) return
+      }
+    }
+    for (const i of selected) mask[i] = 1
+    // Complete the vertical runs first so the horizontal ones include the glove’s shoulders.
+    for (const step of [-stride, stride, -1, 1]) for (const i of selected) {
+      const end = edge(i, step)
+      if (end === undefined || end === i) continue
+      const x = end % stride - 1, y = Math.floor(end / stride) - 1
+      left = Math.min(left, x)
+      right = Math.max(right, x + 1)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y + 1)
+      for (let j = end; !mask[j]; j -= step) {
+        mask[j] = 1
+        if (Math.abs(step) === stride) selected.push(j)
+      }
+    }
+  }
+  return { left: (left - width / 2) * scale, right: (right - width / 2) * scale, top: (top - feet) * scale, bottom: (bottom - feet) * scale }
 }
 
 export type ReadCut = (motion: MotionView, cut: number) => CutPixels | undefined
@@ -130,7 +171,7 @@ export function strikePictures(actor: CharacterView, attack: MotionView, cut: nu
     const stand = plain && directions ? directionChoice(motions.filter(m => !m.unregistered), plain, directions, dir, true) : plain && { motion: plain, flip: false }
     const hit = read(motion, cut), pose = stand && read(stand.motion, 0)
     const still = pose && stand.flip ? mirrored(pose) : pose
-    const tip = hit && still && weaponTip(hit, still, actor.gameScale ?? 1)
+    const tip = hit && still && weaponTip(hit, still, actor.gameScale ?? 1, dir, side)
     return [{ dir: side ? 'e' : dir, motion, tip }]
   })
 }
