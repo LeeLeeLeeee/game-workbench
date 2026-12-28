@@ -25,7 +25,7 @@ import { soundName } from './assetUses'
 import { aixelMaker, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
   checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, handOnNewCuts, lostHandFrames, lostHurtboxes, lostSounds, mergeProductionMotion, moveHand, moveSounds, productionMotion,
-  readAixelLayout, renameReactionMotions, sameHand, widenHand
+  readAixelLayout, renameReactionMotions, sameHand, shiftHand
 } from './aixelMerge'
 import { isGroundY, readDirections } from './layout'
 import {
@@ -150,6 +150,25 @@ function checkShadowReplacement(remaining: AixelFileCompare[], motions: AixelMot
   throw new Error(reasons.join(' '))
 }
 
+function canvasShift(old: Record<string, unknown> | undefined, base: Record<string, unknown> | undefined,
+  bundle: Extract<AixelBundle, { kind: 'character' }>, name: string) {
+  const next = bundle.motions.get(name)!.motion
+  const width = old?.frameWidth
+  const half = typeof width === 'number' ? (next.frameWidth - width) / 2 : 0
+  if (!bundle.smooth || typeof width !== 'number' || typeof base?.frameWidth !== 'number' || typeof base.frameHeight !== 'number') {
+    return { dx: Number.isInteger(half) ? half : 0, dy: 0, original: 0 }
+  }
+  // Match Directions.widened_x, including an odd column on just one side.
+  const center = (w: number, basis: number) => Math.floor(basis / 2) + Math.floor((w - basis) / 2)
+  const basis = bundle.motions.get('기준그림')!.motion
+  const dx = center(next.frameWidth, basis.frameWidth) - center(width, base.frameWidth)
+  const row = (entry: Record<string, unknown>) => isRecord(entry.partRig) && typeof entry.partRig.groundY === 'number'
+    ? entry.partRig.groundY : typeof entry.directionGroundY === 'number' ? entry.directionGroundY : undefined
+  const before = row(old!) ?? row(base) ?? base.frameHeight
+  const after = (name === '기준그림' ? undefined : row(next)) ?? bundle.groundY ?? basis.frameHeight
+  return { dx, dy: after - before, original: base.frameHeight }
+}
+
 export function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   const { source } = bundle
   const asset = aixelAssetName(source.assetId)
@@ -200,7 +219,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const trailChoices = new Map<string, Pick<Extract<AixelImportChoice, { kind: 'file' }>, 'trail' | 'keepGameDisabledReason'>>()
   const skills = prior && !previous?.same ? readAixelSkills(game, gameAsset, read) : []
   // Per motion ID: where the game's frames land and what that does to the skills on the motion.
-  const frameMoves = new Map<string, { mapping: ReturnType<typeof frameMapping>; skills: { path: string; frames: ReturnType<typeof lostSkillFrames> }[] }>()
+  const frameMoves = new Map<string, { shift: ReturnType<typeof canvasShift>; mapping: ReturnType<typeof frameMapping>; skills: { path: string; frames: ReturnType<typeof lostSkillFrames> }[] }>()
   const keptValues = {
     displayName: typeof current?.displayName === 'string' ? current.displayName : gameAsset,
     role: isAssetRole(current?.role) ? current.role : null,
@@ -293,7 +312,8 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const hurtboxes = areBodyBoxes(local?.hurtboxes) ? [] : lostHurtboxes(local, mapping.at)
       const references = usedBy
         .map(skill => ({ path: skill.path, frames: lostSkillFrames(skill, mapping, after) }))
-      frameMoves.set(next.id, { mapping, skills: references })
+      const shift = canvasShift(local, current?.motions.기준그림, bundle, name)
+      frameMoves.set(next.id, { mapping, skills: references, shift })
       // A hand position the game set on a cut that is gone is asked about like the other values.
       const hands = mapping.byId && localHandChanged ? lostHandFrames(local?.hand, mapping.at) : []
       const values = [
@@ -312,7 +332,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
           bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0, ...shadowKeep })
       }
       // A hand kept from the game follows its cuts like the other frame values.
-      const widened = widenHand(local?.hand, local?.frameWidth, next.motion.frameWidth)
+      const widened = shiftHand(local?.hand, shift.dx, shift.dy)
       const followedHand = mapping.byId ? moveHand(widened, mapping.at, after) : widened
       const movedHand = mapping.byId && isModel(local) ? handOnNewCuts(followedHand, next.motion.hand, mapping.at, count ?? 0) : followedHand
       const canKeepHand = handFitsMotion(next.motion, movedHand)
@@ -717,7 +737,8 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const picked = takeCut && cut.pick === 'move'
       ? (frame: number) => cut.moves[handFrameId(motionId, frame)] ?? null
       : undefined
-    const oldHand = useLocal ? old?.hand : widenHand(old?.hand, old?.frameWidth, motion.frameWidth)
+    const shift = (bundle.smooth ? keepsPicture : useLocal) ? undefined : moves?.shift
+    const oldHand = shift ? shiftHand(old?.hand, shift.dx, shift.dy) : old?.hand
     if (!keepLayout && preserveHand) {
       const kept = follow ? moveHand(oldHand, follow.at, motion.frameCount, picked) : oldHand
       checkLocalHand(updated, follow && isModel(old) ? handOnNewCuts(kept, motion.hand, follow.at, Number(old?.frameCount)) : kept, bundleName)
@@ -744,7 +765,15 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const body = plan.bodyBoxes?.[bundleName]
     const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)
     if (layout.role !== 'portrait' && body && !old && !useLocal) updated.hurtboxes = standBodyBoxes(fitBodyBoxes(body, isAssetRole(layout.role) ? layout.role : null, isGameScale(layout.gameScale) ? layout.gameScale : 1, plan.bodyView ?? 'side'), feet)
-    else if (!useLocal && areBodyBoxes(old?.hurtboxes)) updated.hurtboxes = standBodyBoxes(moveBodyBoxes(old.hurtboxes, moves?.mapping.at ?? (frame => frame), motion.frameCount), feet)
+    else if ((!useLocal || shift?.dy) && areBodyBoxes(old?.hurtboxes)) updated.hurtboxes = standBodyBoxes(moveBodyBoxes(old.hurtboxes, moves?.mapping.at ?? (frame => frame), motion.frameCount), feet)
+    else if (shift?.dy && Array.isArray(updated.hurtboxes)) {
+      // Custom boxes store foot-relative coordinates and the row they were drawn against.
+      updated.hurtboxes = updated.hurtboxes.map((entry: unknown) => {
+        if (!isRecord(entry) || !isRecord(entry.box)) return entry
+        const y = typeof entry.box.groundY === 'number' ? entry.box.groundY : shift.original
+        return { ...entry, box: { ...entry.box, groundY: y + shift.dy } }
+      })
+    }
     if (gameName && gameName !== bundleName) {
       renames.set(gameName, bundleName)
       delete layout.motions[gameName]

@@ -1364,6 +1364,42 @@ it('W139: a game hand position moves with a sheet that grew by the same columns 
   expect(gameAttack()).toMatchObject({ frameWidth: 10, hand: { ...hand, frames: [moved, null], hands: { left: [null, moved] } } })
 })
 
+function smoothAttack(edition: number, width: number, groundY: number) {
+  const { bytes } = writeMotionEdition(edition, 'attack', 2, width, 400)
+  const asset = JSON.parse(bytes)
+  asset.display = 'smooth'
+  asset.motions.attack.directionGroundY = groundY
+  addBundleFiles({ 'asset.json': JSON.stringify(asset) })
+}
+
+it('keeps marked hands and custom boxes relative to the feet on a smooth canvas', () => {
+  smoothAttack(1, 41, 387)
+  importAixelBundle(bundle, game)
+  const grip = { at: [17, 182], pose: 'held', layer: 'front' }
+  const hand = { version: 1, source: 'marked', frames: [grip, null], hands: { left: [null, grip] } }
+  const torso = { id: 'torso', from: 0, to: 1, box: { x: -8, y: -40, width: 16, height: 40, groundY: 387 } }
+  editGameAttack({ hand, hurtboxes: [torso] })
+  smoothAttack(2, 44, 357)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices).toEqual([])
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  const moved = { ...grip, at: [19, 152] }
+  expect(gameAttack()).toMatchObject({ hand: { ...hand, frames: [moved, null], hands: { left: [null, moved] } },
+    hurtboxes: [{ ...torso, box: { ...torso.box, groundY: 357 } }] })
+  smoothAttack(3, 44, 367)
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(gameAttack().hand).toMatchObject({ frames: [{ at: [19, 162] }, null] })
+})
+
+it('warns before keeping a marked hand that would move above a smooth canvas', () => {
+  smoothAttack(1, 40, 387)
+  importAixelBundle(bundle, game)
+  const grip = { at: [17, 20], pose: 'held', layer: 'front' }
+  editGameAttack({ hand: { version: 1, source: 'marked', frames: [grip, null] } })
+  smoothAttack(2, 40, 357)
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ kind: 'hand', keepGameDisabledReason: expect.any(String) }])
+})
+
 it('asks about a game hand position on a removed cut before installing', () => {
   writeCutEdition(1, ['a', 'b', 'c'])
   importAixelBundle(bundle, game)

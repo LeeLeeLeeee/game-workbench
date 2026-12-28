@@ -195,13 +195,11 @@ export function handOnNewCuts(hand: unknown, incoming: unknown, at: FrameAt, bef
   return result
 }
 
-/** A hand set on the old canvas, on the new one: aixel widens a motion by the same columns on both sides. */
-export function widenHand(hand: unknown, before: unknown, after: number): unknown {
-  if (!isRecord(hand) || typeof before !== 'number' || before === after || (after - before) % 2 !== 0) return hand
-  const added = (after - before) / 2
+export function shiftHand(hand: unknown, dx: number, dy: number): unknown {
+  if (!isRecord(hand) || (!dx && !dy)) return hand
   const move = (track: unknown) => !Array.isArray(track) ? track : track.map((frame: unknown) =>
     isRecord(frame) && Array.isArray(frame.at) && typeof frame.at[0] === 'number'
-      ? { ...frame, at: [frame.at[0] + added, ...frame.at.slice(1)] } : frame)
+      ? { ...frame, at: [frame.at[0] + dx, frame.at[1] + dy] } : frame)
   return { ...hand, frames: move(hand.frames),
     ...(isRecord(hand.hands) ? { hands: Object.fromEntries(Object.entries(hand.hands).map(([side, track]) => [side, move(track)])) } : {}) }
 }
