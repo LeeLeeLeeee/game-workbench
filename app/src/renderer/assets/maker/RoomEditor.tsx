@@ -2964,7 +2964,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const labels = [...overlay.querySelectorAll<HTMLElement>('.room-time-mark')].map(el => ({ el, width: el.offsetWidth, height: el.offsetHeight }))
     labels.forEach(({ el, width, height }, i) => {
-      const box = timedLabel(timeAreas[i], centers, avoid, bounds, width, height)
+      const box = timedLabel(timeAreas[i], centers, avoid, bounds, width, height,
+        ([x, y]) => [x * zoom + stageView.x, y * zoom + stageView.y])
       el.style.visibility = box ? 'visible' : 'hidden'
       if (!box) return
       el.style.left = `${box.x}px`

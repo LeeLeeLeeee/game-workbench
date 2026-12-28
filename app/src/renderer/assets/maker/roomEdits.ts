@@ -460,7 +460,7 @@ export function timedAreas(map: RoomPlacement, footprints: Footprints) {
   for (const [key, index] of cells) {
     if (seen.has(key)) continue
     const [seconds, x, y] = key.split(',').map(Number)
-    const area = [{ x, y, index }]
+    const area = [{ x, y, index, at: [0, 0] as Point }]
     seen.add(key)
     let fill = '', outline = ''
     for (const cell of area) {
@@ -468,14 +468,16 @@ export function timedAreas(map: RoomPlacement, footprints: Footprints) {
       const rise = heightCellRise(map, [x, y])
       const corners = areaCorners(map, [x, y, 1, 1]).map(([u, v]) => [u, v - rise])
       fill += `M${corners.join('L')}Z`
+      cell.at = [(corners[0][0] + corners[2][0]) / 2, (corners[0][1] + corners[2][1]) / 2]
       const around = [[x, y - 1], [x + 1, y], [x, y + 1], [x - 1, y], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1], [x - 1, y - 1]]
       around.forEach(([nx, ny], i) => {
         const next = [seconds, nx, ny].join()
         const neighbor = cells.get(next)
-        if (neighbor === undefined && i < 4) outline += `M${corners[i]}L${corners[(i + 1) % 4]}`
+        // A raised neighbor is drawn apart, so both sides of the step keep their edge.
+        if (i < 4 && (neighbor === undefined || heightCellRise(map, [nx, ny]) !== rise)) outline += `M${corners[i]}L${corners[(i + 1) % 4]}`
         if (neighbor === undefined || seen.has(next)) return
         seen.add(next)
-        area.push({ x: nx, y: ny, index: neighbor })
+        area.push({ x: nx, y: ny, index: neighbor, at: [0, 0] })
       })
     }
     const cx = area.reduce((sum, cell) => sum + cell.x, 0) / area.length
@@ -489,9 +491,9 @@ export function timedAreas(map: RoomPlacement, footprints: Footprints) {
 
 // Slide along the visible strip. Never stack a fallback label on a character or another time.
 export function timedLabel(group: ReturnType<typeof timedAreas>[number], centers: Map<number, Point>,
-  avoid: StageBox[], bounds: Pick<StageBox, 'width' | 'height'>, width: number, height: number): StageBox | undefined {
-  for (const { index } of group.area) {
-    const at = centers.get(index)
+  avoid: StageBox[], bounds: Pick<StageBox, 'width' | 'height'>, width: number, height: number, onStage: (at: Point) => Point): StageBox | undefined {
+  // The middle of each prop, then each cell: a large prop has room beside the character standing on its middle.
+  for (const at of [...group.area.map(({ index }) => centers.get(index)), ...group.area.map(cell => onStage(cell.at))]) {
     if (!at) continue
     const x = at[0] - width / 2, y = at[1] - height / 2
     if (x < 0 || y < 0 || x + width > bounds.width || y + height > bounds.height) continue
