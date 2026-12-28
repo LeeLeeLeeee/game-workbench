@@ -24,6 +24,7 @@ import { changePlayer, stepPlayerChange } from './playerChange'
 import { makePlannedRooms } from './plannedRooms'
 import { playRooms } from './playRooms'
 import { identifyRoomBackgrounds, importRoomBackground, roomBackgroundLayers } from './roomBackground'
+import { libraryLinks } from '../aixel/links'
 import { readBackgrounds } from '../aixel/library'
 import { addonProblem } from '../gym/playAddon'
 import { newRoomsProblem } from '../../shared/openRequest'
@@ -138,9 +139,15 @@ export function registerRoomIpc(ctx: MainContext): void {
     const picked = result.canceled ? undefined : result.filePaths[0]
     return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
   })
-  handle('makerRoomBackgrounds', (gameId) => readBackgrounds(getGame(gameId))
-    .map(({ source, name, folder, files }) => ({ hash: files['background.png'], libraryId: source.libraryId, assetId: source.assetId, exportVersion: source.exportVersion, name,
-      path: join(folder, 'background.png'), layers: roomBackgroundLayers(folder) })))
+  handle('makerRoomBackgrounds', (gameId) => {
+    const game = getGame(gameId)
+    const libraries = libraryLinks(game)
+    return readBackgrounds(game).map(({ source, name, folder, files }) => ({
+      hash: files['background.png'], libraryId: source.libraryId, assetId: source.assetId, exportVersion: source.exportVersion, name,
+      app: libraries.find(link => link.libraryId === source.libraryId)?.app,
+      path: join(folder, 'background.png'), layers: roomBackgroundLayers(folder)
+    }))
+  })
   handle('makerRoomLinkedIds', async (gameId, room): Promise<InvokeResult<'makerRoomLinkedIds'>> => {
     try {
       return { ok: true, ids: await incomingExitIds(getGame(gameId).path, room) }
