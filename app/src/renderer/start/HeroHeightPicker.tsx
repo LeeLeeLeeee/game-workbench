@@ -3,8 +3,8 @@ import { nearestHeroHeight, type HeroHeight } from '../../shared/plannedHero'
 import { Button } from '../ui'
 
 /** The hero standing on the game's screen at its real share of it: the head is dragged to one of the heights the game can take. */
-export function HeroHeightPicker({ screen: [width, height], tileSize, planned, heights, value, disabled, onChange }: {
-  screen: [number, number]; tileSize: number; planned: number; heights: readonly HeroHeight[]; value: HeroHeight; disabled: boolean
+export function HeroHeightPicker({ screen: [width, height], tileSize, planned, heights, smooth, value, disabled, onChange }: {
+  screen: [number, number]; tileSize: number; planned: number; heights: readonly HeroHeight[]; value: HeroHeight; smooth?: boolean; disabled: boolean
   onChange: (height: HeroHeight) => void
 }) {
   const stage = useRef<SVGSVGElement>(null)
@@ -44,6 +44,6 @@ export function HeroHeightPicker({ screen: [width, height], tileSize, planned, h
       <strong role="status">{words}</strong>
       <Button variant="icon" aria-label="키 한 단계 크게" disabled={disabled || value === heights.at(-1)} onClick={() => step(1)}>+</Button>
     </div>
-    <p className="field-help">{planned > heights.at(-1)!.height && `게임에서 쓸 수 있는 가장 큰 키는 ${heights.at(-1)!.height}px입니다. `}점선은 기획의 키입니다. 머리를 위아래로 끌어 정하세요. aixel에도 이 키가 기준으로 갑니다.</p>
+    <p className="field-help">{planned > heights.at(-1)!.height && `게임에서 쓸 수 있는 가장 큰 키는 ${heights.at(-1)!.height}px입니다. `}점선은 기획의 키입니다. 머리를 위아래로 끌어 정하세요. {smooth ? '2D와 3D에는 이 키를, 도트 aixel에는 도트 제작 범위에 맞춘 키를 보냅니다.' : 'aixel에도 이 키가 기준으로 갑니다.'}</p>
   </section>
 }

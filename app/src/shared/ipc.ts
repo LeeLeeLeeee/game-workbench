@@ -25,6 +25,8 @@ export const IPC = {
   getCharacterGame: 'wb:get-character-game',
   characterIsEnemyInRoom: 'wb:character-is-enemy-in-room',
   getCharacterRoom: 'wb:get-character-room',
+  pickupEffects: 'wb:pickup-effects',
+  savePickupEffect: 'wb:save-pickup-effect',
   saveCharacterSettings: 'wb:save-character-settings',
   weaponArms: 'wb:weapon-arms',
   saveWeaponArms: 'wb:save-weapon-arms',

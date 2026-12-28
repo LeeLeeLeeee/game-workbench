@@ -44,7 +44,7 @@ export const arrowKeys = (go: (dx: number, dy: number) => void) => (event: React
   go(way[0] * times, way[1] * times)
 }
 
-export interface PopState { x: number; y: number; above?: boolean; label: string; content: ReactNode }
+export interface PopState { x: number; y: number; above?: boolean; landing?: boolean; label: string; content: ReactNode }
 
 /** The few things that can be done with what was pressed, next to it. Esc closes it and gives the focus back. */
 export function Pop({ pop, onClose }: { pop: PopState; onClose: () => void }) {
@@ -54,7 +54,7 @@ export function Pop({ pop, onClose }: { pop: PopState; onClose: () => void }) {
     const node = box.current, host = node?.offsetParent
     if (!node || !host) return
     const area = host.getBoundingClientRect()
-    const left = Math.max(8, Math.min(area.width - node.offsetWidth - 8, pop.x - area.left - node.offsetWidth / 2))
+    const left = Math.max(8, Math.min(area.width - node.offsetWidth - 8, pop.x - area.left - (pop.landing ? 0 : node.offsetWidth / 2)))
     const top = pop.y - area.top - (pop.above ? node.offsetHeight : 0)
     node.style.left = `${left}px`
     node.style.top = `${Math.max(8, Math.min(area.height - node.offsetHeight - 8, top))}px`
@@ -65,7 +65,7 @@ export function Pop({ pop, onClose }: { pop: PopState; onClose: () => void }) {
     window.addEventListener('pointerdown', away, true)
     return () => window.removeEventListener('pointerdown', away, true)
   }, [opener, onClose])
-  return <div ref={box} className="cs-pop" role="dialog" aria-label={pop.label} onKeyDown={(event) => {
+  return <div ref={box} className="cs-pop" data-land={pop.landing || undefined} role="dialog" aria-label={pop.label} onKeyDown={(event) => {
     if (event.key !== 'Escape') return
     event.stopPropagation()
     onClose()

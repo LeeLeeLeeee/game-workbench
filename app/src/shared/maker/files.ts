@@ -3,7 +3,7 @@ import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
 import { WEAPON_POSES, type WeaponPose } from '../weapon'
-import { isRecord } from '../validators'
+import { isRecord, validPlannedHeight } from '../validators'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
 import type { Point } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
@@ -725,7 +725,7 @@ export const parseCandidatePreview = (v: unknown): CandidatePreview | null => {
 
 export function parseGameMake(v: unknown): Result<GameMakeFile> {
   const file = parseFile<GameMakeFile>(v, {
-    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio), floorThickness: optional(validFloorThickness)
+    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio), smoothHeight: optional(validPlannedHeight), floorThickness: optional(validFloorThickness)
   })
   if (!file.ok || file.value.characterHeightRatio === undefined) return file
   const problem = characterHeightProblem(file.value.tileSize ?? DEFAULT_TILE_SIZE, file.value.characterHeightRatio)

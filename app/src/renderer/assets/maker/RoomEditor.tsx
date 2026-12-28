@@ -31,6 +31,8 @@ import { ASSET_NAME } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, Icon, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
+import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
+import { PickupEffect } from './PickupEffect'
 import { RoomSoundBar, RoomSoundBars, RoomSoundList, newRoomSound, roomSoundDrag, roomSoundRoles, useRoomSounds, type RoomSoundRole } from './RoomMusic'
 import { EffectZone, RoomExitConditionFields, RoomExitEnd, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomItemGroupFields, RoomPalette, roomActorHeight, roomActorTagName, roomAssetDrag } from './RoomPlacementPanel'
 import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
@@ -723,6 +725,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [soundListed, setSoundListed] = useState(false)
   const [soundRole, setSoundRole] = useState<RoomSoundRole>('music')
+  const pickups = useWorkbenchQuery(wb => wb.pickupEffects(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
+  const pickupClock = useEffectClock()
+  const [flash, setFlash] = useState<{ id: string; start: number; index: number } | null>(null)
   const roomSounds = useRoomSounds(gameId, soundListed && tool === 'place' ? soundRole : null, map)
   // Its 멈추기 is only on the stage of 놓기.
   useEffect(() => { if (tool !== 'place') { for (const state of Object.values(roomSounds)) state.stop(); setSoundListed(false) } }, [tool])
@@ -2475,8 +2480,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const spot = toCell && roomCellFoot(stageMap, toCell)
   if (spot && toCell) spot[1] -= heightCellRise(stageMap, toCell) + (map.view === 'side' ? map.tileSize / 2 : 0)
   const arrivalProp = !goalShow.showing || goalProp < 0 ? undefined : frame.sprites.find(sprite => sprite.kind === 'prop' && sprite.index === goalProp)
-  const center: Point | undefined = arrivalProp ? [arrivalProp.x + arrivalProp.width / 2, arrivalProp.y + arrivalProp.height / 2] : spot
-  const burst = goalShow.showing && arrival?.effect && initial.effects?.[arrival.effect]
+  const pickupAt = item?.kind === 'item' && flash?.index === item.index && selectedSprite?.screenAt
+  const center: Point | undefined = pickupAt || (arrivalProp ? [arrivalProp.x + arrivalProp.width / 2, arrivalProp.y + arrivalProp.height / 2] : spot)
+  const burst = pickupAt && flash ? initial.effects?.[flash.id] : goalShow.showing && arrival?.effect && initial.effects?.[arrival.effect]
+  useEffect(() => {
+    if (!flash) return
+    if (!pickupAt || !burst) return setFlash(null)
+    pickupClock.set(0)
+    pickupClock.play(true)
+    const timer = setTimeout(() => setFlash(null), burst.layers?.[0]?.effect?.cycle ?? 0)
+    return () => { clearTimeout(timer); pickupClock.play(false) }
+  }, [flash, burst, pickupClock, !!pickupAt])
   const goalShown = goalPull ?? (goalCorner && goalArea(goalCorner, cursor ?? goalCorner)) ?? map.goal?.area ?? goalDraft?.area
   // The board may be turned, and turns the goal's place with it.
   const viewArea = ([x, y, width, height]: RoomGoal['area']) => goalArea(viewCell([x, y]), viewCell([x + width - 1, y + height - 1]))
@@ -2539,9 +2553,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <RoomBitmap image={spriteImages[i]} zoom={zoom} at={[-width / 2, -height]} size={[width, height]} />
         </ArrivalHero>
       })}
-      {burst && burst.layers && center && <span className="room-arrive-effect" style={{ animationDuration: (burst.layers[0]?.effect?.cycle ?? 0) + 'ms' }}>
+      {burst && burst.layers && center && <span key={flash?.start} className="room-arrive-effect" style={{ animationDuration: (burst.layers[0]?.effect?.cycle ?? 0) + 'ms' }}>
         <RoomLayeredProp layers={burst.layers} fallback={burst.image} sourceWidth={burst.image.width} sourceHeight={burst.image.height}
-          clock={goalShow.clock} playing x={center[0] - burst.anchor[0]} y={center[1] - burst.anchor[1]}
+          clock={pickupAt ? pickupClock : goalShow.clock} playing display={burst.display} x={center[0] - burst.anchor[0]} y={center[1] - burst.anchor[1]}
           at={shift(center[0] - burst.anchor[0], center[1] - burst.anchor[1])} zoom={zoom}
           opacity={1} lights={stageLights} brightness={brightness} lighting={lighting} />
       </span>}
@@ -3631,6 +3645,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
               {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
+            pickupEffect={item.kind === 'item' && <PickupEffect query={pickups} room={initial} gameId={gameId} asset={map.items?.[item.index]?.asset}
+              disabled={locked} onNotice={setNotice} preview={id => setFlash(id ? { id, start: performance.now(), index: item.index } : null)} />}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints))} nudge={nudge}
             change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
@@ -3907,7 +3923,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </div>
         <div className="room-under">
         {tool === 'place' && <div className="room-dock"><RoomPalette room={initial} map={map} savedAt={newestVersion?.savedAt} acknowledged={acknowledgedImports} selected={asset} disabled={locked}
-          sound={{ count: roomSounds.music.sounds.length, onShown: setSoundListed, list: <RoomSoundList gameId={gameId} role={soundRole} states={roomSounds} map={map}
+          sound={{ count: roomSounds.music.sounds.length, onShown: setSoundListed, list: <RoomSoundList
+            pickupEffect={<PickupEffect query={pickups} room={initial} gameId={gameId} disabled={locked} onNotice={setNotice} />} gameId={gameId} role={soundRole} states={roomSounds} map={map}
             rooms={initial.linkRooms ?? []} disabled={locked} onRole={setSoundRole} onPut={putSound} onNotice={setNotice}
             onImport={({ collectedSound, ...sounds }) => {
               const next = { ...latest.current, ...sounds }

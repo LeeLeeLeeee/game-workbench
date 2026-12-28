@@ -303,6 +303,7 @@ export interface NewAssetDefaults {
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
+  smoothHeight?: number
   floorThickness?: number
   assetIds?: AssetIds
   characterFacing?: 'front'

@@ -33,6 +33,7 @@ import {
 } from './aixelTrail'
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { trailWay } from '../../shared/characterStage'
+import { usesSmoothHeight } from '../aixel/links'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
@@ -472,7 +473,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio
   const gameMake = () => getGameMake(productionSettings(game))
-  const gameHeight = () => gameReferenceHeight(gameMake())
+  const gameHeight = () => gameReferenceHeight(gameMake(), bundle.smooth === true && usesSmoothHeight(library))
   let camera: ReturnType<typeof gameMake>['view'] | undefined
   try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
   let suggestedScale = 1

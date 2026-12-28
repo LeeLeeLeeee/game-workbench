@@ -38,10 +38,16 @@ export function standinItem(): RoomItemImage {
 
 export function standin(id: string, height: number): RoomActorImage {
   const hero = id === STANDIN_HERO
-  const width = Math.round(height * 0.3) * 2
+  const width = Math.max(2, Math.round(height * 0.3) * 2)
   const { image, standin, rect } = drawing(width, height)
   const ink = '#182234'
   const color = hero ? '#38e2ee' : '#ff7956'
+  const actor: RoomActorImage = { image, standin, displayName: standinName(id), role: hero ? 'player' : 'enemy',
+    anchor: [width / 2, height], visibleBounds: { left: 0, right: width, height }, file: `assets/characters/${id}/base.png` }
+  if (height < 7) {
+    rect(0, 0, width, height, color)
+    return actor
+  }
   const edge = Math.max(1, Math.round(height / 18))
   rect(0, 0, width, height, ink)
   rect(edge, edge, width - 2 * edge, height - 2 * edge, color)
@@ -50,6 +56,5 @@ export function standin(id: string, height: number): RoomActorImage {
   const y = Math.floor(height * 0.7)
   rect(width / 2 - 2 * edge, y, 4 * edge, edge, ink)
   if (hero) rect(width / 2 - edge, y - edge, 2 * edge, 3 * edge, ink)
-  return { image, standin, displayName: standinName(id), role: hero ? 'player' : 'enemy',
-    anchor: [width / 2, height], visibleBounds: { left: 0, right: width, height }, file: `assets/characters/${id}/base.png` }
+  return actor
 }

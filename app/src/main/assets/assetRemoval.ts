@@ -254,7 +254,7 @@ function sharedOf(game: string, subject: RemovalSubject, skills: readonly { id: 
   const name = subject.asset
   const files: [string, (raw: Record<string, unknown>) => string[][]][] = [
     ...(name === null ? [] : [
-      [CHARACTER_SETTINGS_FILE, () => [['characters', name]]],
+      [CHARACTER_SETTINGS_FILE, () => [['characters', name], ['pickupEffects', name]]],
       [WEAPONS_FILE, () => [['weapons', name]]],
       ['.workbench/equipment.json', () => [['held', name]]],
       ['.workbench/judgments.json', (raw) => ['assets', 'fps'].flatMap((part) => {

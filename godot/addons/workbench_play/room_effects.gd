@@ -69,7 +69,9 @@ func _process(delta: float) -> void:
 		_show(entry, entry.ms)
 
 static func once(host: Node2D, id: String, at: Vector2) -> Tween:
-	var layers := Baked.new().layers_of(id)
+	# Reading a bake takes most of a frame, and landings and pickups come often.
+	if not host.has_meta(&"baked_effects"): host.set_meta(&"baked_effects", Baked.new())
+	var layers: Array = host.get_meta(&"baked_effects").layers_of(id)
 	if layers.is_empty(): return null
 	var point := Node2D.new()
 	host.add_child(point)

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { previewScripts } from '../../src/main/maker/roomRuntime'
 import { propLayerFrame } from '../../src/shared/maker/propLayers'
+import { fixtureEffect } from '../fixtures/action-effect'
 import { fixturePng } from '../fixtures/png'
 import { requirePrereqs } from '../fixtures/test-prereqs'
 
@@ -35,6 +36,9 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
       png(`${name}/${name}.png`, 16, 16)
       if (name !== 'still') png(`${name}/${name}.animation.png`, 48, 16)
     }
+    fixtureEffect(root)
+    write('workbench-characters.json', JSON.stringify({ version: 1, characters: { hero: { landEffect: 'burst' } },
+      pickupEffects: { '@default': 'burst', once: null, still: 'burst' } }))
     write('map.json', JSON.stringify({
       version: 2, size: [8, 8], view, tileSize: 32,
       pass: view === 'side' ? [...Array(4).fill('........'), ...Array(4).fill('########')] : Array(8).fill('........'),
@@ -56,7 +60,9 @@ it.each(['side', 'top-down', 'quarter'])('plays the cuts of items placed in a %s
     expect(JSON.parse(line![1])).toEqual({
       loop: { ...same, plays: true, cuts: cuts(false) }, once: { ...same, plays: true, cuts: cuts(true) },
       still: { ...same, plays: false, cuts: [] }, broken: { ...same, plays: false, cuts: [] },
-      smooth: [true, true, true, true], runs: 3, stays: 32, taken: 1
+      smooth: [true, true, true, true], runs: 3, stays: 32, taken: 1,
+      flashes: [1, 1, 2, 0], atItem: true,
+      ...view === 'side' ? { landings: [0, 1], atFeet: true, reaches: [false, true, false, false], landed: [true, 1, 0] } : { behind: [true, false] }
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

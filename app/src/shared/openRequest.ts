@@ -2,7 +2,9 @@ import { GAME_GENRES, isGameGenre, type GameGenre } from './gameGenre'
 import type { CameraView } from './maker/kinds'
 import type { Point } from './maker/projection'
 import type { PlannedDoor, PlannedGoal, PlannedSketch } from './maker/roomPlan'
-import { isRecord } from './validators'
+import { isRecord, SCREEN_SIZE, validPlannedHeight } from './validators'
+
+export { SCREEN_SIZE }
 
 export type { PlannedDoor, PlannedGoal, PlannedSketch }
 
@@ -79,7 +81,6 @@ export const FLUSH_SAVES_MS = 3000
 
 export const PLAN_VIEWS = { side: 'side', top: 'top-down', angled: 'quarter' } as const satisfies Record<string, CameraView>
 
-export const SCREEN_SIZE = { min: 64, max: 4096 }
 export const isScreenSize = (value: unknown): value is [number, number] => Array.isArray(value) && value.length === 2 &&
   value.every((side) => Number.isInteger(side) && side >= SCREEN_SIZE.min && side <= SCREEN_SIZE.max)
 
@@ -101,7 +102,7 @@ export function newGameProblem(value: Record<string, unknown>): string | null {
   if (typeof view !== 'string' || !Object.hasOwn(PLAN_VIEWS, view)) return '새 게임의 시점은 옆, 위, 비스듬히 가운데 하나여야 합니다.'
   if (genre !== undefined && !isGameGenre(genre)) return '새 게임의 장르를 알 수 없습니다.'
   if (genre !== undefined && GAME_GENRES[genre].view !== PLAN_VIEWS[view as NewGameRequest['view']]) return '새 게임의 장르와 시점이 서로 맞지 않습니다.'
-  if (heroHeight !== undefined && !isCount(heroHeight, SCREEN_SIZE.max)) return `주인공의 키는 1~${SCREEN_SIZE.max}의 정수여야 합니다.`
+  if (heroHeight !== undefined && !validPlannedHeight(heroHeight)) return `주인공의 키는 1~${SCREEN_SIZE.max}의 정수여야 합니다.`
   if (!isPlan(plan)) return '어느 기획에서 온 요청인지 적혀 있지 않습니다.'
   return null
 }

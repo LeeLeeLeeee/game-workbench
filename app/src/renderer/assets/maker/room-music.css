@@ -1,5 +1,10 @@
 .room-palette-list[data-over] { outline: 2px dashed var(--room-accent); outline-offset: -2px; }
 .room-sound-card { flex: none; display: grid; align-content: space-between; width: 220px; padding: 5px; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal); font-size: 12px; }
+.room-pickup-thumb { position: relative; display: inline-block; width: 36px; height: 36px; overflow: hidden; }
+.room-pickup-choices { max-width: min(58vw, 640px); overflow-x: auto; }
+.room-picks.room-pickup-choices button { display: flex; flex: none; align-items: center; gap: 3px; }
+.room-pickup-effect label { display: grid; grid-template-columns: 48px 1fr; align-items: center; }
+.room-pickup-effect select { width: 100%; min-width: 0; font: inherit; }
 .room-sound-card[data-here] { border-color: var(--room-accent); }
 .room-sound-card > button:first-child { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: grab; }
 .room-sound-card > button:first-child:hover:not(:disabled) { background: var(--graphite); }

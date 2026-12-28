@@ -266,7 +266,8 @@ export function EffectZone({ x, y, view, radius, zoom, disabled, change }: {
   </div>
 }
 
-export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+export function RoomItemFields({ pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+  pickupEffect: ReactNode
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   frame: ReturnType<typeof import('../../../shared/maker/room').roomFrame>; title: string; gameId: string
   /** The cell it stands on, or null outside the room. */
@@ -434,6 +435,7 @@ export function RoomItemFields({ map, room, item, frame, title, gameId, at, cell
       <Button aria-expanded={detail} onClick={() => onDetail(!detail)}>자세히</Button>
       {placedNote && <span className="room-reason" role="status">{placedNote}</span>}
     </div>
+    {pickup && pickup.pickup !== false && pickupEffect}
     {prop && <PropBlockButtons map={map} room={room} props={[prop]} disabled={disabled} set={setProp} />}
     {actor && players.length > 1 && <div className="room-popup-row">
       <RoomPicks label="주인공" value={actor.asset} disabled={disabled} onPick={(to) => onPlayer(actor.asset, to, everyRoom)}

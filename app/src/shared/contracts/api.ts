@@ -9,7 +9,7 @@ import type { PathListing, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit,
 import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
-import type { CharacterGame, CharacterRoom, CharacterSettings } from '../characterSettings'
+import type { CharacterGame, CharacterRoom, CharacterSettings, PickupEffects } from '../characterSettings'
 import type { NamedStatus, StatusesView } from '../status/status'
 import type { WeaponArms, WeaponArmsView } from '../weapons'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
@@ -112,6 +112,8 @@ export interface AssetsApi {
   characterIsEnemyInRoom(gameId: string, character: string): Promise<boolean>
   getCharacterRoom(gameId: string, character: string): Promise<CharacterRoom | null>
   /** Replaces one character's settings; a value left out goes back to what the game uses without it. */
+  pickupEffects(gameId: string): Promise<PickupEffects>
+  savePickupEffect(gameId: string, item: string, id: string | null | undefined): Promise<PickupEffects>
   saveCharacterSettings(gameId: string, character: string, settings: CharacterSettings): Promise<ActionResult>
   gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>
   getCharacter(gameId: string, character: string, purpose?: 'gameCheck'): Promise<CharacterView | null>
@@ -309,7 +311,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** 새 에셋's starting 그림체와 색 and the game's view and tile size. */
   makerDefaults(gameId: string): Promise<NewAssetDefaults>
   /** 이 게임의 시점 → art/make/_game.json. */
-  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null, floorThickness?: number): Promise<MakerActionResult>
+  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null, floorThickness?: number, smoothHeight?: number | null): Promise<MakerActionResult>
   /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */

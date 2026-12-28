@@ -174,6 +174,17 @@ function writeCreationRecord(referenceHeight: number, version = 1, folder = '') 
   writeFileSync(join(dir, 'character-request.json'), JSON.stringify({ profile: { gameId: 'size-reference', version, referenceHeight } }))
 }
 
+it.each([['aixel-paint', 384], [undefined, 32]] as const)('compares a smooth character of a %s library with the height that library was told', (app, told) => {
+  expect(saveGameMake(productionSettings(game), 'side', 16, 2, undefined, 384)).toEqual({ ok: true })
+  writeProfileBundle(told, 'biped', 1)
+  writeFileSync(join(root, 'library/library.json'), JSON.stringify({ schemaVersion: 1, libraryId: fixture.libraryId, name: 'L', app }))
+  const bytes = Buffer.from(JSON.stringify({ ...layout, display: 'smooth' }))
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  writeManifest({ profile: { gameId: 'size-reference', version: 1 }, files: { ...fixture.files, 'asset.json': sha256(bytes) } })
+  addExistingPlayer()
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 1 } })
+})
+
 it.each(['biped', 'quadruped', null] as const)('W138: keeps the drawn size of a %s when only the profile edition moved on', body => {
   expect(saveGameMake(productionSettings(game), 'side', 16, 2)).toEqual({ ok: true })
   writeProfileBundle(32, body, 7)

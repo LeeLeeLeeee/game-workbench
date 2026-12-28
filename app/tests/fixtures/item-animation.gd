@@ -7,6 +7,9 @@ func _initialize() -> void:
 func _picture(node: Node) -> Sprite2D:
 	return node if node is Sprite2D else node.find_children("*", "Sprite2D", true, false)[0]
 
+func _flashes(room: Node) -> Array:
+	return room.get_children().filter(func(child: Node): return child is Node2D and child.z_index == 2 and child.get_child_count() > 0 and child.get_child(0) is Sprite2D)
+
 func _run() -> void:
 	change_scene_to_file("res://room.tscn")
 	await scene_changed
@@ -43,9 +46,65 @@ func _run() -> void:
 	var once := _picture(room.get_node("once"))
 	result.stays = (once.texture as AtlasTexture).region.position.x
 	var hero: Node2D = current_scene.get("player")
+	var origin := loop.global_position
 	hero.position = room.get_node("loop").position
 	for frame in 5:
 		await physics_frame
 	result.taken = objects.get("_taken")
+	result.flashes = [_flashes(room).size()]
+	result.atItem = not _flashes(room).is_empty() and _flashes(room)[0].global_position == origin
+	for name: String in ["once", "still"]:
+		hero.position = room.get_node(name).position
+		for frame in 3:
+			await physics_frame
+		result.flashes.append(_flashes(room).size())
+	for frame in 60:
+		await process_frame
+	result.flashes.append(_flashes(room).size())
+	if room.view == "side":
+		result.landings = []
+		for y in [96, 64]:
+			hero.position = Vector2(40, y)
+			for frame in 36:
+				await physics_frame
+			result.landings.append(_flashes(room).size())
+		result.atFeet = not _flashes(room).is_empty() and _flashes(room)[0].global_position == hero.global_position
+		hero.position = Vector2(80, 128)
+		hero.scale = Vector2(10, 6)
+		objects.hero_top = -96
+		var pickup := {"node": smooth, "sprite": smooth}
+		smooth.global_position = room.to_global(Vector2(144, 128))
+		var touches := func(): return objects._pickup_distance_squared(pickup, hero.position) < INF
+		result.reaches = [touches.call()]
+		objects.hero_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		result.reaches.append(touches.call())
+		room._pass[3] = "...#...."
+		result.reaches.append(touches.call())
+		room._pass[3] = "....=..."
+		smooth.global_position = room.to_global(Vector2(144, 96))
+		result.reaches.append(touches.call())
+		smooth.global_position = room.to_global(Vector2(144, 128))
+		# A landing on the goal stops the game, and its effect still plays to the end.
+		current_scene.get("ending").goal = {"item": null, "count": 0, "area": [0, 0, 8, 8]}
+		hero.scale = Vector2.ONE
+		hero.position = Vector2(40, 64)
+		for frame in 60:
+			await physics_frame
+			if paused:
+				break
+		result.landed = [paused, _flashes(room).size()]
+		for frame in 60:
+			await process_frame
+		result.landed.append(_flashes(room).size())
+	else:
+		# A tall smooth picture covers the floor behind it. Only what lies at its feet is touched.
+		hero.scale = Vector2(6, 12)
+		objects.hero_top = -192
+		objects.hero_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var pickup := {"node": smooth, "sprite": smooth}
+		result.behind = []
+		for up: float in [12, 100]:
+			smooth.global_position = hero.global_position + Vector2(30, -up)
+			result.behind.append(objects._pickup_distance_squared(pickup, hero.position) < INF)
 	print("ITEM_ANIMATION " + JSON.stringify(result))
 	quit()

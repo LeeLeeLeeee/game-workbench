@@ -19,14 +19,17 @@ export function PlannedGameDialog({ request, onMade, onClose }: {
   const [smooth, setSmooth] = useState(false)
   const { heroHeight } = request
   const tileSize = plannedTileSize(request)
-  const heights = useMemo(() => heroHeights(tileSize), [tileSize])
-  const [hero, setHero] = useState(() => heroHeight === undefined ? null : nearestHeroHeight(heights, heroHeight))
+  const [wanted, setWanted] = useState(heroHeight)
+  const heights = useMemo(() => smooth
+    ? Array.from({ length: Math.max(request.size[1] - tileSize, heroHeight ?? 0) }, (_, i) => ({ height: i + 1, ratio: (i + 1) / tileSize }))
+    : heroHeights(tileSize), [smooth, tileSize, request.size, heroHeight])
+  const hero = wanted === undefined ? null : nearestHeroHeight(heights, wanted)
   useEffect(() => { ref.current?.showModal() }, [])
   const make = async (): Promise<void> => {
     setBusy(true)
     setProblem(null)
     try {
-      const made = await window.wb.makePlannedGame(request, hero?.ratio, smooth)
+      const made = await window.wb.makePlannedGame(smooth && hero ? { ...request, heroHeight: hero.height } : request, smooth ? undefined : hero?.ratio, smooth)
       if (!('problem' in made)) return onMade(made)
       setProblem(made.problem)
     } catch (error) {
@@ -50,7 +53,7 @@ export function PlannedGameDialog({ request, onMade, onClose }: {
       <label><input type="checkbox" checked={smooth} disabled={busy} onChange={event => setSmooth(event.currentTarget.checked)} /> 매끄러운 그림 · 작은 창에도 화면 전체 맞추기</label>
       <p className="field-help">하트와 글자가 커집니다. 창 크기에 따라 도트 그림의 윤곽이 흐려질 수 있습니다.</p>
     </div>}
-    {hero && heroHeight !== undefined && <HeroHeightPicker screen={request.size} tileSize={tileSize} planned={heroHeight} heights={heights} value={hero} disabled={busy} onChange={setHero} />}
+    {hero && heroHeight !== undefined && <HeroHeightPicker screen={request.size} tileSize={tileSize} planned={heroHeight} heights={heights} value={hero} disabled={busy} smooth={smooth} onChange={next => setWanted(next.height)} />}
     <p className="field-help">화면 크기는 만든 뒤 게임 지도에서, {hero ? '시점과 키는' : '시점은'} 게임 설정에서 바꿀 수 있습니다.</p>
     {problem && <p role="alert">{problem}</p>}
     <div className="settings-foot">

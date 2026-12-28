@@ -1,3 +1,5 @@
+import type { EffectEntry } from '../../../shared/contracts/assets'
+import { useLandingEffect } from './landingEffect'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import type { CharacterSettings } from '../../../shared/characterSettings'
 import { EASY_JUMP, JUMP_LIMITS, jumpRule, type CharacterJump } from '../../../shared/jump'
@@ -45,7 +47,8 @@ function placeOf(room: Backdrop | null, cell: number): Place {
 }
 
 /** 「뛰어 보기」: the hero runs and jumps in the room behind it, and its jump is set by dragging on the curve it makes. */
-export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other, fit, fitRow, running, onRun, held, asked, letGo, frozen, arrow, inHand, commit, pull, say, hear }: {
+export function JumpTry({ landingEffect, stage, size, cell, room, art, pictures, fighter, other, fit, fitRow, running, onRun, held, asked, letGo, frozen, arrow, inHand, commit, pull, say, hear }: {
+  landingEffect?: EffectEntry
   stage: RefObject<HTMLDivElement | null>
   size: { width: number; height: number }
   cell: number
@@ -100,11 +103,16 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
   /** The late end shown: which way its floor ends. */
   const lateWay = useRef<1 | -1>(1)
 
+  const drawLanding = useLandingEffect(landingEffect)
+  const fall = useRef(0)
+  const dust = useRef<{ x: number; y: number; start: number } | null>(null)
   const putAt = (x: number, y: number, facing: 1 | -1): StageWorld => {
     const hero = stageBody(fighter, x, facing)
     hero.y = y
     from.current = { x, y }
     time.current.level = y
+    fall.current = 0
+    dust.current = null
     trail.current = []
     pressedAt.current = null
     mark.current = null
@@ -137,8 +145,12 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     const edge = Math.min(tile, under ? (under.to - under.from) / 2 : 0)
     const runs = run && under ? hero.floored ? runningWay(run, hero.x, under.from + edge, under.to - edge) : run.restMs > 0 ? 0 : run.dir : 0
     const jumps = shown ? shown.jump : asked.current.jump
+    const y = hero.y
     stepStage(at, { dx: shown ? shown.dx : dx || runs, jump: jumps, held: shown ? shown.held : !letGo.current, skill: null })
     asked.current = { jump: false, skill: null }
+    fall.current = Math.max(0, fall.current + hero.y - y)
+    if (hero.floored && landingEffect && fall.current >= tile * 1.5) dust.current = { x: hero.x, y: hero.y, start: now }
+    if (hero.floored) fall.current = 0
     tell(now, jumps)
     hear(pictureOf(hero, art, pictures, now, time.current.clock, true), now)
     if (hero.floored) from.current = { x: hero.x, y: hero.y }
@@ -181,6 +193,9 @@ export function JumpTry({ stage, size, cell, room, art, pictures, fighter, other
     drawJumpRoom(ctx, { ...view, y: (y) => view.y(y + (place.picture ? 0 : ground.top)) }, tile, ground.pass, place.picture)
     const shown = pictureOf(hero, art, pictures, clock.now, clock.clock, true)
     drawBody(ctx, hero, art, shown, layout, camera, inHand(shown.art.motion.name, shown.frame))
+
+    const puff = dust.current
+    if (puff) drawLanding(ctx, clock.now - puff.start, view.x(puff.x), view.y(puff.y), zoom)
 
     // ── The curves ──
     const start = from.current, { full, tap, late } = curves, far = full[full.length - 1][0]

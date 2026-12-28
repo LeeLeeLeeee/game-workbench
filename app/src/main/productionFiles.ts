@@ -50,12 +50,14 @@ export function getGameMake(store: Pick<ReturnType<typeof productionSettings>, '
 }
 
 /** New settings must have an even quarter tile size. The reader also accepts old odd sizes. */
-export function saveGameMake(store: ReturnType<typeof productionSettings>, view: CameraView, tileSize?: number, heightRatio?: number | null, floorThickness?: number): MakerActionResult {
+export function saveGameMake(store: ReturnType<typeof productionSettings>, view: CameraView, tileSize?: number, heightRatio?: number | null, floorThickness?: number, smoothHeight?: number | null): MakerActionResult {
   try {
-    const { characterHeightRatio, floorThickness: previousThickness, ...current } = getGameMake(store)
+    const { characterHeightRatio, floorThickness: previousThickness, smoothHeight: previousHeight, ...current } = getGameMake(store)
     const thickness = floorThickness === undefined ? previousThickness : floorThickness
     const ratio = heightRatio === undefined ? characterHeightRatio : heightRatio
+    const smooth = smoothHeight === undefined ? previousHeight : smoothHeight
     const file = parseGameMake({ ...current, version: 1, view, ...(tileSize === undefined ? {} : { tileSize }), ...(ratio == null ? {} : { characterHeightRatio: ratio }),
+      ...(smooth == null ? {} : { smoothHeight: smooth }),
       ...(thickness === undefined || thickness === 0 ? {} : { floorThickness: thickness }) })
     if (!file.ok) return file
     if (hasOddQuarterTileSize(file.value.view, file.value.tileSize ?? DEFAULT_TILE_SIZE)) {

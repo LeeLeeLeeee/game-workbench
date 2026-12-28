@@ -76,3 +76,7 @@ export function readDisplay(source: Record<string, unknown>, problems: string[],
     display === 'pixel' ? '픽셀 그림의 해상도는 1이어야 합니다' : undefined)
   return display === 'pixel' ? {} : resolution === 1 ? { display } : { display, resolution }
 }
+
+export const SCREEN_SIZE = { min: 64, max: 4096 }
+export const validPlannedHeight = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= SCREEN_SIZE.max

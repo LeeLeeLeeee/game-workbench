@@ -28,7 +28,7 @@ describe('reading', () => {
   })
 
   it.each([
-    ['hp', 0], ['hp', 10000], ['hp', 1.5], ['speed', 601], ['sight', 0], ['sight', 1.2], ['sight', 99.5], ['auto', '../x'], ['shadow', false], ['fly', 1], ['touch', false], ['touch', 2],
+    ['landEffect', '../bad'], ['hp', 0], ['hp', 10000], ['hp', 1.5], ['speed', 601], ['sight', 0], ['sight', 1.2], ['sight', 99.5], ['auto', '../x'], ['shadow', false], ['fly', 1], ['touch', false], ['touch', 2],
     ['attacks', [{ skill: 'a', to: 3 }, { skill: 'b', to: 3 }]], ['attacks', Array.from({ length: 9 }, (_, i) => ({ skill: 'a', to: i + 1 }))],
     ['attacks', [{ to: 3 }]], ['phases', [{ belowPercent: 50, attacks: [] }, { belowPercent: 50, attacks: [] }]],
     ['phases', [{ belowPercent: 100, attacks: [] }]], ['phases', [{ belowPercent: 50 }]]

@@ -465,7 +465,8 @@ func _ready() -> void:
 	var room_links := RoomLinks.new()
 	links = room_links
 	room_links.add_arriving_player(data, get_tree(), scene_file_path)
-	character_settings = CharacterSettings.read_file()
+	var settings_file := CharacterSettings.read_settings()
+	character_settings = CharacterSettings.read_file(settings_file)
 	var player_order := 9223372036854775807
 	var player_settings := {}
 	var player_file := ""
@@ -520,6 +521,7 @@ func _ready() -> void:
 		side_body = SideBody.new()
 		side_body.speed = walk_speed
 		side_body.set_jump(player_settings.get("jump", {}))
+		side_body.land_effect = player_settings.get("landEffect", "")
 		add_child(side_body)
 		side_body.setup(room, player)
 		side_body.state_motion = character_motion
@@ -560,6 +562,7 @@ func _ready() -> void:
 	objects.hide_counts = screen_layout.get("hidden", {}).has("collection")
 	objects.hero_picture = player_picture
 	objects.hero_top = player_top
+	objects.pickup_effects = CharacterSettings.pickup_effects(settings_file)
 	objects.setup(self, room, data, placed, room_links)
 	if footpath != null:
 		objects.footpath = footpath

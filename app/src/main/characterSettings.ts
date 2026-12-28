@@ -1,5 +1,7 @@
 import { relative } from 'node:path'
-import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile, withCharacterSettings, type CharacterGame, type CharacterSettings } from '../shared/characterSettings'
+import { CHARACTER_SETTINGS_FILE, readCharacterSettingsFile, withCharacterSettings, type CharacterGame, type CharacterSettings, type PickupEffects } from '../shared/characterSettings'
+import { STANDIN_ITEM } from '../shared/maker/standin'
+import { ASSET_NAME, PLAY_ID } from '../shared/validators'
 import { snakeHurtbox } from '../shared/characterStage'
 import type { CombatBox } from '../shared/combat'
 import { EASY_JUMP, JUMP_DEFAULTS, JUMP_LIMITS, type CharacterJump } from '../shared/jump'
@@ -17,6 +19,36 @@ const unreadable = '캐릭터 설정 파일을 읽을 수 없습니다. 파일�
 
 function readFile(game: string): unknown {
   try { return registrationJson(game, CHARACTER_SETTINGS_FILE) } catch { throw new Error(unreadable) }
+}
+
+const pickupItem = (item: string): boolean => item === '@default' || item === STANDIN_ITEM || ASSET_NAME.test(item)
+const pickupId = (id: unknown): id is string | null => id === null || typeof id === 'string' && PLAY_ID.test(id)
+
+function pickupFile(game: string) {
+  const saved = readFile(game)
+  const raw = saved === undefined ? { version: 1, characters: {} } : saved
+  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.characters)) throw new Error(unreadable)
+  if (raw.pickupEffects !== undefined && !isRecord(raw.pickupEffects)) throw new Error(unreadable)
+  return { raw, saved: raw.pickupEffects ?? {} }
+}
+
+/** An entry that cannot be read is skipped, as the game does. */
+const usable = (saved: Record<string, unknown>): PickupEffects =>
+  Object.fromEntries(Object.entries(saved).filter((entry): entry is [string, string | null] => pickupItem(entry[0]) && pickupId(entry[1])))
+
+export function pickupEffects(game: string): PickupEffects {
+  return usable(pickupFile(game).saved)
+}
+
+export function savePickupEffect(game: string, item: string, id: string | null | undefined): PickupEffects {
+  if (!pickupItem(item)) throw new Error('아이템 이름을 확인하세요')
+  if (id !== undefined && !pickupId(id)) throw new Error('줍기 이펙트 ID를 확인하세요')
+  const { raw, saved } = pickupFile(game)
+  const effects = { ...saved }
+  if (id === undefined || item === '@default' && id === null) delete effects[item]
+  else effects[item] = id
+  writeJsonAtomic(registrationPath(game, CHARACTER_SETTINGS_FILE).path, { ...raw, pickupEffects: Object.keys(effects).length ? effects : undefined }, false)
+  return usable(effects)
 }
 
 export function readCharacterGame(game: string, character: string): CharacterGame {

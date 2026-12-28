@@ -10,7 +10,7 @@ import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { roomViewport } from '../maker/projectScreen'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { isRecord, readSettings } from '../workbench'
-import { readLibraryInfo } from './library'
+import { readLibraryInfo, usesSmoothHeight } from './links'
 import { paletteLinkProblem } from './palettes'
 
 /** Workbench profiles include the exact camera preset as well as side/top. */
@@ -59,7 +59,7 @@ function references(gamePath: string, settings: GameSettings): { characters: Ref
  * What the game says now; `version` is filled by writeProfile. Picture paths are relative to the version folder
  * (`characters/<registered folder>.png`); writeProfile puts them under `<gameId>/v<version>/`.
  */
-export function buildProfile(gamePath: string, gameId: string, settings = readSettings(gamePath)): { profile: ProfileContent; files: Map<string, string> } {
+export function buildProfile(gamePath: string, gameId: string, settings = readSettings(gamePath), smooth = false): { profile: ProfileContent; files: Map<string, string> } {
   const make = getGameMake(productionSettings(gamePath))
   const tile = make.tileSize ?? DEFAULT_TILE_SIZE
   const palette = readPalette(gamePath, settings.palette).palette
@@ -84,7 +84,7 @@ export function buildProfile(gamePath: string, gameId: string, settings = readSe
       style: null,
       ...(settings.aixelStyle !== undefined ? { styleRef: settings.aixelStyle && { styleId: settings.aixelStyle.styleId, version: settings.aixelStyle.version } } : {}),
       // The same 사람 기준 키 the game settings show (aixel used its own 48px when this was null).
-      referenceHeight: gameReferenceHeight(make),
+      referenceHeight: gameReferenceHeight(make, smooth),
       characters: refs.characters.map((ref) => ({
         name: ref.name, file: place('characters', ref), ...(ref.player && { player: true }),
         ...(ref.gameScale && ref.gameScale !== 1 && { gameScale: ref.gameScale })
@@ -121,7 +121,7 @@ function writeProfileFiles(gamePath: string, gameId: string, library: string | n
   try {
     const info = readLibraryInfo(library)
     if ('why' in info) return { status: 'failed', why: info.why }
-    const { profile, files } = buildProfile(gamePath, gameId, settings)
+    const { profile, files } = buildProfile(gamePath, gameId, settings, usesSmoothHeight(library))
     const hashes = Object.fromEntries([...files].map(([file, source]) => [file, sha256(readFileSync(source))]))
     const profiles = join(library, 'profiles')
     const path = join(profiles, `${gameId}.json`)
