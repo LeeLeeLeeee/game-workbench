@@ -70,6 +70,13 @@ func _run() -> void:
 	await _frames(2)
 	result.top_back = _at(walker)
 	var hazard: Vector2 = top.get("room").cell_center(Vector2i(2, 4))
+	# The player can walk into the hazard. A pursuer goes around it and can leave if pushed into it.
+	var floor_map: Node2D = top.get("room")
+	var west := Vector2(24, 72)
+	var east := Vector2(56, 72)
+	result.hazard_crossing = floor_map.can_move(west, east)
+	result.pursuit = _at_point(floor_map.next_step(west, east, true))
+	result.pushed = _at_point(floor_map.next_step(hazard, east, true))
 	result.top_safe_start = _at_point(top.get("room").safe_spot(hazard, Vector2(72, 72)))
 	result.top_safe_near = _at_point(top.get("room").safe_spot(hazard, hazard))
 	var up := InputEventKey.new()

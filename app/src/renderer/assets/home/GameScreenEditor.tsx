@@ -255,7 +255,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const ownSkills = plays?.skills.flatMap(({ skill }) =>
     skill?.version === 2 && skill.character === asset && skill.combat ? [skill] : []) ?? []
   const controls = [
-    room?.view === 'side' && asset ? '← → 이동 · Space 점프' : '',
+    !asset ? '' : room?.view === 'side' ? '← → 이동 · Space 점프' : '↑ ↓ ← → 이동',
     ...(settings?.keys ? SKILL_KEYS.flatMap(key => {
       const skill = ownSkills.find(entry => entry.id === settings.keys?.[key])
       return skill ? [`${key} ${skill.name}`] : []
@@ -766,8 +766,10 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
           {view !== 'start' && shown && SCREEN_PIECES.map(key => {
             if (!shown[key]) return null
-            if (key === 'damageNumbers') return <button key={key} type="button" className="gs-number gs-piece"
-              aria-pressed={selected === key} aria-label={LABELS[key]} onClick={() => { setSelected(key); setIconPicker(false) }}><span style={look.text(look.px('damage', 16), '#ffe7a5', 1, true)}>{look.shown('−3')}</span></button>
+            if (key === 'damageNumbers') return <button key={key} type="button" className="gs-number gs-piece" style={{ display: 'flex', width: 'auto', gap: 6 }}
+              aria-pressed={selected === key} aria-label={LABELS[key]} onClick={() => { setSelected(key); setIconPicker(false) }} title="주인공은 분홍색, 적은 노란색">
+              <span style={look.text(look.px('damage', 16), '#ff869a', 1, true)}>{look.shown('−1')}</span>
+              <span style={look.text(look.px('damage', 16), '#ffe7a5', 1, true)}>{look.shown('−3')}</span></button>
             const size = pieceSize(look, key, screen, maxHp)
             const [left, top] = screenPosition(shown[key].at, screen, size)
             if ((key === 'health' || key === 'boss') && covered(left, top, size)) return null
@@ -889,6 +891,9 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         {layout && <ScreenLookTray layout={layout} choices={choices} set={uiSet} disabled={saving} tooBig={tooBig} pointer={partPointer}
           onSet={setSetKey} onOpenSets={() => { reloadChoices().catch(error => setProblem(errorText(error))) }} onEnemy={set => dress(name => withUi(layout, 'enemy', set && { set: name, part: 'bar' }), set)}
           onAll={dressAll} onPart={usePart} onFont={useFont} />}
+        {layout && fit?.enabled && !smoothUi && (!layout.health || layout.health.style === 'hearts') && !layout.hidden?.health && <p className="gs-too-big" role="note">
+          {choices.sets.some(set => set.display === 'smooth') ? '매끈한 UI를 골라 「한 벌 입히기」를 누르면 하트도 바뀝니다.' : 'aixel Paint에서 UI 한 벌을 만들어 가져오면 하트도 그림체에 맞출 수 있어요.'}
+        </p>}
         {uiSet?.display === 'smooth' && own[1] >= 720 && fit && !fit.enabled && <p className="gs-too-big" role="note">
           화면 맞춤을 켜면 하트와 대사가 커집니다. <Button variant="segment" disabled={saving} onClick={() => void enableFit()}>화면 맞춤 켜기</Button>
         </p>}

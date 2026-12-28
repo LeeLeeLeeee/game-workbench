@@ -414,7 +414,8 @@ func _show_keys() -> void:
 		info_label.text = (controls + info_label.text.trim_prefix(before)).trim_prefix("\n")
 
 func _keys_line() -> String:
-	return " · ".join(["← → 이동 · Space 점프" if side_body != null else "", fight.hint, objects.hint, talk.hint, fight.screen_hint()].filter(
+	var walk := "← → 이동 · Space 점프" if side_body != null else "↑ ↓ ← → 이동"
+	return " · ".join([walk if player != null else "", fight.hint, objects.hint, talk.hint, fight.screen_hint()].filter(
 		func(hint: String) -> bool: return not hint.is_empty()))
 
 ## An enemy that comes in while the room is played (room_spawns.gd).

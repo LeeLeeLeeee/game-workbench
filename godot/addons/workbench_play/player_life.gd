@@ -89,7 +89,7 @@ func _lose(damage: int) -> void:
 	if is_instance_valid(_picture) and "screen_hud" in _host and _host.screen_hud != null:
 		var head := _picture.get_rect().get_center()
 		head.y = _picture.get_rect().position.y
-		_host.screen_hud.damaged(_picture.to_global(head), taken)
+		_host.screen_hud.damaged(_picture.to_global(head), taken, true)
 
 ## Whether a hit now would hurt the hero.
 func open() -> bool:

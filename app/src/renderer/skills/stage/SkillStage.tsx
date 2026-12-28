@@ -65,7 +65,7 @@ export type Change = (from: SkillFile, dx: number, dy: number, event: PointerEve
 export interface PullOptions { click?: () => void; /** The moment of the cast to show meanwhile. */ look?: (now: SkillFile) => number | null; done?: () => void }
 export type Pull = (event: ReactPointerEvent, change: Change, options?: PullOptions) => void
 
-const WAYS = [['melee', '때리기'], ['projectile', '쏘기'], ['dash', '돌진'], ['area', '바닥']] as const
+const WAYS = [['melee', '때리기'], ['projectile', '쏘기'], ['dash', '돌진'], ['dodge', '피하기'], ['area', '바닥']] as const
 const MOUSE = [['MouseLeft', '왼쪽'], ['MouseRight', '오른쪽']] as const
 const round = Math.round
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
@@ -80,7 +80,7 @@ export interface SkillStageProps {
   old?: { text: string; undecided: boolean; move: (() => void) | null } | null
   onChange: (next: SkillFile) => void
   undo: { can: boolean; run: () => void; canRedo: boolean; redo: () => void }
-  onWay: (kind: 'melee' | 'dash' | 'projectile' | 'area', box?: CombatBox, shotAt?: { x: number; y: number }) => void
+  onWay: (kind: typeof WAYS[number][0], box?: CombatBox, shotAt?: { x: number; y: number }) => void
   onMotion: (character: string, motion: string) => void
   onRequestMotion?: () => void
   attacker: CharacterView | null; target: CharacterView | null; item: WeaponItem | null
@@ -390,6 +390,8 @@ export function SkillStage(props: SkillStageProps) {
 
   // ── Boxes ──
   const boxes = attackBoxes(now), many = boxes.length > 1
+  const movementOnly = way === 'dash' && !boxes.length
+  const selectedWay = movementOnly && now.combat?.safe ? 'dodge' : way
   const byBox = way === 'melee' || way === 'dash'
   const selected = many ? box : boxes[0]?.id
   const boxLook = (entry: AttackBox) => (next: SkillFile): number => {
@@ -743,7 +745,7 @@ export function SkillStage(props: SkillStageProps) {
     const next = edit.setMuzzle(now, at.x, y)
     return runFight({ skill: next, durations, view, rules, gap: stands, result, enemy, pointer }).hitAt === null ? null : next
   }, [now, side, rules, fight, durations, view, stands, result, enemy, pointer, scene])
-  const said = fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}${scene && fight.events.some(({ kind }) => kind === 'wall') ? ' · 벽이나 소품에 막힘' : ''}`
+  const said = movementOnly ? '이동만 함' : fight.hitAt === null ? `${cells(stands)}칸 거리 · 안 닿음` : `${cells(stands)}칸 거리 · 표적이 이만큼 떨어져도 맞음 · ${edit.cutAt(durations, fight.hitAt) + 1}번 컷에 ${RESULT_LABEL[fight.outcome]}${scene && fight.events.some(({ kind }) => kind === 'wall') ? ' · 벽이나 소품에 막힘' : ''}`
   return <section ref={root} className="ss-root cs-screen" aria-label="무대" data-stage="skill">
     <div className="ss-preview">
     <div ref={stage} className="ss-stage cs-stage" data-aim={lane ? undefined : now.combat?.aim}
@@ -767,7 +769,7 @@ export function SkillStage(props: SkillStageProps) {
         <button type="button" className="ss-motion" aria-label={lane ? `스킬 ${now.name}` : `동작 ${now.motion}`} title={lane ? '스킬 고르기' : now.motion} disabled={locked !== null && !lane} onClick={(event) => press(lane ? { kind: 'lane', what: 'skill' } : { kind: 'motion' }, lane ? '스킬 고르기' : '동작 고르기', event.currentTarget, false)}><MotionThumb art={attack} width={40} height={40} /></button>
         <div>{lane ? <span className="ss-desc">{now.name}</span> : <Words key={`text:${now.description}`} value={now.description} empty="설명 적기" label="스킬 설명" most={300} className="ss-desc" locked={locked !== null} onValue={(description) => change((from) => ({ ...from, description }))} />}</div>
       </div>
-      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={way === kind && !props.old?.undecided} disabled={locked !== null && !props.old?.undecided && !props.old?.move} onClick={() => { if (way !== kind || locked !== null) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view, skill.activeStart), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold, side ? hurtMiddle(rules) : undefined)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
+      <div className="ss-ways" role="group" aria-label="공격 방식">{WAYS.map(([kind, label]) => <button key={kind} type="button" aria-pressed={selectedWay === kind && !props.old?.undecided} disabled={locked !== null && !props.old?.undecided && !props.old?.move} onClick={() => { if (selectedWay !== kind || locked !== null) { setBox(null); props.onWay(kind, attackBoxOf(art, attack?.motion.name ?? '', view, skill.activeStart), shotStartOf(art, attack?.motion.name ?? '', skill.activeStart, item?.hold, side ? hurtMiddle(rules) : undefined)) } }}><WayIcon kind={kind} />{label}</button>)}</div>
       {lane ? <div className="ss-statuses" role="group" aria-label="장면에 놓는 것">{([['map', '맵'], ['prop', '소품']] as const).map(([what, label]) =>
         <button key={what} type="button" aria-label={`${label} 고르기`} onClick={(event) => press({ kind: 'lane', what }, `${label} 고르기`, event.currentTarget, false)}><LaneIcon what={what} /><span>{label}</span></button>)}</div>
         : <StatusTray named={named} holds={holds} blocked={locked ?? (hits ? null : '때리지 않는 스킬에는 걸 수 없습니다')} target={() => stage.current?.querySelector('.ss-target')?.getBoundingClientRect() ?? null} onOver={setOverTarget} onSpread={status && !locked ? () => { close(); setMode({ kind: 'layers' }) } : null}
@@ -819,7 +821,7 @@ export function SkillStage(props: SkillStageProps) {
         {!lane && !locked && <button type="button" title="가볍게 · 보통 · 묵직하게 비교" disabled={!cast || !props.onWeight} onClick={() => { close(); setMode(null); sound.attached.stop(); setComparing(true) }}>무게 비교</button>}
         {!lane && <span className="ss-group" role="group" aria-label="장면">{PREVIEW_RESULTS.map((one) => <button key={one} type="button" aria-pressed={fight.outcome === one} onClick={() => { props.onGap(null); props.onResult(one); playhead.t = 0 }}>{RESULT_LABEL[one]}</button>)}</span>}
         <button type="button" aria-pressed={sound.synth || sound.attachedOn} onClick={(event) => press({ kind: 'sound' }, '소리', event.currentTarget)}>소리</button>
-        <span className="ss-said" role="status">{said}</span>
+        <span className="ss-said" role="status" title={said}>{said}</span>
         {lowered && !locked && <Button onClick={() => put(lowered)}>상대 높이로 내리기</Button>}
       </>}
       range={gif && { stops: gifStops, span: gif.span, look: (clock) => { held.current = clock }, set: (span) => setMode((was) => was?.kind === 'gif' ? { ...was, span } : was) }}
@@ -869,5 +871,6 @@ function WayIcon({ kind }: { kind: typeof WAYS[number][0] }) {
   return <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true">{kind === 'melee' ? <path d="M5 25C9 10 18 5 27 5c-3 9-8 17-22 20z" fill="#e8506a" />
     : kind === 'projectile' ? <g color="#ffb35c"><path d="M4 16h10M4 9l9 3M4 23l9-3" {...lines} /><circle cx="22" cy="16" r="5" fill="currentColor" /></g>
       : kind === 'dash' ? <g color="#8fd0ff"><path d="M3 11h9M3 16h13M3 21h9" {...lines} /><path d="m18 8 10 8-10 8z" fill="currentColor" /></g>
-        : <g fill="#b06be0"><ellipse cx="16" cy="24" rx="13" ry="4" /><path d="M10 22c0-7 5-7 6-17 2 9 7 10 6 17z" fill="#d9a5ff" /></g>}</svg>
+        : kind === 'dodge' ? <path d="M4 22Q15 2 27 17M19 18l9 1-2-9" stroke="#7ee0a8" strokeWidth="3" fill="none" />
+          : <g fill="#b06be0"><ellipse cx="16" cy="24" rx="13" ry="4" /><path d="M10 22c0-7 5-7 6-17 2 9 7 10 6 17z" fill="#d9a5ff" /></g>}</svg>
 }

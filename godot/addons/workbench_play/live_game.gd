@@ -273,7 +273,10 @@ func _place() -> void:
 	_letters = letters
 	_button.size = _button.get_combined_minimum_size()
 	var at := Rect2(Vector2(area.x - letters - _button.size.x, letters), _button.size)
-	_button.position = Vector2(at.position.x, ScreenLayout.info_top(at, area.y, _pieces()))
+	var pieces := _pieces()
+	for i in pieces.size():
+		pieces[i] = pieces[i].grow_side(SIDE_BOTTOM, ceilf(letters * 0.5))
+	_button.position = Vector2(at.position.x, ScreenLayout.info_top(at, area.y, pieces))
 	_notice.position = Vector2(letters, _button.position.y + _button.size.y + letters * 0.5)
 	_notice.size = Vector2(area.x - 2.0 * letters, 0)
 

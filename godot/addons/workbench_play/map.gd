@@ -455,7 +455,7 @@ func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false, radius 
 		return to
 	# The flow never crosses a partial cell. Join it from the open part at either end.
 	if _partial(start, radius) or _partial(goal, radius):
-		if can_move(from, to, radius):
+		if blocked_by(from, to, radius, true).is_empty():
 			return to
 		if _partial(goal, radius):
 			goal = _open_neighbour(to, radius)
@@ -478,7 +478,7 @@ func next_step(from: Vector2, to: Vector2, stop_if_unreachable := false, radius 
 	for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 		candidates.append((own + cell_center(start + step)) / 2.0)
 	for point in candidates:
-		if can_move(from, point, radius):
+		if blocked_by(from, point, radius, true).is_empty():
 			return point
 	return cell_center(next)
 
@@ -492,7 +492,7 @@ func _open_neighbour(at: Vector2, radius: Vector2, on_route := false) -> Vector2
 			continue
 		var point := cell_center(other)
 		var d := at.distance_squared_to(point)
-		if d < distance and can_move(at, point, radius):
+		if d < distance and blocked_by(at, point, radius, true).is_empty():
 			best = other
 			distance = d
 	return best
@@ -511,9 +511,13 @@ func _flow_to(goal: Vector2i, radius := Vector2.ZERO) -> void:
 	var queue: Array[Vector2i] = [goal]
 	while not queue.is_empty():
 		var cell: Vector2i = queue.pop_front()
+		# A pushed enemy can leave a hazard, however deep in it, but nobody routes through one.
+		var wet := hazard_at(cell)
 		for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 			var other: Vector2i = cell + step
 			if _flow.has(other) or not bounds.has_point(other) or _partial(other, radius) or not _edge_open(other, cell) or _too_tight(other, cell, radius):
+				continue
+			if wet and not hazard_at(other):
 				continue
 			_flow[other] = cell
 			queue.append(other)
@@ -535,7 +539,8 @@ func _too_tight(a: Vector2i, b: Vector2i, radius: Vector2) -> bool:
 
 ## Why can_move(from, to) is false: "blocked" (a cell that is not walkable), "cliff" (a height step without a stair),
 ## "stair_side" (the side or wrong end of a stair); "" when the move is open.
-func blocked_by(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> String:
+## avoid_hazards: stepping from safe ground onto a hazard is "blocked" too.
+func blocked_by(from: Vector2, to: Vector2, radius := Vector2.ZERO, avoid_hazards := false) -> String:
 	var a := _cell_point(from)
 	var b := _cell_point(to)
 	var cell := Vector2i(a.floor())
@@ -561,6 +566,8 @@ func blocked_by(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> String:
 			var dx := Vector2i(int(here.z) if int(here.y) == 0 else int(crossings[i + 1].z), 0)
 			var dy := Vector2i(0, int(here.z) if int(here.y) == 1 else int(crossings[i + 1].z))
 			var corner := cell + dx + dy
+			if avoid_hazards and hazard_at(corner) and not hazard_at(cell):
+				return "blocked"
 			var reason := _routes_closed(cell, corner)
 			if not reason.is_empty():
 				return reason
@@ -568,6 +575,8 @@ func blocked_by(from: Vector2, to: Vector2, radius := Vector2.ZERO) -> String:
 			i += 2
 			continue
 		var next := cell + (Vector2i(int(here.z), 0) if int(here.y) == 0 else Vector2i(0, int(here.z)))
+		if avoid_hazards and hazard_at(next) and not hazard_at(cell):
+			return "blocked"
 		if not _edge_open(cell, next):
 			return _edge_reason(cell, next)
 		cell = next

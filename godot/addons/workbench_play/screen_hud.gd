@@ -62,9 +62,9 @@ func engaged(fighter: Dictionary) -> void:
 func shows_boss(fighter: Dictionary) -> bool:
 	return not _bosses.is_empty() and is_same(_bosses[0], fighter)
 
-func damaged(point: Vector2, amount: int) -> void:
+func damaged(point: Vector2, amount: int, hero := false) -> void:
 	if layout.has("damageNumbers") and amount > 0:
-		_damage.append({"point": point, "amount": amount, "age": 0.0})
+		_damage.append({"point": point, "amount": amount, "hero": hero, "age": 0.0})
 
 func _process(delta: float) -> void:
 	while not _bosses.is_empty() and (_bosses[0].hp <= 0 or not is_instance_valid(_bosses[0].node)):
@@ -98,26 +98,41 @@ func _draw() -> void:
 		_draw_ammo()
 	if _minimap != null:
 		_minimap.draw(self, _minimap_box(), links.hud_visited(), links.hud_routes(), _units)
+	var occupied: Array[Rect2] = []
 	for entry: Dictionary in _damage:
 		var point: Vector2 = get_viewport().get_canvas_transform() * entry.point
 		var words := "−%d" % entry.amount
-		var color := Color("#ffe7a5")
+		var color := Color("#ff869a") if entry.hero else Color("#ffe7a5")
 		color.a = minf(1.0, (DAMAGE_SECONDS - entry.age) * 5.0)
-		if UiLook.font != null:
-			_draw_damage(point, words, color, entry.age)
-			continue
-		var font_size := DAMAGE_FONT_SIZE * _units
-		var width := _damage_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var at := Vector2(clampf(point.x - width / 2, 2.0 * _units, maxf(2.0 * _units, _screen.x - width - 2.0 * _units)),
-			maxf((DAMAGE_FONT_SIZE + 2) * _units, point.y - (4 + 24 * entry.age) * _units))
-		_text(at.round(), words, color, DAMAGE_FONT_SIZE, _damage_font)
+		var custom := UiLook.font != null
+		var size_px := (UiLook.px("damage") if custom else DAMAGE_FONT_SIZE) * _units
+		var width := UiLook.width(words, size_px) if custom else _damage_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+		var at := _damage_position(point, entry.age, Vector2(width, size_px), occupied)
+		if custom:
+			UiLook.words(self, at, words, size_px, color, _units, true)
+		else:
+			_text(at, words, color, DAMAGE_FONT_SIZE, _damage_font)
 
-func _draw_damage(point: Vector2, words: String, color: Color, age: float) -> void:
-	var size := UiLook.px("damage") * _units
-	var width := UiLook.width(words, size)
-	var at := Vector2(clampf(point.x - width / 2, 2.0 * _units, maxf(2.0 * _units, _screen.x - width - 2.0 * _units)),
-		maxf(size + 2.0 * _units, point.y - (4 + 24 * age) * _units))
-	UiLook.words(self, at, words, size, color, _units, true)
+## Place each number beside the closest overlapping group, including the outline.
+func _damage_position(point: Vector2, age: float, extent: Vector2, occupied: Array[Rect2]) -> Vector2:
+	var pad := 3.0 * _units
+	var x := clampf(point.x - extent.x / 2, pad, maxf(pad, _screen.x - extent.x - pad))
+	var y := maxf(extent.y + pad, point.y - (4 + 24 * age) * _units)
+	var box := Rect2(Vector2(x, y - extent.y), extent).grow(pad)
+	var left := box
+	var right := box
+	for other in occupied:
+		if right.intersects(other):
+			right.position.x = other.end.x
+	for i in range(occupied.size() - 1, -1, -1):
+		if left.intersects(occupied[i]):
+			left.position.x = occupied[i].position.x - left.size.x
+	if left.position.x >= 0 and (right.end.x > _screen.x or box.position.x - left.position.x < right.position.x - box.position.x):
+		box = left
+	else:
+		box = right
+	occupied.insert(occupied.bsearch_custom(box, func(a: Rect2, b: Rect2) -> bool: return a.position.x < b.position.x), box)
+	return Vector2(box.position.x + pad, y).round()
 
 func has_placed_pieces() -> bool:
 	return ["health", "boss", "coin", "key", "ammo", "minimap"].any(func(key: String) -> bool: return layout.has(key))
