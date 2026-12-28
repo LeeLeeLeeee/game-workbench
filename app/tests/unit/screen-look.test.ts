@@ -9,7 +9,7 @@ import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { installFont, installUiSet, readScreenLook } from '../../src/main/maker/screenLook'
 import { GAME_FONTS } from '../../src/shared/gameFonts'
 import { readGameScreen } from '../../src/shared/gameScreen'
-import { barCut, fontTimes, inkOver, nineSlice, readUiParts, uiFiles } from '../../src/shared/screenUi'
+import { barCut, fontTimes, inkOver, needsUiFit, nineSlice, readUiParts, uiFiles } from '../../src/shared/screenUi'
 import { publishAixelBundle } from '../fixtures/aixel-publish'
 
 const resources = join(__dirname, '../../resources'), basic = join(resources, 'ui/basic')
@@ -192,6 +192,8 @@ it('keeps stretch and tail overlap independent from the protected corners', () =
   for (const overlap of [-1, 1.2, 17]) {
     expect(readUiParts({ ...ui, parts: { bubble: { ...bubble, tail: { ...bubble.tail, overlap } } } })).toBeNull()
   }
+  const parts = readUiParts(ui)!, plain = readUiParts({ ...ui, parts: { bubble: { ...bubble, stretch: false, tail: { file: 'tail.png' } } } })!
+  expect([needsUiFit(parts, 'bubble'), needsUiFit(plain, 'bubble'), needsUiFit(parts, 'bar')]).toEqual([true, false, false])
   expect(nineSlice([5, 5], [1, 1, 1, 1], [8, 5], false)).toEqual(nineSlice([5, 5], [1, 1, 1, 1], [8, 5]))
   const scaled = nineSlice([5, 5], [1, 1, 1, 1], [8, 5], true)
   expect(scaled).toHaveLength(9)

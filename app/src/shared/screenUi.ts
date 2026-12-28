@@ -117,6 +117,12 @@ export function partPicture(parts: UiParts, part: UiPart, state: UiState = 'norm
   return parts[part]
 }
 
+/** Whether a part is stretched or overlaps its tail by its own measure, which an add-on without UI_FIT_API leaves out. */
+export function needsUiFit(parts: UiParts, part: UiPart): boolean {
+  if (part === 'bar') return !!(parts.bar?.frame.stretch || parts.bar?.fill.stretch)
+  return !!partPicture(parts, part)?.stretch || (part === 'bubble' && parts.bubble?.tail.overlap !== undefined)
+}
+
 export const uiFiles = (parts: UiParts): string[] => [...new Set([
   parts.window?.file, parts.dialog?.file, parts.bar?.frame.file, parts.bar?.fill.file,
   parts.button?.normal.file, parts.button?.hover.file, parts.button?.pressed.file,

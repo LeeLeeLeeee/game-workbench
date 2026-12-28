@@ -131,7 +131,7 @@ static func draw_enemy(canvas: CanvasItem, at: Vector2, units: int, share: float
 static func _mini(use: Dictionary, part: Dictionary, size: Vector2i, units: int) -> Texture2D:
 	var source := _image(use.set, part.file)
 	var wide := maxi(source.get_width(), roundi(source.get_height() * size.x / float(size.y)))
-	var image := compose(source, part.slice, Vector2i(wide, source.get_height()), part.get("stretch", false), use.scale == 4)
+	var image := compose(source, part.slice, Vector2i(wide, source.get_height()), part.get("stretch", false) == true, use.scale == 4)
 	image.resize(size.x * units, size.y * units, Image.INTERPOLATE_LANCZOS if use.scale == 4 else Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(image)
 
@@ -159,9 +159,11 @@ static func draw_picture(canvas: CanvasItem, slot: String, rect: Rect2, full := 
 		_pictures[key] = ImageTexture.create_from_image(_sampled(source, raster))
 	canvas.draw_texture_rect(_pictures[key], rect, false)
 
-static func tail_overlap() -> float:
+## On whole screen pixels when the set measured it, so half a pixel does not land on either side by chance. As bubblePlace.
+static func tail_overlap(units: float) -> float:
 	var bubble: Dictionary = _slots.bubble.part
-	return bubble.tail.get("overlap", bubble.slice[3]) / float(_slots.bubble.scale)
+	var scale := float(_slots.bubble.scale)
+	return ceilf(bubble.tail.overlap / scale * units) if bubble.tail.has("overlap") else bubble.slice[3] / scale * units
 
 ## The widest edge of the slot's box.
 static func edge(slot: String) -> float:
@@ -256,6 +258,8 @@ static func _strip(target: Image, source: Image, rect: Rect2i, at: Vector2i, siz
 		target.blit_rect(source, rect, at)
 		return
 	var strip := source.get_region(rect)
+	if smooth:
+		strip.fix_alpha_edges() # As in _sampled.
 	strip.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR if smooth else Image.INTERPOLATE_NEAREST)
 	target.blit_rect(strip, Rect2i(Vector2i.ZERO, size), at)
 

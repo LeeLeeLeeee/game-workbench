@@ -4,7 +4,7 @@ import { SMALL_FONT } from '../../../shared/gameFonts'
 import { AUTO_COUNTERS, DEFAULT_END_TEXT, SCREEN_PIECES, screenAnchor, screenPosition, withCounterHidden, withEndText, type GameScreen, type ScreenPiece } from '../../../shared/gameScreen'
 import type { GameMap, GameMapRoom } from '../../../shared/maker/gameMap'
 import type { Point } from '../../../shared/maker/projection'
-import { fontTimes, MAX_FONT_TIMES, slotTakes, UI_SLOTS, uiSlots, type TextRole, type UiPart, type UiSet, type UiSlot, type UiUse } from '../../../shared/screenUi'
+import { fontTimes, MAX_FONT_TIMES, needsUiFit, slotTakes, UI_SLOTS, uiSlots, type TextRole, type UiPart, type UiSet, type UiSlot, type UiUse } from '../../../shared/screenUi'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import { errorText } from '../../input'
 import { Button } from '../../ui/Button'
@@ -238,6 +238,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const danger = shown?.hidden?.health ? map?.rooms.filter(({ layout }) => layout?.hasEnemies || layout?.pass.some(row => row.includes('!'))) : undefined
   const look = new ScreenLook(shown && fontsReady ? shown : { ...shown, version: 1, font: undefined }, choices)
   const smoothUi = uiSlots.some(slot => look.used(slot)?.set.display === 'smooth')
+  const uiFit = uiSlots.some(slot => { const used = look.used(slot); return used && needsUiFit(used.set.parts, used.part) })
   const usedSets = Object.values(layout?.ui ?? {}).map(use => use.set)
   const uiSet = choices.sets.find(({ key, aixel }) => typeof setKey === 'string' ? key === setKey
     : setKey && aixel?.assetId === setKey.assetId && aixel.exportVersion === setKey.exportVersion)
@@ -728,10 +729,10 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         </div>}
       </>} primary={play.button} />
     {play.dialog}
-    {layout && (layout.start || layout.pause || layout.hidden || layout.ui?.pointer || layout.ui?.bubble || layout.ui?.heart || layout.ui?.enemy || smoothUi) && <PlayAddonUpdate gameId={gameId}
+    {layout && (layout.start || layout.pause || layout.hidden || layout.ui?.pointer || layout.ui?.bubble || layout.ui?.heart || layout.ui?.enemy || smoothUi || uiFit) && <PlayAddonUpdate gameId={gameId}
       features={[...(layout.start ? ['start' as const] : []), ...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : []),
         ...(layout.ui?.pointer || layout.ui?.bubble ? ['uiExtras' as const] : []),
-        ...(layout.ui?.heart || layout.ui?.enemy ? ['extraSlots' as const] : smoothUi ? ['smoothUi' as const] : [])]} />}
+        ...(layout.ui?.heart || layout.ui?.enemy ? ['extraSlots' as const] : smoothUi ? ['smoothUi' as const] : []), ...(uiFit ? ['uiFit' as const] : [])]} />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
       「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
     </p>}

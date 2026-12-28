@@ -555,7 +555,7 @@ func _lay_out_bubble(speaker: Rect2, row: float, font_size: int) -> void:
 	var sides := 2.0 * (padding + 8.0 * _units)
 	var tail := UiLook.has("bubble")
 	_tail.size = (UiLook.picture_size("bubble") if tail else Vector2(18, 12)) * _units
-	var overlap := (UiLook.tail_overlap() if tail else 4.0) * _units
+	var overlap := UiLook.tail_overlap(_units) if tail else 4.0 * _units
 	var gap := _tail.size.y - overlap + 3.0 * _units
 	var above := speaker.position.y - _area.position.y - margin - gap
 	var under := _area.end.y - speaker.end.y - margin - gap

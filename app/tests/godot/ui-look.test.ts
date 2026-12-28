@@ -52,6 +52,8 @@ it('reads and draws the UI set and the pixel font as the app does, and neither w
     expect(run.stderr).not.toContain('SCRIPT ERROR')
     const game = JSON.parse(line!.slice('UI_LOOK '.length))
     expect(game.gradient).toEqual([0, 1, 1, 2, 2, 3, 3, 4])
+    expect(game.overlap).toEqual([5, 9])
+    expect(game.edge).toBeGreaterThan(250)
     expect(game.read).toEqual(layouts.map((each) => readGameScreen(each) !== null))
     expect(game.plain).toEqual([true, false, false, '↑ −1', false])
     boxes.forEach(({ file, slice, size }, index) => {

@@ -40,6 +40,7 @@ const featureAddons = {
   bubbles: { missing: (state: PlayAddonState) => !state.bubbles, subject: '말풍선과 고른 단추 표시', particle: '를' },
   extraSlots: { missing: (state: PlayAddonState) => !state.screenApis?.includes('SMOOTH_UI_API'), subject: '하트와 적 막대 그림', particle: '을' },
   smoothUi: { missing: (state: PlayAddonState) => !state.screenApis?.includes('SMOOTH_UI_API'), subject: '매끈한 UI 그림', particle: '을' },
+  uiFit: { missing: (state: PlayAddonState) => !state.screenApis?.includes('UI_FIT_API'), subject: '늘여 그린 UI와 테두리에 맞춘 말풍선 꼬리', particle: '를' },
   uiExtras: { missing: (state: PlayAddonState) => !state.screenApis?.includes('UI_EXTRAS_API'), subject: '말풍선과 고른 단추 표시 그림', particle: '을' },
   portraits: { missing: (state: PlayAddonState) => !state.portraits, subject: '대화 초상과 표정', particle: '을' },
   roomSound: { missing: (state: PlayAddonState) => !state.roomSound, subject: '환경음과 아이템 소리', particle: '를' },

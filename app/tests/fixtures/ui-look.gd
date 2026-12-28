@@ -14,6 +14,20 @@ func _init() -> void:
 	result.gradient = []
 	for x in 8:
 		result.gradient.append(wide.get_pixel(x, 0).r8)
+	# Clear black pixels along a stretched edge do not darken it.
+	var edge := Image.create_empty(6, 6, false, Image.FORMAT_RGBA8)
+	edge.fill_rect(Rect2i(0, 2, 6, 4), Color.WHITE)
+	edge.fill_rect(Rect2i(3, 1, 3, 1), Color.WHITE)
+	var stretched := UiLook.compose(edge, [1, 1, 1, 1], Vector2i(40, 6), true, true)
+	result.edge = 255
+	for x in 40:
+		if stretched.get_pixel(x, 1).a > 0:
+			result.edge = mini(result.edge, stretched.get_pixel(x, 1).r8)
+	# A measured overlap covers whole screen pixels. Without one it is the bottom slice.
+	result.overlap = []
+	for tail: Dictionary in [{"overlap": 9}, {}]:
+		UiLook._slots = {"bubble": {"scale": 4, "part": {"slice": [0, 0, 0, 18], "tail": tail}}}
+		result.overlap.append(UiLook.tail_overlap(2.0))
 	for layout: Dictionary in cases.layouts:
 		result.read.append(not Layout.parse(layout).is_empty())
 	UiLook.setup({"version": 1})

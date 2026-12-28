@@ -12,7 +12,7 @@ import { MANUAL_AGENTS } from './agents-off'
 const appDir = join(__dirname, '..', '..')
 let root: string, game: string, app: ElectronApplication | undefined, page: Page
 
-async function launch(screen: [number, number], layout?: object, fromLibrary = false, oldAddon = false, smooth = false): Promise<void> {
+async function launch(screen: [number, number], layout?: object, fromLibrary = false, oldAddon = false, smooth: boolean | 'stretch' = false): Promise<void> {
   root = mkdtempSync(join(tmpdir(), 'wb-game-look-e2e-'))
   game = join(root, 'game')
   mkdirSync(join(game, '.workbench'), { recursive: true })
@@ -28,6 +28,7 @@ async function launch(screen: [number, number], layout?: object, fromLibrary = f
     const dir = join(game, 'assets/ui/sea')
     cpSync(join(appDir, 'resources/ui/basic'), dir, { recursive: true })
     const raw = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+    if (smooth === 'stretch') raw.parts.window.stretch = true
     raw.parts.heart = { full: { file: 'full.png' }, empty: { file: 'empty.png' } }
     for (const file of ['full.png', 'empty.png']) writeFileSync(join(dir, file), PNG.sync.write(new PNG({ width: 56, height: 56, fill: true })))
     writeFileSync(join(dir, 'asset.json'), JSON.stringify({ ...raw, display: 'smooth' }))
@@ -291,6 +292,16 @@ test('W284: 옛 애드온이 화면 배치를 통째로 버릴 때만 그렇다�
   await expect(editor().locator('.play-addon-update')).not.toContainText(lost)
   await without('PAUSE_API')
   await expect(editor().locator('.play-addon-update')).toContainText(lost)
+})
+
+test('W308: 늘인 창을 되풀이해 그리는 옛 애드온을 알린다', async () => {
+  await launch([480, 270], { version: 1, ui: { end: { set: 'sea', part: 'window' } } }, false, false, 'stretch')
+  const notice = editor().locator('.play-addon-update')
+  await expect(notice).toHaveCount(0)
+  const file = join(game, 'addons/workbench_play/screen_layout.gd')
+  writeFileSync(file, readFileSync(file, 'utf8').replace('const UI_FIT_API := 1\n', ''))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(notice).toContainText('늘여 그린 UI와 테두리에 맞춘 말풍선 꼬리를 게임에서 쓰려면')
 })
 
 test('W284: 시작 화면과 일시정지를 모르는 옛 애드온은 한 안내로 묶는다', async () => {

@@ -42,8 +42,10 @@ export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, wor
   const sides = 2 * (padding + 8 * units)
   const [tw, th] = look.picture('bubble')?.size ?? [18, 12]
   const set = look.used('bubble')?.set
-  const overlap = set?.parts.bubble ? (set.parts.bubble.tail.overlap ?? set.parts.bubble.slice[3]) / uiScale(set) : 4
-  const gap = (th - overlap + 3) * units
+  const body = set?.parts.bubble
+  // As tail_overlap in ui_look.gd.
+  const overlap = body?.tail.overlap !== undefined ? Math.ceil(body.tail.overlap / uiScale(set!) * units) : (body ? body.slice[3] / uiScale(set!) : 4) * units
+  const gap = (th + 3) * units - overlap
   const anchor = speaker ?? { x: screen[0] / 2, top: screen[1] * .74, bottom: screen[1] * .8 }
   const above = anchor.top - margin - gap
   const under = screen[1] - anchor.bottom - margin - gap
@@ -69,7 +71,7 @@ export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, wor
   const inset = Math.max(4, edge) * units
   const target = side > 0 ? mid - top : side < 0 ? top + height - mid : anchor.x - left
   const tail = { left: Math.max(inset, Math.min(Math.round(target - tw * units / 2), (side ? height : width) - inset - tw * units)),
-    top: (side ? width : height) - overlap * units, width: tw * units, height: th * units }
+    top: (side ? width : height) - overlap, width: tw * units, height: th * units }
   return { box: { left, top, width, height }, below, side, tail, units, padding, lines, limit, row, px }
 }
 

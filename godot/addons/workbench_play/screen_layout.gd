@@ -5,6 +5,7 @@ const PAUSE_API := 1
 const HIDDEN_COUNTERS_API := 1
 const SMOOTH_UI_API := 1
 const UI_EXTRAS_API := 1
+const UI_FIT_API := 1
 const FILE := "res://workbench-screen.json"
 const SAFE := 9007199254740991
 const END_LENGTH := 40 # As MAX_END_TEXT in gameScreen.ts.
