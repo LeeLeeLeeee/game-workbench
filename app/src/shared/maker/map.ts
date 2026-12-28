@@ -91,6 +91,8 @@ export interface MapPicture extends DisplaySpec {
 /** How much faster than the room a front picture may pass. */
 export const MAX_FRONT_PARALLAX = 2.5
 export const DESIGN_BACKGROUND_ID = 'design-background'
+// Imported file names collapse runs of punctuation to a single dash. Reserve --N for rebuilt designs.
+export const isDesignBackground = (id: string): boolean => /^design-background(?:--[0-9]+)?$/.test(id)
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
 export const isMapPictureFile = (file: string): boolean =>
   file.startsWith('pictures/') && file.endsWith('.png') && PLAY_ID.test(file.slice('pictures/'.length, -'.png'.length))

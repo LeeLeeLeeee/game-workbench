@@ -1,7 +1,7 @@
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { isMapFix, mapCanvas, mapCellKey, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, readTerrainReviewSettings, type TerrainClassification, type TerrainReviewSettings, type MapSettings, type MapOutput as MapData } from '../../../shared/maker/map'
+import { isDesignBackground, isMapFix, mapCanvas, mapCellKey, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, readTerrainReviewSettings, type TerrainClassification, type TerrainReviewSettings, type MapSettings, type MapOutput as MapData } from '../../../shared/maker/map'
 import { reconcileRoomDoodle } from '../../../shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../../shared/maker/roomDoodleComparison'
 import { isRecord } from '../../../shared/validators'
@@ -265,7 +265,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     lower !== null && (withoutMaterial.has(upper) || withoutMaterial.has(lower)))
   const tilesetCount = data.version === 1 ? settings.tilesets.length : tilesets.length
   const tiledTerrains = new Set(tilesets.flatMap(({ upper, lower }) => [upper, lower]))
-  const designBackdrop = data.version !== 1 && data.pictures?.some(({ id, layer }) => id === 'design-background' && layer === 'back')
+  const designBackdrop = data.version !== 1 && data.pictures?.some(({ id, layer }) => isDesignBackground(id) && layer === 'back')
   const missingTransitions = data.missingTilesets.length > 0 || data.junctions > 0
   const colorBlocks = !designBackdrop && withoutMaterial.size > 0 && (tilesetCount === 0 || missingTransitions
     || (data.version !== 1 && [...withoutMaterial].some((terrainId) => !tiledTerrains.has(terrainId))))

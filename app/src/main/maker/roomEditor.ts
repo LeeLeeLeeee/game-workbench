@@ -16,7 +16,7 @@ import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { readTerrainDetailEdits } from '../../shared/maker/terrainDetail'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, exitLinks, roomActorNames, talkRows, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, isDesignBackground, duplicateExitCells, exitLinks, roomActorNames, talkRows, roomItemNames, isMapFix, isMapPictureFile, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapSizeProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
@@ -1297,23 +1297,31 @@ function roomDesign(game: string, name: string, placement: RoomPlacement) {
   return { image, canvas, box: { x, y, w, h } }
 }
 
-function nearestPng(image: RoomImage, { x, y, w, h }: { x: number; y: number; w: number; h: number }, width: number, height: number, minAlpha: number): Buffer {
-  const scaled = new PNG({ width, height })
-  for (let py = 0; py < height; py++) {
-    const sy = y + Math.floor((py + 0.5) * h / height)
-    for (let px = 0; px < width; px++) {
-      const sx = x + Math.floor((px + 0.5) * w / width)
+function nearestPng(image: RoomImage, { x, y, w, h }: { x: number; y: number; w: number; h: number }, width: number, height: number, minAlpha: number,
+  [left, top, right, bottom] = [0, 0, 0, 0]): Buffer {
+  const scaled = new PNG({ width: width + left + right, height: height + top + bottom })
+  for (let py = 0; py < scaled.height; py++) {
+    const sy = y + Math.floor((py - top + 0.5) * h / height)
+    for (let px = 0; px < scaled.width; px++) {
+      const sx = x + Math.floor((px - left + 0.5) * w / width)
       const index = (sy * image.width + sx) * 4
       if (image.data[index + 3] < minAlpha) continue
-      scaled.data.set(image.data.subarray(index, index + 4), (py * width + px) * 4)
+      scaled.data.set(image.data.subarray(index, index + 4), (py * scaled.width + px) * 4)
     }
   }
   return PNG.sync.write(scaled)
 }
 
-function designRoomPicture(game: string, name: string, placement: RoomPlacement): Buffer {
-  const { image, box, canvas } = roomDesign(game, name, placement)
-  return nearestPng(image, box, ...canvas, placement.view === 'quarter' ? 64 : 0)
+function designRoomPicture(game: string, name: string, placement: RoomPlacement) {
+  const { image, box, canvas: [width, height] } = roomDesign(game, name, placement)
+  // Extend the sampling grid only, keeping the room at 1:1, as in map.py design_background.
+  const quarter = placement.view === 'quarter'
+  const margin = (space: number, size: number, span: number) =>
+    quarter ? Math.min(placement.tileSize, Math.floor((DISPLAY_EDGE - size) / 2), Math.floor(space * size / span)) : 0
+  const left = margin(box.x, width, box.w), right = margin(image.width - box.x - box.w, width, box.w)
+  const top = margin(box.y, height, box.h), bottom = margin(image.height - box.y - box.h, height, box.h)
+  const at: Point = [-left || 0, -top || 0]
+  return { bytes: nearestPng(image, box, width, height, quarter ? 64 : 0, [left, top, right, bottom]), at, resolution: 1 }
 }
 
 /** The whole design, placed so that the part the floor was drawn from lies on the floor. */
@@ -1468,13 +1476,15 @@ export function importRoomPicture(game: string, name: string, source: string | n
       if (placement.view === 'side' && source && typeof source === 'object' && 'depth' in source && source.depth) {
         return copyLayers(game, files, placement, source.depth, source.pixel)
       }
-      if (source === null && placement.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID)) {
+      if (source === null && placement.pictures?.some(({ id }) => isDesignBackground(id))) {
         throw new Error('이 방에 디자인 배경이 있습니다.')
       }
       const concept = source === 'concept' ? conceptRoomPicture(game, name, placement) : null
+      const design = source === null ? designRoomPicture(game, name, placement) : concept
       const file = typeof source === 'string' && !concept ? source : null
       const flow = source && typeof source !== 'string' && 'prop' in source ? source.prop : null
-      const bytes = flow ? flowRoomPicture(game, flow, placement) : concept?.bytes ?? (file ? readFileSync(file) : source && typeof source !== 'string' && 'bytes' in source ? source.bytes : designRoomPicture(game, name, placement))
+      const bytes = flow ? flowRoomPicture(game, flow, placement) : file ? readFileSync(file) :
+        source && typeof source !== 'string' && 'bytes' in source ? source.bytes : design!.bytes
       const image = readRoomPicture(bytes, file ? basename(file) : concept ? '디자인 전체' : source ? '배경' : '디자인 배경')
       const folder = registrationPath(game, files.sourcePicture('pictures'))
       if (folder.stat && !folder.stat.isDirectory()) throw new Error('방 그림 폴더를 열 수 없습니다.')
@@ -1486,16 +1496,19 @@ export function importRoomPicture(game: string, name: string, source: string | n
       const slug = source === null ? DESIGN_BACKGROUND_ID : basename(file ?? (concept ? 'concept' : flow ?? 'background'), extname(file ?? '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
       const base = slug || 'picture'
       let id = base
-      for (let i = 2; source !== null && (id === DESIGN_BACKGROUND_ID || taken.has(basename(mapPictureFile(id)))); i++) id = `${base}-${i}`
+      // A prior version may still reference the removed design. Overwriting it also changes the open revision.
+      for (let i = 2; (source !== null && isDesignBackground(id)) || taken.has(basename(mapPictureFile(id))); i++) {
+        id = source === null ? `${base}--${i}` : `${base}-${i}`
+      }
       const copy = mapPictureFile(id)
       const target = registrationPath(game, files.sourcePicture(copy)).path
       mkdirSync(folder.path, { recursive: true })
-      writeFileSync(target, bytes, { flag: source === null ? 'w' : 'wx' })
+      writeFileSync(target, bytes, { flag: 'wx' })
       const [roomWidth, roomHeight] = mapCanvas(placement)
       const fit = Math.max(image.image.width / roomWidth, image.image.height / roomHeight)
       const dots = file ? isPixelDrawing(image.image.data) : source !== null && typeof source !== 'string' && 'bytes' in source && source.pixel
-      const resolution = concept?.resolution ?? (dots ? 1 : Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10))
-      const picture: MapPicture = { id, file: copy, at: concept?.at ?? [0, 0], layer: 'back', order: 0, lit: true,
+      const resolution = design?.resolution ?? (dots ? 1 : Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10))
+      const picture: MapPicture = { id, file: copy, at: design?.at ?? [0, 0], layer: 'back', order: 0, lit: true,
         ...(flow ? { prop: flow } : resolution > 1 && { display: 'smooth', resolution }) }
       return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
     })

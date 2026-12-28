@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { EffectEntry } from '../../../shared/contracts/assets'
 import { effectLayers } from '../../../shared/playAssets'
 import { effectImageSources, effectSheetKey } from '../../gym/playDraw'
@@ -7,6 +7,7 @@ import type { Footpath, PathStyle } from '../../../shared/characterSettings'
 import type { SoundEntry } from '../../../shared/sounds'
 import { useSoundAudio } from '../sound/useSoundAudio'
 import { Button } from '../../ui'
+import { ColorInput } from '../../ui/ColorInput'
 import type { StageLayout } from './stagePicture'
 
 const defaults: Footpath = { enabled: false, width: 3, color: '#ffe184' }
@@ -30,25 +31,9 @@ export function usePathStamp(effects: readonly EffectEntry[] | undefined, id?: s
   return { image, w, h, x: frame % cols * w, y: Math.floor(frame / cols) * h }
 }
 
-/** React's onChange comes at every step of a drag in the color window; the browser's own change event once, when it closes. */
-function PathColor({ value, change }: { value: string; change: (color: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const keep = useRef(change)
-  keep.current = change
-  useEffect(() => {
-    const node = input.current
-    if (!node) return
-    const done = () => { keep.current(node.value); setDraft(null) }
-    node.addEventListener('change', done)
-    return () => node.removeEventListener('change', done)
-  }, [])
-  return <input ref={input} type="color" value={draft ?? value} onChange={event => setDraft(event.target.value)} />
-}
-
 function LineControls({ value, set, prefix = '' }: { value: PathStyle; set: (edit: Partial<PathStyle>) => void; prefix?: string }) {
   return <>
-    <label>{prefix}색 <PathColor value={value.color} change={color => set({ color })} /></label>
+    <label>{prefix}색 <ColorInput value={value.color} change={color => set({ color })} /></label>
     <label>{prefix}굵기 <select value={value.width} onChange={e => set({ width: Number(e.target.value) })}>
       {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}px</option>)}
     </select></label>

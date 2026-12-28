@@ -27,7 +27,7 @@ from request_check import UnsupportedMapVersion, registered_root, require_suppor
 from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, game_palette, height_face_colors, height_sort_y, read_height
-from map_geometry import (STANDIN_ITEM, STANDINS, actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, facing_prop, prop_position, representative,
+from map_geometry import (is_design_background, STANDIN_ITEM, STANDINS, actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, facing_prop, prop_position, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
@@ -910,13 +910,43 @@ def prop_suggestions(s, suggestions):
 
 def design_background(source, s, box):
     source = source.convert("RGBA")
-    if box:
-        x, y, w, h = box[:4]
-        source = source.crop((x, y, x + w, y + h))
-    image = source.resize(canvas(s), Image.Resampling.NEAREST)
-    if s["view"] == "quarter":
-        image.putalpha(image.getchannel("A").point(lambda alpha: 0 if alpha < 64 else alpha))
-    return image
+    width, height = canvas(s)
+    x, y, w, h = box[:4] if box else (0, 0, *source.size)
+    image = source.crop((x, y, x + w, y + h)).resize((width, height), Image.Resampling.NEAREST)
+    if s["view"] != "quarter":
+        return image, [0, 0]
+
+    # Extend the sampling grid by up to one tile without changing the selected floor or its rounding.
+    mx, my = (min(s["tileSize"], (4096 - length) // 2) for length in (width, height))
+
+    def margin(space, size, span, limit):
+        return max(0, min(limit, math.floor(space * size / span)))
+
+    left, right = margin(x, width, w, mx), margin(source.width - x - w, width, w, mx)
+    top, bottom = margin(y, height, h, my), margin(source.height - y - h, height, h, my)
+    if left or right or top or bottom:
+        size = (width + left + right, height + top + bottom)
+        area = (x - left * w / width, y - top * h / height, x + w + right * w / width, y + h + bottom * h / height)
+        extended = source.transform(size, Image.Transform.EXTENT, area, Image.Resampling.NEAREST)
+        extended.paste(image, (left, top))
+        image = extended
+    image.putalpha(image.getchannel("A").point(lambda alpha: 0 if alpha < 64 else alpha))
+    return image, [-left, -top]
+
+
+def free_design_id(folder, image):
+    """A picture file the person may have edited stays; only a missing or identical one is written."""
+    picture_id, n = "design-background", 1
+    while os.path.lexists(path := folder / f"{picture_id}.png"):
+        try:
+            with Image.open(path) as saved:
+                if saved.size == image.size and saved.convert("RGBA").tobytes() == image.tobytes():
+                    break
+        except OSError:
+            pass
+        n += 1
+        picture_id = f"design-background--{n}"
+    return picture_id
 
 
 def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, preview_only=False, suggestions=None, keep_empty=False):
@@ -1039,7 +1069,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             if design_image is not None:
                 folder = d / STEP / "pictures"
                 folder.mkdir(exist_ok=True)
-                write_png_atomic(folder / "design-background.png", design_image)
+                write_png_atomic(d / STEP / design_image[0], design_image[1])
             work_bytes = path.read_bytes() if path.exists() else None
             try:
                 previous_work = json.loads(work_bytes or b"")
@@ -1086,19 +1116,21 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 effective_terrains = list(combined.values())
             design_image = None
             requested = base.get("designBackground", s["view"] == "side")
-            had_design = any(p.get("id") == "design-background" for p in layout.get("pictures", []))
+            had_design = any(is_design_background(p) for p in layout.get("pictures", []))
             last_choice = layout.get("designBackground", had_design)
             if previous is None or ("designBackground" in base and last_choice != requested):
-                pictures = [p for p in layout.get("pictures", []) if p.get("id") != "design-background"]
+                pictures = [p for p in layout.get("pictures", []) if not is_design_background(p)]
                 design = state["steps"]["01-design"]["outputs"]
                 if requested and design and max(canvas(s)) <= 4096:
                     source_path = d / design[0]["file"]
                     with Image.open(source_path) as source:
-                        design_image = design_background(source, s, base.get("designBox"))
-                    pictures.append({"id": "design-background", "file": "pictures/design-background.png",
-                                     "at": [0, 0], "layer": "back", "order": 0, "lit": True})
+                        image, at = design_background(source, s, base.get("designBox"))
+                    picture_id = free_design_id(d / STEP / "pictures", image)
+                    design_image = f"pictures/{picture_id}.png", image
+                    pictures.append({"id": picture_id, "file": design_image[0],
+                                     "at": at, "layer": "back", "order": 0, "lit": True})
                 layout = {**layout, "pictures": pictures}
-            design_back = any(p.get("id") == "design-background" and p.get("layer") == "back"
+            design_back = any(is_design_background(p) and p.get("layer") == "back"
                               for p in layout.get("pictures", []))
             saved = layout["terrainEdits"]
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
@@ -1302,7 +1334,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                     raise ValueError("방 그림 이름을 읽을 수 없습니다.")
                 file = f"pictures/{picture_id}.png"
                 path = d / STEP / file
-                generated = design_image if picture_id == "design-background" else None
+                generated = design_image[1] if design_image and file == design_image[0] else None
                 if picture.get("file") != file or path.is_symlink() or (generated is None and not path.is_file()):
                     raise ValueError(f"방 그림을 찾을 수 없습니다. {file}")
                 at, layer, depth = picture.get("at"), picture.get("layer"), picture.get("order")
@@ -1411,7 +1443,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             placed_sprites = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, placed_sprites,
-                grid, corner, output.get("brightness", 100), pictures)
+                grid, corner, output.get("brightness", 100), pictures, output.get("backdrop"))
             work_output = {**output, "terrainEdits": merged,
                            **{key: layout[key] for key in EDITOR_FIELDS if key in layout}}
             if "unusedTilesets" in layout:

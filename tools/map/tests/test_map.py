@@ -1508,18 +1508,51 @@ def quarter_concept(size=(1024, 1024), background=None, pole=0, blur=0):
     return result, s, expected, [left, top, 1024, 512]
 
 
-def test_manual_quarter_box_expands_only_on_request_and_clears_faint_pixels():
+def test_turning_the_design_background_on_again_keeps_the_edited_picture(map_dir):
+    settings(map_dir, {**SETTINGS, "view": "quarter"})
+    image, _, _, box = quarter_concept()
+    prepare_pixel_design(map_dir, image)
+    assert pixel.run(map_dir, box=box) == 0
+
+    def choose(wanted):
+        map_terrain.confirm(map_dir, map_terrain.review(map_dir)["revision"], [], design_background=wanted)
+        if (map_dir / "map.json").exists():
+            decide(map_dir, "redo")
+        assert map_tool.run(map_dir, no_props=True) == 0
+        return [p["id"] for p in read(map_dir / "map.json").get("pictures", [])]
+
+    assert choose(True) == ["design-background"]
+    assert choose(False) == []
+    assert choose(True) == ["design-background"]
+    path = map_dir / "05-map/pictures/design-background.png"
+    with Image.open(path) as picture:
+        edited = picture.convert("RGBA")
+    edited.paste((255, 0, 0, 255), (0, 0, 9, 9))
+    edited.save(path)
+    mine = path.read_bytes()
+    assert choose(False) == []
+    assert choose(True) == ["design-background--2"]
+    assert path.read_bytes() == mine
+
+
+def test_manual_quarter_box_keeps_cells_and_extends_only_the_picture():
     image, s, expected, box = quarter_concept(size=(1024, 512))
     colors = [t["color"] for t in TERRAINS]
     image.putpixel((0, 256), (40, 80, 60, 255))
     image.putpixel((1023, 256), (40, 80, 60, 255))
     manual = [12, 6, 1000, 500]
     result, boundary = colour_map(np.array(image), s, colors, manual)
-    assert boundary["box"] == box
+    assert boundary["box"] == manual
     assert classify(result, TERRAINS) == expected
-    assert colour_map(np.array(image), s, colors, manual, expand=False)[1]["box"] == manual
+    picture, at = map_tool.design_background(image, s, manual)
+    width, height = canvas(s)
+    left, top = 12 * width // 1000, 6 * height // 500
+    assert at == [-left, -top]
+    assert picture.size == (width + 2 * left, height + 2 * top)
+    original = image.crop((12, 6, 1012, 506)).resize((width, height), Image.Resampling.NEAREST)
+    assert picture.crop((left, top, left + width, top + height)).tobytes() == original.tobytes()
     faint = Image.new("RGBA", canvas(s), (50, 50, 50, 63))
-    assert map_tool.design_background(faint, s, None).getbbox() is None
+    assert map_tool.design_background(faint, s, None)[0].getbbox() is None
 
 
 def test_manual_quarter_box_stops_at_the_floor_above_a_cliff():
@@ -1537,7 +1570,7 @@ def test_manual_quarter_box_stops_at_the_floor_above_a_cliff():
     for inset in (0, 30):
         manual = [left + inset, top + inset // 2, width - 2 * inset, height - inset]
         _, boundary = colour_map(np.array(image), s, ["#4a8f4a", "#3a6fb0"], manual)
-        assert np.abs(np.subtract(boundary["box"], [left, top, width, height])).max() <= 2
+        assert boundary["box"] == manual
 
 
 def test_colour_map_hazard_only_for_selected_style(map_dir):

@@ -1,6 +1,6 @@
 // The room stage must match godot/addons/workbench_play/map.gd pixel for pixel (tests/e2e/room-light.spec.ts).
 import rules from './roomLightRules.json'
-import { outsideCells, roomPictureOrder, type MapPicture, type MapTerrain } from './map'
+import { isDesignBackground, outsideCells, roomPictureOrder, type MapPicture, type MapTerrain } from './map'
 import type { Point } from './projection'
 import type { PropLight } from './prop'
 import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
@@ -194,6 +194,29 @@ export function lightRoomPicture(image: RoomImage, { lit, resolution = 1, bright
   return mixRoomLight(base, shaded, lighting)
 }
 
+/** Follow the visible outline, including a diamond surrounded by transparent padding. */
+export function roomEdgeColor({ width, height, data }: RoomImage): string | undefined {
+  const counts = new Map<number, number>()
+  const sample = (start: number, step: number, length: number) => {
+    for (let i = 0, at = start * 4; i < length; i++, at += step * 4) {
+      if (data[at + 3] < 200) continue
+      const rgb = data[at] << 16 | data[at + 1] << 8 | data[at + 2]
+      counts.set(rgb, (counts.get(rgb) ?? 0) + 1)
+      return
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    sample(y * width, 1, width)
+    sample((y + 1) * width - 1, -1, width)
+  }
+  for (let x = 0; x < width; x++) {
+    sample(x, width, height)
+    sample((height - 1) * width + x, -width, height)
+  }
+  const [most] = [...counts].sort((a, b) => b[1] - a[1])
+  return most && '#' + most[0].toString(16).padStart(6, '0')
+}
+
 /** The room's empty space at (left, top); undefined for a room without its own color. */
 export function roomBackdrop({ backdrop, brightness }: { backdrop?: string; brightness?: number }, left: number, top: number, width: number, height: number,
   lights: readonly RoomLight[]): RoomImage | undefined {
@@ -288,16 +311,23 @@ export function previewPicture(source: RoomImage, resolution: number, box: { x: 
 
 /**
  * The saved room picture at camera (0, 0), with the same layer order as the stage and map.py.
- * Room pictures are clipped to the floor and sprite preview bounds.
+ * Include the extra rim of a quarter design, without changing the floor or camera bounds.
  */
 export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomShape & { brightness?: number; backdrop?: string; pictures?: MapPicture[] },
   sprites: readonly PreviewSprite[], sources?: Readonly<Record<string, RoomPictureImage>>, modernOutside = false): {
     image: RoomImage; geometry: { size: [number, number]; origin: [number, number] }
   } {
-  const left = Math.min(0, ...sprites.map((p) => p.x)), top = Math.min(0, ...sprites.map((p) => p.y))
-  const width = Math.max(shaded.width, ...sprites.map((p) => p.x + p.width)) - left
-  const height = Math.max(shaded.height, ...sprites.map((p) => p.y + p.height)) - top
   const quarter = map.view === 'quarter'
+  const design = quarter && map.pictures?.find(p => isDesignBackground(p.id) && p.layer === 'back' &&
+    !p.crop && !p.repeat && (p.resolution ?? 1) === 1)
+  const rim = design && sources?.[design.id]?.image
+  const [x, y] = rim && design ? design.at : [0, 0]
+  const left = Math.min(0, Math.max(-map.tileSize, x), ...sprites.map((p) => p.x))
+  const top = Math.min(0, Math.max(-map.tileSize, y), ...sprites.map((p) => p.y))
+  const right = rim ? Math.min(shaded.width + map.tileSize, x + rim.width) : 0
+  const bottom = rim ? Math.min(shaded.height + map.tileSize, y + rim.height) : 0
+  const width = Math.max(shaded.width, right, ...sprites.map((p) => p.x + p.width)) - left
+  const height = Math.max(shaded.height, bottom, ...sprites.map((p) => p.y + p.height)) - top
   const lit = roomLit(map)
   const lights = roomLights(sprites, map.view, lit)
   const brightness = lit ? map.brightness ?? 100 : 100
@@ -321,6 +351,11 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
     }
   }
   if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height, modernOutside), left, top, lights, brightness)
+  const backdrop = roomBackdrop(map, left, top, width, height, lights)
+  if (backdrop) {
+    compositeRoomImage(backdrop, image, 0, 0)
+    image = backdrop
+  }
   drawPictures('back')
   if (back || !quarter) compositeRoomImage(image, lightRoomImage(shaded, 0, 0, lights, brightness), -left, -top)
   for (const sprite of sprites) {

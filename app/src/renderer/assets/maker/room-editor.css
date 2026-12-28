@@ -5,6 +5,8 @@
 @media (max-width: 1350px) { .room-bar-gap { display: none; } }
 .room-view-menu { position: relative; }
 .room-view-menu summary { padding: 5px 8px; border: 1px solid var(--iron); border-radius: 6px; font-size: 12px; cursor: pointer; }
+.room-edge-swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; border: 1px solid var(--fog); border-radius: 3px; }
+.room-view-options input[type="color"] { width: 32px; height: 26px; padding: 1px; cursor: pointer; }
 .room-view-options {
   position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; display: grid; gap: 4px;
   padding: 6px; border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal);
