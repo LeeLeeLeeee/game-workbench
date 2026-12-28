@@ -31,7 +31,14 @@ it('reads and draws the UI set and the pixel font as the app does, and neither w
     writeFileSync(hover, PNG.sync.write(light))
     const bar = { at: { left: 8, top: 8 }, style: 'bar', height: 20 }
     const layout = { version: 1, health: bar, ui: { again: { set: 'basic', part: 'button' }, health: { set: 'basic', part: 'bar' }, talk: { set: 'basic', part: 'dialog' } }, font: { id: 'neodgm', sizes: { damage: 2 } } }
-    const layouts = [layout, { version: 1, health: { at: { left: 8, top: 8 }, style: 'hearts' } }, { version: 1, ui: {} }, { version: 1, ui: { health: { set: 'basic', part: 'window' } } },
+    const smooth = { version: 1, ui: { health: { set: 'sea', part: 'bar' }, heart: { set: 'sea', part: 'heart' }, pointer: { set: 'sea', part: 'pointer' } } }
+    const sea = join(root, 'assets/ui/sea')
+    cpSync(join(resources, 'ui/basic'), sea, { recursive: true })
+    const icon = { file: 'icon.png' }
+    writeFileSync(join(sea, icon.file), PNG.sync.write(new PNG({ width: 48, height: 36, fill: true })))
+    writeFileSync(join(sea, 'asset.json'), JSON.stringify({ version: 1, kind: 'ui', display: 'smooth',
+      parts: { bar: parts.bar, heart: { full: icon, empty: icon }, pointer: icon } }))
+    const layouts = [layout, smooth, { version: 1, ui: { enemy: layout.ui.health } }, { version: 1, ui: { enemy: smooth.ui.heart } }, { version: 1, health: { at: { left: 8, top: 8 }, style: 'hearts' } }, { version: 1, ui: {} }, { version: 1, ui: { health: { set: 'basic', part: 'window' } } },
       { version: 1, ui: { talk: { set: '../basic', part: 'dialog' } } }, { version: 1, font: { id: 'neodgm', sizes: { damage: 5 } } }, { version: 1, font: { id: 'neodgm', extra: 1 } },
       { version: 1, font: { id: 'neodgm', sizes: {} } }, { version: 1, boss: { at: { center: 0, top: 8 }, width: 200, height: 12 } }, { version: 1, health: { ...bar, height: 0 } },
       { version: 1, minimap: { at: { right: 8, top: 8 }, width: 84, height: 9 } }]
@@ -63,6 +70,8 @@ it('reads and draws the UI set and the pixel font as the app does, and neither w
     expect(inks[1]).not.toBe(inks[0])
     expect(game.button).toEqual(inks)
     expect(game.barHeight).toBe(PNG.sync.read(readFileSync(join(resources, 'ui/basic', parts.bar!.frame.file))).height)
+    expect(game.smooth).toEqual([true, 12, 9, game.barHeight / 4])
+    expect(game.enemy).toEqual([false, true, true, false])
     expect(game.shown).toBe('▲ -1')
     expect(game.wrapped[0].split('\n').join(' ')).toBe('등불이 꺼지기 전에 레버를 당기세요.')
     expect(game.wrapped[0].split('\n').length).toBeGreaterThan(1)

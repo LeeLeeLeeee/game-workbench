@@ -6,6 +6,7 @@ extends Node2D
 const RoomPlay = preload("workbench_play.gd")
 const PLAY := "res://addons/workbench_play/workbench_play.gd"
 const Assets = preload("assets.gd")
+const UiLook = preload("ui_look.gd")
 const PixelScreen = preload("pixel_screen.gd")
 const SideBody = preload("side_body.gd")
 const Directions = preload("directions.gd")
@@ -1867,5 +1868,8 @@ func _draw() -> void:
 			continue
 		var units := _bar_units(enemy)
 		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8 * units, _bar_height(enemy))
+		if not UiLook.enemy_bar.is_empty():
+			UiLook.draw_enemy(self, top, units, float(enemy.hp) / enemy.max_hp)
+			continue
 		draw_rect(Rect2(top, Vector2(16, 2) * units), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2) * units), Color("d94b4b"))

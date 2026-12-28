@@ -32,9 +32,9 @@ function originOf(dir: string) {
 
 function gameSet(game: string, folder: string): UiSet {
   const dir = resolveInside(game, `${UI_FOLDER}/${folder}`)
-  const { parts, pictures } = readFolder(dir)
+  const { pictures, ...set } = readFolder(dir)
   const from = originOf(dir)
-  return { key: `game:${folder}`, name: typeof from.name === 'string' ? from.name : folder, folder, parts, images: picturesOf(pictures),
+  return { key: `game:${folder}`, name: typeof from.name === 'string' ? from.name : folder, folder, ...set, images: picturesOf(pictures),
     ...(typeof from.assetId === 'string' && typeof from.exportVersion === 'number' ? { aixel: { assetId: from.assetId, exportVersion: from.exportVersion } } : {}) }
 }
 
@@ -52,14 +52,14 @@ export function readScreenLook(game: Game, basic: string): GameScreenLook {
     .filter((entry) => entry.isDirectory() && isUiName(entry.name) && existsSync(join(root, entry.name, 'asset.json'))).map(({ name }) => name).sort() : []
   const sets = folders.flatMap((folder) => attempt(folder, () => gameSet(game.path, folder)))
   if (!folders.includes(BASIC.folder)) sets.push(...attempt(BASIC.name, () => {
-    const { parts, pictures } = readFolder(basic)
-    return { key: 'basic', name: BASIC.name, folder: null, parts, images: picturesOf(pictures) }
+    const { pictures, ...set } = readFolder(basic)
+    return { key: 'basic', name: BASIC.name, folder: null, ...set, images: picturesOf(pictures) }
   }))
   for (const { source, name, folder } of readUiInterfaces(game)) {
     if (folders.includes(aixelFolder(source.assetId, source.exportVersion))) continue
     sets.push(...attempt(name, () => {
       const bundle = uiBundle(folder)
-      return { key: `aixel:${source.assetId}`, name, folder: null, parts: bundle.parts, images: picturesOf(bundle.inputs),
+      return { key: `aixel:${source.assetId}`, name, folder: null, parts: bundle.parts, ...(bundle.display && { display: bundle.display }), images: picturesOf(bundle.inputs),
         aixel: { assetId: source.assetId, exportVersion: source.exportVersion } }
     }))
   }

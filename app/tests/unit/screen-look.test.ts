@@ -147,3 +147,31 @@ it('같은 ID의 UI가 두 보관함에 있으면 임의로 고르거나 이미 
   expect(() => installUiSet({ ...entry(), aixelLibrary: other }, basic, key)).toThrow('출처')
   expect(readScreenLook(pair, basic).sets[0].name).toBe('노을 UI')
 })
+
+it('installs the four-times originals, validates the pair and keeps one whole game pixel while alive', () => {
+  const heart = { full: { file: 'full.png' }, empty: { file: 'empty.png' } }
+  const bubble = { file: 'bubble.png', slice: [64, 64, 64, 64], tail: { file: 'tail.png' } }
+  const parts = { ...layout.parts, heart, bubble, pointer: { file: 'pointer.png' } }
+  const asset = { ...layout, display: 'smooth', parts }
+  const files = { 'full.png': png(56, 56), 'empty.png': png(56, 56), 'pointer.png': png(48, 48), 'bubble.png': png(129, 129), 'tail.png': png(128, 128) }
+  const read = () => readAixelBundle(join(library, 'exports', SET))
+  send({ asset, files })
+  expect(read()).toMatchObject({ display: 'smooth', parts })
+  const folder = installUiSet(entry(), basic, `aixel:${SET}`)
+  expect(readScreenLook(entry(), basic).sets.find(set => set.folder === folder)).toMatchObject({ display: 'smooth', parts })
+  expect(readFileSync(join(game, 'assets/ui', folder, 'full.png')).equals(files['full.png'])).toBe(true)
+  expect([0, .01, .5, 1].map(share => barCut(336, share, 4))).toEqual([0, 4, 168, 336])
+  expect(readUiParts({ ...asset, parts: { heart: { full: heart.full } } })).toBeNull()
+  expect(readUiParts({ ...asset, display: 'other' })).toBeNull()
+  for (const [changes, message] of [
+    [{ 'empty.png': png(55, 56) }, '같아야'],
+    [{ 'full.png': png(57, 56), 'empty.png': png(57, 56) }, '56×56'],
+    [{ 'pointer.png': png(49, 48) }, '48×48'],
+    [{ 'tail.png': png(128, 129) }, '128×128']
+  ] as [Record<string, Buffer>, string][]) {
+    send({ asset, files: { ...files, ...changes } })
+    expect(read).toThrow(message)
+  }
+  send({ asset: { ...layout, parts }, files })
+  expect(read).toThrow('14×14')
+})

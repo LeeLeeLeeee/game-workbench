@@ -28,5 +28,14 @@ func _init() -> void:
 	result.shown = UiLook.shown("↑ −1")
 	for words: String in cases.words:
 		result.wrapped.append(UiLook.wrapped(words, 16, cases.room))
+	result.enemy = [not UiLook.enemy_bar.is_empty()]
+	UiLook.setup(cases.layouts[1])
+	var pointer := UiLook.picture_size("pointer")
+	result.smooth = [UiLook.has("heart"), pointer.x, pointer.y, UiLook.bar_height("health")]
+	result.enemy.append(not UiLook.enemy_bar.is_empty())
+	UiLook.setup(cases.layouts[2])
+	result.enemy.append(not UiLook.enemy_bar.is_empty())
+	UiLook.setup({})
+	result.enemy.append(not UiLook.enemy_bar.is_empty())
 	print("UI_LOOK " + JSON.stringify(result))
 	quit()

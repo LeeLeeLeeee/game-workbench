@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { DEFAULT_END_TEXT, END_AGAIN, MAX_END_TEXT } from '../../../shared/gameScreen'
-import type { UiState } from '../../../shared/screenUi'
+import { uiScale, type UiState } from '../../../shared/screenUi'
 import type { Point } from '../../../shared/maker/projection'
 import { textWidth, UiPiece, type ScreenLook } from './screenLook'
 
@@ -41,7 +41,8 @@ export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, wor
   const row = (look.font ? look.height(px) : Math.ceil(look.ascent(px)) + Math.ceil(look.descent(px))) + 4 * units
   const sides = 2 * (padding + 8 * units)
   const [tw, th] = look.picture('bubble')?.size ?? [18, 12]
-  const overlap = look.used('bubble')?.set.parts.bubble?.slice[3] ?? 4
+  const set = look.used('bubble')?.set
+  const overlap = set?.parts.bubble ? set.parts.bubble.slice[3] / uiScale(set) : 4
   const gap = (th - overlap + 3) * units
   const anchor = speaker ?? { x: screen[0] / 2, top: screen[1] * .74, bottom: screen[1] * .8 }
   const above = anchor.top - margin - gap
@@ -85,7 +86,7 @@ export function Bubble({ look, place, children, more }: { look: ScreenLook; plac
     <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, width, height, transform, transformOrigin: side ? '0 0' : undefined }}>
       {used ? <>
         <UiPiece used={used} art={look.art} size={[width / units, height / units]} zoom={units} />
-        <img src={used.set.images[used.set.parts.bubble!.tail.file]} style={{ position: 'absolute', ...tail }} />
+        <img src={used.set.images[used.set.parts.bubble!.tail.file]} style={{ position: 'absolute', imageRendering: used.set.display === 'smooth' ? 'auto' : undefined, ...tail }} />
       </> : <svg width={width} height={height + 8 * units} style={{ display: 'block' }} shapeRendering="crispEdges">
         <g transform={'scale(' + units + ')'} stroke="#251d33" strokeWidth="2" fill="#fff3d9">
           <rect x="1" y="1" rx="6" width={width / units - 2} height={height / units - 2} />

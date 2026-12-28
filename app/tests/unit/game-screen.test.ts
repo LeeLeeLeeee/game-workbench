@@ -30,6 +30,13 @@ it('keeps a snapped piece centered and a free piece against its nearest edges', 
   expect(screenPosition(right, [60, 20], size)).toEqual([0, 0])
 })
 
+it('saves integral edge offsets when screen fitting gives fractional bounds', () => {
+  const screen = [1280 / 3, 240] as const
+  const size = [80, 12.25] as const
+  expect(screenAnchor([400, 230], screen, size, false)).toEqual({ right: 0, bottom: 0 })
+  expect(screenAnchor([340, 220], screen, size, false)).toEqual({ right: 7, bottom: 8 })
+})
+
 it('keeps the end text only when it is not the usual one', () => {
   const layout = { version: 1 as const, damageNumbers: true as const }
   const own = withEndText(layout, ' 마을에 평화가 왔습니다 ')

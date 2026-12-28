@@ -231,10 +231,10 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     }
     if (kind === 'ui') {
       if (manifest.madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
-      const { parts, pictures: inputs } = readUiSet(layout, read)
+      const { parts, display, pictures: inputs } = readUiSet(layout, read)
       const hashes = kindHashes(inputs)
       const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes }))
-      return { ...common, kind, parts, layout, inputs, hash, hashes }
+      return { ...common, kind, parts, ...(display && { display }), layout, inputs, hash, hashes }
     }
     const data = readKindBundle(kind, layout, manifest.madeFor, read)
     const hashes = kindHashes(data.inputs)

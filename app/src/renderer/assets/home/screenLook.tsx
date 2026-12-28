@@ -5,7 +5,7 @@ import galmuri9 from '../../../../resources/fonts/galmuri9/Galmuri9.ttf?url'
 import neodgm from '../../../../resources/fonts/neodgm/neodgm.ttf?url'
 import { gameFont, type GameFont } from '../../../shared/gameFonts'
 import type { GameScreen } from '../../../shared/gameScreen'
-import { barCut, fontTimes, inkOver, nineSlice, partPicture, type TextRole, type UiPart, type UiSet, type UiSlot, type UiState } from '../../../shared/screenUi'
+import { barCut, fontTimes, inkOver, nineSlice, partPicture, uiScale, type TextRole, type UiPart, type UiSet, type UiSlot, type UiState } from '../../../shared/screenUi'
 
 // How the game screen's editor shows the parts of a UI set and a pixel font: the rules of ui_look.gd.
 
@@ -78,13 +78,15 @@ export class ScreenLook {
   picture(slot: 'bubble' | 'pointer') {
     const set = this.used(slot)?.set
     const file = slot === 'bubble' ? set?.parts.bubble?.tail.file : set?.parts.pointer?.file
-    return set && file ? this.art.get(artKey(set, file)) : undefined
+    if (!set || !file) return undefined
+    const size = this.art.get(artKey(set, file))?.size
+    return size && { size: [size[0] / uiScale(set), size[1] / uiScale(set)] as const }
   }
 
   /** The widest edge of the slot's box; 0 without one. */
   edge(slot: UiSlot): number {
     const used = this.used(slot)
-    return used ? Math.max(...partPicture(used.set.parts, used.part)!.slice) : 0
+    return used ? Math.max(...partPicture(used.set.parts, used.part)!.slice) / uiScale(used.set) : 0
   }
 
   ink(slot: UiSlot, state: UiState = 'normal'): string | undefined {
@@ -98,12 +100,15 @@ export class ScreenLook {
   /** As _bar_height in screen_hud.gd: as high as it was drawn unless the person pulled it. */
   barHeight(slot: 'health' | 'boss', usual: number): number {
     const used = this.used(slot)
-    return this.layout[slot]?.height ?? (used ? this.art.get(artKey(used.set, used.set.parts.bar!.frame.file))?.size[1] : undefined) ?? usual
+    const natural = used && this.art.get(artKey(used.set, used.set.parts.bar!.frame.file))?.size[1]
+    return this.layout[slot]?.height ?? (used && natural ? natural / uiScale(used.set) : usual)
   }
 
   smallestBar(slot: 'health' | 'boss'): number {
-    const bar = this.used(slot)?.set.parts.bar
-    return bar ? Math.max(bar.frame.slice[1] + bar.frame.slice[3], bar.inset[1] + bar.inset[3]) + 1 : 4
+    const set = this.used(slot)?.set
+    const bar = set?.parts.bar
+    if (!set || !bar) return 4
+    return Math.floor(Math.max(bar.frame.slice[1] + bar.frame.slice[3], bar.inset[1] + bar.inset[3]) / uiScale(set)) + 1
   }
 
   /** A line of a picture and its words, as _row in screen_hud.gd. */
@@ -187,7 +192,8 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
   used: UsedPart; art: Art; size: readonly [number, number]; state?: UiState; share?: number; zoom?: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [width, height] = size.map((side) => Math.max(1, Math.round(side)))
+  const scale = uiScale(set)
+  const [width, height] = size.map((side) => Math.max(1, Math.round(side * scale)))
   useLayoutEffect(() => {
     const context = canvas.current?.getContext('2d')
     if (!context) return
@@ -199,6 +205,13 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
       for (const { from, to, size: [w, h] } of nineSlice(picture.size, slice, box)) context.drawImage(picture.image, ...from, w, h, at[0] + to[0], at[1] + to[1], w, h)
     }
     const picture = partPicture(set.parts, part, state)
+    if (part === 'heart' && set.parts.heart) {
+      const image = art.get(artKey(set, set.parts.heart[share > 0 ? 'full' : 'empty'].file))?.image
+      const side = Math.min(width, height, 14 * scale)
+      context.imageSmoothingEnabled = scale > 1
+      if (image) context.drawImage(image, (width - side) / 2, (height - side) / 2, side, side)
+      return
+    }
     if (part === 'pointer' && picture) {
       const image = art.get(artKey(set, picture.file))?.image
       if (image) context.drawImage(image, Math.floor((width - image.width) / 2), Math.floor((height - image.height) / 2))
@@ -211,10 +224,12 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
     const inside = [width - left - right, height - top - bottom] as const
     context.save()
     context.beginPath()
-    context.rect(left, top, barCut(inside[0], share), inside[1])
+    const cut = barCut(inside[0], share, scale)
+    context.rect(left, top, cut, inside[1])
     context.clip()
-    draw(bar.fill.file, bar.fill.slice, [left, top], inside)
+    const offset = scale === 4 && cut <= Math.max(scale, bar.fill.slice[0]) ? Math.floor((inside[0] - cut) / 2) : 0
+    draw(bar.fill.file, bar.fill.slice, [left - offset, top], inside)
     context.restore()
-  }, [art, set, part, state, width, height, share])
-  return <canvas ref={canvas} className="gs-ui" width={width} height={height} style={{ width: width * zoom, height: height * zoom }} aria-hidden="true" />
+  }, [art, set, part, state, width, height, share, scale])
+  return <canvas ref={canvas} className="gs-ui" width={width} height={height} style={{ width: width / scale * zoom, height: height / scale * zoom, imageRendering: scale > 1 ? 'auto' : undefined }} aria-hidden="true" />
 }

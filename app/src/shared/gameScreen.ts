@@ -121,7 +121,7 @@ export function screenPosition(at: ScreenAnchor, screen: readonly [number, numbe
 export function screenAnchor(
   position: readonly [number, number], screen: readonly [number, number], size: readonly [number, number], snap: boolean,
 ): ScreenAnchor {
-  const [freeX, freeY] = screen.map((dimension, axis) => Math.max(0, dimension - size[axis]))
+  const [freeX, freeY] = screen.map((dimension, axis) => Math.max(0, Math.round(dimension - size[axis])))
   const x = Math.round(Math.max(0, Math.min(freeX, position[0])))
   const y = Math.round(Math.max(0, Math.min(freeY, position[1])))
   return {

@@ -63,6 +63,11 @@ function withUi(layout: GameScreen, slot: UiSlot, use: UiUse | undefined): GameS
 
 /** A part put where it was dropped: the piece it belongs to is placed too, and health becomes a bar. */
 function putPart(layout: GameScreen, slot: UiSlot, use: UiUse, screen: Point): GameScreen {
+  if (slot === 'heart') {
+    const placed = addPiece(layout, 'health', screen)
+    const { at, image } = placed.health!
+    return withUi({ ...placed, health: { at, style: 'hearts', ...(image && { image }) } }, slot, use)
+  }
   const next = withUi(slot === 'health' || slot === 'boss' || slot === 'minimap' ? addPiece(layout, slot, screen) : layout, slot, use)
   return slot === 'health' && next.health && next.health.style !== 'bar' ? { ...next, health: { ...next.health, style: 'bar', width: 80 } } : next
 }
@@ -158,7 +163,7 @@ function MiniMap({ map, current, size, edge }: { map: GameMap; current?: string;
   </span>
 }
 
-function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean) {
+function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean, units: number) {
   const { at, size } = room.picture!
   // As camera_zoom in pixel_screen.gd.
   const zoom = !(pixel && screen[0] >= 960 && screen[1] >= 540) && room.view !== 'top-down' && room.size.every((size, axis) => size * 2 <= screen[axis]) ? 2 : 1
@@ -169,7 +174,10 @@ function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean) {
     if (room.view === 'side' && room.layout && over > 0 && over < room.size[1] / room.layout.pass.length) return axis ? length - half : Math.floor(over / 2) + half
     return hero && length > half * 2 ? Math.max(half, Math.min(length - half, hero[axis])) : length / 2
   })
-  return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }
+  return {
+    left: (screen[0] / 2 + (at[0] - center[0]) * zoom) / units, top: (screen[1] / 2 + (at[1] - center[1]) * zoom) / units,
+    width: size[0] * zoom / units, height: size[1] * zoom / units
+  }
 }
 
 export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
@@ -208,6 +216,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const [tick, setTick] = useState(0)
   const [scale, setScale] = useState(1)
   const [pixel, setPixel] = useState(true)
+  const [fit, setFit] = useState<{ path: string; enabled: boolean }>()
   const [heroSettings, setHeroSettings] = useState<{ asset: string; settings: CharacterSettings }>()
   const { plays } = useSkills(gameId)
   const { data: arms } = useWorkbenchQuery((wb) => wb.weaponArms(gameId), [gameId], { gameId, scopes: ['characterSettings'] })
@@ -217,7 +226,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const drag = useRef<Drag | null>(null)
   const draft = useRef<GameScreen | null>(null)
   const writing = useRef(false)
-  const screen = map?.screen ?? [480, 270]
+  const own: Point = map?.screen ?? [480, 270]
   const previewRoom = view === 'start' ? map?.start?.room ?? roomId : roomId
   const room = map?.rooms.find(room => room.name === previewRoom)
   const current = live ?? layout
@@ -228,10 +237,16 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   }
   const danger = shown?.hidden?.health ? map?.rooms.filter(({ layout }) => layout?.hasEnemies || layout?.pass.some(row => row.includes('!'))) : undefined
   const look = new ScreenLook(shown && fontsReady ? shown : { ...shown, version: 1, font: undefined }, choices)
+  const smoothUi = uiSlots.some(slot => look.used(slot)?.set.display === 'smooth')
   const usedSets = Object.values(layout?.ui ?? {}).map(use => use.set)
   const uiSet = choices.sets.find(({ key, aixel }) => typeof setKey === 'string' ? key === setKey
     : setKey && aixel?.assetId === setKey.assetId && aixel.exportVersion === setKey.exportVersion)
     ?? choices.sets.find(set => usedSets.includes(setName(set))) ?? choices.sets[0]
+  // As world_ui_units in pixel_screen.gd. Menus and the end screen have their own scale.
+  const units = (smoothUi || uiSet?.display === 'smooth' || shown?.ui?.heart) && (view === 'play' || view === 'talk')
+    ? pixel && fit?.enabled ? Math.max(1, Math.round(own[1] / 270)) : hudUnits(own, pixel)
+    : 1
+  const screen: Point = [own[0] / units, own[1] / units]
   const asset = room?.layout?.heroes[0]?.asset ?? map?.rooms.find(entry => entry.name === map.start?.room)?.layout?.heroes[0]?.asset
   const settings = heroSettings?.asset === asset ? heroSettings?.settings : undefined
   const maxHp = settings?.hp ?? FIGHTER_DEFAULTS.hp.player
@@ -251,7 +266,9 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   useEffect(() => {
     let active = true
     void window.wb.getSettings(gameId).then(settings => {
-      if (active) setPixel(settings.pixelScreen === 'available' || settings.pixelScreen === 'enabled')
+      if (!active) return
+      setFit(settings.pixelScreen === 'enabled' ? { path: settings.path, enabled: !!settings.smoothScreen } : undefined)
+      setPixel(settings.pixelScreen === 'available' || settings.pixelScreen === 'enabled')
     }, () => {})
     return () => { active = false }
   }, [gameId])
@@ -382,17 +399,33 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     })
   }
 
+  async function enableFit(): Promise<void> {
+    if (!fit || saving) return
+    setSaving(true)
+    try {
+      await window.wb.setSmoothScreen(gameId, fit.path, true)
+      setFit({ ...fit, enabled: true })
+      if (view !== 'talk') show('play')
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   /** Every place that takes a part of the set gets it. With a font, the health is placed as a bar when nothing was. */
   function dressAll(set: UiSet, font?: string): void {
     if (!layout) return
     dress(name => {
       const next = uiSlots.reduce((made, slot) => {
+        if (slot === 'enemy') return made.ui?.enemy && made.ui.enemy.set !== name && set.parts.bar ? withUi(made, slot, undefined) : made
+        if (slot === 'heart' && !set.parts.heart && made.ui?.heart) return withUi(made, slot, undefined)
         const used = made.ui?.[slot]?.part
         const part = used && set.parts[used] ? used : UI_SLOTS[slot].find(entry => set.parts[entry])
         return part ? withUi(made, slot, { set: name, part }) : made
       }, layout)
       if (!font) return next
-      const health = next.health ?? (!next.hidden?.health && set.parts.bar ? { at: { left: 8, top: 8 }, style: 'bar' as const, width: 80 } : undefined)
+      const health = next.health ?? (!next.hidden?.health && set.parts.bar && !set.parts.heart ? { at: { left: 8, top: 8 }, style: 'bar' as const, width: 80 } : undefined)
       return { ...next, ...(health && { health }), font: { id: font } }
     }, set, font)
   }
@@ -400,12 +433,12 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   /** A pressed card goes to its usual places. */
   function usePart(part: UiPart): void {
     if (!layout || !uiSet) return
-    dress(set => uiSlots.filter(slot => UI_SLOTS[slot][0] === part).reduce((made, slot) =>
-      slot === 'health' ? putPart(made, slot, { set, part }, screen) : withUi(made, slot, { set, part }), layout), uiSet)
+    dress(set => uiSlots.filter(slot => slot !== 'enemy' && UI_SLOTS[slot][0] === part).reduce((made, slot) =>
+      slot === 'health' || slot === 'heart' ? putPart(made, slot, { set, part }, screen) : withUi(made, slot, { set, part }), layout), uiSet)
     const inMenu = view === 'pause' || view === 'start'
     if (inMenu && (part === 'pointer' || uiSlots.some(slot => viewOf(slot) === 'end' && UI_SLOTS[slot][0] === part))) return
     if (part === 'pointer') return show('pause')
-    show(part === 'bar' || (part === 'window' && layout.minimap) ? 'play' : part === 'dialog' || part === 'bubble' ? 'talk' : 'end')
+    show(part === 'bar' || part === 'heart' || (part === 'window' && layout.minimap) ? 'play' : part === 'dialog' || part === 'bubble' ? 'talk' : 'end')
   }
 
   function useFont(id: string | undefined): void {
@@ -433,13 +466,14 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       return uiSlots.filter(slot => viewOf(slot) === 'end' && slotTakes(slot, part) && (view === 'pause' || menuSettings || slot === 'again'))
         .map(slot => ({ slot, box: slot === 'end' ? boxes.end : boxes.again }))
     }
-    return uiSlots.filter((slot): slot is Exclude<UiSlot, 'pointer'> => slot !== 'pointer' && viewOf(slot) === view && slotTakes(slot, part)).map(slot => {
+    return uiSlots.filter((slot): slot is Exclude<UiSlot, 'pointer' | 'enemy'> => slot !== 'pointer' && slot !== 'enemy' && viewOf(slot) === view && slotTakes(slot, part)).map(slot => {
       const after = new ScreenLook(putPart(look.layout, slot, { set: setName(uiSet), part }, screen), choices)
       if (slot === 'bubble') return { slot, box: bubblePlace(after, screen, pixel, '안녕하세요!').box }
       if (slot === 'talk') return { slot, box: talkPlace(after, screen, pixel).box }
       if (slot === 'end' || slot === 'again') return { slot, box: endPlace(after, layout.end?.text ?? DEFAULT_END_TEXT, screen, pixel)[slot === 'end' ? 'box' : 'again'] }
-      const [width, height] = pieceSize(after, slot, screen, maxHp)
-      const [left, top] = screenPosition(after.layout[slot]!.at, screen, [width, height])
+      const key = slot === 'heart' ? 'health' : slot
+      const [width, height] = pieceSize(after, key, screen, maxHp)
+      const [left, top] = screenPosition(after.layout[key]!.at, screen, [width, height])
       return { slot, box: { left, top, width, height } }
     })
   }
@@ -648,6 +682,12 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       const used = look.used('health')
       if (style === 'bar' && used) return <span className="gs-hp-bar drawn"><UiPiece used={used} art={look.art} size={size} share={hp / total} />{url && icon}</span>
       if (style === 'bar') return <span className="gs-hp-bar" style={{ height: size[1] }}><b style={{ width: `${hp * 100 / total}%` }} />{url && icon}</span>
+      const heart = style === 'hearts' && !url && look.used('heart')
+      if (heart) {
+        const hearts = Array.from({ length: total > 12 ? 1 : total }, (_, index) =>
+          <UiPiece key={index} used={heart} art={look.art} size={[14, 14]} share={index < hp ? 1 : 0} />)
+        return total > 12 ? <span className="gs-counter" style={small}>{hearts}{hp}/{total}</span> : <span className="gs-hearts">{hearts}</span>
+      }
       if (style === 'number' || total > 12) return <span className="gs-counter" style={small}>{(url || style === 'hearts') && icon}{hp}/{total}</span>
       return <span className="gs-hearts">{Array.from({ length: total }, (_, index) => index).map(index => <i key={index} className={index >= hp ? 'empty' : ''}>{icon}</i>)}</span>
     }
@@ -672,7 +712,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   return <section className="gs-editor" aria-label="게임 화면">
     <ScreenHeader title="게임 화면" back={{ label: '게임 지도', onClick: onBack }}
-      meta={map ? `${screen[0]}×${screen[1]}` : undefined}
+      meta={map ? `${own[0]}×${own[1]}` : undefined}
       actions={<>
         <div className="gs-views" role="group" aria-label="화면 고르기">
           {(['start', 'play', 'pause', 'talk', 'end'] as const).map(key => <Button key={key} variant="segment" aria-pressed={view === key}
@@ -685,9 +725,10 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         </div>}
       </>} primary={play.button} />
     {play.dialog}
-    {(layout?.start || layout?.pause || layout?.hidden || layout?.ui?.pointer || layout?.ui?.bubble) && <PlayAddonUpdate gameId={gameId}
+    {layout && (layout.start || layout.pause || layout.hidden || layout.ui?.pointer || layout.ui?.bubble || layout.ui?.heart || layout.ui?.enemy || smoothUi) && <PlayAddonUpdate gameId={gameId}
       features={[...(layout.start ? ['start' as const] : []), ...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : []),
-        ...(layout.ui?.pointer || layout.ui?.bubble ? ['uiExtras' as const] : [])]} />}
+        ...(layout.ui?.pointer || layout.ui?.bubble ? ['uiExtras' as const] : []),
+        ...(layout.ui?.heart || layout.ui?.enemy ? ['extraSlots' as const] : smoothUi ? ['smoothUi' as const] : [])]} />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
       「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
     </p>}
@@ -705,7 +746,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       <div className="gs-frame" ref={frame} style={{ width: screen[0] * scale, height: screen[1] * scale }}
         onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) { setSelected(null); setIconPicker(false); setTextRole(null) } }}>
         <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
-          {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen, pixel)} />
+          {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, own, pixel, units)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
           {view !== 'start' && shown && !shown.hidden?.health && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
           {view !== 'start' && shown && !shown.hidden?.ammo && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
@@ -761,7 +802,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       </div>
     </div>
     {dropping && uiSet && !dropping.slot && <span className="gs-ghost" style={{ left: dropping.at[0], top: dropping.at[1] }}>
-      <UiPiece used={{ set: uiSet, part: dropping.part }} art={choices.art} size={dropping.part === 'bar' ? [80, 14] : dropping.part === 'pointer' ? [12, 12] : [60, 30]} zoom={Math.max(1, Math.round(scale))} share={0.7} /></span>}
+      <UiPiece used={{ set: uiSet, part: dropping.part }} art={choices.art} size={dropping.part === 'bar' ? [80, 14] : dropping.part === 'heart' ? [14, 14] : dropping.part === 'pointer' ? [12, 12] : [60, 30]} zoom={Math.max(1, Math.round(scale))} share={0.7} /></span>}
     <div className="gs-bottom">
       {view === 'play' && <div className="gs-tray" aria-label="화면에 놓을 조각">
         {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
@@ -818,6 +859,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
             </div>}
           </div>}
           {pieceRole && sizeButtons(pieceRole)}
+          {selected === 'health' && plainButton('heart', '하트 빼기')}
           {(selected === 'health' || selected === 'boss' || selected === 'minimap') && plainButton(selected, '그림 빼기')}
           <Button variant="segment" disabled={saving} onClick={() => remove(selected)}>치우기</Button>
         </div>
@@ -825,7 +867,11 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       </div>
       <div className="gs-common">
         {layout && <ScreenLookTray layout={layout} choices={choices} set={uiSet} disabled={saving} tooBig={tooBig} pointer={partPointer}
-          onSet={setSetKey} onOpenSets={() => { reloadChoices().catch(error => setProblem(errorText(error))) }} onAll={dressAll} onPart={usePart} onFont={useFont} />}
+          onSet={setSetKey} onOpenSets={() => { reloadChoices().catch(error => setProblem(errorText(error))) }} onEnemy={set => dress(name => withUi(layout, 'enemy', set && { set: name, part: 'bar' }), set)}
+          onAll={dressAll} onPart={usePart} onFont={useFont} />}
+        {uiSet?.display === 'smooth' && own[1] >= 720 && fit && !fit.enabled && <p className="gs-too-big" role="note">
+          화면 맞춤을 켜면 하트와 대사가 커집니다. <Button variant="segment" disabled={saving} onClick={() => void enableFit()}>화면 맞춤 켜기</Button>
+        </p>}
         <div className="gs-history" role="group" aria-label="편집 기록">
           <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!history.past.length} onClick={() => pressStep('past')} />
           <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!history.future.length} onClick={() => pressStep('future')} />
