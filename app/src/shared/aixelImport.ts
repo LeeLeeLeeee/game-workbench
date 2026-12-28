@@ -3,7 +3,7 @@
 
 import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole, DirectionId, PortraitInfo } from './contracts/assets'
-import type { CombatBox, FrameBox } from './play/types'
+import type { CombatBox, Delivery, FrameBox } from './play/types'
 import type { EffectFile } from './playAssets'
 
 // ───────────────────────── Shared pieces ─────────────────────────
@@ -207,10 +207,17 @@ export interface AixelFileCompare {
  */
 export type AixelMotionState = 'same' | 'changed' | 'renamed' | 'new' | 'removed' | 'game-only'
 
+export const STRIKE_ACTION = { melee: '타격', dash: '타격', projectile: '발사', area: '장판 생성' }
+
 export interface AixelStrike {
   id: string
   name: string
-  projectile: boolean
+  kind: Delivery['kind']
+  departure?: { before: number; after: number }
+  warning?: { start: number; before: number; after: number }
+  delay?: { before: number; after: number }
+  /** Times of its own that began with the skill; the import leaves them. */
+  windows?: { label: string; fromMs: number }[]
   before: { frame: number; feet: number; height?: number; ms?: number }
   after: { frame: number; feet: number; height?: number; ms?: number }
   /** The skill's cut once its cuts have followed their pictures; `follows` when that already moves it. */
@@ -221,7 +228,7 @@ export interface AixelStrike {
   range?: { before: number; after: number; custom: boolean; boxes: CombatBox[] }
 }
 
-export type AixelStrikePicks = Record<string, { timing?: boolean; range?: boolean }>
+export type AixelStrikePicks = Record<string, { timing?: boolean; range?: boolean; warning?: boolean }>
 
 export interface AixelMotionPair {
   strikes?: AixelStrike[]
