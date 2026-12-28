@@ -99,10 +99,14 @@ func _check_bodies() -> void:
 			var file := FileAccess.open("res://asset.json", FileAccess.WRITE)
 			file.store_string(JSON.stringify({"display": display, "directions": {"set": view, "base": dirs[0]}, "motions": motions}))
 			file.close()
-			for i in 4:
-				var way: Vector2 = [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP][i]
-				if view == "quarter":
-					way = way.rotated(PI / 4)
+			var ways := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+			var facing := [[0, 2], [1, 3], [2, 0], [3, 1]]
+			if view == "quarter":
+				ways = [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(-1, -0.5), Vector2(1, -0.5),
+					Vector2.RIGHT, Vector2(1, 0.25), Vector2(1, -0.25), Vector2(1, 0.26), Vector2(1, -0.26)]
+				facing.append_array([[0, 1], [0, 1], [0, 1], [0, 2], [3, 1]])
+			for i in ways.size():
+				var way: Vector2 = ways[i]
 				var host := Host.new()
 				host.room.view = view
 				root.add_child(host)
@@ -130,8 +134,8 @@ func _check_bodies() -> void:
 					{"sprite": hero, "anchor": Vector2(8, 32), "room_feet": true, "mark": {"asset": "bird"}}],
 					{"bird": {"file": "res://offer.png", "size": [16, 32]}}, hero, -32.0)
 				_press(talk)
-				assert(paused and hero.get_meta(&"workbench_motion") == ("offer" if view == "side" else names[i]))
-				assert(speaker.get_meta(&"workbench_motion") == ("offer" if view == "side" else names[(i + 2) % 4]))
+				assert(paused and hero.get_meta(&"workbench_motion") == ("offer" if view == "side" else names[facing[i][0]]))
+				assert(speaker.get_meta(&"workbench_motion") == ("offer" if view == "side" else names[facing[i][1]]))
 				assert(speaker.offset == Vector2(-12 if view == "side" and way.x > 0 else -8, -34))
 				assert(hero.offset.y == -32 and speaker.position == feet)
 				var box := talk._box.position
