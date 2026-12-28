@@ -19,6 +19,12 @@ export function readGrounded(value: unknown, count: number): boolean[] | undefin
   return grounded?.every((on): on is boolean => typeof on === 'boolean') && grounded.includes(false) ? grounded : undefined
 }
 
+/** Height above the ground in body heights, measured on each cut before projection. */
+export function readLifts(value: unknown, count: number): number[] | undefined {
+  const lifts = list(value, count)
+  return lifts?.every((n): n is number => typeof n === 'number' && n >= 0 && n <= 1) ? lifts : undefined
+}
+
 export const strideTotal = (strides: readonly number[]): number => strides.reduce((sum, length) => sum + length, 0)
 
 /** The speed at which the legs turn as fast as they were drawn, in px of the picture a second. */

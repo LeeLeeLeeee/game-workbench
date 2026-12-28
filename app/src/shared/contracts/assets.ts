@@ -67,6 +67,7 @@ export interface SheetLayout {
   strides?: number[]
   /** Which cuts of a jump stand on the floor (stride.ts). */
   grounded?: boolean[]
+  lifts?: number[]
   /** The game's own sounds on its cuts (motionSounds.ts). */
   sounds?: MotionSound[]
   partRig?: MotionPartRig
@@ -252,6 +253,7 @@ export interface MotionView {
   loop?: boolean
   strides?: number[]
   grounded?: boolean[]
+  lifts?: number[]
   sounds?: MotionSound[]
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout & { image: string }

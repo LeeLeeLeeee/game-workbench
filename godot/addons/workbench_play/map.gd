@@ -51,6 +51,7 @@ const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
 const BOX_WALL_API := 2
 const SHADOW_FREE_ROOM_API := 1
+const SHADOW_LIFT_API := 1
 # An enemy set to trail is drawn as a snake that follows its own way (snake_trail.gd).
 const TRAIL_API := 1
 # Or as one that walks on legs of its own (walk_trail.gd).

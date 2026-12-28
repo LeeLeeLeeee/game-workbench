@@ -44,6 +44,7 @@ export function mergeProductionMotion(
   delete merged.weaponless
   delete merged.strides
   delete merged.grounded
+  delete merged.lifts
   return { ...merged, ...next }
 }
 

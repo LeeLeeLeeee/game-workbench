@@ -45,7 +45,7 @@ import { RoomGroundMotion } from './RoomGroundMotion'
 import { useRoomIdles } from './roomIdle'
 import { pickupCenter, RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
-import { RoomGodotRow, RoomImportNotices, RoomSavedPanel } from './RoomVersionsPanel'
+import { newImportKeys, RoomGodotRow, RoomImportNotices, RoomSavedPanel } from './RoomVersionsPanel'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
@@ -895,6 +895,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
     ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
+    ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
     ...(roomUsesTalkBodies(map) ? ['talkBodies' as const] : []),
@@ -2989,6 +2990,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {/* While a tried version waits for its result, the line beside this says so; 「알림 없음」 would contradict it. */}
     {nothingToCheck && (!noPlayer || entered) && !awaitingResult && <span className="room-reason">알림 없음</span>}
   </>
+  const alertKeys = [
+    ...newImportKeys(initial.actors, map.actors.map(({ asset }) => asset), newestVersion?.savedAt, acknowledgedImports),
+    ...((noPlayer || (skipStart && !playerCount)) && !starts.length ? ['player start'] : []),
+    ...(sceneOpenError ? [sceneOpenError] : [])
+  ]
   // Over the room rather than in the line under it, where more than one would not fit.
   const checks = (!nothingToCheck || hasCodeHandoff) && <section className="room-checks" aria-label="확인할 것">
     {fireWarning}
@@ -3330,6 +3336,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }}>기본값</Button>
           </div>
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
+          {map.footShadows && toggle('높이에 따라 줄이기', !!map.shadowLift, (next) => updatePlacement({ ...latest.current, shadowLift: next }), locked)}
           {toggle('격자', grid, setGrid)}
           {toggle('통행 보기', passOpacity > 0, showPass)}
           {toggle('길과 폭', paths, setPaths)}
@@ -4177,7 +4184,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <RoomGodotRow versions={versions} current={currentVersion} changes={changesSinceVersion}
         stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
         working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked} disabledReason={lockReason}
-        problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
+        problem={sceneOpenError || undefined} alerts={alerts} alertKeys={alertKeys} playerStartAlert={playerStartAlert}
         publish={publishAction} approvalPending={approvalPending}
         publishNote={versions.inGame !== undefined ? `게임에 ${versions.inGame}판 · 최신` : '게임에 든 방과 같음'}
         // Any view can be the start room (side rooms W60d, the others since W62b).

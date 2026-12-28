@@ -814,7 +814,7 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
     const groundY = keepsPicture ? old?.directionGroundY : bundleGroundY
     delete updated.directionGroundY
     if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.directionGroundY = groundY
-    for (const field of ['strides', 'grounded'] as const) { // As measured on the picture that is installed.
+    for (const field of ['strides', 'grounded', 'lifts'] as const) { // As measured on the picture that is installed.
       const value: unknown = (keepsPicture ? old : motion)?.[field]
       delete updated[field]
       if (Array.isArray(value) && value.length === updated.frameCount) updated[field] = value

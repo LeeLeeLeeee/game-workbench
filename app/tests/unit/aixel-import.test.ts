@@ -2439,7 +2439,7 @@ it('installs motion foot rows with their sheets and keeps the row of a game-edit
 })
 
 it('installs the walking distances and floor cuts of the picture that stays, and never leaves old ones on a new picture', () => {
-  const publish = (edition: number, cuts: string[], values: { strides?: unknown; grounded?: unknown }) => {
+  const publish = (edition: number, cuts: string[], values: { strides?: unknown; grounded?: unknown; lifts?: unknown }) => {
     writeCutEdition(edition, cuts)
     const asset = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
     Object.assign(asset.motions.attack, values)
@@ -2451,23 +2451,26 @@ it('installs the walking distances and floor cuts of the picture that stays, and
   expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
   expect(installed()).toMatchObject({ strides: [14, 12.5], grounded: [true, false] })
 
-  // Only the distances changed.
-  publish(2, ['a', 'b'], { strides: [13, 13], grounded: [true, false] })
+  // Only the measurements changed.
+  publish(2, ['a', 'b'], { strides: [13, 13], grounded: [true, false], lifts: [0, 0.25] })
   expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
   expect(installed()).toMatchObject({ strides: [13, 13], grounded: [true, false] })
+  expect(installed().lifts).toEqual([0, 0.25])
 
   // The game's own picture stays with its own values.
   writeFileSync(join(dir, 'attack.png'), cutPicture(['a', 'b'], 123))
   publish(3, ['a', 'b'], { strides: [9, 9] })
   expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
   expect(installed()).toMatchObject({ strides: [13, 13], grounded: [true, false] })
+  expect(installed().lifts).toEqual([0, 0.25])
 
   // A new picture without usable values goes by time again, and still installs.
-  publish(4, ['a', 'c'], { strides: [9, 0] })
+  publish(4, ['a', 'c'], { strides: [9, 0], lifts: [0, 2] })
   const answers = { 'file:attack.png': { kind: 'file', pick: 'take-bundle' } } as const
   expect(apply(planAixelImport(bundle, game), answers)).toMatchObject({ status: 'updated' })
   expect(installed()).not.toHaveProperty('strides')
   expect(installed()).not.toHaveProperty('grounded')
+  expect(installed()).not.toHaveProperty('lifts')
 })
 
 it('updates or clears the motion foot row when it keeps the same pixels in a different encoding', () => {

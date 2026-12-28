@@ -9,7 +9,7 @@ import { isMotionHand } from '../../shared/weapon'
 import { readReactions } from './readReactions'
 import { isDirectionId } from '../../shared/animation'
 import { readMotionSounds } from '../../shared/motionSounds'
-import { readGrounded, readStrides } from '../../shared/stride'
+import { readGrounded, readLifts, readStrides } from '../../shared/stride'
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { isAssetRole, isGameScale, type AssetRole, type PortraitInfo, type CharacterDirections, type CharacterReactions, type DirectionId, type MotionPartRig } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
@@ -201,6 +201,7 @@ export function parseMotionLayout(name: string, value: unknown) {
   const poses = keyPoses(value.keyPoses, value.frameCount)
   const strides = readStrides(value.strides, value.frameCount), grounded = readGrounded(value.grounded, value.frameCount)
   const sounds = readMotionSounds(value.sounds, value.frameCount)
+  const lifts = readLifts(value.lifts, value.frameCount)
   const weaponless = readWeaponless(value.weaponless, value.frameWidth * value.frameCount, value.frameHeight)
   const partRig = value.partRig === undefined ? undefined : readPartRig(value.partRig, value.frameCount, value.frameWidth, value.frameHeight)
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
@@ -210,6 +211,7 @@ export function parseMotionLayout(name: string, value: unknown) {
     ...(isGroundY(value.directionGroundY, value.frameHeight) ? { directionGroundY: value.directionGroundY } : {}),
     ...(strides ? { strides } : {}),
     ...(grounded ? { grounded } : {}),
+    ...(lifts ? { lifts } : {}),
     ...(sounds ? { sounds } : {}),
     ...(weaponless ? { weaponless } : {}),
     ...(partRig ? { partRig } : {}),

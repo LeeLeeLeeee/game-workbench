@@ -50,15 +50,37 @@ func _run() -> void:
 	await _frames(12)
 	_key(KEY_SPACE, false)
 	_check(hero.position.y < 110 and is_equal_approx(shadow.global_position.y, 128), "stays on the floor in a jump: %s %s" % [hero.position, shadow.global_position])
+	_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, "old jump stays full size")
+	scene.free()
+
+	scene = load("res://rooms/jump/room.tscn").instantiate()
+	root.add_child(scene)
+	await _frames(4)
+	hero = scene.get("player")
+	shadow = _shadow(hero)
+	_key(KEY_SPACE, true)
+	await _frames(12)
+	_key(KEY_SPACE, false)
+	_check(hero.position.y < 110 and is_equal_approx(shadow.global_position.y, 128), "shadow stays on floor")
+	_check(is_equal_approx(shadow._factor, 0.6) and shadow.self_modulate.a == 0.5, "limits even on a high jump")
+	await _frames(75)
+	_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, "full shadow after landing")
 	scene.free()
 
 	const FILE := "res://assets/characters/hero/asset.json"
 	var asset: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 	asset.display = "smooth"
+	asset.motions["걷기"].lifts = [0.25, 0.25, 0.25]
 	var file := FileAccess.open(FILE, FileAccess.WRITE)
 	file.store_string(JSON.stringify(asset))
 	file.close()
-	for name: String in ["top", "small", "quarter"]:
+	scene = load("res://rooms/flat/room.tscn").instantiate()
+	root.add_child(scene)
+	await _frames(4)
+	shadow = _shadow(scene.get("player"))
+	_check(shadow.radius == Vector2(10, 3), "a side room keeps the width of its one picture: %s" % shadow.radius)
+	scene.free()
+	for name: String in ["top", "small", "quarter", "hop"]:
 		scene = load("res://rooms/%s/room.tscn" % name).instantiate()
 		root.add_child(scene)
 		await _frames(4)
@@ -79,6 +101,40 @@ func _run() -> void:
 		var head: Vector2 = root.get_canvas_transform() * (hero.global_position - Vector2(0, 16))
 		_check(head.y >= 0.0, "%s the head is seen at the top: %s (feet %s, before %s)" % [name, head, hero.global_position, top])
 		_check(head.y < 3.0, "%s and the camera goes no further than that: %s" % [name, head])
+		if name in ["top", "hop"]:
+			hero.position = Vector2(300, 300)
+			shadow = _shadow(hero)
+			_key(KEY_RIGHT, true)
+			await _frames(5)
+			_check(is_equal_approx(shadow._factor, 0.8 if name == "hop" else 1.0), name + " cut height")
+			_check(is_equal_approx(shadow.self_modulate.a, 0.75 if name == "hop" else 1.0), name + " cut opacity")
+			_key(KEY_RIGHT, false)
+			await _frames(12)
+			_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, name + " full shadow on idle")
+		if name == "hop":
+			# A talk stops the game in the middle of a hop, and the pose on show stands on the floor.
+			_key(KEY_RIGHT, true)
+			await _frames(5)
+			_key(KEY_RIGHT, false)
+			paused = true
+			var picture: Sprite2D = shadow.get_parent()
+			var pose = load("res://rooms/hop/room_talk.gd").Pose.new()
+			pose.begin({"sprite": picture, "file": "res://assets/characters/hero/기준그림.png", "room_feet": false, "anchor": Vector2(8, 16), "width": 16}, null, "기준그림", "top-down")
+			_check(shadow._factor == 1.0 and shadow.self_modulate.a == 1.0, "a full shadow under a standing talk pose: %s" % shadow._factor)
+			pose.restore()
+			pose.free()
+			_check(is_equal_approx(shadow._factor, 0.8), "and the hop's own again after it: %s" % shadow._factor)
+			paused = false
+			await _frames(12)
+			shadow._motions.test = {"dir": "e"}
+			shadow.get_parent().set_meta(&"workbench_motion", "test")
+			shadow._process(0.05)
+			_check(shadow.position == Vector2(2, 1) and shadow.radius == Vector2(14, 4), "halfway through a turn")
+			shadow._process(0.05)
+			_check(shadow.position == Vector2(4, 2) and shadow.radius == Vector2(18, 5), "side footprint")
+			shadow.get_parent().flip_h = true
+			shadow._process(0.1)
+			_check(shadow.position.x == -4 and shadow.collision_radius == Vector2(10, 3), "mirror without widening collision")
 		scene.free()
 	print("SHADOW_OK")
 	quit()

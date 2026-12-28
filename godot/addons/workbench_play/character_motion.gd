@@ -470,10 +470,14 @@ func _load_sheet(name: String) -> Dictionary:
 		if not (duration is int or duration is float) or duration <= 0:
 			return {}
 		total += float(duration)
+	var lifts: Variant = entry.get("lifts", [])
+	if not lifts is Array or lifts.size() != count or not lifts.all(func(n: Variant) -> bool:
+		return (n is float or n is int) and n >= 0 and n <= 1):
+		lifts = []
 	return {"name": name, "texture": texture, "cuts": cuts, "size": Vector2(width, height), "count": count,
 		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true),
 		"strides": Stride.strides_of(entry, count), "grounded": Stride.grounded_of(entry, count),
-		"sounds": _sounds_of(entry, count)}
+		"lifts": lifts, "sounds": _sounds_of(entry, count)}
 
 ## A direction without sounds of its own has those of its motion, when they have as many cuts.
 func _sounds_of(entry: Dictionary, count: int) -> Array:
@@ -525,6 +529,7 @@ func _show_frame(frame: int, driven := false) -> void:
 		sprite.region_rect = Rect2(Vector2(cell % _sheet.columns, row) * size, size)
 	sprite.set_meta(&"workbench_motion", _sheet.name)
 	sprite.set_meta(&"workbench_cut", cut)
+	sprite.set_meta(&"workbench_lift", 0.0 if _sheet.lifts.is_empty() else float(_sheet.lifts[cut]))
 	_place(size, flip, _sheet.ground)
 
 func _show_base(flip: bool, ground: Variant = null) -> void:
@@ -538,6 +543,7 @@ func _show_base(flip: bool, ground: Variant = null) -> void:
 	sprite.region_rect = _base.rect
 	sprite.set_meta(&"workbench_motion", _base_name)
 	sprite.set_meta(&"workbench_cut", _base.frame)
+	sprite.remove_meta(&"workbench_lift")
 	_place(sprite.get_rect().size, flip, ground)
 
 func _place(size: Vector2, flip: bool, ground: Variant) -> void:

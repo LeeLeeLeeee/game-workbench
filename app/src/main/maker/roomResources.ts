@@ -6,6 +6,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { installedAixel } from '../aixel/library'
+import { standingShadow } from '../../shared/maker/roomFootShadow'
+import { readLifts } from '../../shared/stride'
 import { isDirectionId } from '../../shared/animation'
 import { readAssetLayout, readDirections } from '../assets/layout'
 import { readPropAnimation } from '../assets/propAnimation'
@@ -401,12 +403,17 @@ export function roomResources(game: string, settings: MapSettings,
       if (!motion) throw new Error()
       const frame = meta.motions[motion]
       if (!isRecord(frame)) throw new Error()
-      const { frameWidth: width, frameHeight: height } = frame
-      const sheet = png(from, `${motion}.png`)
-      if (typeof width !== 'number' || typeof height !== 'number' || !Number.isInteger(width) || !Number.isInteger(height) ||
-          width < 1 || height < 1 || width > sheet.width || height > sheet.height) throw new Error()
-      const image = new PNG({ width, height })
-      PNG.bitblt(sheet, image, 0, 0, width, height, 0, 0)
+      const firstCut = (name: string, entry: Record<string, unknown>) => {
+        const { frameWidth: width, frameHeight: height } = entry
+        const sheet = png(from, `${name}.png`)
+        if (typeof width !== 'number' || typeof height !== 'number' || !Number.isInteger(width) || !Number.isInteger(height) ||
+            width < 1 || height < 1 || width > sheet.width || height > sheet.height) throw new Error()
+        const image = new PNG({ width, height })
+        PNG.bitblt(sheet, image, 0, 0, width, height, 0, 0)
+        return image
+      }
+      const image = firstCut(motion, frame)
+      const { width, height } = image
       const base = meta.motions.기준그림
       const baseAnchor = actorAnchor(base)
       // The base picture's anchor on a wider idle canvas, as directions.gd picture_anchor works it out.
@@ -414,6 +421,26 @@ export function roomResources(game: string, settings: MapSettings,
       const anchor = actorAnchor(frame) ?? (baseAnchor && [baseAnchor[0] + grown, baseAnchor[1]])
       const groundY = actorGround(frame) ?? actorGround(base)
       const imported = imports.get(join(game, from).normalize('NFC'))
+      const cx = anchor?.[0] ?? Math.floor(width / 2), cy = groundY ?? anchor?.[1] ?? height
+      const shadowShapes: NonNullable<RoomSnapshot['actors'][string]['shadowShapes']> = {}
+      if (directions && meta.display === 'smooth' && !meta.bakedShadow) {
+        const hop = Object.values(meta.motions).some(m => isRecord(m) && typeof m.frameCount === 'number' && readLifts(m.lifts, m.frameCount))
+        const shape = hop || (imported && quadruped(game, from)) ? standingShadow(image, cx, cy, hop) : undefined
+        if (shape) shadowShapes.base = shape
+        for (const dir of directions.drawn) {
+          if (!shape || dir === directions.base) continue
+          const choice = motions.find(m => m.dir === dir && m.of === '기준그림') ?? idleMotion(motions, directions, dir)
+          if (!choice || choice.dir !== dir) continue
+          const entry = meta.motions[choice.name]
+          if (!isRecord(entry)) continue
+          try {
+            const cut = firstCut(choice.name, entry)
+            const pivot = actorAnchor(entry)
+            const side = standingShadow(cut, pivot?.[0] ?? cx + Math.floor((cut.width - width) / 2), actorGround(entry) ?? pivot?.[1] ?? cy, hop)
+            if (side) shadowShapes[dir] = side
+          } catch { /* A missing direction keeps the base shadow. */ }
+        }
+      }
       const expressions = portrait && layout && motions.flatMap(({ name }) => {
         const { frameWidth, frameHeight, frameCount, hold, durations } = layout.motions[name]
         if (!frameWidth || !frameHeight || !frameCount) return []
@@ -440,7 +467,8 @@ export function roomResources(game: string, settings: MapSettings,
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         ...(parts(name).length ? { parts: parts(name) } : {}),
         visibleBounds: visibleBounds(image),
-        anchor: [anchor?.[0] ?? Math.floor(width / 2), groundY ?? anchor?.[1] ?? height],
+        anchor: [cx, cy],
+        ...(shadowShapes.base && { shadowShapes }),
         file: join(from, `${motion}.png`)
       }
     } catch {
@@ -662,6 +690,13 @@ export function readRoomWalls(game: string, settings: MapSettings, known?: RoomS
   wallSetProblems.sort()
   const wallRevision = { hashes: wallRevisions, stamps }
   return { wallSets, wallRevisions, wallSetProblems, wallRevision }
+}
+
+function quadruped(game: string, from: string) {
+  try {
+    const marker = registrationJson(game, join(from, REGISTRATION_MARKER))
+    return isRecord(marker) && isRecord(marker.rig) && marker.rig.body === 'quadruped'
+  } catch { return false }
 }
 
 function actorAnchor(frame: unknown) {

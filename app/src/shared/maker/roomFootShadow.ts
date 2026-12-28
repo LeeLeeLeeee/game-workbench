@@ -31,6 +31,30 @@ function measured(image: RoomImage) {
 
 const actorRadius = (feet: number) => Math.max(4, Math.round(feet * 0.6))
 
+// Hoppers and quadrupeds can extend beyond the pivot, even with gaps between their feet.
+export function standingShadow(image: RoomImage, cx: number, cy: number, hop: boolean) {
+  const { end, height } = measured(image)
+  let left = image.width, right = -1
+  for (let y = Math.max(0, cy - Math.ceil(height / 20)); y < end; y++) for (let x = 0; x < image.width; x++) {
+    if (image.data[(y * image.width + x) * 4 + 3] < 64) continue
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+  }
+  if (right < left) return
+  if (!hop) {
+    // The pivot is the middle of the paws, so what reaches further on one side is a tail or a scarf.
+    const half = Math.min(cx - left, right + 1 - cx)
+    if (half <= 0) return
+    left = cx - half
+    right = cx + half - 1
+  }
+  const depth = Math.max(0, end - cy)
+  const y = hop ? depth / 2 : 0
+  const rx = actorRadius((right - left + 1) * (hop ? 1 : 1.2))
+  const ry = Math.max(2, Math.round(rx * 0.28), Math.round((depth - y) * 1.4))
+  return { x: (left + right + 1) / 2 - cx, y, rx, ry: hop ? Math.min(ry, Math.floor(rx * 0.7)) : ry }
+}
+
 // A lantern may reach the floor too. Keep only the nearest painted run on each side of the pivot.
 function smoothRadius(image: RoomImage, cx: number, cy: number) {
   const { end, height, feet, width } = measured(image)
@@ -137,7 +161,8 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     if (row === map.size[1] || (prop && floor !== y)) return null
   }
   const smooth = person?.display === 'smooth'
-  const radius = smooth ? smoothShadowRadius(person.image, ...roomActorFoot(map, map.actors[index].asset, person.anchor)) : null
+  const shape = map.view !== 'side' && map.shadowLift && person?.shadowShapes && !Object.hasOwn(map.feet, map.actors[index].asset) ? person.shadowShapes.base : undefined
+  const radius = shape ?? (smooth ? smoothShadowRadius(person.image, ...roomActorFoot(map, map.actors[index].asset, person.anchor)) : null)
   const rx = actor ? radius?.rx ?? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
   const ry = radius?.ry ?? Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))
   const w = Math.max(1, Math.round(rx * scale)), h = Math.max(1, Math.round(ry * scale))
@@ -153,7 +178,10 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     }
     return { image, x: left, y: floor, width: 2 * w, height: h }
   }
-  if (smooth) return { image: ellipse(w, h, true), x: Math.round(x) - w, y: Math.round(floor) - h, width: 2 * w, height: 2 * h }
+  if (smooth) {
+    const dx = (shape?.x ?? 0) * (map.actors[index].facing === 'left' ? -scale : scale)
+    return { image: ellipse(w, h, true), x: Math.round(x + dx) - w, y: Math.round(floor + (shape?.y ?? 0) * scale) - h, width: 2 * w, height: 2 * h }
+  }
   return { image: ellipse(rx, ry), x: Math.round(x - rx * scale), y: Math.round(floor - ry * scale),
     width: Math.round(2 * rx * scale), height: Math.round(2 * ry * scale) }
 }
