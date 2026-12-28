@@ -1075,7 +1075,7 @@ func _step_flights(delta: float) -> void:
 				_fall_on_path(enemy, at, next)
 			if not enemy.has("flight"):
 				break
-			if f.get("miss", 0) > 0 and f.velocity.dot(player.node.position - next) <= 0:
+			if enemy.hp > 0 and f.get("miss", 0) > 0 and f.velocity.dot(player.node.position - next) <= 0:
 				_missed_return(enemy, f.miss)
 				f.miss = 0
 			_hit_bodies(enemy, f)

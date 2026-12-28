@@ -89,6 +89,7 @@ it('fights in a room seen from above and in a quarter-view room, then opens the 
     expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
     expect(output).toContain('RETURN 0 0 true')
     expect(output).toContain('RETURN 1 1 true')
+    expect(output).toContain('RETURN 2 0 true')
     for (const view of Object.keys(rooms)) {
       expect(output).toContain(`HINT ${view} true`)
       expect(output).toContain(`GATE_CLOSED ${view} true`)
