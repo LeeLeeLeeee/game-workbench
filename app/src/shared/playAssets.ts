@@ -9,7 +9,7 @@ import { parsePathSource } from './paths'
 import { combatSettingsProblems } from './combat'
 import { DISPLAY_EDGE, readDisplay } from './display'
 import { attackBoxes, deliveryOf } from './play/combatPrimitives'
-import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES, MAX_BOX } from './play/types'
+import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES, MAX_BOX, MIN_HIT_MS } from './play/types'
 import type {
   CombatBox, CombatSettings, Delivery, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor, EffectFile,
   EffectHeader, EffectLasts, EffectLayer, EffectPalettes, EffectStyle, EffectTrigger,
@@ -526,8 +526,9 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
       if (ids.has(id)) problems.push(`${path}id: 중복 ID입니다`)
       ids.add(id)
       const box = readBox(b.record('box'), `${path}box.`, problems)
+      const hitMs = isRecord(item) && item.hitMs !== undefined ? b.int('hitMs', MIN_HIT_MS, Number.MAX_SAFE_INTEGER) : undefined
       problems.push(...b.problems)
-      return { id, from, to, group, box }
+      return { id, from, to, group, box, ...(hitMs !== undefined && { hitMs }) }
     })
     // A dash without a box hits nobody: a roll.
     if (kind === 'melee' && !skill.hitboxes.length) problems.push('hitboxes: 공격 상자를 한 개 이상 지정하세요')

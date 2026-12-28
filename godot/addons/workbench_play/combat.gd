@@ -1,5 +1,6 @@
 extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
+const HIT_MS_API := 1
 const LAUNCH_API := 1
 const NEAR_MISS_API := 1 # Tests near misses against the player hurt shape.
 ## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
@@ -278,7 +279,9 @@ func warn_shapes() -> Array:
 		var moved := func(at: int) -> float: return c.dashDistance * clampf((at - start) / float(c.dashMs), 0.0, 1.0) if d.kind == "dash" else 0.0
 		for entry in skill.get("hitboxes", []):
 			var near: float = moved.call(maxi(start, _until(entry.from))) - moved.call(cast.clock)
-			var far: float = moved.call(mini(_until(skill.activeEnd + 1), _until(entry.to + 1)) - 1) - moved.call(cast.clock)
+			var end := mini(_until(skill.activeEnd + 1), _until(entry.to + 1))
+			if entry.has("hitMs"): end = mini(end, _until(entry.from) + int(entry.hitMs))
+			var far: float = moved.call(end - 1) - moved.call(cast.clock)
 			var box: Dictionary = entry.box
 			var origin := vec(s)
 			if rules.has("attackBoxY"): origin.y += rules.attackBoxY.call(skill.get("motion", ""), box)
@@ -579,6 +582,7 @@ func step(input: Dictionary):
 			var groups := {}
 			for box in boxes:
 				if frame < box.from or frame > box.to: continue
+				if box.has("hitMs") and cast.clock >= _until(box.from) + int(box.hitMs): continue
 				if not groups.has(box.group): groups[box.group] = []
 				var origin := vec(s)
 				if rules.has("attackBoxY"): origin.y += rules.attackBoxY.call(skill.get("motion", ""), box.box)

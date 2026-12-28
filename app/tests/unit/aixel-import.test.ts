@@ -977,6 +977,22 @@ it.each([false, true])('offers the strike and a custom reach separately, smooth=
     hitboxes: [{ from: 1, to: 1, box: { x: 3, y: -7, width: smooth ? 28 : 23, height: 9 } }] })
 })
 
+it('preserves a box time when Paint shortens its cut below the saved limit and lengthens it again', () => {
+  sendStrike(1, 0, 240)
+  importAixelBundle(bundle, game)
+  const path = skillFile()
+  const skill = newSkill('slime-strike', '별', shortName, 'attack', 5, 0, 'melee')
+  skill.hitboxes![0].hitMs = 100
+  const bytes = JSON.stringify(skillDefinition(skill))
+  writeFileSync(path, bytes)
+  for (const [version, ms] of [[2, 70], [3, 240]]) {
+    sendStrike(version, 0, ms)
+    const plan = planAixelImport(bundle, game)
+    expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} }).status).toBe('updated')
+    expect(readFileSync(path, 'utf8')).toBe(bytes)
+  }
+})
+
 it('keeps the original skill bytes without a pick and ignores a sheet with no strike', () => {
   sendStrike(1, 3)
   importAixelBundle(bundle, game)

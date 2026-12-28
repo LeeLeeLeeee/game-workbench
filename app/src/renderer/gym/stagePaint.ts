@@ -1,6 +1,7 @@
 // One stage picture at time t: both actors, the skill's effect layers behind and in front, v1 trails, and (판정 그림)
 // the attack, body and ground boxes.
 import type { CombatView, FrameBox } from '../../shared/combat'
+import { boxActive } from '../../shared/play/combatPrimitives'
 import { attackBoxes, type EffectAttach, type EffectPalettes, type PlayWindow, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { attackerX, baseAt, frameAt, frameAtBase, sceneAt, type SceneInput } from './effects'
@@ -159,7 +160,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
         if (current.circle) drawCombatShapes(c, [current.circle], 'attack', '')
         const boxes = current.radiusView ? [] : attackBoxes(skill)
         if (live) boxes.forEach((b, index) => {
-          if (f < b.from || f > b.to) return
+          if (!boxActive(b, f, base, tl.durations)) return
           const left = foot + b.box.x
           outline(left, lay.floor + b.box.y, b.box.width, b.box.height, '#ffffff', `공격 ${b.group} · 상자 ${index + 1}`, false)
         })

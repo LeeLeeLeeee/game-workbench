@@ -28,7 +28,7 @@ describe('스킬 화면 계산', () => {
     expect(wayOf(area)).toBe('area')
     expect(legacyRepeat(area)).toBe(true)
     expect(legacyRepeat({ ...area, combat: { ...area.combat, delivery: { ...area.combat.delivery, maxHits: 1 } } })).toBe(false)
-    expect(summaryLine(spider(1), DURATIONS, () => undefined)).toMatch(/^공격 방식 미정 · 판정 4~5번 · 맞는 컷 5 · 닿는 거리 48px · 피해 2/)
+    expect(summaryLine(spider(1), DURATIONS, () => undefined)).toMatch(/^공격 방식 미정 · 판정 4~5번 · 대표 컷 5 · 닿는 거리 48px · 피해 2/)
   })
 
   it('gives the real next-cast time, longer than the written cooldown', () => {

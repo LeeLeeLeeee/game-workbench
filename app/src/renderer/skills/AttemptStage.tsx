@@ -61,7 +61,7 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
   const delivery = (d: Delivery | null): string => d === null ? '미정' : d.kind === 'melee' || d.kind === 'dash' ? kinds[d.kind]
     : `${kinds[d.kind]} (속도 ${d.speed}px/s, 반경 ${d.radius}px, 수명 ${d.lifetimeMs}ms${d.pierce ? ', 관통' : ''}${d.maxHits > 1 ? `, 최대 ${d.maxHits}타 · 간격 ${d.intervalMs}ms` : ''})`
   if (!sameValue(deliveryOf(before.skill), deliveryOf(after.skill))) out.push(`공격 방식: ${delivery(deliveryOf(before.skill))} → ${delivery(deliveryOf(after.skill))}`)
-  if (before.skill.hitFrame !== after.skill.hitFrame) out.push(`맞는 컷 ${before.skill.hitFrame + 1}→${after.skill.hitFrame + 1}`)
+  if (before.skill.hitFrame !== after.skill.hitFrame) out.push(`대표 컷 ${before.skill.hitFrame + 1}→${after.skill.hitFrame + 1}`)
   const name = (bundle: PlayBundle, id: string): string => bundle.effects.find((effect) => effect.id === id)?.name ?? id
   // Every field of a placement counts; two effects with one name are told apart by their IDs.
   const describe = (bundle: PlayBundle, item: SkillEffect, other: SkillEffect | undefined, otherBundle: PlayBundle): string => {

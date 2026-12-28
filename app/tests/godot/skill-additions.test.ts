@@ -44,6 +44,17 @@ const run = async (skill: SkillFile, view: 'side' | 'top', at: ArenaScene, targe
 }
 const only = (events: CombatEvent[], kind: CombatEvent['kind']): CombatEvent[] => events.filter((event) => event.kind === kind)
 
+it('limits each dash box separately, including a second hit on the same target', async () => {
+  const first = { ...base.hitboxes![0], hitMs: 34 }
+  const rush: SkillFile = { ...base, hitboxes: [first],
+    combat: { ...base.combat!, delivery: { kind: 'dash' }, dashDistance: 80, dashMs: 180 } }
+  const both = scene([target('near', 134, 146), target('late', 220, 146)])
+  const hits = async (skill: SkillFile) => only(await run(skill, 'side', both), 'hit').map(event => event.targetId)
+  expect(await hits(rush)).toEqual(['near'])
+  const second = { ...first, id: 'two', group: 2, hitMs: 160 }
+  expect(await hits({ ...rush, hitboxes: [first, second] })).toEqual(['near', 'near', 'late'])
+})
+
 it('a wait before the motion moves every cut later, and the cooldown still counts from the key', async () => {
   const near = scene([target('A', 136, 146)])
   const plain = await run({ ...base, cooldownMs: 1500, motionEvents: [{ id: 'start', frame: 0 }, { id: 'wind', frame: 1 }] }, 'side', near)

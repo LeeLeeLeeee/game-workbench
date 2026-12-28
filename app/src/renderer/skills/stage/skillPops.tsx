@@ -130,7 +130,7 @@ export function TimelinePop({ what, context }: { what: TimelinePick; context: Po
       {drop((now) => setStaging(now, { shake: 0 }))}</>
     case 'cut': return <>
       {notes?.[what.frame] && <span className="cs-pop-text">{notes[what.frame].intent}{notes[what.frame].next && ` · 다음: ${notes[what.frame].next}`}</span>}
-      {what.frame >= skill.activeStart && what.frame <= skill.activeEnd && word('맞는 컷으로', () => { close(); change((now) => ({ ...now, ...edit.hitFramePatch(now, what.frame) })) }, skill.hitFrame === what.frame)}
+      {what.frame >= skill.activeStart && what.frame <= skill.activeEnd && word('대표 컷으로', () => { close(); change((now) => ({ ...now, ...edit.hitFramePatch(now, what.frame) })) }, skill.hitFrame === what.frame)}
       {word('동작 사건 더하기', () => { close(); context.onNewEvent(what.frame) })}
       {word('바닥점', () => { close(); context.onGround(what.frame) })}</>
     case 'hit': {

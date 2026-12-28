@@ -1,7 +1,7 @@
 import { laneFight } from '../../../shared/combat'
 import { createArena, deliveryOf, simulateArena, type ArenaRules, type ArenaScene, type ArenaState, type CombatEvent } from '../../../shared/arena'
 import { activeHurtboxes, damageForGroup, singleCast } from '../../../shared/arenaCombat'
-import { attackBoxes, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
+import { attackBoxes, boxEnd, castLead, castLength, shotsOf } from '../../../shared/play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type CombatBox, type CombatScene, type CombatView, type SkillFile } from '../../../shared/play/types'
 import { effectLayers, effectNeedsContact, type EffectFile, type EffectLayer, type SheetSpec, type SkillEffect } from '../../../shared/playAssets'
 import { cutStarts, moveEffect, muzzleOf, peakMatch, setAim } from '../../../shared/skillStage'
@@ -102,17 +102,25 @@ function frontOf(rules: ArenaRules): number {
 }
 
 /** How far this skill reaches from where the attacker stands. */
-export function farthest(skill: SkillFile, enemy: boolean): number {
+export function farthest(skill: SkillFile, enemy: boolean, durations?: number[]): number {
   const delivery = deliveryOf(skill), combat = skill.combat ?? DEFAULT_COMBAT
   if (delivery?.kind === 'projectile') return muzzleOf(skill).x + delivery.speed * delivery.lifetimeMs / 1000 + delivery.radius
   if (delivery?.kind === 'area') return (delivery.origin ? muzzleOf(skill).x : enemy ? ENEMY_AREA : HERO_AIM) + delivery.radius
-  const boxes = Math.max(0, ...attackBoxes(skill).map(({ box }) => box.x + box.width))
+  const entries = attackBoxes(skill)
+  if (delivery?.kind === 'dash' && durations && entries.some(box => box.hitMs !== undefined)) {
+    const starts = cutStarts(durations)
+    return Math.max(0, ...entries.map(entry => {
+      const elapsed = boxEnd(entry, starts) - 1 - starts[skill.activeStart]
+      return entry.box.x + entry.box.width + combat.dashDistance * Math.min(1, elapsed / combat.dashMs)
+    }))
+  }
+  const boxes = Math.max(0, ...entries.map(({ box }) => box.x + box.width))
   return boxes + (delivery?.kind === 'dash' ? combat.dashDistance : 0)
 }
 
 /** Where the target stands so that the picked result happens. */
-export function standing(skill: SkillFile, result: PreviewResult, rules: ArenaRules, enemy: boolean): number {
-  const front = frontOf(rules), far = farthest(skill, enemy), delivery = deliveryOf(skill)
+export function standing(skill: SkillFile, result: PreviewResult, rules: ArenaRules, enemy: boolean, durations?: number[]): number {
+  const front = frontOf(rules), far = farthest(skill, enemy, durations), delivery = deliveryOf(skill)
   if (result === 'miss') return Math.round(Math.min(far, 420) + front + 30)
   if (delivery?.kind === 'projectile') return Math.round(Math.max(muzzleOf(skill).x + front + 20, Math.min(150, far * 0.6)))
   if (delivery?.kind === 'area') return Math.round(delivery.origin ? muzzleOf(skill).x : enemy ? ENEMY_AREA : HERO_AIM + Math.min(delivery.radius, 30))

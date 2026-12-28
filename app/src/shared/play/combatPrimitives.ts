@@ -1,4 +1,14 @@
 import { ARENA_H, ARENA_W, DEFAULT_DELIVERY, type ArenaArea, type AttackBox, type CombatBox, type Delivery, type SkillFile, type SkillShots } from './types'
+import { frameStart } from '../skillFeedback'
+
+export function boxActive(entry: AttackBox, frame: number, clock: number, durations: readonly number[]): boolean {
+  return frame >= entry.from && frame <= entry.to && (entry.hitMs === undefined || clock < frameStart(durations, entry.from) + entry.hitMs)
+}
+
+export function boxEnd(entry: AttackBox, starts: readonly number[]): number {
+  const end = starts[entry.to + 1] ?? starts[starts.length - 1]
+  return entry.hitMs === undefined ? end : Math.min(end, starts[entry.from] + entry.hitMs)
+}
 
 export function attackBoxes(skill: SkillFile): AttackBox[] {
   return skill.version === 1 ? [{ id: 'legacy', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] : skill.hitboxes ?? []

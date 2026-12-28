@@ -1,7 +1,7 @@
 import { idleMotion } from './motionUse'
 import type { ArenaCast, ArenaMotion, ArenaRules, ArenaShape, ArenaShot, ArenaState, ArenaVictim, CombatEvent } from './arena'
 import { contactPoint, forward, place, rectangle } from './arenaGeometry'
-import { attackBoxes, blocked, castLead, castLength, deliveryOf, frameAt, moveArena, shotAngle, shotsOf } from './play/combatPrimitives'
+import { attackBoxes, boxActive, blocked, castLead, castLength, deliveryOf, frameAt, moveArena, shotAngle, shotsOf } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_SCENE, TOP_HURTBOX, type ArenaInput, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatSettings, type CombatView, type SkillEffect, type SkillFile } from './play/types'
 import { FEEDBACK_LABEL, motionWord, pieceLength, type DefaultRole } from './skillFeedback'
 import { STATUS_SLOW } from './status/status'
@@ -119,9 +119,9 @@ export function warnShapes(s: ArenaState, scene: Pick<ArenaScene, 'obstacles' | 
   const until = (frame: number): number => total(durations.slice(0, frame)), start = until(skill.activeStart)
   if (d.kind === 'melee' || d.kind === 'dash') {
     const moved = (at: number): number => d.kind === 'dash' ? c.dashDistance * Math.max(0, Math.min(1, (at - start) / c.dashMs)) : 0
-    return attackBoxes(skill).map(({ from, to, box }) => {
+    return attackBoxes(skill).map(({ from, to, box, hitMs }) => {
       const near = moved(Math.max(start, until(from))) - moved(cast.clock)
-      const far = moved(Math.min(until(skill.activeEnd + 1), until(to + 1)) - 1) - moved(cast.clock)
+      const far = moved(Math.min(until(skill.activeEnd + 1), until(to + 1), until(from) + (hitMs ?? Infinity)) - 1) - moved(cast.clock)
       return rectangle({ ...box, x: box.x + near, width: box.width + far - near }, s, cast.facing, view)
     })
   }
@@ -429,7 +429,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     }
     if (direct && stopped) continue
     if (direct) {
-      const boxes = attackBoxes(skill).filter((entry) => frame >= entry.from && frame <= entry.to)
+      const boxes = attackBoxes(skill).filter((entry) => boxActive(entry, frame, cast.clock, durations))
       for (const group of [...new Set(boxes.map((b) => b.group))].sort((a, b) => a - b)) {
         const shapes = boxes.filter((entry) => entry.group === group).map(({ id, box }) => ({ id, shape: rectangle(
           skill.version === 1 && !side ? { ...box, y: -box.height / 2 } : box, s, cast.facing, rules.view) }))

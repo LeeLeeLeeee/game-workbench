@@ -3,7 +3,9 @@ import { combatEffectEvents } from '../../src/renderer/gym/combatPlayback'
 import { alignPeaks, weighted, weights } from '../../src/renderer/skills/stage/weight'
 import { dragEffect, nextCastMs, runFight, standing, stateAt } from '../../src/renderer/skills/stage/skillFight'
 import { tremorAt } from '../../src/shared/screenFeel'
-import { arenaRules } from '../../src/shared/arenaCombat'
+import { boxEnd } from '../../src/shared/play/combatPrimitives'
+import { createArena, DEFAULT_ARENA } from '../../src/shared/arena'
+import { arenaRules, stepCombatArena } from '../../src/shared/arenaCombat'
 import { DEFAULT_SCENE } from '../../src/shared/combat'
 import { newSkill, parseSkill, skillIssues, withDelivery, type EffectFile, type SkillEffect } from '../../src/shared/playAssets'
 import type { SkillFile } from '../../src/shared/play/types'
@@ -16,6 +18,40 @@ const dash = (): SkillFile => newSkill('rush', '돌진', 'hero', '돌진', 4, 1,
 const valid = (skill: SkillFile): SkillFile => { const read = parseSkill(JSON.parse(JSON.stringify(skill))); expect(read.ok ? [] : read.problems).toEqual([]); return skill }
 
 describe('the bands of the timeline', () => {
+  it('trims only the chosen box, snaps to a cut and restores the original bytes', () => {
+    const cuts = [60, 320, 240, 100], skill = strike(), id = skill.hitboxes![0].id
+    const original = JSON.stringify(skill)
+    const short = valid(stage.dragHitEnd(skill, id, cuts, -140, 6))
+    expect(short.hitboxes![0]).toMatchObject({ from: 2, to: 2, hitMs: 100 })
+    expect(JSON.stringify(stage.dragHitEnd(short, id, cuts, 135, 6))).toBe(original)
+    expect(stage.dragHitEnd(short, id, cuts, 180, 6).hitboxes![0]).toMatchObject({ to: 3, hitMs: 280 })
+    expect(JSON.stringify(stage.setHitMs(short, id, null))).toBe(original)
+    const combo = valid(stage.addBox(short, skill.hitbox, 3))
+    expect(stage.setHitMs(combo, combo.hitboxes![1].id, 1).hitboxes!.map(b => b.hitMs)).toEqual([100, 34])
+    expect(parseSkill({ ...short, hitboxes: [{ ...short.hitboxes![0], hitMs: 33 }] }).ok).toBe(false)
+    expect(boxEnd(short.hitboxes![0], stage.cutStarts([60, 320, 70, 100]))).toBe(450)
+    expect(boxEnd(short.hitboxes![0], stage.cutStarts(cuts))).toBe(480)
+  })
+  it('ends damage on the exact millisecond without shortening a dash', () => {
+    const trial = (skill: SkillFile, ms: number | null, arrival: number) => {
+      const attack = valid(stage.setHitMs(skill, skill.hitboxes![0].id, ms))
+      const scene = structuredClone(DEFAULT_ARENA), rules = arenaRules('side', DEFAULT_SCENE)
+      scene.obstacles = []
+      scene.targets = [{ ...scene.targets[0], x: 300, y: scene.attacker.y }]
+      const state = createArena(scene)
+      for (let t = 0; t < 580; t++) {
+        if (t === arrival) state.targets[0].x = state.x + 18
+        const input = { time: t, dx: 0, dy: 0, fire: t === 0, aimX: 300, aimY: scene.attacker.y }
+        stepCombatArena(state, scene, attack, attack.combat!, [60, 350, 240, 70], input, rules)
+      }
+      return state
+    }
+    expect(trial(strike(), 100, 509).targets[0].hits).toBe(1)
+    expect(trial(strike(), 100, 510).targets[0].hits).toBe(0)
+    expect(trial(strike(), null, 510).targets[0].hits).toBe(1)
+    expect(trial(dash(), 34, 120).targets[0].hits).toBe(0)
+    expect(trial(dash(), 34, 120).x).toBe(trial(dash(), null, 600).x)
+  })
   it('matches the first damage to the impact cut without moving subsequent hits', () => {
     const swing = strike()
     const earlier = stage.setBoxCuts(swing, swing.hitboxes![0].id, 0, 2, 4)

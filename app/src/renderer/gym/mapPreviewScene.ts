@@ -1,6 +1,7 @@
 import { ARENA_H, ARENA_W, DEFAULT_ARENA, createArena, deliveryOf } from '../../shared/arena'
 import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type CombatScene, type CombatView } from '../../shared/combat'
+import { boxEnd } from '../../shared/play/combatPrimitives'
 import { findSkillMotion, attackBoxes, type SkillFile } from '../../shared/playAssets'
 import type { CharacterView } from '../../shared/types'
 
@@ -18,10 +19,13 @@ export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: 
   const victim = createArena(arena).targets[0]
   const { x, y } = arena.attacker
   const start = times[skill.activeStart] ?? 0
-  const positions = attackBoxes(skill).flatMap(({ box, from, to }) => {
+  const positions = attackBoxes(skill).flatMap((entry) => {
+    const { box, from, to } = entry
+    const end = boxEnd(entry, times)
     const result: { left: number; right: number; top: number; bottom: number }[] = []
     for (let frame = Math.max(from, skill.activeStart); frame <= Math.min(to, skill.activeEnd, durations.length - 1); frame++) {
-      for (const at of new Set([times[frame], times[frame + 1] - 1])) {
+      if (times[frame] >= end) break
+      for (const at of new Set([times[frame], Math.min(times[frame + 1], end) - 1])) {
         const dash = kind === 'dash' ? combat.dashDistance * Math.min(1, (at - start) / combat.dashMs) : 0
         const origin = Math.min(ARENA_W - 6, x + dash)
         const localY = skill.version === 1 && view === 'top' ? -box.height / 2 : box.y

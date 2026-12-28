@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { arenaRules, hurtMiddle, itemDamage } from '../../../shared/arenaCombat'
 import type { ArenaRules } from '../../../shared/arena'
-import { attackBoxes, castLead, castLength, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
-import { COMBAT_WIDTH, DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatScene, type CombatView, type FrameBox } from '../../../shared/play/types'
+import { attackBoxes, boxEnd, castLead, castLength, deliveryOf, shotAngle, shotsOf } from '../../../shared/play/combatPrimitives'
+import { COMBAT_WIDTH, MIN_HIT_MS, DEFAULT_COMBAT, DEFAULT_SCENE, targetReactions, type AttackBox, type CombatBox, type CombatScene, type CombatView, type FrameBox } from '../../../shared/play/types'
 import type { EffectFile, MotionTiming, SkillEffect, SkillFile } from '../../../shared/playAssets'
 import { attackBoxToFeet, drawnAtBodyHeight, findSkillMotion, hurtBoxToFeet } from '../../../shared/playAssets'
 import { idleMotion } from '../../../shared/motionUse'
@@ -169,13 +169,14 @@ export function SkillStage(props: SkillStageProps) {
     return hurtNow && made.idle ? { ...made, idle: { ...made.idle, hurtboxes: hurtNow } } : made
   }, [view, scene, reactions, target, item, hurtNow])
   // Where the target stands and how large all is follow the saved values, so nothing slides under the pointer meanwhile.
-  const stood = useMemo(() => gap ?? standing(skill, result, rules, enemy), [gap, skill, result, rules, enemy]), stands = scene ? scene.targetX - scene.attackerX : stood
+  const stood = useMemo(() => gap ?? standing(skill, result, rules, enemy, durations), [gap, skill, result, rules, enemy, durations]), stands = scene ? scene.targetX - scene.attackerX : stood
   const { named } = props.statuses, holds = now.combat?.status
   const status = useMemo(() => statusDraft ?? resolveStatus(now, named) ?? null, [statusDraft, now, named])
   const layerEffects = props.plays.effects.filter(({ effect, layerImages, baked }) => effect && baked && layerImages)
   const lostStatus = props.statuses.loaded && typeof holds === 'string' && !named[holds] ? '이 스킬이 쓰던 상태가 게임에 없습니다. 왼쪽에서 다시 골라 주세요' : null
   const simulate = useCallback((skill: SkillFile) => scene ? runLane(skill, durations, status ? { ...rules, status } : rules, { scene, obstacle: propCollider(scene, lane?.prop ?? null) }) : runFight({ skill, durations, view, rules, gap: stands, result, enemy, pointer, status, stopLimited: target?.role === 'boss' || target?.role === 'player' }), [durations, view, rules, stands, result, enemy, pointer, status, target, scene, lane?.prop])
   const fight = useMemo(() => simulate(now), [simulate, now])
+  const starts = useMemo(() => edit.cutStarts(durations), [durations])
   const lead = castLead(now)
   const palettes = useMemo(() => ({ game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }), [attacker, target])
   const cast: Cast | null = useMemo(() => art && otherArt && attack && idle && targetIdle ? { skill: now, durations, view, fight, attack, idle, attacker: art, target: otherArt, targetIdle, reactions,
@@ -286,11 +287,13 @@ export function SkillStage(props: SkillStageProps) {
     playhead.publish()
     node.style.setProperty('--go', `${round((state.x - origin) * zoom)}px`)
     node.style.setProperty('--at', String(status ? clockPast(fight, state, lead) : clockOf(state, lead)))
-    const frame = String(edit.cutAt(durations, clockOf(state, lead)))
+    const clock = clockOf(state, lead), frame = String(edit.cutAt(durations, clock))
     if (node.dataset.frame !== frame) {
       node.dataset.frame = frame
       showsCut.current(Number(frame))
-      for (const entry of node.querySelectorAll<HTMLElement>('[data-from]')) entry.toggleAttribute('data-live', Number(entry.dataset.from) <= Number(frame) && Number(frame) <= Number(entry.dataset.to))
+    }
+    for (const entry of node.querySelectorAll<HTMLElement>('[data-box-end]')) {
+      entry.toggleAttribute('data-live', clock >= Number(entry.dataset.boxStart) && clock < Number(entry.dataset.boxEnd))
     }
   }
   useEffect(() => {
@@ -376,6 +379,11 @@ export function SkillStage(props: SkillStageProps) {
       if (props.guideTool.link && mode?.kind !== 'guide') { close(); editGuide(props.guideTool.link.startFrame); return }
     }
     const spot = at instanceof Element ? at.getBoundingClientRect() : null
+    const area = stage.current?.getBoundingClientRect()
+    if (what.kind === 'box' && area && area.width >= 1160) {
+      setOpen({ what, label, above: false, x: area.right - 294, y: area.top + area.height / 3 })
+      return
+    }
     setOpen({ what, label, above, x: spot ? spot.left + spot.width / 2 : (at as { x: number }).x, y: spot ? above ? spot.top - 8 : spot.bottom + 8 : (at as { y: number }).y })
   }
   const close = useCallback(() => { setOpen(null); setAsking(null) }, [])
@@ -413,7 +421,7 @@ export function SkillStage(props: SkillStageProps) {
     {boxes.map((entry, index) => {
       const { x, y, width, height } = entry.box, on = entry.id === selected, name = many ? `때리는 상자 ${index + 1}` : '때리는 상자'
       return <div key={entry.id}>
-        <button type="button" className="ss-box ss-still" data-on={on || undefined} data-box={entry.id} data-from={entry.from} data-to={entry.to} aria-label={name}
+        <button type="button" className="ss-box ss-still" data-on={on || undefined} data-box={entry.id} data-from={entry.from} data-to={entry.to} data-box-start={starts[entry.from]} data-box-end={boxEnd(entry, starts)} aria-label={name}
           style={{ left: X(x), top: Y(y), width: width * zoom, height: height * zoom, zIndex: on ? 3 : 2 }}
           onPointerDown={(event) => { const node = event.currentTarget; pull(event, (from, dx, dy) => shift(entry)(from, round(dx / zoom), round(dy / zoom)), { look: boxLook(entry), click: () => pressBox(entry, node, index) }) }}
           onClick={(event) => { if (event.detail === 0) pressBox(entry, event.currentTarget, index) }}
@@ -639,10 +647,29 @@ export function SkillStage(props: SkillStageProps) {
       case 'box': {
         const entry = boxes.find(({ id }) => id === what.id), index = boxes.findIndex(({ id }) => id === what.id), before = boxes[index - 1]
         if (!entry) return null
+        const start = starts[entry.from], end = boxEnd(entry, starts)
+        const full = starts[entry.to + 1] - start, value = entry.hitMs ?? full
+        const setTime = (ms: number | null) => change(from => edit.setHitMs(from, entry.id, ms))
         const own = now.hits?.find(({ group }) => group === entry.group)?.damage ?? now.damage
         const joined = before?.group === entry.group, cut = edit.cutAt(durations, clockOf(stateAt(fight.states, playhead.t), lead))
         const beside = { ...entry.box, x: entry.box.x + round(entry.box.width / 2) }
         return <>
+          <div className="ss-hit-time">
+            <label>맞는 시간 <input key={`${entry.id}-${value}`} aria-label="맞는 시간 ms" type="number" min={MIN_HIT_MS} max={full}
+              defaultValue={value} disabled={full <= MIN_HIT_MS} title={`최소 ${MIN_HIT_MS}ms · 비우면 컷 전체`}
+              onKeyDown={event => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+                if (event.key === 'Escape') event.currentTarget.value = String(value)
+              }}
+              onBlur={({ currentTarget: input }) => {
+                if (input.valueAsNumber === value) return
+                const next = input.value && input.valueAsNumber < full ? Math.max(MIN_HIT_MS, Math.round(input.valueAsNumber)) : null
+                input.value = String(next ?? full)
+                setTime(next)
+              }} /> ms</label>
+            <button type="button" aria-pressed={entry.hitMs === undefined} onClick={() => setTime(null)}>컷 전체 {full}ms</button>
+            <span>{value > full ? `저장한 ${value}ms 중 컷 끝 ${full}ms까지만 적용` : `${start}~${end - 1}ms에 맞음 · 그림은 ${full}ms`}</span>
+          </div>
           <StageNumber text={`피해 ${own}`} value={own} label="이 공격의 피해" onValue={(damage) => change((from) => boxes.some(({ group }) => group !== entry.group) ? edit.setDamage(from, entry.group, damage) : edit.setDamage(from, null, damage))} />
           {([['x', '앞으로', -256], ['y', '위아래', -256], ['width', '너비', 1], ['height', '높이', 1]] as const).map(([key, text, low]) => <StageNumber key={key} text={`${text} ${entry.box[key]}`} value={entry.box[key]} label={`상자 ${text} px`}
             onValue={(value) => change((from) => edit.setBox(from, entry.id, { ...attackBoxes(from).find(({ id }) => id === entry.id)!.box, [key]: clamp(round(value), low, 256) }))} />)}
@@ -743,7 +770,7 @@ export function SkillStage(props: SkillStageProps) {
   }
   const pop: PopState | null = asking ? { ...popSpot(root.current), label: '이펙트가 보일 곳', content: <>
     <span className="cs-pop-text">이때는 닿은 곳이 없어 이 이펙트가 보이지 않습니다</span>
-    {act('몸에 붙이기', () => onChange(asking.body))}{act('맞는 때로 옮기기', () => onChange(asking.hit))}{act('그대로 두기', () => onChange(asking.next))}</> }
+    {act('몸에 붙이기', () => onChange(asking.body))}{act('명중 순간으로 옮기기', () => onChange(asking.hit))}{act('그대로 두기', () => onChange(asking.next))}</> }
     : open && { x: open.x, y: open.y, above: open.above, label: open.label, content: popBody(open.what) }
 
   // ── Keys ──
