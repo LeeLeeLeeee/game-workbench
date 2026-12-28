@@ -232,7 +232,7 @@ export const lostContactRef = (ref: SkillEffect, hitFrame: number): boolean => (
 
 /** Bounds in frame pixels, across the motion or just its striking cut. */
 export function paintedBounds(data: Uint8Array | Uint8ClampedArray | null, bitmap: { width: number; height: number },
-  { frameWidth, frameHeight, frameCount }: Pick<SpriteSheet, 'frameWidth' | 'frameHeight' | 'frameCount'>, cut?: number) {
+  { frameWidth, frameHeight, frameCount }: Pick<SpriteSheet, 'frameWidth' | 'frameHeight' | 'frameCount'>, cut?: number): { x0: number; y0: number; x1: number; y1: number } {
   const start = cut === undefined ? 0 : cut * frameWidth
   const end = Math.min(cut === undefined ? frameWidth * frameCount : start + frameWidth, bitmap.width)
   const box = { x0: frameWidth, y0: frameHeight, x1: 0, y1: 0 }
@@ -247,7 +247,9 @@ export function paintedBounds(data: Uint8Array | Uint8ClampedArray | null, bitma
       box.y1 = y + 1
     }
   }
-  return box.x1 > box.x0 ? box : { x0: 0, y0: 0, x1: frameWidth, y1: frameHeight }
+  if (box.x1 > box.x0) return box
+  return cut === undefined ? { x0: 0, y0: 0, x1: frameWidth, y1: frameHeight }
+    : paintedBounds(data, bitmap, { frameWidth, frameHeight, frameCount })
 }
 
 /** The painted part of the attack's picture in front of the body, from the feet, in game px. */

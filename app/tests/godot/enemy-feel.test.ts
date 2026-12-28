@@ -44,6 +44,7 @@ it('puts the health bar and the damage numbers over the body and lets an enemy s
   const png = (path: string, width: number, height: number, top = 0) => {
     const image = new PNG({ width, height })
     image.data.fill(255, top * width * 4)
+    if (path.includes('/smooth/')) image.data[3] = 1 // A speck nobody sees, over the head.
     write(path, PNG.sync.write(image))
   }
   try {

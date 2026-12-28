@@ -55,6 +55,12 @@ func _run() -> void:
 		await physics_frame
 	result.taken = objects.get("_taken")
 	result.flashes = [_flashes(room).size()]
+	# A character placed as an item can look left.
+	var mirrored := loop.duplicate() as Sprite2D
+	loop.get_parent().add_child(mirrored)
+	mirrored.flip_h = true
+	result.mirrored = objects._pickup_center(mirrored) == mirrored.to_global(Vector2(2, -12))
+	mirrored.free()
 	result.smoothCenter = objects._pickup_center(smooth) == smooth.to_global(Vector2(0, -8))
 	result.atItem = not _flashes(room).is_empty() and _flashes(room)[0].global_position == origin
 	for name: String in ["once", "still"]:

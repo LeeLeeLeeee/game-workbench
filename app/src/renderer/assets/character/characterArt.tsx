@@ -63,7 +63,6 @@ export function attackBoxOf(art: CharacterArt | null, motion: string, view: Comb
 export function shotStartOf(art: CharacterArt | null, motion: string, cut: number, hold?: ItemHold, theirs = Infinity): { x: number; y: number } | undefined {
   if (!art) return undefined
   const drawn = art.all.get(motion), hand = itemHandFrame(drawn?.motion.hand, cut, hold)
-  if (!hand && drawn?.motion.sheet.display === 'smooth') return { x: 0, y: -art.tall / 2 }
   if (!drawn || !hand) return { x: 0, y: -Math.min(art.tall / 2, theirs) }
   return { x: (hand.at[0] + 0.5 - drawn.motion.sheet.frameWidth / 2) * art.scale, y: (hand.at[1] + 0.5 - drawn.feet) * art.scale }
 }

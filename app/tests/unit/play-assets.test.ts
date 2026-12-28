@@ -148,6 +148,7 @@ describe('effect/skill file store', () => {
     const file = join(game, 'workbench-skills.json')
     writeFileSync(file, JSON.stringify({ version: 1, skills: {}, projectileEffects: [] }))
     expect(createSkill(game, skill).ok).toBe(false)
+    expect(readdirSync(join(game, 'assets/skills'))).toEqual([])
     writeFileSync(file, JSON.stringify({ version: 1, skills: {} }))
     expect(createSkill(game, skill)).toEqual({ ok: true, id: 'skill-1' })
     expect(JSON.parse(readFileSync(file, 'utf8')).projectileEffects).toEqual({ 'skill-1': ring.id })

@@ -131,7 +131,7 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 	process_physics_priority = -1 # Before the fight reads the same press.
 	for entry: Dictionary in placed:
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
-			_pickups.append({"node": entry.node, "id": entry.id, "asset": entry.mark.asset, "key": false})
+			_pickups.append({"node": entry.node, "id": entry.id, "asset": entry.mark.asset, "key": false, "picture": entry.sprite})
 	item_assets = data.get("itemAssets", {})
 	_pickup_sound = data.get("pickupSound")
 	for actor: Dictionary in data.get("actorAssets", {}).values():
@@ -611,7 +611,12 @@ func _pickup_center(picture: Node2D) -> Vector2:
 	var ink := _painted(sprite)
 	if not ink.has_area():
 		return _rect(sprite).get_center()
-	return sprite.to_global(sprite.get_rect().position + ink.get_center())
+	if sprite.region_enabled:
+		ink.position -= sprite.region_rect.position
+	var center := ink.get_center()
+	if sprite.flip_h:
+		center.x = sprite.get_rect().size.x - center.x
+	return sprite.to_global(sprite.get_rect().position + center)
 
 ## The hero gets it: gone from the floor, remembered and counted (room_links.gd item_received). Until then it lies there.
 func _take(pickup: Dictionary) -> void:
@@ -630,7 +635,7 @@ func _take(pickup: Dictionary) -> void:
 		return
 	var effect: Variant = pickup_effects.get(pickup.asset, pickup_effects.get("@default"))
 	if effect != null:
-		var picture: Node2D = pickup.get("sprite", pickup.node)
+		var picture: Node2D = pickup.get("sprite", pickup.get("picture", pickup.node))
 		var flash := RoomEffects.once(_room, effect, _pickup_center(picture))
 		if flash and not _goal().is_empty():
 			flash.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)

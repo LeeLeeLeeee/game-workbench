@@ -71,6 +71,11 @@ describe('the boxes', () => {
     expect(stage.removeBox(strike(), strike().hitboxes![0].id).hitboxes).toHaveLength(1)
     expect('hits' in stage.setDamage(hurt, 1, rush.damage)).toBe(false)
   })
+  it('measures the whole motion when the striking cut is blank', () => {
+    const data = new Uint8Array(8 * 4 * 4), sheet = { frameWidth: 4, frameHeight: 4, frameCount: 2 }
+    data[(8 + 2) * 4 + 3] = 255
+    expect(stage.paintedBounds(data, { width: 8, height: 4 }, sheet, 1)).toEqual({ x0: 2, y0: 1, x1: 3, y1: 2 })
+  })
   it('takes a box as large as a boss, and one the size of a small body', () => {
     expect(stage.boxForBody({ front: 6, top: -320, bottom: 0 }, 'side', true).width).toBe(78)
     const boss = stage.boxForBody({ front: 300, top: -264, bottom: 0 }, 'side')

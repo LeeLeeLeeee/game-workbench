@@ -15,6 +15,7 @@ const Status = preload("status.gd")
 const StatusLook = preload("status_look.gd")
 const NearMiss = preload("near_miss.gd")
 var _near: NearMiss
+var _smooth_heads := {}
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const NEAR_MISS_API := 1 # Reports near misses to the hero in all three views.
@@ -1775,36 +1776,59 @@ func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
 			return true
 	return false
 
-## How far over the feet the health bar is: over the body, not over the canvas it is drawn on.
 func _bar_units(enemy: Dictionary) -> int:
 	if enemy.asset.get("display") != "smooth":
 		return 1
-	return PixelScreen.world_ui_units(get_viewport_rect().size.y)
+	# As the hearts do (player_life.gd).
+	var pixel: Variant = _host.get("pixel_screen") if is_instance_valid(_host) else null
+	return PixelScreen.world_ui_units(get_viewport_rect().size.y) if pixel != null else PixelScreen.hud_units(get_viewport())
 
+## How far over the feet the health bar is: over the body, not over the canvas it is drawn on.
 func _bar_height(enemy: Dictionary) -> float:
 	if not enemy.has("body_height"):
 		enemy.body_height = _body_height(enemy)
 	return enemy.body_height + BAR_GAP * _bar_units(enemy)
 
 func _body_height(enemy: Dictionary) -> float:
-	var painted := _painted_height(enemy)
 	if enemy.asset.get("display") == "smooth":
-		# The room may place the idle cut instead. Clear both heads once, without following the animation.
-		var basis: Variant = enemy.motions.get("기준그림")
-		if not basis is Dictionary or enemy.base_motion == "기준그림":
-			return painted
-		var size := Vector2i(int(basis.get("frameWidth", 0)), int(basis.get("frameHeight", 0)))
-		var cuts := Assets.smooth_sheet(enemy.folder.path_join("기준그림.png"), size, 1)
-		if cuts.is_empty():
-			return painted
-		var bounds := cuts[0].get_image().get_used_rect()
-		var feet := Directions.picture_anchor(basis, basis, Vector2(0, size.y))
-		return maxf(painted, (feet.y - bounds.position.y) * float(enemy.mark.get("scale", 1.0))) if bounds.has_area() else painted
+		# Enemies of one kind share the measured head.
+		var key := [enemy.asset_path, enemy.base_motion, enemy.anchor.y]
+		if not _smooth_heads.has(key):
+			_smooth_heads[key] = _smooth_head(enemy)
+		var head: float = _smooth_heads[key]
+		return head * float(enemy.mark.get("scale", 1.0)) if head > 0.0 else _painted_height(enemy)
+	var painted := _painted_height(enemy)
 	if enemy.height - painted <= BAR_GAP:
 		return enemy.height # The picture fills its canvas, so the bar was over it already.
 	# From above the boxes lie on the floor under the body, so only a side room's say how tall it is.
 	var hurt := _hurt_height(enemy) if room.view == "side" else 0.0
 	return hurt if hurt > 0.0 else painted
+
+## The higher head of the placed cut and the base picture, in picture px over the feet. 0 without either.
+func _smooth_head(enemy: Dictionary) -> float:
+	var head := 0.0
+	if enemy.has("base"):
+		var placed := _visible_rect(enemy.base.texture.get_image(), Rect2i(enemy.base.rect))
+		if placed.has_area():
+			head = enemy.anchor.y - placed.position.y
+	var basis: Variant = enemy.motions.get("기준그림")
+	if not basis is Dictionary or enemy.base_motion == "기준그림":
+		return head
+	var size := Vector2i(int(basis.get("frameWidth", 0)), int(basis.get("frameHeight", 0)))
+	var cuts := Assets.smooth_sheet(enemy.folder.path_join("기준그림.png"), size, 1)
+	if cuts.is_empty():
+		return head
+	var bounds := _visible_rect(cuts[0].get_image(), Rect2i(Vector2i.ZERO, size))
+	var feet := Directions.picture_anchor(basis, basis, Vector2(0, size.y))
+	return maxf(head, feet.y - bounds.position.y) if bounds.has_area() else head
+
+## A smooth picture can have nearly transparent specks over the head. Four bits of alpha drop them.
+func _visible_rect(image: Image, cut: Rect2i) -> Rect2i:
+	if image == null or image.is_empty() or image.is_compressed() and image.decompress() != OK:
+		return Rect2i()
+	var seen := image.get_region(cut)
+	seen.convert(Image.FORMAT_RGBA4444)
+	return seen.get_used_rect()
 
 func _painted_bounds(enemy: Dictionary) -> Rect2i:
 	if enemy.has("painted_bounds"):

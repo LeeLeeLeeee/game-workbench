@@ -62,6 +62,17 @@ it.each(['side', 'top'] as const)('starts a smooth %s shot halfway up the visibl
   expect(skill?.anchors?.muzzle).toEqual([{ frame: 0, x: 0, y: -80 }])
 }))
 
+it('starts a smooth side shot low enough for the shortest enemy in the game', () => inProject((project, write) => {
+  const shoot = { frameWidth: 16, frameHeight: 100, frameCount: 3 }
+  write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', display: 'smooth', motions: { shoot } }))
+  write('assets/hero/shoot.png', fixturePng(48, 100, data => data.fill(255)))
+  const hurtboxes = [{ id: 'body', from: 0, to: 0, box: { x: -8, y: -40, width: 16, height: 40 } }]
+  write('assets/mouse/asset.json', JSON.stringify({ version: 1, kind: 'character', role: 'enemy', motions: { 기준그림: { ...shoot, frameCount: 1, hurtboxes } } }))
+  write('assets/mouse/기준그림.png', fixturePng(16, 100, data => data.fill(255)))
+  expect(createRoomPlayerAttack(project, 'hero', 'side', rules)).toEqual({ ok: true, id: 'skill-1' })
+  expect(readSkill(project, 'skill-1').skill?.anchors?.muzzle).toEqual([{ frame: 0, x: 0, y: -20 }])
+}))
+
 it('does not offer a wholly transparent attack sheet, but accepts visible pixels', () => inProject((project, write) => {
   write('assets/hero/asset.json', JSON.stringify({ version: 1, kind: 'character', motions: { attack: appearance } }))
   write('assets/hero/attack.png', fixturePng(96, 16, data => data.fill(0)))
