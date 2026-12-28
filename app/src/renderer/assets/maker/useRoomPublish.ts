@@ -27,6 +27,8 @@ export function useRoomPublish({ historyPictures, gameId, name, initial, map, pi
 }) {
   const [versions, setVersions] = useState<RoomVersions>(() => initial.versions ?? { versions: [], next: 1 })
   /** The room of the version in the game, read when the 넣기 window opens, to say what changes there. */
+  const [otherRooms, setOtherRooms] = useState<string[] | null>()
+  const previewRequest = useRef(0)
   const [publishBase, setPublishBase] = useState<RoomPlacement | null>(null)
   const [scene, setScene] = useState(initial.scene)
   /** False when the newest scene was made from other materials or another add-on than the room has now. */
@@ -190,6 +192,13 @@ export function useRoomPublish({ historyPictures, gameId, name, initial, map, pi
     if (inGame !== undefined && inGame !== currentVersion?.version) {
       void window.wb.makerRoomVersionRead(gameId, name, inGame).then(setPublishBase, () => setPublishBase(null))
     }
+    if (!currentVersion?.check?.tried) {
+      const request = ++previewRequest.current
+      setOtherRooms(undefined)
+      void window.wb.makerOtherRoomsToPlay(gameId, name).then(
+        rooms => { if (request === previewRequest.current) setOtherRooms(rooms) },
+        () => { if (request === previewRequest.current) setOtherRooms(null) })
+    }
     publishDialog.current?.showModal()
   }
   /** The press waits for the save it may have started, then asks about the room as it is by then. */
@@ -267,7 +276,7 @@ export function useRoomPublish({ historyPictures, gameId, name, initial, map, pi
   return {
     versions, newestVersion, currentVersion, changesSinceVersion, versionPictures, saveVersion, markTried,
     scene, sceneFresh, sceneOpening, sceneOpenError, makingScene, tryInGodot, playStops, setPlayStops,
-    published, justPublished, registered, publishing, publishBase, publishDialog, installedLayerChange, newCovers,
+    published, justPublished, registered, publishing, publishBase, publishDialog, otherRooms, installedLayerChange, newCovers,
     askPublish, askPublishNow, publishSaved, publish, registrationReview, setRegistrationReview, registrationBackups, recoverRegistration,
     outsideFloor, outsideSincePublish, addonNote, addonUpdated, startRoom, startNotice, chooseStartRoom, edited, artChanged
   }

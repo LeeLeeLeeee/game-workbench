@@ -18,6 +18,22 @@ function roomTitle(game: string, room: string): string {
   try { return readAssetInfo(registeredDirectory(game, room)).displayName ?? readMakeDisplayName(game, room) ?? room } catch { return room }
 }
 
+function madeRooms(game: string): string[] {
+  const store = createMakeStore(game)
+  return store.listChars().filter((name) => {
+    try { return store.readSpec(name)?.kind === 'map' } catch { return false }
+  })
+}
+
+/** Read-only preview for the Godot action. Unrecorded rooms are skipped by playRooms. */
+export function otherRoomsToPlay(game: string, open: string): string[] {
+  return madeRooms(game).flatMap((room) => {
+    if (room === open) return []
+    const state = changedRoom(game, room)
+    return state?.changed && !state.noRecord ? [roomTitle(game, room)] : []
+  })
+}
+
 /**
  * Puts every changed room into the game and answers with the scene to open: `open.room`, or where the game starts. When
  * one room needs an answer first (a file edited in the game, an old add-on, …) no room goes in. Rooms the user then
@@ -27,10 +43,7 @@ function roomTitle(game: string, room: string): string {
 export function playRooms(game: string, scripts: string, legacy?: LegacyPaint, open?: { room: string; scene?: string }, skip: readonly string[] = []): RoomsPlay {
   const from = open?.room
   const inGame = registeredAssets(game).assets.filter(({ kind }) => kind === 'map').map(({ name }) => name)
-  const store = createMakeStore(game)
-  const made = store.listChars().filter((name) => {
-    try { return store.readSpec(name)?.kind === 'map' } catch { return false }
-  })
+  const made = madeRooms(game)
   const stopped: RoomStop[] = []
   const notes: string[] = []
   const left = new Set(skip)

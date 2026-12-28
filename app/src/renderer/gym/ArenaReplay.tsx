@@ -6,7 +6,7 @@ import type { PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
-import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
+import { arenaShake, drawArena, drawArenaGhost, drawArenaGround, bodyFrame, rehearsalFrame, openArena, openFight, sampleArena, useArenaPicture, type ArenaMarks, type ArenaPicture, type ArenaPose } from './arenaPicture'
 import { fightCamera, seenState, type FightCamera, type FightLook } from './fightCamera'
 import { Playhead, usePlayhead } from './playback'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
@@ -29,7 +29,7 @@ export interface ArenaReplayProps {
   effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
   /** 스킬 화면: the event lines keep no guide sentences (they are in its "?" help). */
   quiet?: boolean
-  inspect?: boolean; caseView?: CombatView; placementOnly?: boolean; comparison?: CombatCheck; focus?: { time: number; event: CombatEvent | null }
+  rangeCheck?: boolean; inspect?: boolean; caseView?: CombatView; placementOnly?: boolean; comparison?: CombatCheck; focus?: { time: number; event: CombatEvent | null }
   onLookFrames?: (frames: SkillLookCapture[]) => void
   /** 맵에서 싸워 보기: the event list also names the skill's attached effects where the scene draws them. */
   effectRows?: boolean
@@ -63,7 +63,7 @@ export function ArenaReplay({ bundle, scene, attacker, target, item, named, map,
   return <ArenaStage {...rest} picture={picture} />
 }
 
-export function ArenaStage({ picture, past = null, handles, under, stopWord = '조작 끝내기 (기록 저장)', onLive, recordLook, playhead, control, onRecord, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout, effectRows }: ArenaStageProps) {
+export function ArenaStage({ picture, past = null, handles, under, stopWord = '조작 끝내기 (기록 저장)', onLive, recordLook, playhead, control, onRecord, inspect, rangeCheck, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout, effectRows }: ArenaStageProps) {
   const { bundle, arena, view, rules, durations, replay, attack, attackImage, targetImage } = picture
   const skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT
   const paintRef = useRef<(at?: number) => boolean>(() => false)
@@ -90,7 +90,7 @@ export function ArenaStage({ picture, past = null, handles, under, stopWord = '�
   const [size, setSize] = useState({ width: 0, height: 0 })
   const fitted = useMemo(() => look && size.width && size.height ? fightCamera(look.extent, size, window.devicePixelRatio || 1) : null, [look, size])
   const liveView = liveLook ? recordView(picture) : WHOLE_MAP
-  const camera = useMemo(() => caseView ? caseCamera(arena, godotEvents ?? EMPTY_EVENTS) : null, [arena, caseView, godotEvents])
+  const camera = useMemo(() => caseView ? caseCamera(picture, godotEvents ?? EMPTY_EVENTS) : null, [picture, caseView, godotEvents])
   const [picked, setPicked] = useState<CombatEvent | null>(focus?.event ?? null)
   const selected = !live && !playhead.playing && picked?.timeMs === time && (listed.includes(picked) || appEvents?.includes(picked)) ? picked : null
   const hpEvents = selected && appEvents?.includes(selected) ? appEvents : godotEvents
@@ -128,8 +128,8 @@ export function ArenaStage({ picture, past = null, handles, under, stopWord = '�
           const input: ArenaInput = { time: s.time, dx: Number(k.has('d') || k.has('ArrowRight')) - Number(k.has('a') || k.has('ArrowLeft')), dy: Number(k.has('s') || k.has('ArrowDown')) - Number(k.has('w') || k.has('ArrowUp')), fire: k.has(' '), aimX: aim.current.x, aimY: aim.current.y }
           const prev = inputs.current.at(-1)
           if (!prev || prev.dx !== input.dx || prev.dy !== input.dy || prev.fire !== input.fire || Math.hypot(prev.aimX - input.aimX, prev.aimY - input.aimY) >= 1) inputs.current.push(input)
-          livePoses.current.push({ time: s.time, x: s.x, y: s.y, aimX: s.aimX, clock: s.clock, castAt: s.castAt,
-            facing: s.facing && { x: s.facing.x }, targets: s.targets.map(({ id, x, y }) => ({ id, x, y })),
+          livePoses.current.push({ time: s.time, x: s.x, y: s.y, aimX: s.aimX, aimY: s.aimY, clock: s.clock, castAt: s.castAt,
+            facing: s.facing, targets: s.targets.map(({ id, x, y }) => ({ id, x, y })),
             shots: s.shots.map(({ id, x, y }) => ({ id, x, y })) })
           stepArena(s, arena, skill, c, durations, input, rules); budget -= ARENA_STEP
         }
@@ -195,7 +195,7 @@ export function ArenaStage({ picture, past = null, handles, under, stopWord = '�
     const room = liveLook ? openFight(ctx, liveView, liveLook, shake, state) : false
     if (!liveLook) openArena(ctx, camera, shake)
     drawArenaGround(ctx, picture, marks, boxes, room)
-    drawArena(ctx, picture, { at, state, poses: live ? livePoses.current : null, marks, boxes, game: !!liveLook, selected, caseView: !!caseView, inspect, hp: targetHp })
+    drawArena(ctx, picture, { at, state, poses: live ? livePoses.current : null, marks, boxes, game: !!liveLook, selected, rangeCheck: rangeCheck && !live, caseView: !!caseView, inspect, hp: targetHp })
     return true
     }
     if (!onLookFrames) { paintRef.current(); return }
@@ -293,14 +293,17 @@ function recordView({ arena, view, attack, victim, scale }: ArenaPicture): typeo
   return { ...WHOLE_MAP, y: Math.min(0, Math.max(Math.floor(head) - 4, feet + 24 - ARENA_H)) }
 }
 
-function caseCamera(arena: ArenaScene, events: CombatEvent[]) {
+function caseCamera(picture: ArenaPicture, events: CombatEvent[]) {
+  const { arena, attack, victim } = picture
+  const above = Math.max(52, attack && picture.view === 'top' && picture.attacker?.directions ? rehearsalFrame(picture, attack, 'attacker').top + 4 : 0,
+    victim && picture.view === 'top' && picture.target?.directions ? rehearsalFrame(picture, victim, 'target').top + 4 : 0)
   const points = [arena.attacker, ...arena.targets]
   for (const event of events) for (const key of ['attacker', 'target', 'projectile']) {
     const point = event.anchors[key]
     if (point) points.push(point)
   }
   const left = Math.min(...points.map((point) => point.x)) - 28, right = Math.max(...points.map((point) => point.x)) + 28
-  const top = Math.min(...points.map((point) => point.y)) - 52, bottom = Math.max(...points.map((point) => point.y)) + 25
+  const top = Math.min(...points.map((point) => point.y)) - above, bottom = Math.max(...points.map((point) => point.y)) + 25
   const width = Math.min(ARENA_W, Math.ceil(Math.max(136, right - left, (bottom - top) * 320 / 186)))
   const height = Math.round(width * 186 / 320)
   const x = Math.round(Math.max(0, Math.min(ARENA_W - width, (left + right - width) / 2)))

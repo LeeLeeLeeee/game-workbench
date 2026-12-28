@@ -86,6 +86,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onOpen={openRoom}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
   if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} library={route.library} onBusy={onImportBusy} onRooms={onBackToExport ? undefined : rooms} onSkills={onSkills}
+    onNewSkill={onBackToExport ? undefined : name => onRoute({ view: 'registered', name, location: null, newSkill: { current: true } })}
     onGameScreen={ui => onRoute({ view: 'game-screen', roomList: true, ui })}
     onBackground={(room, background) => openRoom({ name: room.name, registered: room.inGame }, undefined, { background })}
     from={{ label: route.fromLabel, back: route.backLabel, onBack: () => onRoute(route.returnTo) }} />

@@ -249,6 +249,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerDoorReturnsStep(gameId: string, id: string, direction: 'undo' | 'redo'): Promise<import('./maker').DoorReturnsResult>
   /** The room's saved map-preview.png as a data URL. */
   makerMapPicture(gameId: string, room: string): Promise<string | null>
+  makerOtherRoomsToPlay(gameId: string, open: string): Promise<string[]>
   makerRoomsPlay(gameId: string, open?: { room: string; scene?: string }, skip?: string[]): Promise<RoomsPlay>
   makerRoomVersionTry(gameId: string, room: string, revision: string): Promise<RoomVersionTry>
   makerRoomVersionRead(gameId: string, room: string, version: number): Promise<RoomPlacement | null>

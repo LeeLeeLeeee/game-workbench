@@ -1,7 +1,7 @@
 // What the stage reads from pictures: each actor frame's opaque box and spark colours, and effect sheets as bitmaps.
 import { useEffect, useMemo, useState } from 'react'
 import type { MotionView } from '../../shared/types'
-import { readPixels } from '../assets/sprite'
+import { decodeSheet, readPixels } from '../assets/sprite'
 import { frameBounds, type Box } from './effects'
 import { sparkColors } from './effectsDraw'
 import { decodeImage } from './playDraw'
@@ -39,11 +39,11 @@ const sourcesKey = (sources: ReadonlyMap<string, string>): string => [...sources
  * sources' pictures (another 피격자's `t:idle`); a set is closed only after the next one replaced it, or on unmount.
  * `sources` must be memoised by the caller: a new map is a new set to read (a summary key missed same-sized PNGs).
  */
-export function useOwnedBitmaps(sources: ReadonlyMap<string, string>): ReadonlyMap<string, ImageBitmap> {
-  const [map, setMap] = useState<{ sources: ReadonlyMap<string, string> | null; bitmaps: ReadonlyMap<string, ImageBitmap> }>({ sources: null, bitmaps: EMPTY_BITMAPS })
+export function useOwnedBitmaps(sources: ReadonlyMap<string, string | MotionView>): ReadonlyMap<string, ImageBitmap> {
+  const [map, setMap] = useState<{ sources: ReadonlyMap<string, string | MotionView> | null; bitmaps: ReadonlyMap<string, ImageBitmap> }>({ sources: null, bitmaps: EMPTY_BITMAPS })
   useEffect(() => {
     let alive = true
-    void Promise.all([...sources].map(async ([id, src]) => [id, await decodeImage(src)] as const)).then((list) => {
+    void Promise.all([...sources].map(async ([id, src]) => [id, typeof src === 'string' ? await decodeImage(src) : await decodeSheet(src.sheet.image, src.weaponless).catch(() => null)] as const)).then((list) => {
       const bitmaps = new Map(list.flatMap(([id, bitmap]) => bitmap ? [[id, bitmap] as const] : []))
       if (alive) setMap({ sources, bitmaps })
       else bitmaps.forEach((bitmap) => bitmap.close())

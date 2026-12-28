@@ -4,7 +4,7 @@ import { activeHurtboxes, arenaRules, warnShapes } from '../../shared/arenaComba
 import { rectangle } from '../../shared/arenaGeometry'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatScene, type CombatView } from '../../shared/combat'
 import { effectMirrored } from '../../shared/effectPixels'
-import { idleMotion, motionDurations } from '../../shared/motionUse'
+import { fightMotion, idleMotion, motionDurations } from '../../shared/motionUse'
 import { castLead, castLength } from '../../shared/play/combatPrimitives'
 import { findSkillMotion, type PlayBundle } from '../../shared/playAssets'
 import type { CharacterView, MotionView, WeaponItem } from '../../shared/types'
@@ -28,11 +28,12 @@ export interface ArenaCast {
   item?: WeaponItem | null; named?: NamedStatuses; map?: CharacterView | null; prop?: CharacterView | null; effectSheets?: ReadonlyMap<string, string>
 }
 export type ArenaPicture = ReturnType<typeof useArenaPicture>
-export type ArenaPose = Pick<ArenaState, 'time' | 'x' | 'y' | 'aimX' | 'clock' | 'castAt'> & {
-  facing?: Pick<NonNullable<ArenaState['facing']>, 'x'>
+export type ArenaPose = Pick<ArenaState, 'time' | 'x' | 'y' | 'aimX' | 'aimY' | 'clock' | 'castAt'> & {
+  facing?: ArenaState['facing']
   targets: Pick<ArenaState['targets'][number], 'id' | 'x' | 'y'>[]
   shots: Pick<ArenaState['shots'][number], 'id' | 'x' | 'y'>[]
 }
+const poseFacing = (p: ArenaPose) => p.facing ?? { x: p.aimX - p.x, y: p.aimY - p.y }
 const NO_SHEETS = new Map<string, string>()
 
 /** One fight on the map: its replay by the rules, and the pictures it is drawn with. */
@@ -47,6 +48,9 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
   const victim = idleMotion(target?.motions ?? []) ?? null
   const attackImage = useSheetBitmap(attack?.sheet.image ?? null, attack?.weaponless), idleImage = useSheetBitmap(idle?.sheet.image ?? null, idle?.weaponless)
   const targetImage = useSheetBitmap(victim?.sheet.image ?? null), propImage = useSheetBitmap(prop?.motions[0]?.sheet.image ?? null)
+  const variants = useMemo(() => new Map(attacker?.motions.filter(m => view === 'top' && attacker.directions && m.dir &&
+    (m.of === attack?.name || m.of === idle?.name || m.name.startsWith('기준그림-'))).map(m => [m.name, m])), [attacker, attack, idle, view])
+  const directionImages = useOwnedBitmaps(variants)
   const targetSheets = useMemo(() => new Map(target?.motions.map((motion) => [motion.name, motion.sheet.image])), [target])
   const targetImages = useBitmaps(targetSheets)
   const effectImages = useOwnedBitmaps(effectSheets)
@@ -62,14 +66,18 @@ export function useArenaPicture(gameId: string | undefined, { bundle, scene, att
   /** Who fights can be drawn. */
   const ready = !!(attackImage || idleImage) && (arena.targets.length === 0 || !!targetImage)
   /** Nothing is still being read. */
-  const complete = !!attackImage && !!idleImage && (arena.targets.length === 0 || !!targetImage && targetImages.size >= targetSheets.size) && effectImages.size >= effectSheets.size
-  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete }),
-    [bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, effectImages, statusEffect, scale, ready, complete])
+  const complete = directionImages.size === variants.size && !!attackImage && !!idleImage && (arena.targets.length === 0 || !!targetImage && targetImages.size >= targetSheets.size) && effectImages.size >= effectSheets.size
+  return useMemo(() => ({ bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, directionImages, effectImages, statusEffect, scale, ready, complete }),
+    [bundle, scene, arena, attacker, target, item, map, prop, view, rules, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, propImage, targetImages, directionImages, effectImages, statusEffect, scale, ready, complete])
 }
 
-/** From a figure's place to the left and top of its frame: half size with the frame's end at the place, or (`game`) the size the game draws it, with its feet there. */
 export function bodyFrame({ sheet, groundY }: MotionView, scale: number, game: boolean): { scale: number; left: number; top: number } {
   return game ? { scale, left: sheet.frameWidth * scale / 2, top: (groundY ?? sheet.frameHeight) * scale } : { scale: 0.5, left: sheet.frameWidth / 4, top: sheet.frameHeight / 2 }
+}
+
+/** Directional top-down sheets use game coordinates. Keep the old side and single-picture previews intact. */
+export function rehearsalFrame(picture: ArenaPicture, motion: MotionView, who: 'attacker' | 'target', game = false) {
+  return bodyFrame(motion, picture.scale[who], game || picture.view === 'top' && !!picture[who]?.directions)
 }
 
 export function sampleArena<T extends { time: number }>(replay: readonly T[], time: number, duration: number): T {
@@ -91,9 +99,9 @@ export interface ArenaDrawOptions {
   poses?: readonly ArenaPose[] | null
   /** Names, hit points and boxes, on their own canvas. */
   marks?: ArenaMarks | null; boxes?: boolean
-  /** 저장한 싸움 and recording one: figures as large as the game draws them. A saved fight's hit points are written by the screen. */
+  /** A saved fight's hit points are written by the screen. */
   game?: boolean
-  selected?: CombatEvent | null; caseView?: boolean; inspect?: boolean
+  selected?: CombatEvent | null; caseView?: boolean; rangeCheck?: boolean; inspect?: boolean
   hp?: (target: ArenaState['targets'][number], at: number) => number
 }
 
@@ -155,8 +163,8 @@ export function drawArenaGround(ctx: CanvasRenderingContext2D, { arena, map, pro
 }
 
 /** Everyone, what they shoot and their effects at one moment, without the floor. */
-export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, { at, state, poses = null, marks = null, boxes = false, game = false, selected = null, caseView = false, inspect = false, hp: targetHp = (t) => t.hp }: ArenaDrawOptions): void {
-  const { bundle, scene, arena, attacker, target, view, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, targetImages, effectImages, scale } = picture
+export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, { at, state, poses = null, marks = null, boxes = false, game = false, selected = null, caseView = false, rangeCheck = false, inspect = false, hp: targetHp = (t) => t.hp }: ArenaDrawOptions): void {
+  const { bundle, scene, arena, attacker, target, view, durations, replay, weapon, attack, idle, victim, attackImage, idleImage, targetImage, targetImages, directionImages, effectImages } = picture
   const skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = legacyArenaDelivery(skill)
   const live = poses !== null, log = state.eventsV2
   const annotations = marks?.ctx, width = marks?.width ?? 0, height = marks?.height ?? 0
@@ -171,9 +179,9 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number, equipped = false, held?: ArenaState['targets'][number]['status']): void => {
     if (!image || !m) return
     const px = Math.round(x), py = Math.round(y)
-    const { scale: size, left: halfWidth, top: frameHeight } = bodyFrame(m, equipped ? scale.attacker : scale.target, game)
-    if (!caseView && annotations) {
-      const start = overlay.point({ x: px - halfWidth, y: py - frameHeight })
+    const { scale: size, left: halfWidth, top: frameHeight } = rehearsalFrame(picture, m, equipped ? 'attacker' : 'target', game)
+    if (annotations) {
+      const start = overlay.point({ x: px - halfWidth, y: py - frameHeight + (m.paintedTop ?? 0) * size })
       const end = overlay.point({ x: px + halfWidth, y: py })
       actorBounds.push({ left: start.x, right: end.x, top: start.y, bottom: end.y })
     }
@@ -206,16 +214,22 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   const weaponEndAt = (event: CombatEvent) => endOfCast(castLog.find((fact) => fact.kind === 'cast' && fact.castId === event.castId)?.time ?? poseAt(event.time).castAt, event.time)
   const idleDurations = idle ? motionDurations(idle) : [100]
   const idleDuration = idleDurations.reduce((a, b) => a + b, 0)
+  const attackerArt = (casting: boolean, facing: { x: number; y: number }) => {
+    const base = casting ? attack : idle, image = casting ? attackImage : idleImage
+    if (!base) return { motion: null, bitmap: null, flip: false }
+    const { motion, flip } = fightMotion(attacker, base, view, facing, !casting)
+    return { motion, flip, bitmap: motion === base ? image : directionImages.get(motion.name) ?? null }
+  }
   const trail = (at: number) => {
     const pose = poseAt(at)
     const clock = pose.clock ?? pose.time - pose.castAt
     const casting = clock < attackDuration
-    const motion = casting ? attack : idle, bitmap = casting ? attackImage : idleImage
+    const { motion, bitmap, flip } = attackerArt(casting, poseFacing(pose))
     if (!motion || !bitmap) return null
-    const actor = actorSprite(bitmap, motion, weapon), body = bodyFrame(motion, scale.attacker, game)
+    const actor = actorSprite(bitmap, motion, weapon), body = rehearsalFrame(picture, motion, 'attacker', game)
     return { actor, frame: casting ? frameAt(clock, durations) : frameAt(pose.time % idleDuration, idleDurations),
       x: Math.round(pose.x) - body.left, y: Math.round(pose.y) - body.top,
-      flip: (pose.facing?.x ?? pose.aimX - pose.x) < 0, scale: body.scale }
+      flip, scale: body.scale }
   }
   const tipAt = (at: number) => {
     const picture = trail(at)
@@ -228,9 +242,10 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     if (event.time > end) return tipAt(end) ?? poseAt(end)
     const point = event.anchors.attacker
     if (!attack || !point || event.animFrame === null) return null
-    const body = bodyFrame(attack, scale.attacker, game)
-    return weaponTipPosition(attack.partRig, event.animFrame, { x: Math.round(point.x) - body.left,
-      y: Math.round(point.y) - body.top, width: attack.sheet.frameWidth, scale: body.scale, flip: event.direction.x < 0 }, weapon, attack.hand)
+    const { motion, flip } = fightMotion(attacker, attack, view, event.direction, false)
+    const body = rehearsalFrame(picture, motion, 'attacker', game)
+    return weaponTipPosition(motion.partRig, event.animFrame, { x: Math.round(point.x) - body.left,
+      y: Math.round(point.y) - body.top, width: motion.sheet.frameWidth, scale: body.scale, flip }, weapon, motion.hand)
   }
   const layerSample = (at: number, targetId: string | null, shotId?: number) => {
     const pose = poseAt(at)
@@ -305,7 +320,8 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
       if (shot.kind !== 'area' && pass === 'front' && boxes && !state.attackShapes && annotations) drawCombatShapes(annotations, [{ kind: 'circle', x: shot.x, y: shot.y, radius: d.radius }], 'attack', undefined, overlay)
     }
   }
-  const hpLabels: { text: string; x: number; y: number }[] = []
+  const checks: Record<string, string> = { A: '범위 안', B: '사거리 밖', C: '폭 밖' }
+  const hpLabels: { text: string; x: number; y: number; check?: string; top?: number }[] = []
   drawWarning(ctx, warnShapes(state, arena, skill, durations, view), state.time)
   for (const { pose, alpha } of trailStamps<ArenaPose>(skill, durations, live ? poses : replay, state.time, (old) => old.clock)) {
     const old = trail(pose.time)
@@ -319,46 +335,48 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
   for (const t of [...state.targets].sort((a, b) => a.y - b.y)) {
     const anchor = selected?.targetId === t.id ? selected.anchors.target : null
     const { x, y } = anchor ?? t
-    const motion = target?.motions.find((m) => m.name === (t.reaction && scene.reactions[t.reaction])) ?? victim
+    const base = target?.motions.find((m) => m.name === (t.reaction && scene.reactions[t.reaction])) ?? victim
+    const { motion, flip } = base ? fightMotion(target, base, view, t.facing ?? { x: -1, y: 0 }, base === victim) : { motion: null, flip: false }
     const cycle = motion ? motionDurations(motion).reduce((a, b) => a + b, 0) : 100
-    const clock = motion !== victim ? t.age ?? 0 : (t.clock ?? state.time) % cycle
+    const clock = base !== victim ? t.age ?? 0 : (t.clock ?? state.time) % cycle
     const hp = (selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, at)
     const flash = log ? feedbackFlash(log, state.time, t.id, skill.staging.flash, c.flashStrength / 100, c.flashColor) :
       { strength: state.time - t.lastHit < skill.staging.flash ? c.flashStrength / 100 : 0, color: c.flashColor }
-    actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, (t.facing?.x ?? -1) < 0, flash, hp ? 1 : 0.2, undefined, false, t.status)
+    const firstBound = actorBounds.length
+    actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, flip, flash, hp ? 1 : 0.2, undefined, false, t.status)
     if (!annotations) continue
     drawCombatCross(annotations, { x, y }, '', overlay)
-    if (!game || live) hpLabels.push({ text: `${t.id} · HP ${hp}`, x, y })
+    if (!game || live) hpLabels.push({ text: `${t.id} · HP ${hp}`, x, y, check: rangeCheck && checks[t.id] ? `${t.id} ${checks[t.id]}` : undefined, top: t.id === 'C' ? undefined : actorBounds[firstBound]?.top ?? overlay.point({ x, y: y - 28 }).y })
   }
   const castClock = state.clock ?? state.time - state.castAt
   const casting = castClock < attackDuration
   const source = selected?.anchors.attacker ?? state
   const picturedFrame = selected?.animFrame ?? undefined
   const showAttack = casting || picturedFrame !== undefined
-  actor(showAttack ? attackImage : idleImage, showAttack ? attack : idle, source.x, source.y, casting ? castClock : state.time % idleDuration,
-    (selected?.direction.x ?? state.facing?.x ?? state.aimX - state.x) < 0,
+  const art = attackerArt(showAttack, selected?.direction ?? poseFacing(state))
+  actor(art.bitmap, art.motion, source.x, source.y, casting ? castClock : state.time % idleDuration, art.flip,
     feedbackFlash(log, state.time, null, 0, 0, c.flashColor), 1, picturedFrame, true)
   if (annotations) {
     drawCombatCross(annotations, source, '', overlay)
-    label('공격자', source.x, source.y, -29, 27)
   }
   drawShots('front')
   if (annotations && (d.kind === 'area' || d.kind === 'projectile' || live)) drawCombatCross(annotations, { x: state.aimX, y: state.aimY }, '조준점', overlay)
   drawEffects('front')
   if (!annotations) return
   const placed: { left: number; right: number; baseline: number }[] = []
-  for (const { text, x, y } of hpLabels) {
-    if (caseView) { label(text, x, y, -12, 27); continue }
-    const anchor = overlay.point({ x, y })
+  const placeLabel = (text: string, x: number, y: number, avoidBodies = false, shape = false, check = false): void => {
     annotations.save()
-    annotations.font = '11px Inter, sans-serif'
+    annotations.font = check ? 'bold 11px Inter, sans-serif' : '11px Inter, sans-serif'
     const textWidth = annotations.measureText(text).width
     annotations.restore()
-    const left = Math.max(2, Math.min(anchor.x - 12, width - 2 - textWidth))
+    // Keep the small inspection card's center clear for the two figures and the contact point.
+    const column = caseView && shape
+      ? (x < width / 2 ? 6 : width - 6 - textWidth) : check ? x - textWidth / 2 : x
+    const left = Math.max(2, Math.min(column, width - 2 - textWidth))
     const right = left + textWidth
-    const preferred = Math.max(13, Math.min(anchor.y + 27, height - 3))
+    const preferred = Math.max(13, Math.min(y, height - 3))
     const overlaps = (baseline: number) =>
-      actorBounds.some((other) => left < other.right + 2 && right + 2 > other.left &&
+      avoidBodies && actorBounds.some((other) => left < other.right + 2 && right + 2 > other.left &&
         baseline + 3 > other.top && baseline - 11 < other.bottom) ||
       placed.some((other) => Math.abs(other.baseline - baseline) < 14 &&
         left < other.right + 4 && right + 4 > other.left)
@@ -368,8 +386,39 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
       if (preferred + offset <= height - 3 && !overlaps(preferred + offset)) { baseline = preferred + offset; break }
     }
     placed.push({ left, right, baseline })
+    if (!check && (Math.abs(left - x) > 25 || Math.abs(baseline - y) > 28)) {
+      annotations.save()
+      annotations.beginPath()
+      annotations.moveTo(x, y - 6)
+      annotations.lineTo(Math.max(left, Math.min(right, x)), baseline - 5)
+      annotations.strokeStyle = '#fffc'
+      annotations.lineWidth = 1
+      annotations.stroke()
+      annotations.restore()
+    }
+    if (check) {
+      annotations.save()
+      annotations.fillStyle = '#151821e6'
+      annotations.fillRect(left - 3, baseline - 12, textWidth + 6, 16)
+      annotations.fillStyle = '#fff'
+      annotations.font = 'bold 11px Inter, sans-serif'
+      annotations.fillText(text, left, baseline)
+      annotations.restore()
+      return
+    }
     combatLabel(annotations, text, left, baseline, width)
   }
+  const attackerPoint = overlay.point(source)
+  placeLabel('공격자', attackerPoint.x - (caseView ? 43 : 29), attackerPoint.y + 27)
+  for (const { text, x, y, check, top } of hpLabels) {
+    const anchor = overlay.point({ x, y })
+    if (check) {
+      placeLabel(check, anchor.x, top === undefined ? anchor.y + 22 : top - 5, false, false, true)
+      continue
+    }
+    placeLabel(text, anchor.x + (caseView ? 3 : -12), anchor.y + 27, true)
+  }
+  const shapes: CombatOverlay = { ...overlay, label: (text, x, y) => placeLabel(text, x, y, false, true) }
   if (missingAnchor) combatLabel(annotations, '기준점 없는 이펙트 있음', 7, height - 7, width)
   if (!inspect) for (const event of state.events) {
     const age = state.time - event.time
@@ -377,10 +426,10 @@ export function drawArena(ctx: CanvasRenderingContext2D, picture: ArenaPicture, 
     label(event.kind === 'invincible' ? '무적' : `−${event.damage}`, event.x - 6, event.y - 28 - age / 50)
   }
   if (boxes) {
-    if (selected && (selected.attackShape || selected.hurtShape || selected.contact)) drawEventShapes(annotations, selected, overlay, !caseView)
+    if (selected && (selected.attackShape || selected.hurtShape || selected.contact)) drawEventShapes(annotations, selected, shapes, !caseView)
     else {
-      drawCombatShapes(annotations, state.hurtShapes ?? [], 'hurt', caseView ? undefined : '몸', overlay)
-      drawCombatShapes(annotations, state.attackShapes ?? [], 'attack', undefined, { ...overlay, below: false })
+      drawCombatShapes(annotations, state.hurtShapes ?? [], 'hurt', caseView ? undefined : '몸', shapes)
+      drawCombatShapes(annotations, state.attackShapes ?? [], 'attack', undefined, { ...shapes, below: false })
     }
   }
   if (caseView) combatLabel(annotations, view === 'side' ? '옆보기' : '위보기', 7, 17, width)
@@ -412,12 +461,13 @@ export function drawArenaGhost(ctx: CanvasRenderingContext2D, picture: ArenaPict
 }
 
 /** The attacker's cut at one moment, and where its sheet lies on the map, at the size the game draws it. */
-export function attackerCut({ attack, idle, durations, scale }: ArenaPicture, state: ArenaState) {
+export function attackerCut({ attack, idle, durations, scale, attacker, view }: ArenaPicture, state: ArenaState) {
   const clock = state.clock ?? state.time - state.castAt, casting = clock < durations.reduce((sum, ms) => sum + ms, 0)
-  const motion = casting ? attack : idle
-  if (!motion) return null
+  const base = casting ? attack : idle
+  if (!base) return null
+  const { motion, flip } = fightMotion(attacker, base, view, poseFacing(state), !casting)
   const own = motionDurations(motion), cut = casting ? frameAt(clock, durations) : frameAt(state.time % own.reduce((sum, ms) => sum + ms, 0), own)
-  const { left, top, scale: size } = bodyFrame(motion, scale.attacker, true), way = (state.facing?.x ?? state.aimX - state.x) < 0 ? -1 : 1
+  const { left, top, scale: size } = bodyFrame(motion, scale.attacker, true), way = flip ? -1 : 1
   return { motion, cut, way, size,
     /** The middle of a sheet pixel on the map. */
     place: ([x, y]: readonly [number, number]) => ({ x: Math.round(state.x) + ((x + 0.5) * size - left) * way, y: Math.round(state.y) + (y + 0.5) * size - top }) }

@@ -113,7 +113,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
       if (!lock || installedIds.has(`${lock.libraryId}/${lock.assetId}`)) continue
       let kind: MakeOverviewRow['kind'] = null
       try { kind = makeStore.readSpec(char)?.kind ?? null } catch { /* The ownership marker still names the draft. */ }
-      makes.push({ char, title: readMakeDisplayName(game, char) ?? lock.name, kind, stage: null, state: 'moved', task: 'aixel 라이브러리에서 이어서 작업하세요',
+      makes.push({ char, title: readMakeDisplayName(game, char) ?? lock.name, kind, stage: null, state: 'moved', task: 'aixel 보관함에서 이어서 작업하세요',
         updatedAt: lock.migratedAt, inGame: false, queued: null })
     }
     const sounds = listSounds(game)

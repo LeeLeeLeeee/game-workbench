@@ -83,18 +83,18 @@ function separateFolder(root: string, protectedPaths: string[]) {
 
 export function requireCopy(root: string, originals: string[]) {
   if (!separateFolder(root, originals)) {
-    throw new Error('등록된 원본 및 라이브러리와 떨어진 사본 폴더를 고르세요.')
+    throw new Error('등록된 원본 및 보관함과 떨어진 사본 폴더를 고르세요.')
   }
 }
 
 export function requireOriginal(root: string, gamePath: string, protectedPaths: string[]) {
   if (root !== realpathSync(gamePath)) throw new Error('현재 게임 설정의 원본 경로를 다시 확인하세요.')
-  if (!separateFolder(root, protectedPaths)) throw new Error('원본 폴더가 다른 게임, 사본 또는 라이브러리와 겹칩니다.')
+  if (!separateFolder(root, protectedPaths)) throw new Error('원본 폴더가 다른 게임, 사본 또는 보관함과 겹칩니다.')
 }
 
 export function requireMigrationLibrary(root: string, protectedPaths: string[]) {
   if (!separateFolder(root, protectedPaths)) {
-    throw new Error('게임 원본과 사본 및 다른 등록 라이브러리와 떨어진 라이브러리를 고르세요.')
+    throw new Error('게임 원본과 사본 및 다른 등록 보관함과 떨어진 보관함을 고르세요.')
   }
 }
 

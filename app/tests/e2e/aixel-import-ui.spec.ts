@@ -123,11 +123,11 @@ test.afterAll(async () => {
 
 test('4-3 no library, then pick one: the folder becomes this game\'s library and its profile is written', async () => {
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
-  await expect(page.getByText('aixel 라이브러리 없음')).toBeVisible()
+  await expect(page.getByText('aixel 보관함 없음')).toBeVisible()
   await shot('4-3-empty')
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, library)
-  await page.getByRole('button', { name: 'aixel 라이브러리 고르기' }).click()
-  await expect(page.getByText('라이브러리 「내 픽셀 작업실」')).toBeVisible()
+  await page.getByRole('button', { name: 'aixel 보관함 고르기' }).click()
+  await expect(page.getByText('보관함 「내 픽셀 작업실」')).toBeVisible()
   const profile = JSON.parse(readFileSync(join(library, 'profiles', 'sprite-lab.json'), 'utf8')) as { version: number; characters: { file: string }[] }
   expect(profile.version).toBe(1)
   expect(profile.characters.map((c) => c.file)).toEqual(['sprite-lab/v1/characters/knight.png'])
@@ -189,7 +189,7 @@ test('B14 external open uses the connected library and shows the requested bundl
   const disconnected = join(root, 'other-library')
   mkdirSync(disconnected)
   await handoff(disconnected, 1)
-  await expect(page.getByText('이 라이브러리를 이은 게임이 없습니다 · 설정 › aixel')).toBeVisible()
+  await expect(page.getByText('이 보관함을 이은 게임이 없습니다 · 설정 › aixel')).toBeVisible()
   const separate = join(root, 'without-owner')
   mkdirSync(separate)
   await expect(handoff(library, 1, separate)).rejects.toMatchObject({ code: 3 })

@@ -194,7 +194,7 @@ async function importAll() {
   await list()
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
   await app!.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, library)
-  await page.getByRole('button', { name: 'aixel 라이브러리 고르기' }).click()
+  await page.getByRole('button', { name: 'aixel 보관함 고르기' }).click()
   await page.getByRole('button', { name: new RegExp(TILE_ASSETS.wall.name) }).click()
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()

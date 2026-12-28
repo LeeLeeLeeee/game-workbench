@@ -70,6 +70,8 @@
 .ss-name button:not(:disabled):hover { background: #262626cc; }
 .ss-typing { width: 260px; border: 1px solid var(--pick); background: #000; color: var(--white); }
 .ss-ways { position: absolute; z-index: 10; right: 14px; top: 12px; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--graphite); border-radius: 12px; background: #101010ee; }
+.ss-ways.ss-directions { left: 14px; top: 64px; right: auto; }
+.ss-ways.ss-directions ~ .ss-statuses { top: 114px; max-height: calc(100% - 128px); }
 .ss-ways button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
 .ss-ways button[aria-pressed='true'] { background: #1d382b; color: #a8d7b1; }
 .ss-tag { position: absolute; z-index: 10; right: 16px; top: 62px; padding: 2px 10px; border-radius: 99px; background: #000b; color: var(--pearl); font-size: 12px; }
@@ -271,3 +273,5 @@
 .sw-line b { inset-block: 0; width: 3px; border: 0; background: #ffde60; z-index: 1; }
 .sw-line b[data-action="버림"] { background: #df6960; width: 1px; }
 .sw-line b[data-action="미리 받음"] { background: #ff9767; width: 5px; }
+
+.ss-layer[data-turned] :is(.ss-corners, .ss-text, .ss-box i) { display: none; }

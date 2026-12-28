@@ -279,7 +279,7 @@ test('an empty folder picked as the library says how to make one in aixel', asyn
     dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
   }, empty)
   const pick = () => page.evaluate(async () => window.wb.aixelPickLibrary((await window.wb.getState()).games[0].id))
-  expect(await pick()).toEqual({ problem: expect.stringMatching(/새 라이브러리로 만들기.*같은 폴더를 다시/) })
+  expect(await pick()).toEqual({ problem: expect.stringMatching(/새 보관함으로 만드세요.*같은 폴더를 다시/) })
   writeFileSync(join(empty, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'l', name: 'L' }))
   expect(await pick()).toMatchObject({ library: empty, profile: { status: 'written' } })
 })

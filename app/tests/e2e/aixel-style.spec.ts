@@ -88,17 +88,17 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
   try {
     const page = await app.firstWindow()
     let tab = await openStyleTab(page)
-    await expect(tab.getByText('aixel 라이브러리 미연결')).toBeVisible()
+    await expect(tab.getByText('aixel 보관함 미연결')).toBeVisible()
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog
     }, library)
-    await tab.getByRole('button', { name: 'aixel 라이브러리 연결', exact: true }).click()
+    await tab.getByRole('button', { name: 'aixel 보관함 연결', exact: true }).click()
 
     // GwStyleEmpty: no style in the library yet.
-    await expect(tab.getByText('라이브러리 「library」 · 화풍 0개')).toBeVisible()
+    await expect(tab.getByText('보관함 「library」 · 화풍 0개')).toBeVisible()
     await expect(tab.getByText('새 에셋부터 적용 · 만든 에셋 그대로')).toBeVisible()
     await expect(tab.getByRole('combobox', { name: '게임 화풍 고르기' })).toHaveValue('고르지 않음 · 새 에셋에 화풍 없음')
-    await expect(tab.getByText('화풍 없음 · aixel 라이브러리에서 화풍을 만드세요.')).toBeVisible()
+    await expect(tab.getByText('화풍 없음 · aixel 보관함에서 화풍을 만드세요.')).toBeVisible()
 
     // GwStyleOpen: versions and test drawings in the list, 「고르지 않음」 last.
     style('ink', 1, '먹선', 3, ['a'])
@@ -107,7 +107,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     json(join(library, 'styles', 'ink', 'tests.json'), { schemaVersion: 1, nextNumber: 2, records: [{ version: 2, image: image('e'), createdAt: '2026-12-15T01:00:00Z' }] })
     style('flat', 1, '색면', 2, ['c'])
     await refocus(page)
-    await expect(tab.getByText('라이브러리 「library」 · 화풍 2개')).toBeVisible()
+    await expect(tab.getByText('보관함 「library」 · 화풍 2개')).toBeVisible()
     await tab.getByRole('combobox', { name: '게임 화풍 고르기' }).click()
     const options = page.getByRole('listbox', { name: '게임 화풍 고르기' }).getByRole('option')
     await expect(options).toHaveText(['먹선2판', '색면1판 · 시험 그림 없음', '고르지 않음새 에셋에 화풍 없음'])
@@ -148,7 +148,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     rmSync(join(library, 'styles', 'game-defaults'), { recursive: true, force: true })
     writeFileSync(join(library, 'styles', 'game-defaults'), 'blocks the folder')
     await choose(page, tab, '먹선')
-    await expect(tab.getByText(/^화풍을 고르지 못함 · aixel 라이브러리에 쓰지 못했습니다/)).toBeVisible()
+    await expect(tab.getByText(/^화풍을 고르지 못함 · aixel 보관함에 쓰지 못했습니다/)).toBeVisible()
     expect(settings()).toMatchObject({ aixelStyle: null })
     rmSync(join(library, 'styles', 'game-defaults'))
     await choose(page, tab, '먹선')

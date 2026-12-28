@@ -428,7 +428,7 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   ] }))
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, library)
   await page.getByRole('button', { name: /^aixel에서 가져오기/ }).click()
-  await page.getByRole('button', { name: '라이브러리 고르기' }).click()
+  await page.getByRole('button', { name: '보관함 고르기' }).click()
   await expect(page.getByRole('heading', { name: '불기둥' })).toBeVisible()
   await expect(page.getByText('레이어 이펙트 · 2층', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '가져오기', exact: true }).click()

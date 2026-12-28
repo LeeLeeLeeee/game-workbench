@@ -584,7 +584,7 @@ export interface AixelPaletteChoices {
  * (「게임 팔레트 갱신」).
  */
 export function paletteRefProblem(linked: Pick<NonNullable<AixelPaletteChoices['linked']>, 'paletteId' | 'version' | 'latest'>): string | null {
-  if (linked.latest === null) return `게임 팔레트 「${linked.paletteId}」 ${linked.version}판 · 이 라이브러리에 없음`
+  if (linked.latest === null) return `게임 팔레트 「${linked.paletteId}」 ${linked.version}판 · 이 보관함에 없음`
   return linked.latest < linked.version ? `게임 ${linked.version}판 · 여기엔 ${linked.latest}판까지` : null
 }
 

@@ -62,11 +62,11 @@ test('shows the game name and loading status while settings are being read', asy
 })
 
 // 1-3: Godot and the aixel library show without opening 「자세히」. 1-9: an old add-on has 「앱 것으로 바꾸기」 next to it.
-test('1-3, 1-9: 게임 설정은 Godot과 aixel 라이브러리 칸을 펼치지 않고 보이고, 옛 애드온 옆에 바꾸기 단추를 둔다', async () => {
+test('1-3, 1-9: 게임 설정은 Godot과 aixel 보관함 칸을 펼치지 않고 보이고, 옛 애드온 옆에 바꾸기 단추를 둔다', async () => {
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const settings = page.getByRole('dialog')
   await expect(settings.getByLabel('Godot 실행 파일')).toBeVisible()
-  await expect(settings.getByRole('textbox', { name: 'aixel 라이브러리', exact: true })).toBeVisible()
+  await expect(settings.getByRole('textbox', { name: 'aixel 보관함', exact: true })).toBeVisible()
 
   await settings.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
   const connection = settings.getByRole('region', { name: '게임 연결' })

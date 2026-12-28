@@ -6323,6 +6323,7 @@ test('warns before putting in a version nobody tried, and a try from there puts 
   copyWallRoom(appDir, game, true)
   const name = 'untried_room'
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  expect(createRoom(game, wallRoom, 'other_untried_room', [8, 8], '모래 언덕')).toMatchObject({ ok: true })
   await restart()
   await card('make', name).click()
   await expect(roomCanvas()).toBeVisible()
@@ -6330,7 +6331,8 @@ test('warns before putting in a version nobody tried, and a try from there puts 
   await expect(publishDialog().locator('.room-publish-caution')).toHaveText('주의 1판은 직접 해 본 기록 없음 · 그래도 넣을까요?')
   // W65d: without a record only the caution says so; the 「직접 해 봄」 row is left out.
   await expect(dialogRow(publishDialog(), '직접 해 봄')).toHaveCount(0)
-  await tryInGodot(1, publishDialog().getByRole('button', { name: '이 판을 Godot에서 해 보기' }))
+  await expect(publishDialog()).toContainText('「모래 언덕」')
+  await tryInGodot(1, publishDialog().getByRole('button', { name: '게임에 넣고 Godot에서 해 보기' }))
   await expect(publishDialog()).toHaveCount(0)
   await expect(godotRow()).toContainText('게임에 1판 · 최신')
 })

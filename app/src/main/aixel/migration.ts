@@ -96,7 +96,7 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
   const checkLibrary = (library: MigrationPlan['library']) => {
     const result = readLibraryInfo(library.root)
     if ('why' in result) throw new Error(result.why)
-    if (result.libraryId !== library.libraryId) throw new Error('선택한 aixel 라이브러리의 ID가 바뀌었습니다.')
+    if (result.libraryId !== library.libraryId) throw new Error('선택한 aixel 보관함의 ID가 바뀌었습니다.')
   }
   const ensureProfile = async ({ source, library, withoutStyle }: MigrationCopy) => {
     if (source.mode === 'rehearsal') return

@@ -22,12 +22,12 @@ export function AixelPaletteNoLibrary({ why, linked, disabled, busy, message, on
 }) {
   return <>
     <div className="path-row">
-      <span className="field-help" role="status">{message ?? 'aixel 라이브러리 미연결'}</span>
+      <span className="field-help" role="status">{message ?? 'aixel 보관함 미연결'}</span>
       {why && <details className="field-help"><summary>오류 자세히</summary>{why}</details>}
-      <Button disabled={disabled || busy} onClick={onLink}>aixel 라이브러리 연결</Button>
+      <Button disabled={disabled || busy} onClick={onLink}>aixel 보관함 연결</Button>
     </div>
     {linked && <div className="path-row">
-      <p className="field-help">게임 팔레트 「{linked.paletteId}」 {linked.version}판 참조 · 라이브러리를 읽을 수 없음</p>
+      <p className="field-help">게임 팔레트 「{linked.paletteId}」 {linked.version}판 참조 · 보관함을 읽을 수 없음</p>
       <Button disabled={disabled || busy} onClick={onUnlink}>참조 해제 (GPL 유지)</Button>
     </div>}
   </>
@@ -108,9 +108,9 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
   const hint = state === null ? '' : problem ?? `게임 팔레트 ${state.version}판${newer ? '' : ' · aixel과 같은 판'}`
   const folder = choices.library.split(/[\\/]/).filter(Boolean).at(-1) ?? choices.library
   return <>
-    <p className="field-help" title={choices.library}>라이브러리 「{folder}」 · 팔레트 {choices.palettes.length}개</p>
+    <p className="field-help" title={choices.library}>보관함 「{folder}」 · 팔레트 {choices.palettes.length}개</p>
     {(choices.palettes.length > 0 || newer) && <p id={writesNotice} className="field-help">게임 설정을 바로 바꾸고 .gpl 사본을 씁니다. 같은 팔레트의 사본은 덮어씁니다.</p>}
-    {choices.palettes.length === 0 ? <p className="field-help" role="status">팔레트 없음 · aixel 라이브러리에서 팔레트를 만드세요.</p> : <select aria-label="aixel 팔레트 고르기" aria-describedby={writesNotice} className="input" value={problem ? '' : state?.paletteId ?? ''} disabled={disabled || busy}
+    {choices.palettes.length === 0 ? <p className="field-help" role="status">팔레트 없음 · aixel 보관함에서 팔레트를 만드세요.</p> : <select aria-label="aixel 팔레트 고르기" aria-describedby={writesNotice} className="input" value={problem ? '' : state?.paletteId ?? ''} disabled={disabled || busy}
       onChange={(e) => { if (e.target.value) void use(e.target.value, false) }}>
       {(state === null || problem) && <option value="">{problem ? '팔레트 다시 고르기' : '고르세요'}</option>}
       {choices.palettes.map((p) => <option key={p.paletteId} value={p.paletteId}>{p.name} {p.version}판 · {p.colors.length}색</option>)}

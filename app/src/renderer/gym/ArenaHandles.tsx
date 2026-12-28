@@ -2,7 +2,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from
 import { ARENA_H, ARENA_W, deliveryOf, legacyArenaDelivery, type ArenaScene, type ArenaState } from '../../shared/arena'
 import { DEFAULT_COMBAT, type SkillFile } from '../../shared/play/types'
 import { arrowKeys, drag } from '../assets/character/pointer'
-import { bodyFrame, type ArenaPicture } from './arenaPicture'
+import { rehearsalFrame, type ArenaPicture } from './arenaPicture'
 
 /** What the map shows while something is being pulled, and keeps when it is let go. */
 export interface ArenaEdit { arena?: Partial<ArenaScene>; skill?: SkillFile }
@@ -29,9 +29,9 @@ export function ArenaHandles({ picture, state, chosen, edit, pull, onPress, onRe
   pull: ArenaPull; onPress: (what: ArenaChosen, node: Element) => void; onRemove: (id: string) => void
 }) {
   const { arena, skill, change } = edit, { attack, victim } = picture
-  const body = (motion: typeof attack, at: { x: number; y: number }): CSSProperties => {
+  const body = (motion: typeof attack, who: 'attacker' | 'target', at: { x: number; y: number }): CSSProperties => {
     if (!motion) return box(at.x - 10, at.y - 20, 20, 24)
-    const { left, top, scale } = bodyFrame(motion, 1, false), wide = motion.sheet.frameWidth * scale
+    const { left, top, scale } = rehearsalFrame(picture, motion, who), wide = motion.sheet.frameWidth * scale
     return box(at.x - left + wide * 0.15, at.y - top, wide * 0.7, motion.sheet.frameHeight * scale)
   }
   const thing = (key: string, name: string, style: CSSProperties, on: boolean, what: ArenaChosen, place: (dx: number, dy: number) => Partial<ArenaScene>, at: { x: number; y: number }, remove?: () => void): ReactNode =>
@@ -47,8 +47,8 @@ export function ArenaHandles({ picture, state, chosen, edit, pull, onPress, onRe
   const now = picture.arena, propNow = now.obstacles.find(({ kind }) => kind === 'prop') ?? prop!
   return <>
     {prop && thing('prop', '소품', box(propNow.x, propNow.y, prop.width, prop.height), chosen === 'prop', 'prop', (dx, dy) => withProp(arena, prop.x + dx, prop.y + dy), propNow)}
-    {thing('attacker', '공격하는 쪽', body(attack, state), chosen === 'attacker', 'attacker', (dx, dy) => ({ attacker: onMap(attacker.x + dx, attacker.y + dy) }), now.attacker)}
-    {arena.targets.map((target) => thing(target.id, `대상 ${target.id}`, body(victim, state.targets.find((one) => one.id === target.id) ?? target), id === target.id, { target: target.id },
+    {thing('attacker', '공격하는 쪽', body(attack, 'attacker', state), chosen === 'attacker', 'attacker', (dx, dy) => ({ attacker: onMap(attacker.x + dx, attacker.y + dy) }), now.attacker)}
+    {arena.targets.map((target) => thing(target.id, `대상 ${target.id}`, body(victim, 'target', state.targets.find((one) => one.id === target.id) ?? target), id === target.id, { target: target.id },
       (dx, dy) => withTarget(arena, target.id, onMap(target.x + dx, target.y + dy)), now.targets.find((one) => one.id === target.id) ?? target, () => onRemove(target.id)))}
     {chosen === 'attacker' && <SkillKnobs picture={picture} skill={skill} change={change} pull={pull} />}
   </>

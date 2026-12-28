@@ -146,7 +146,7 @@ function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiv
     return
   }
   if (!target && bundle.profile && bundle.profile.gameId !== id) throw new Error('다른 게임에 보낸 묶음입니다.')
-  if (!safeRegistrationPath(id) || id.includes('/') || (receiver && !receiver.aixelLibrary)) throw new Error('받는 게임과 라이브러리를 확인하세요.')
+  if (!safeRegistrationPath(id) || id.includes('/') || (receiver && !receiver.aixelLibrary)) throw new Error('받는 게임과 보관함을 확인하세요.')
   const library = receiver?.aixelLibrary ? realpathSync(receiver.aixelLibrary) : target ? dirname(dirname(dirname(folder))) : dirname(dirname(folder))
   const dedicated = join(library, 'exports-by-game', id, bundle.source.assetId)
   const previous = () => interruptedBundles(library, id).get(bundle.source.assetId)?.folder

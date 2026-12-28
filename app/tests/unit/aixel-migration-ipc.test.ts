@@ -261,7 +261,7 @@ it('refuses a library that overlaps any approved copy or registered game', async
   for (const path of [other.path, copy]) {
     game.aixelLibrary = path
     pick(path)
-    await expect(call('migrationPickLibrary', game.id, root)).rejects.toThrow('떨어진 라이브러리')
+    await expect(call('migrationPickLibrary', game.id, root)).rejects.toThrow('떨어진 보관함')
   }
 })
 

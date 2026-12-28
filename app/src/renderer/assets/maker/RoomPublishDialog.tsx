@@ -18,7 +18,7 @@ export function RoomPublishDialog({ game, gameId, name, title, room, map, disabl
   heightProblem: string | undefined
   hasCodeHandoff: boolean; compatibilityLine: string | undefined
 }) {
-  const { publishDialog, versions, currentVersion, registered, publishBase, installedLayerChange, newCovers, publishSaved, tryInGodot } = game
+  const { publishDialog, otherRooms, versions, currentVersion, registered, publishBase, installedLayerChange, newCovers, publishSaved, tryInGodot } = game
   const titleId = useId(), copyId = useId(), compatibilityId = useId(), passId = useId()
   const materialChanges = room.changedMaterials ?? []
   const needsMaterialCheck = materialChanges.some(({ needsCheck }) => needsCheck)
@@ -47,10 +47,15 @@ export function RoomPublishDialog({ game, gameId, name, title, room, map, disabl
       <h2 className="h-card" id={titleId}>{title}{registered ? ' 방을 게임에 다시 넣을까요?' : ' 방을 게임에 넣을까요?'}</h2>
       <p className="caption" id={copyId}>{publishLine}</p>
       {publishCaution && <p className="room-publish-caution"><span className="room-chip" data-warn>주의</span> <span>{publishCaution}</span></p>}
-      {!publishTried && <Button onClick={() => {
-        publishDialog.current?.close()
-        void tryInGodot()
-      }}>이 판을 Godot에서 해 보기</Button>}
+      {!publishTried && <>
+        {otherRooms === undefined && <p role="status">함께 넣을 방 확인 중…</p>}
+        {otherRooms === null && <p role="alert">함께 넣을 방을 확인할 수 없습니다. 창을 닫고 다시 열어 주세요.</p>}
+        {!!otherRooms?.length && <p>Godot에서 해 보면 다음 방도 게임에 함께 넣습니다. {otherRooms.map(room => `「${room}」`).join(', ')}</p>}
+        <Button type="button" disabled={!otherRooms} onClick={() => {
+          publishDialog.current?.close()
+          void tryInGodot()
+        }}>게임에 넣고 Godot에서 해 보기</Button>
+      </>}
       <dl className="room-publish-rows">
         <dt>넣을 것</dt>
         <dd>{title} · {currentVersion ? `저장한 방 ${publishTarget}판 (${roomVersionDate(currentVersion.savedAt)})` : `지금 방 · 넣을 때 ${publishTarget}판으로 저장`}</dd>

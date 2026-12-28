@@ -108,7 +108,7 @@ const lockTime = (iso: string): string => {
 
 /** Why the make screen is locked (m3-lock-file.md 제작 화면에 보일 까닭). */
 export const aixelLockReason = (lock: MigrationMakerLock): string =>
-  'migratedAt' in lock ? `aixel에서 관리합니다(${lockTime(lock.migratedAt)} 이전). 고치려면 aixel 라이브러리에서 여세요.` : '일괄 이전 진행 중 · 이전 화면에서 이어서 진행하세요.'
+  'migratedAt' in lock ? `aixel에서 관리합니다(${lockTime(lock.migratedAt)} 이전). 고치려면 aixel 보관함에서 여세요.` : '일괄 이전 진행 중 · 이전 화면에서 이어서 진행하세요.'
 
 /**
  * M36a 「aixel에서 열기」: aixel opens the target's screen (starting first when it is not running). What happened is

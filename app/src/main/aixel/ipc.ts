@@ -32,8 +32,8 @@ import { gameRoomFormats } from '../maker/roomEditor'
 const PROFILE_DEBOUNCE_MS = 2000
 
 /** aixel makes a library; this app only ties one to the game. */
-const noLibraryYet = (folder: string): string => '이 폴더에는 아직 aixel 라이브러리가 없습니다. aixel의 「라이브러리 열기」나 「다른 라이브러리 열기」에서 이 폴더를 고르고 ' +
-  `「새 라이브러리로 만들기」를 누르세요. 그다음 여기서 같은 폴더를 다시 고르면 연결됩니다 · ${folder}`
+const noLibraryYet = (folder: string): string => '이 폴더에는 아직 aixel 보관함이 없습니다. aixel에서 이 폴더를 열어 ' +
+  `새 보관함으로 만드세요. 그다음 여기서 같은 폴더를 다시 고르면 연결됩니다 · ${folder}`
 
 const inside = (path: string, root: string | null | undefined): boolean => {
   if (!root) return false
@@ -52,7 +52,7 @@ function importReceiver(game: GameEntry, bundle: string) {
   if (links.length === 1 && inside(bundle, links[0].path)) return { id: game.id, aixelLibrary: links[0].path }
   const link = links.length > 1 && links.find(row => row.libraryId && inside(bundle, row.path) &&
     (inside(bundle, join(row.path, 'exports')) || inside(bundle, join(row.path, 'exports-by-game', game.id))))
-  if (!link) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
+  if (!link) throw new Error('이 게임에 이어 둔 aixel 보관함의 묶음만 가져옵니다.')
   return { id: game.id, aixelLibrary: link.path, libraryId: link.libraryId }
 }
 
@@ -139,7 +139,7 @@ async function writeGameProfile(game: GameEntry, library: string): Promise<Aixel
   const write = (): AixelProfileWrite => {
     // The game may have moved to another library while this waited for the lock: that library's write does the work.
     const now = getGame(game.id)
-    if (now.aixelLibrary !== library) return { status: 'failed', why: 'aixel 라이브러리가 바뀌었습니다. 다시 쓰세요.' }
+    if (now.aixelLibrary !== library) return { status: 'failed', why: 'aixel 보관함이 바뀌었습니다. 다시 쓰세요.' }
     const result = writeProfile(now.path, now.id, library, now.displayName ?? now.name)
     syncPendingStyle(library, now.id, now.path, readSettings(now.path), now.displayName ?? now.name)
     return result
@@ -238,7 +238,7 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelPickLibrary', async (gameId, mode, previous) => {
     const current = getGame(gameId)
     const win = BrowserWindow.getFocusedWindow() ?? ctx.getWindow()
-    const options = { title: 'aixel 라이브러리 고르기', properties: ['openDirectory' as const], defaultPath: previous ?? current.aixelLibrary ?? undefined }
+    const options = { title: 'aixel 보관함 고르기', properties: ['openDirectory' as const], defaultPath: previous ?? current.aixelLibrary ?? undefined }
     const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     const folder = picked.canceled ? undefined : picked.filePaths[0]
     if (!folder) return null
@@ -307,7 +307,7 @@ export function registerAixelIpc(ctx: MainContext): void {
   })
   handle('aixelUsePalette', (gameId, paletteId) => {
     const game = getGame(gameId)
-    if (!game.aixelLibrary) return { ok: false as const, message: 'aixel 라이브러리를 먼저 이으세요.' }
+    if (!game.aixelLibrary) return { ok: false as const, message: 'aixel 보관함을 먼저 이으세요.' }
     const copy = writePaletteCopy(game.path, game.aixelLibrary, paletteId)
     if ('message' in copy) return { ok: false as const, message: copy.message }
     const { palette } = copy
@@ -334,11 +334,11 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelUseStyle', async (gameId, styleId) => {
     const game = getGame(gameId)
     const library = game.aixelLibrary
-    if (!library) return { ok: false as const, message: 'aixel 라이브러리를 먼저 이으세요.' }
+    if (!library) return { ok: false as const, message: 'aixel 보관함을 먼저 이으세요.' }
     const result = await withStyleLock(library, () => {
       // Settings read again once the lock is held: another window may have changed the library or automatic writing.
       const now = getGame(gameId)
-      if (now.aixelLibrary !== library) return { ok: false as const, message: 'aixel 라이브러리가 바뀌었습니다. 다시 고르세요.' }
+      if (now.aixelLibrary !== library) return { ok: false as const, message: 'aixel 보관함이 바뀌었습니다. 다시 고르세요.' }
       const style = styleId === null ? null : styleToUse(library, styleId)
       if (style !== null && 'message' in style) return { ok: false as const, message: style.message }
       const gameName = now.displayName ?? now.name
@@ -346,7 +346,7 @@ export function registerAixelIpc(ctx: MainContext): void {
       try {
         if (style) writePendingStyle(library, now.id, now.path, style, gameName)
       } catch (error) {
-        return { ok: false as const, message: `화풍을 고르지 못함 · aixel 라이브러리에 쓰지 못했습니다: ${error instanceof Error ? error.message : String(error)}` }
+        return { ok: false as const, message: `화풍을 고르지 못함 · aixel 보관함에 쓰지 못했습니다: ${error instanceof Error ? error.message : String(error)}` }
       }
       saveRegistrationSettings(now.path, { aixelStyle: style })
       const profile = now.aixelProfileAuto !== false ? writeProfile(now.path, now.id, library, gameName) : null

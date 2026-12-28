@@ -99,8 +99,8 @@ it('says when the linked library lacks the game palette or has only older versio
   rmSync(join(library, 'palettes', 'dotori.json'))
   const settings = readSettings(game)
   const missing = paletteChoices({ path: game, aixelLibrary: library }, settings).linked
-  expect(missing && paletteRefProblem(missing)).toBe('게임 팔레트 「dotori」 3판 · 이 라이브러리에 없음')
-  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', paletteProblem: '게임 팔레트 「dotori」 3판 · 이 라이브러리에 없음' })
+  expect(missing && paletteRefProblem(missing)).toBe('게임 팔레트 「dotori」 3판 · 이 보관함에 없음')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', paletteProblem: '게임 팔레트 「dotori」 3판 · 이 보관함에 없음' })
   palette('dotori', 2, ['#000000', '#ece8d0'])
   const older = paletteChoices({ path: game, aixelLibrary: library }, settings).linked
   expect(older && paletteRefProblem(older)).toBe('게임 3판 · 여기엔 2판까지')

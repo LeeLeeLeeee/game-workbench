@@ -3,7 +3,7 @@ import type { CharacterView, DirectionSet, MotionView } from '../../../shared/co
 import { roomActorFoot, type roomFrame, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { compositeRoomImage, roomImage } from '../../../shared/maker/roomGround'
 import { scaleRoomSprite } from '../../../shared/maker/roomLight'
-import { directionChoice } from '../../../shared/motionUse'
+import { directionChoice, directionSector } from '../../../shared/motionUse'
 import { frameAt } from '../../../shared/play/combatPrimitives'
 
 export type Role = 'heroMotion' | 'speakerMotion'
@@ -31,9 +31,7 @@ export function bodyChoices(view?: CharacterView) {
 export function talkDirection(dx: number, dy: number, set: DirectionSet, roomView: RoomPlacement['view']) {
   const quarter = set === 'quarter'
   if (quarter && roomView === 'quarter' && Math.abs(dy) <= Math.abs(dx) * 0.25) return dx < 0 ? 'sw' : 'se'
-  const sector = Math.atan2(dy, dx) / (Math.PI / 2) - (quarter ? 0.5 : 0)
-  const order = quarter ? ['se', 'sw', 'nw', 'ne'] as const : ['e', 's', 'w', 'n'] as const
-  return order[(4 + Math.sign(sector) * Math.round(Math.abs(sector))) % 4]
+  return directionSector(dx, dy, set)
 }
 
 function facing(view: CharacterView, motion: MotionView, actor: Actor, dx: number, dy: number, roomView: RoomPlacement['view']) {

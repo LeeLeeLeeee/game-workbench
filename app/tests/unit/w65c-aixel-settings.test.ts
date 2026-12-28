@@ -20,7 +20,7 @@ const settle = async (): Promise<void> => { for (let n = 0; n < 5; n++) { await 
 const status = (): string => textOf(elements(tree).find((e) => e.props.role === 'status'))
 const details = (): string => textOf((tree as unknown[])[1])
 const pressPick = async (): Promise<void> => {
-  (elements(tree).find((e) => e.type === 'button' && textOf(e) === 'aixel 라이브러리 연결')!.props.onClick as () => void)()
+  (elements(tree).find((e) => e.type === 'button' && textOf(e) === 'aixel 보관함 연결')!.props.onClick as () => void)()
   await settle()
 }
 
@@ -51,7 +51,7 @@ it('does not claim a profile it failed to write', async () => {
 })
 
 it('a refused folder links nothing', async () => {
-  api.aixelPickLibrary.mockResolvedValue({ problem: 'aixel 라이브러리가 아닙니다' })
+  api.aixelPickLibrary.mockResolvedValue({ problem: 'aixel 보관함이 아닙니다' })
   render(); await settle()
   await pressPick()
   expect(onLinked).not.toHaveBeenCalled()

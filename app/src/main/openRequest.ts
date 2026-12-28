@@ -85,6 +85,6 @@ export function resolveOpenRequest(request: OpenRequest, games: GameEntry[], cur
   const game = request.gameId
     ? candidates.find(candidate => candidate.id === request.gameId)
     : candidates.find(candidate => candidate.id === current) ?? candidates[0]
-  if (!game) return { problem: '이 라이브러리를 이은 게임이 없습니다 · 설정 › aixel' }
+  if (!game) return { problem: '이 보관함을 이은 게임이 없습니다 · 설정 › aixel' }
   return { ...(libraryPaths(game).length > 1 && { library: libraryPaths(game).find(path => realPath(path) === library) }), gameId: game.id, assetId: request.assetId, exportVersion: request.exportVersion }
 }

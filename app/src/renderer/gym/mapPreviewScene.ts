@@ -5,13 +5,13 @@ import { boxEnd } from '../../shared/play/combatPrimitives'
 import { findSkillMotion, attackBoxes, type SkillFile } from '../../shared/playAssets'
 import type { CharacterView } from '../../shared/types'
 
-export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: CharacterView | null, target: CharacterView | null, view: CombatView): CombatScene {
+export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: CharacterView | null, target: CharacterView | null, view: CombatView): { scene: CombatScene; rangeCheck: boolean } {
   const arena = structuredClone(DEFAULT_ARENA)
   const scene = { ...DEFAULT_SCENE, map, arena }
   const kind = deliveryOf(skill)?.kind
-  if (kind !== 'melee' && kind !== 'dash') return scene
+  if (kind !== 'melee' && kind !== 'dash') return { scene, rangeCheck: false }
   const motion = findSkillMotion(attacker?.motions, skill.motion)
-  if (!motion) return scene
+  if (!motion) return { scene, rangeCheck: false }
   const durations = motion.durations ?? Array.from({ length: motion.sheet.frameCount }, () => Math.round(1000 / (motion.fps || 10)))
   const times = durations.reduce((ends, duration) => [...ends, ends.at(-1)! + duration], [0])
   const combat = skill.combat ?? DEFAULT_COMBAT
@@ -48,7 +48,7 @@ export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: 
     return [{ x: Math.round((insideLeft + insideRight) / 2), y: Math.max(insideTop, Math.min(insideBottom, y)), right }]
   })
   const inside = candidates.sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y) || b.right - a.right)[0]
-  if (!inside) return scene
+  if (!inside) return { scene, rangeCheck: false }
   const edge = positions.reduce((right, p) => Math.max(right, p.right), x)
   const lower = positions.reduce((bottom, p) => Math.max(bottom, p.bottom), inside.y)
   const upper = positions.reduce((top, p) => Math.min(top, p.top), inside.y)
@@ -56,5 +56,5 @@ export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: 
   arena.targets[1] = { ...arena.targets[1], x: Math.min(ARENA_W - 8, Math.ceil(edge + 4)), y: inside.y }
   arena.targets[2] = { ...arena.targets[2], x: inside.x,
     y: lower + 14 <= ARENA_H - 8 ? Math.min(ARENA_H - 8, Math.max(inside.y + 35, lower + 14)) : Math.max(8, Math.min(inside.y - 35, upper - 14)) }
-  return scene
+  return { scene, rangeCheck: true }
 }
