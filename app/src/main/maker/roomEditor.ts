@@ -491,7 +491,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     }, { ...placement, unusedTilesets: undefined, unusedWallSets: undefined })),
     inGame: !sceneDiffers && isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
       isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor) &&
-      (isRecord(inGame.ground) ? inGame.ground.display : undefined) === display,
+      (isRecord(inGame.ground) ? inGame.ground.display : undefined) === display &&
+      (!display || (isRecord(inGame.ground) && inGame.ground.smoothOutside === true)),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
     ...(installed && { unnumberedInstalledTerrain: installed.version === 1 ? {}
       : { terrainOrder: installed.terrainOrder, tilesets: installed.tilesets } }),
@@ -1749,7 +1750,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
 }
 
 function bakedGround({ width, height, floor, display }: RoomImage) {
-  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }), ...(display && { display }) }
+  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }), ...(display && { display, smoothOutside: true as const }) }
 }
 
 function encodePng(image: RoomImage): Buffer {

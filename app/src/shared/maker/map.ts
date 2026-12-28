@@ -227,7 +227,7 @@ export interface MapV2 extends MapLayout {
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
   seed: number
-  ground: { file: 'map-ground.png'; display?: 'smooth'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
+  ground: { file: 'map-ground.png'; display?: 'smooth'; smoothOutside?: true; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
   /** What fills the empty space, under the room's light. Missing: the game's own color, unlit. Top-down rooms are lit only with it. */

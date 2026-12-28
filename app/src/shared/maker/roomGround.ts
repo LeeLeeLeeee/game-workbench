@@ -308,12 +308,17 @@ function heightCorners(settings: MapSettings, map: GroundMap, edge: (a: Point, b
 
 // Anchor the light to the top vertex of cell (0,0). Extending the room and painting a crop
 // must sample the same part of the 64×32 image at a given cell.
-function lightGround({ data, width, height }: RoomImage, light: number[], tile: number, left: number, top: number) {
+function lightGround({ data, width, height }: RoomImage, light: number[], tile: number, left: number, top: number, cols: number, rows: number) {
   for (let y = 0; y < height; y++) {
     const v = (top + y) / tile, j = Math.floor(v), fy = v - j
     const row = (j & 31) * 64, next = ((j + 1) & 31) * 64
     for (let x = 0, p = y * width * 4; x < width; x++, p += 4) {
       if (!data[p + 3]) continue
+      // Keep the transition inside the diamond, with a continuous outside layer underneath.
+      const a0 = 2 * (left + x - 32 * tile) + 4 * (top + y) + 3
+      const b0 = 8 * (top + y) + 4 - a0
+      const inset = Math.min(a0, 2 * cols * tile - a0, b0, 2 * rows * tile - b0)
+      if (inset > 0 && inset < 7) data[p + 3] = Math.round(data[p + 3] * (inset + 1) / 8)
       const u = (left + x) / tile, i = Math.floor(u), fx = u - i
       const a = i & 63, b = (i + 1) & 63
       const upper = light[row + a] * (1 - fx) + light[row + b] * fx
@@ -945,7 +950,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     else if (smooth?.light && sources.size > 1) smoothStop = 'mixed'
     else if (smooth?.light) {
       image.display = 'smooth'
-      lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY)
+      lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY, cols, rows)
     }
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))

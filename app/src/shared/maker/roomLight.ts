@@ -33,6 +33,13 @@ function outsideCells({ size: [columns, rows], terrain = [], terrains = [], heig
   return cells
 }
 
+// Repeat a mirrored rectangle from the middle of a plain cell. Changing cells
+// would splice unrelated parts of the room's baked light at each diamond.
+function mirrored(p: number, length: number): number {
+  const q = ((p % (2 * length)) + 2 * length) % (2 * length)
+  return Math.min(q, 2 * length - 1 - q)
+}
+
 /** Sample the same place in a plain floor cell and fade with distance from the room, as in map.gd. */
 function drawOutsideGround(image: RoomImage, ground: RoomImage, map: RoomShape, cells: Point[], left: number, top: number): void {
   const [columns, rows] = map.size
@@ -40,22 +47,36 @@ function drawOutsideGround(image: RoomImage, ground: RoomImage, map: RoomShape, 
   const [hashX, hashY] = rules.outsideHash
   const fade = map.brightOutside ? rules.brightOutsideFade : rules.outsideFade
   const last = fade.length - 1
+  const smooth = ground.display === 'smooth'
+  const [ax, ay] = cells[Math.floor(cells.length / 2)]
+  const startX = (ax - ay + rows) * tile / 2 - tile / 4
+  const startY = (ax + ay) * tile / 4 + Math.floor(tile / 8)
+  const center = ((startY + Math.floor(tile / 8)) * ground.width + startX + tile / 4) * 4
   for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
     const px = left + x, py = top + y
     const u = 2 * px + 4 * py + 3 - rows * tile, v = 4 * py - 2 * px + 1 + rows * tile
     const cx = Math.floor(u / twice), cy = Math.floor(v / twice)
-    // The old copies still supply any pixels that spill into the room cells.
-    if (cx >= 0 && cy >= 0 && cx < columns && cy < rows) continue
-    const [qx, qy] = cells[(((cx * hashX) ^ (cy * hashY)) & 0xffff) % cells.length]
-    const sx = px + (qx - qy - cx + cy) * tile / 2, sy = py + (qx + qy - cx - cy) * tile / 4
+    const distance = Math.max(-u, u - twice * columns, -v, v - twice * rows)
+    if (distance < (smooth ? -9 : 0)) continue
+    let sx: number, sy: number
+    if (smooth) {
+      sx = startX + mirrored(px, tile / 2)
+      sy = startY + mirrored(py, tile / 4)
+    } else {
+      const [qx, qy] = cells[(((cx * hashX) ^ (cy * hashY)) & 0xffff) % cells.length]
+      sx = px + (qx - qy - cx + cy) * tile / 2
+      sy = py + (qx + qy - cx - cy) * tile / 4
+    }
     if (sx < 0 || sy < 0 || sx >= ground.width || sy >= ground.height) continue
     const from = (sy * ground.width + sx) * 4, alpha = ground.data[from + 3]
     if (!alpha) continue
-    const distance = Math.max(0, -u, u - twice * columns, -v, v - twice * rows)
     const step = Math.floor(distance / twice)
-    const factor = step < last ? fade[step] + (fade[step + 1] - fade[step]) * ((distance - step * twice) / twice) : fade[last]
+    const factor = distance < 0 ? fade[0] : step < last ? fade[step] + (fade[step + 1] - fade[step]) * ((distance - step * twice) / twice) : fade[last]
     const to = (y * image.width + x) * 4
-    for (let c = 0; c < 3; c++) image.data[to + c] = Math.round(ground.data[from + c] * factor)
+    for (let c = 0; c < 3; c++) {
+      const value = smooth ? Math.round((ground.data[from + c] + 3 * ground.data[center + c]) / 4) : ground.data[from + c]
+      image.data[to + c] = Math.round(value * factor)
+    }
     image.data[to + 3] = alpha
   }
 }
@@ -91,7 +112,7 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
   const cells = modern && map.tileSize % 4 === 0 ? outsideCells(map) : []
   const image = roomImage(width, height)
   if (cells.length) drawOutsideGround(image, ground, map, cells, left, top)
-  drawOutsideCopies(image, ground, map, left, top, cells.length > 0)
+  if (!cells.length || ground.display !== 'smooth') drawOutsideCopies(image, ground, map, left, top, cells.length > 0)
   if (exteriorOpacity !== 1 || interiorOpacity !== 1) {
     const [columns, rows] = map.size
     const tile = map.tileSize

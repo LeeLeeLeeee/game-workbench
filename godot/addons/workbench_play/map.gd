@@ -1387,8 +1387,10 @@ func _build_outside_floor(ground: Texture2D, data: Dictionary, copies := false) 
 	var cells := outside_cells(data)
 	var bright: bool = data.get("brightOutside") == true
 	if not copies and not cells.is_empty() and tile_size % 4 == 0:
-		_build_outside_ground(source, cells, BRIGHT_OUTSIDE_FADE if bright else OUTSIDE_FADE)
-		_build_outside_overlap(source)
+		var smooth: bool = data.ground.get("smoothOutside") == true
+		_build_outside_ground(source, cells, BRIGHT_OUTSIDE_FADE if bright else OUTSIDE_FADE, smooth)
+		if not smooth:
+			_build_outside_overlap(source)
 		return
 	_build_outside_copies(source, BRIGHT_OUTSIDE_FADE[0] if bright else OUTSIDE_FLOOR)
 
@@ -1459,7 +1461,7 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 ## screen is larger (the camera centres there) and by one cell for camera shake; as pieces of at most 2048 px. The same bytes as outside_pixel() at every
 ## pixel: cells ten or more cells from the room all have the last fade, so they are copied from darkened cells through the
 ## shape every cell has on the grid; only the band nearer the room is worked out pixel by pixel.
-func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[float]) -> void:
+func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[float], smooth := false) -> void:
 	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
 		float(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
 	# A game that lets its viewport grow with the window (stretch aspect expand) shows more; take the size it has now.
@@ -1495,6 +1497,20 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[f
 	for d in steps * twice:
 		var step := d / twice
 		fades.append(curve[step] + (curve[step + 1] - curve[step]) * (float(d - step * twice) / twice))
+	# A mirrored half-tile rectangle repeats every two diamonds. Cache both
+	# phases so even the distant cells can use the same fast masked copies.
+	if smooth:
+		var mid := cells[cells.size() / 2]
+		var start := Vector2i((mid.x - mid.y + size.y) * half - quarter, (mid.x + mid.y) * quarter + quarter / 2)
+		var center := source.get_pixelv(start + Vector2i(quarter, quarter / 2))
+		var pair := Image.create_empty(tile_size * 2, half, false, Image.FORMAT_RGBA8)
+		for phase in 2:
+			for at in shape:
+				var x := (at.x + (phase + size.y - 1) * half) % tile_size
+				var y := (at.y + phase * quarter) % half
+				var offset := Vector2i(mini(x, tile_size - 1 - x), mini(y, half - 1 - y))
+				pair.set_pixel(at.x + phase * tile_size, at.y, source.get_pixelv(start + offset).lerp(center, 0.75))
+		source = pair
 	var data := source.get_data()
 	var sw := source.get_width()
 	var sh := source.get_height()
@@ -1514,14 +1530,17 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[f
 				continue
 			var pick: Vector2i = cells[(((cx * OUTSIDE_HASH.x) ^ (cy * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
 			var from := Vector2i((pick.x - pick.y + size.y - 1) * half, (pick.x + pick.y) * quarter)
-			# The room's own cells are left to the old rule (_build_outside_overlap).
+			if smooth:
+				from = Vector2i(((cx + cy) & 1) * tile_size, 0)
+			# Continue beneath the translucent rim so linear filtering never exposes a gap.
 			if cx >= 0 and cy >= 0 and cx < size.x and cy < size.y:
-				continue
+				if not smooth or (cx > 0 and cy > 0 and cx < size.x - 1 and cy < size.y - 1):
+					continue
 			# Ten or more cells away the whole cell has the last fade.
 			var away := maxi(maxi(-cx - 1, cx - size.x), maxi(-cy - 1, cy - size.y))
 			if away >= steps:
 				var fade := last
-				var key := pick
+				var key := from if smooth else pick
 				if not far.has(key):
 					var tile := Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
 					for at in shape:
@@ -1573,6 +1592,8 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[f
 			var u := u0 + du[k]
 			var v := v0 + dv[k]
 			var d := su * u + sv * v - shift if side else maxi(0, maxi(maxi(-u, u - limit_u), maxi(-v, v - limit_v)))
+			if su == 0 and sv == 0 and mini(mini(u, limit_u - u), mini(v, limit_v - v)) > 9:
+				continue
 			var fade := fades[d] if d < fades.size() else last
 			var o := o0 + dout[k]
 			out[o] = roundi(data[s] * fade)
@@ -1588,6 +1609,8 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i], curve: Array[f
 			piece.centered = false
 			piece.texture = ImageTexture.create_from_image(image.get_region(Rect2i(left, top, mini(PIECE, area.size.x - left), mini(PIECE, area.size.y - top))))
 			piece.position = Vector2(area.position + Vector2i(left, top))
+			if smooth:
+				piece.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			piece.z_index = -5
 			piece.set_meta(OUTSIDE, true)
 			_add_room_node(piece)

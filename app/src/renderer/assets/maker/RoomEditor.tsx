@@ -2499,7 +2499,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       })
     return <>
       {emptySpace && <RoomBitmap image={emptySpace} zoom={zoom} at={roomOrigin} />}
-      {margin && <RoomBitmap image={margin} zoom={zoom} at={marginAt} />}
+      {margin && <RoomBitmap image={margin} display={background.display} zoom={zoom} at={marginAt} />}
       {pictures('back', -1, 0)}
       {droppingPicture}
       {pictures('back', 0)}
