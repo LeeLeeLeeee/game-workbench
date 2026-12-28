@@ -1,3 +1,4 @@
+import { aixelRequestProblem, type AixelLibraryLink } from '../../../shared/aixelScreen'
 import './aixel-import.css'
 import { useEffect, useRef, useState } from 'react'
 import { aixelBundleLabel, type AixelNewVersion, type AixelNotices } from '../../../shared/aixelImport'
@@ -87,7 +88,7 @@ export function AixelPaletteNotice({ gameId, notice, onDone }: { gameId: string;
 export function AixelNewVersionLink({ notice, onOpen }: { notice: AixelNewVersion | undefined; onOpen: (assetId: string) => void }) {
   if (!notice) return null
   return <button type="button" className="aixel-new-link" style={{ minHeight: 36 }} onClick={(event) => { event.stopPropagation(); onOpen(notice.assetId) }}>
-    aixel {aixelBundleLabel(notice.latestVersion)} · 가져오기에서 보기
+    {notice.libraryLabel ?? 'aixel'} {aixelBundleLabel(notice.latestVersion)} · 가져오기에서 보기
   </button>
 }
 
@@ -122,6 +123,14 @@ export function AixelOpenButton({ gameId, target, label = 'aixel에서 열기', 
 }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null)
+  const choose = target.screen === 'new-prop' || target.screen === 'path'
+  const [links, setLinks] = useState<AixelLibraryLink[]>([])
+  const [selected, setSelected] = useState('')
+  useOnChange(gameId, () => {
+    void window.wb.aixelSettings(gameId).then(settings => setLinks(settings.links ?? []))
+  }, false, choose)
+  const link = choose ? links.find(row => row.path === selected) ?? links[0] : undefined
+  const problem = link && aixelRequestProblem(link)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const open = async (): Promise<void> => {
@@ -129,7 +138,7 @@ export function AixelOpenButton({ gameId, target, label = 'aixel에서 열기', 
     setBusy(true)
     setNote({ text: 'aixel을 여는 중…', problem: false })
     try {
-      const result = await window.wb.aixelOpen(gameId, target)
+      const result = await window.wb.aixelOpen(gameId, link ? { ...target, library: link.path } : target)
       if (result.status === 'not-managed' && onNotManaged) { setNote(null); onNotManaged(); return }
       const problem = result.status === 'problem' || result.status === 'not-managed'
       setNote({ text: result.message, problem })
@@ -141,7 +150,12 @@ export function AixelOpenButton({ gameId, target, label = 'aixel에서 열기', 
     }
   }
   return <span className="aixel-open">
-    <Button disabled={busy} onClick={() => void open()}>{label}</Button>
+    {link && links.length > 1 && <select aria-label="요청을 받을 보관함" value={link.path} disabled={busy}
+      onChange={event => { setSelected(event.target.value); setNote(null) }}>
+      {links.map(row => <option key={row.path} value={row.path}>{row.label}</option>)}
+    </select>}
+    {problem && <span className="caption" role="status">{problem}</span>}
+    <Button disabled={busy || !!problem} onClick={() => void open()}>{label}</Button>
     {note && <span className="aixel-open-note caption" role={note.problem ? 'alert' : 'status'}>{note.text}</span>}
   </span>
 }

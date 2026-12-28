@@ -68,7 +68,7 @@ export interface PlannedRooms {
 export type PlannedRoomsResult = { made: number; doors: number; notes: string[] } | { problem: string }
 
 export type OpenDelivery =
-  | { gameId: string; assetId: string; exportVersion: number }
+  | { gameId: string; assetId: string; exportVersion: number; library?: string }
   | { screen: 'game'; gameId: string; room?: { name: string; registered: boolean } }
   | NewGameRequest
   | PlannedRooms

@@ -462,18 +462,19 @@ export interface EventsApi {
 export interface AixelApi {
   /** `app`: the aixel app folder 「aixel에서 열기」 starts (설정, else found beside this repository), null when none. */
   /** `profile`: the version this game last wrote to the library's profiles folder, null when none. */
-  aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null; profile?: { version: number; writtenAt: string | null } | null }>
+  aixelSettings(gameId: string): Promise<{ links?: import('../aixelScreen').AixelLibraryLink[]; library: string | null; profileAuto: boolean; app: string | null; profile?: { version: number; writtenAt: string | null } | null }>
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
   /** `palette`: the game's palette reference does not fit the picked library (`paletteRefProblem`). */
-  aixelPickLibrary(gameId: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite; palette?: string } | { problem: string } | null>
+  aixelUnlinkLibrary(gameId: string, path: string): Promise<void>
+  aixelPickLibrary(gameId: string, mode?: 'add' | 'replace', previous?: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite; palette?: string } | { problem: string } | null>
   /** Folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
   aixelPickApp(): Promise<{ app: string } | { problem: string } | null>
   /** M36a 「aixel에서 열기」: aixel opens the target's screen (started first when it is not running). */
   aixelOpen(gameId: string, target: import('../aixelOpen').AixelOpenTarget): Promise<import('../aixelOpen').AixelOpenResult>
   aixelSetProfileAuto(gameId: string, on: boolean): Promise<void>
   /** recover: finish or roll back interrupted aixel imports first (the import screen asks; counters do not). */
-  aixelLibrary(gameId: string, recover?: boolean): Promise<import('../aixelScreen').AixelLibraryScreen>
+  aixelLibrary(gameId: string, recover?: boolean, library?: string, focus?: string): Promise<import('../aixelScreen').AixelLibraryScreen>
   /** A picture inside the game or its library folder, as a sheet; null when unreadable or outside both. */
   aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
   aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
@@ -483,7 +484,7 @@ export interface AixelApi {
   aixelPlacedActors(gameId: string, asset: string): Promise<import('../aixelImport').AixelRoomTarget[]>
   aixelScalePlacedActors(gameId: string, asset: string, scale: number, targets: import('../aixelImport').AixelRoomTarget[]): Promise<import('../aixelImport').AixelRoomBatchResult>
   aixelNotices(gameId: string, dismissRecovery?: boolean): Promise<import('../aixelImport').AixelNotices>
-  aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
+  aixelWriteProfile(gameId: string, library?: string): Promise<import('../aixelImport').AixelProfileWrite>
   /** 게임 설정 › 게임 팔레트: the library's palettes and the linked one's state (palettes.md 6절). */
   aixelPalettes(gameId: string): Promise<import('../aixelImport').AixelPaletteChoices>
   /** Copies the library's current version of a palette into the game and links it; also 「게임 팔레트 갱신」. */

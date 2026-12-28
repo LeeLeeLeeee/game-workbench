@@ -18,13 +18,32 @@ export interface AixelRolledBack {
   exportVersion: number | null
 }
 
+export interface AixelLibraryLink {
+  path: string
+  label: string
+  name?: string
+  app?: string
+  libraryId?: string
+  why?: string
+  updates?: number
+}
+
+export const aixelAppName = (app?: string) =>
+  app === 'aixel' ? '도트' : app === 'aixel-paint' ? '2D' : app === 'aixel-3d' ? '3D' : ''
+
+export function aixelRequestProblem(link: AixelLibraryLink) {
+  if (link.why) return link.why
+  if (link.app === 'aixel-paint' || link.app === 'aixel-3d') return `${link.label} 보관함에서는 아직 게임의 제작 요청을 받을 수 없습니다. 도트 보관함을 고르세요.`
+  return null
+}
+
 /** What the import screen reads: the library view, plus the size stage's reference character when ready. */
-export type AixelLibraryScreen =
+export type AixelLibraryScreen = { links?: AixelLibraryLink[] } & (
   | Exclude<AixelLibraryView, { state: 'ready' }>
   | (Extract<AixelLibraryView, { state: 'ready' }> & {
       reference: AixelReference | null; rolledBack: AixelRolledBack[]
-      direct: { kind: 'background' | 'ui'; name: string; source: AixelSource }[]
-    })
+      direct: { kind: 'background' | 'ui'; name: string; source: AixelSource; conflict?: true }[]
+    }))
 
 /** Base picture and motions of a folder (a bundle or a registered asset), the line under the size stage. */
 export type AixelFolderSummary = AixelImportPlan['bundleSummary']

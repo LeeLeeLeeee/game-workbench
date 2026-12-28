@@ -239,7 +239,7 @@ function saveConfig(next: AppConfig): void {
 }
 
 /** aixel library settings of one game (설정 › aixel). */
-export function setGameAixel(gameId: string, patch: Pick<GameEntry, 'aixelLibrary' | 'aixelProfileAuto'>): GameEntry {
+export function setGameAixel(gameId: string, patch: Pick<GameEntry, 'aixelLibrary' | 'aixelExtraLibraries' | 'aixelProfileAuto'>): GameEntry {
   const current = loadConfig()
   const game = getGame(gameId)
   const next = { ...game, ...patch }

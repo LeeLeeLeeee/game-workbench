@@ -25,6 +25,14 @@ it('keeps the aixel import request as it was, and ignores what is not for this a
   expect(readOpenValue('{')).toBeNull()
 })
 
+it('opens the tab of the library that sent the request, including a secondary link', () => {
+  const library = join(root, 'paint')
+  mkdirSync(library)
+  const game = { id: 'game', path: root, name: 'game', godotPath: null, aixelLibrary: join(root, 'dot'), aixelExtraLibraries: [library] }
+  const request = { screen: 'aixel-import' as const, library, assetId: '30792c56-a85a-46f6-bd04-f5116caa1107', exportVersion: 2 }
+  expect(resolveOpenRequest(request, [game], game.id)).toEqual({ gameId: game.id, library, assetId: request.assetId, exportVersion: 2 })
+})
+
 it('takes a new game from a plan as sent', () => {
   expect(parseOpenRequest(newGame())).toEqual(newGame())
   const { genre: _, ...plain } = newGame({ view: 'angled' })

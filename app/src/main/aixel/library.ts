@@ -1,3 +1,5 @@
+import { libraryLinks, readLibraryInfo } from './links'
+export { readLibraryInfo } from './links'
 import { readImportedEffectSets } from '../assets/aixelEffectSetStore'
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
@@ -10,7 +12,7 @@ import type {
 } from '../../shared/aixelImport'
 import { aixelBundleLabel, usesAixelRoomFormat } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
-import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
+import type { AixelLibraryLink, AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { aixelBundleExportedAt, aixelBundleKind, interruptedBundles, listedBundle, sentPerGame } from '../assets/aixelBundle'
 import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
@@ -40,16 +42,6 @@ const folders = (dir: string, entries = (path: string) => readdirSync(path, { wi
   } catch {
     return []
   }
-}
-
-/** `library.json` of an aixel library, or why it cannot be used. */
-export function readLibraryInfo(library: string): { libraryId: string; name: string } | { why: string } {
-  const raw = readJson(join(library, 'library.json'))
-  if (raw === undefined) return { why: `이 폴더에 aixel 라이브러리(library.json)가 없습니다: ${library}` }
-  if (!isRecord(raw) || raw.schemaVersion !== 1 || !text(raw.libraryId) || !text(raw.name)) {
-    return { why: 'library.json의 형식을 읽을 수 없습니다. aixel에서 라이브러리를 다시 여세요.' }
-  }
-  return { libraryId: raw.libraryId, name: raw.name }
 }
 
 export interface LibraryBundle {
@@ -339,14 +331,32 @@ const madeForGame = (bundle: LibraryBundle, gameId: string): boolean =>
   !!bundle.targetProfile || bundle.profile === null || bundle.profile.gameId === gameId
 
 /** The backgrounds sent from aixel that a room of this game can place. */
-export const readBackgrounds = (game: Pick<GameEntry, 'id' | 'aixelLibrary'>): LibraryBundle[] => readSent(game, 'background')
+export const readBackgrounds = (game: Pick<GameEntry, 'id' | 'aixelLibrary' | 'aixelExtraLibraries'>): LibraryBundle[] => readSent(game, 'background')
 /** The UI sets sent from aixel that the game screen can use. */
-export const readUiInterfaces = (game: Pick<GameEntry, 'id' | 'aixelLibrary'>): LibraryBundle[] => readSent(game, 'ui')
+export const readUiInterfaces = (game: Pick<GameEntry, 'id' | 'aixelLibrary' | 'aixelExtraLibraries'>): LibraryBundle[] => readSent(game, 'ui')
 
-function readSent(game: Pick<GameEntry, 'id' | 'aixelLibrary'>, kind: 'background' | 'ui'): LibraryBundle[] {
-  const library = game.aixelLibrary
-  if (!library || 'why' in readLibraryInfo(library)) return []
-  return readBundles(library, game.id).filter((bundle) => bundle.kind === kind && madeForGame(bundle, game.id))
+// These two pickers address an export by asset ID alone. Never guess between two senders.
+function directConflicts(bundles: LibraryBundle[]): Set<string> {
+  const seen = new Set<string>()
+  const conflicts = new Set<string>()
+  for (const { kind, source } of bundles) {
+    if (kind !== 'background' && kind !== 'ui') continue
+    if (seen.has(source.assetId)) conflicts.add(source.assetId)
+    seen.add(source.assetId)
+  }
+  return conflicts
+}
+
+function readSent(game: Pick<GameEntry, 'id' | 'aixelLibrary' | 'aixelExtraLibraries'>, kind: 'background' | 'ui'): LibraryBundle[] {
+  const sent = libraryLinks(game).flatMap(link => linkedBundles(link, game.id))
+    .filter(bundle => madeForGame(bundle, game.id))
+  const conflicts = directConflicts(sent)
+  return sent.filter(bundle => bundle.kind === kind && !conflicts.has(bundle.source.assetId))
+}
+
+function linkedBundles(link: AixelLibraryLink, gameId?: string): LibraryBundle[] {
+  if (link.why) return []
+  return readBundles(link.path, gameId).filter(bundle => bundle.source.libraryId === link.libraryId)
 }
 
 export interface LibraryReadOptions {
@@ -390,16 +400,26 @@ function bundleFormat(bundle: LibraryBundle, current: AixelRoomFormat | null): {
   } catch { /* Full validation when planning the import reports bad bundle files. */ }
 }
 
-export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, options: LibraryReadOptions): AixelLibraryScreen {
-  const library = game.aixelLibrary ?? null
-  if (!library) return { state: 'no-library' }
-  const info = readLibraryInfo(library)
-  if ('why' in info) return { state: 'unreadable', library, why: info.why }
+export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 'aixelExtraLibraries'>, options: LibraryReadOptions,
+  selected?: string, focus?: string): AixelLibraryScreen {
+  const links = libraryLinks(game)
+  if (!links.length) return { state: 'no-library' }
   const installed = installedAixel(game.path)
-  const byId = new Map(installed.map((entry) => [entry.source.assetId, entry]))
-  const bundles = readBundles(library, options.gameId)
+  const byId = new Map(installed.map(entry => [entry.source.assetId, entry]))
+  const lists = links.map(link => linkedBundles(link, options.gameId))
+  const owner = focus && byId.get(focus)?.source.libraryId
+  const active = links.find(link => link.path === selected) ?? links.find(link => owner && link.libraryId === owner)
+    ?? links.find((_, i) => focus && lists[i].some(bundle => bundle.source.assetId === focus)) ?? links.find(link => !link.why) ?? links[0]
+  const library = active.path
+  const tabs = links.length < 2 ? {} : { links: links.map((link, i) => ({
+    ...link, updates: lists[i].filter(bundle => madeForGame(bundle, options.gameId) &&
+      entryStatus(bundle, byId.get(bundle.source.assetId)).status === 'newer').length
+  })) }
+  if (!active.libraryId) return { state: 'unreadable', library, why: active.why!, ...tabs }
+  const bundles = lists[links.indexOf(active)]
   // A background is not installed: a room copies its picture (readBackgrounds). The game screen copies a UI set (screenLook.ts).
   const sent = bundles.filter(bundle => madeForGame(bundle, options.gameId))
+  const conflicts = directConflicts(lists.flat().filter(bundle => madeForGame(bundle, options.gameId)))
   const mine = sent.filter(bundle => bundle.kind !== 'background' && bundle.kind !== 'ui')
   const sets = new Map(mine.flatMap((set) => set.contains.map((id) => [id, { assetId: set.source.assetId, name: set.name }] as const)))
   const currentFormat = gameRoomFormat(game.path)
@@ -420,7 +440,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
       ...(partOf && { partOf }), ...(bundle.doorSet && { doorSet: bundle.doorSet }), ...(formatWarning && { formatWarning }),
       ...(heightFaces && { heightFaces }),
       ...(differs && bundle.kind === 'wall' && fitsRoom(differs.format) && { fitsRoom: true }),
-      installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
+      installed: found?.source.libraryId === bundle.source.libraryId ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
     }
   })
@@ -429,9 +449,9 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const profile = readJson(join(library, 'profiles', `${options.gameId}.json`))
   const names = gameOnly(game.path, installed)
   return {
-    state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
+    state: 'ready', library, ...tabs, libraryName: active.name ?? active.label, libraryId: active.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
-    direct: sent.flatMap(({ kind, name, source }) => kind === 'background' || kind === 'ui' ? [{ kind, name, source }] : []),
+    direct: sent.flatMap(({ kind, name, source }) => kind === 'background' || kind === 'ui' ? [{ kind, name, source, ...(conflicts.has(source.assetId) && { conflict: true as const }) }] : []),
     entries, otherProfiles: bundles.filter((bundle) => !madeForGame(bundle, options.gameId)).map((bundle) => ({
       assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? ''),
       ...(sentPerGame(bundle.kind) && bundle.kind !== 'effect' && bundle.kind !== 'effect-set' && !bundle.doorSet && { sendable: true as const })
@@ -475,12 +495,13 @@ function arrivedPictures(gamePath: string, current: InstalledAixel, folder: stri
 }
 
 /** Installed aixel assets whose library has a higher export. */
-export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, recovered: RecoveredImport[] = []): AixelNotices {
-  const library = game.aixelLibrary ?? null
-  if (!library || 'why' in readLibraryInfo(library)) {
+export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary' | 'aixelExtraLibraries'>, recovered: RecoveredImport[] = []): AixelNotices {
+  const links = libraryLinks(game).filter(link => !link.why)
+  const library = links[0]?.path
+  if (!library) {
     return { library: null, newVersions: [], ...(recovered.length ? describeRecovery(game, recovered) : {}) }
   }
-  const bundles = readBundles(library, game.id)
+  const bundles = links.flatMap(link => linkedBundles(link, game.id))
   const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
   let fresh = 0
   const newVersions = bundles.flatMap((bundle) => {
@@ -491,6 +512,7 @@ export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'
     if (status !== 'newer' || !current) return []
     const pictures = bundle.kind === 'character' ? arrivedPictures(game.path, current, bundle.folder) : []
     return [{
+      ...(game.aixelExtraLibraries?.length && { libraryLabel: links.find(link => link.libraryId === bundle.source.libraryId)?.label }),
       asset: current.asset, dir: current.dir, displayName: current.displayName, assetId: current.source.assetId,
       installedVersion: current.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt,
       ...(pictures.length && { pictures })
@@ -531,9 +553,9 @@ export function folderSummary(folder: string): AixelFolderSummary {
 export type RecoveredImport = { assetId: string; state: 'complete' | 'restored' }
 
 /** Recovery results in the screen's words: finished imports with their new version, rolled-back ones with what stayed. */
-export function describeRecovery(game: Pick<GameEntry, 'path' | 'aixelLibrary'> & Partial<Pick<GameEntry, 'id'>>, found: RecoveredImport[],
+export function describeRecovery(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 'aixelExtraLibraries'> & Partial<Pick<GameEntry, 'id'>>, found: RecoveredImport[],
   installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry])),
-  bundles = game.aixelLibrary ? readBundles(game.aixelLibrary, game.id) : []): Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
+  bundles = libraryLinks(game).flatMap(link => linkedBundles(link, game.id))): Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
   const name = (assetId: string): string => installed.get(assetId)?.displayName ?? bundles.find((bundle) => bundle.source.assetId === assetId)?.name ?? assetId
   return {
     recovered: found.filter((entry) => entry.state === 'complete').map((entry) => ({

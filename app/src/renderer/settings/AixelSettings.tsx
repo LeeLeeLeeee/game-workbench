@@ -1,3 +1,4 @@
+import type { AixelLibraryLink } from '../../shared/aixelScreen'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { AixelProfileWrite } from '../../shared/aixelImport'
 import { errorText } from '../input'
@@ -33,6 +34,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
 }): { library: ReactNode; details: ReactNode; profileProblem: string | null; pickLibrary: () => Promise<string | null> } {
   const id = useId()
   const [loaded, setLoaded] = useState(false)
+  const [links, setLinks] = useState<AixelLibraryLink[]>([])
   const [library, setLibrary] = useState<string | null>(null)
   const [auto, setAuto] = useState(true)
   const [app, setApp] = useState<string | null>(null)
@@ -43,7 +45,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   const [written, setWritten] = useState<{ version: number; writtenAt: string | null } | null>(null)
   useEffect(() => {
     window.wb.aixelSettings(gameId).then((settings) => {
-      setLibrary(settings.library); setAuto(settings.profileAuto); setApp(settings.app); setWritten(settings.profile ?? null); setLoaded(true)
+      setLinks(settings.links ?? []); setLibrary(settings.library); setAuto(settings.profileAuto); setApp(settings.app); setWritten(settings.profile ?? null); setLoaded(true)
     }, (e: unknown) => setMessage(errorText(e)))
   }, [gameId])
   // A profile written by itself while the dialog is open (another setting changed): show that version, not the pick's line.
@@ -57,14 +59,27 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       setWritten(profile); setMessage(null); setProfileProblem(null)
     }, () => undefined)
   }), [gameId])
-  const pickLibrary = async (): Promise<string | null> => {
+  const reload = async (): Promise<void> => {
+    const settings = await window.wb.aixelSettings(gameId)
+    setLinks(settings.links ?? [])
+    setLibrary(settings.library)
+    setWritten(settings.profile ?? null)
+    onLinked?.()
+  }
+  const unlink = async (path: string): Promise<void> => {
     try {
-      const picked = await window.wb.aixelPickLibrary(gameId)
+      await window.wb.aixelUnlinkLibrary(gameId, path)
+      await reload()
+      setProfileProblem(null)
+      setMessage('연결을 해제했습니다. 가져온 에셋은 게임에 남습니다.')
+    } catch (e) { setMessage(errorText(e)) }
+  }
+  const pickLibrary = async (mode: 'add' | 'replace' = 'replace', path?: string): Promise<string | null> => {
+    try {
+      const picked = await window.wb.aixelPickLibrary(gameId, mode, path)
       if (picked === null) return null
       if ('problem' in picked) { setMessage(picked.problem); return picked.problem }
-      if (picked.library !== shown.current.library) setWritten(null)
-      setLibrary(picked.library)
-      onLinked?.()
+      await reload()
       const profile = picked.profile
       const text = profile ? profileWriteText(profile, gameName)
         : `aixel 라이브러리 연결됨${picked.palette ? ` · ${picked.palette} · 게임 팔레트 다시 고르기` : ''}`
@@ -86,10 +101,10 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       setAppMessage('aixel 앱 폴더를 정했습니다.')
     } catch (e) { setAppMessage(errorText(e)) }
   }
-  const write = async (): Promise<void> => {
+  const write = async (path?: string): Promise<void> => {
     try {
-      const result = await window.wb.aixelWriteProfile(gameId)
-      const text = profileWriteText(result, gameName)
+      const result = await window.wb.aixelWriteProfile(gameId, path)
+      const text = (path ? links.find(link => link.path === path)?.label + ' · ' : '') + profileWriteText(result, gameName)
       setMessage(text)
       setProfileProblem(result.status === 'failed' ? text : null)
     } catch (e) {
@@ -104,11 +119,21 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   }
   return { pickLibrary, profileProblem, library: <div className="field wide">
     <label htmlFor={`${id}-library`} className="field-label">aixel 라이브러리</label>
-    <div className="path-row">
-      <input id={`${id}-library`} className="input mono" type="text" readOnly value={library ?? ''} placeholder="고르지 않음" />
+    {links.length > 1 ? links.map((link, index) => <div key={link.path} className="path-row">
+      <span title={link.path}>{link.label}{link.why && ' · 연결 확인'}</span>
+      <input id={index === 0 ? id + '-library' : undefined} aria-label={link.label} className="input mono" readOnly value={link.path} />
+      <Button onClick={() => void pickLibrary('replace', link.path)}>바꾸기</Button>
+      <Button onClick={() => void unlink(link.path)}>연결 해제</Button>
+    </div>) : <div className="path-row">
+      <input id={id + '-library'} className="input mono" type="text" readOnly value={library ?? ''} placeholder="고르지 않음" />
       <Button onClick={() => void pickLibrary()}>{library ? '라이브러리 바꾸기' : 'aixel 라이브러리 연결'}</Button>
-    </div>
-    <p className="field-help" role="status">{message ?? (library && written
+      {library && <Button onClick={() => void unlink(library)}>연결 해제</Button>}
+    </div>}
+    {library && <div className="path-row">
+      <Button onClick={() => void pickLibrary('add')}>보관함 추가</Button>
+      {links.length > 1 && <span className="field-help">게임 팔레트와 화풍은 첫 보관함에서 고릅니다.</span>}
+    </div>}
+    <p className="field-help" role="status">{message ?? (links.length < 2 && library && written
       ? `${gameName} 프로필 ${written.version}판을 aixel에 썼습니다${writtenWhen(written.writtenAt)}` : '')}</p>
     {loaded && app === null && <div className="path-row"><span className="field-help">aixel 앱을 찾을 수 없음</span>
       <Button onClick={() => void pickApp()}>aixel 앱 폴더 고르기</Button>
@@ -117,7 +142,8 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   </div>, details: <div className="field wide">
       <label className="field-help"><input type="checkbox" checked={auto} onChange={(e) => void toggle(e.target.checked)} /> 게임 프로필 자동 갱신</label>
       <div className="path-row">
-        <Button disabled={!library} onClick={() => void write()}>게임 프로필 지금 쓰기</Button>
+        {links.length > 1 ? links.map(link => <Button key={link.path} disabled={!!link.why} onClick={() => void write(link.path)}>{link.label}에 프로필 쓰기</Button>)
+          : <Button disabled={!library} onClick={() => void write()}>게임 프로필 지금 쓰기</Button>}
       </div>
       <label htmlFor={`${id}-app`} className="field-label">aixel 앱 폴더 · 모든 게임 공통</label>
       <div className="path-row">

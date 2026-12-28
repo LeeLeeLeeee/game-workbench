@@ -108,7 +108,7 @@ function staleComparison(before: AixelImportApply['comparison'], after: ReturnTy
     gameChanged: gameChanges.length > 0 }
 }
 
-export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' | 'aixelLibrary'>
+export type ImportReceiver = Pick<import('../../shared/types').GameEntry, 'id' | 'aixelLibrary'> & { libraryId?: string }
 
 function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   if (!bundle.targetCamera) return
@@ -130,7 +130,9 @@ function checkGameArt(game: string, bundle: Extract<AixelBundle, { kind: 'charac
 }
 
 function checkReceiver(folder: string, game: string, bundle: AixelBundle, receiver?: ImportReceiver): string | undefined {
+  if (receiver?.libraryId && receiver.libraryId !== bundle.source.libraryId) throw new Error('보관함과 묶음의 출처가 다릅니다.')
   const target = 'targetProfile' in bundle ? bundle.targetProfile : undefined
+  if (receiver?.libraryId && !target && bundle.profile && bundle.profile.gameId !== receiver.id) throw new Error('다른 게임에 보낸 묶음입니다.')
   if (bundle.kind !== 'character' && !target) return
   const identity = receiver ? undefined : readGameIdentity(game)
   const id = receiver?.id ?? (identity && identityBelongsHere(identity.folder, game) ? identity.id : undefined)

@@ -15,7 +15,7 @@ import { registeredAssets } from './scan'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
-import { isRecord, readSettings } from '../workbench'
+import { isRecord } from '../workbench'
 import { aixelAssetName, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { getGameMake, productionSettings } from '../productionFiles'
@@ -411,13 +411,12 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       }
     }
   }
-  const settings = readSettings(game)
   const basePicture = picture(bundle.inputs.get(basePng), join(folder, basePng), 1)
   const heightGroundY = bundle.bakedShadow ? bundle.groundY : undefined
   const height = opaqueHeight(basePicture, heightGroundY) ?? (heightGroundY === undefined
     ? bundle.motions.get('기준그림')!.motion.frameHeight : heightGroundY + 1)
   const library = bundle.targetProfile ? dirname(dirname(dirname(folder)))
-    : 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' && settings.aixelLibrary ? settings.aixelLibrary : dirname(dirname(folder))
+    : dirname(dirname(folder))
   const origin = bundle.profile
   let referenceHeight: unknown
   let creationHeight = bundle.bodyPersonHeight ?? bundle.creationHeight ?? null

@@ -75,6 +75,8 @@ export interface GameEntry extends GameGenreSettings {
   godotPath: string | null
   /** aixel library folder this game imports from and writes its profile to. */
   aixelLibrary?: string | null
+  /** Older versions keep using the first library for imports, styles and palettes. */
+  aixelExtraLibraries?: string[]
   /** Rewrite the game profile when settings change or a character is registered; missing → on. */
   aixelProfileAuto?: boolean
 }

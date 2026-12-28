@@ -210,8 +210,8 @@ export function gameFindings(facts: CheckFacts): CheckFinding[] {
     const motion = assets.find((asset) => asset.name === name)?.motions[0]
     return motion ? { kind: 'asset', name, motion: motion.name, frame: 0 } : null
   }
-  for (const { asset, displayName, assetId, installedVersion, latestVersion } of notices?.newVersions ?? []) found.push({ id: `version:${asset}`, mark: `${latestVersion}`, group: 'old', title: displayName,
-    says: `게임에는 ${aixelBundleLabel(installedVersion)}, aixel에는 ${aixelBundleLabel(latestVersion)}이 있습니다.`, picture: base(asset), open: { view: 'import', assetId } })
+  for (const { asset, displayName, assetId, installedVersion, latestVersion, libraryLabel } of notices?.newVersions ?? []) found.push({ id: `version:${asset}`, mark: `${latestVersion}`, group: 'old', title: displayName,
+    says: `게임에는 ${aixelBundleLabel(installedVersion)}, ${libraryLabel ?? 'aixel'}에는 ${aixelBundleLabel(latestVersion)}이 있습니다.`, picture: base(asset), open: { view: 'import', assetId } })
   const palette = notices?.palette
   if (palette) found.push({ id: 'palette-version', mark: `${palette.latest}`, group: 'old', title: `게임 팔레트 「${palette.name}」`,
     says: `게임에는 ${palette.version}판, aixel에는 ${palette.latest}판이 있습니다.`, picture: null, open: { view: 'palette' } })

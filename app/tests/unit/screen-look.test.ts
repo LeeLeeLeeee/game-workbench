@@ -132,3 +132,18 @@ it('says which picture of a set is wrong, and still offers the others', () => {
     expect(problems.join()).toContain(why)
   }
 })
+
+it('같은 ID의 UI가 두 보관함에 있으면 임의로 고르거나 이미 받은 한 벌을 바꾸지 않는다', () => {
+  send()
+  const key = `aixel:${SET}`
+  installUiSet(entry(), basic, key)
+  const other = join(root, 'other')
+  publishAixelBundle(join(other, 'exports', SET), 'other', { assetId: SET, kind: 'ui', name: '바다 UI' },
+    { 'asset.json': Buffer.from(JSON.stringify(layout)), ...pictures() })
+  writeFileSync(join(other, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'other', name: '바다' }))
+  const pair = { ...entry(), aixelExtraLibraries: [other] }
+  expect(readLibraryView(pair, { gameId: pair.id })).toMatchObject({ direct: [{ conflict: true }] })
+  expect(() => installUiSet(pair, basic, key)).toThrow('찾을 수 없습니다')
+  expect(() => installUiSet({ ...entry(), aixelLibrary: other }, basic, key)).toThrow('출처')
+  expect(readScreenLook(pair, basic).sets[0].name).toBe('노을 UI')
+})

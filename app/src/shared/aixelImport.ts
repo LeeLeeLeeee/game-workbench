@@ -469,6 +469,7 @@ export type ApplyAixelImport = (game: string, request: AixelImportApply) => Aixe
 
 /** An installed asset whose library has a higher exportVersion. Asset list and registration screen show it as text. */
 export interface AixelNewVersion {
+  libraryLabel?: string
   asset: string
   dir: string
   displayName: string

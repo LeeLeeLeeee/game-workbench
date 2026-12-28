@@ -1,3 +1,4 @@
+import { libraryLinks, libraryPaths } from './links'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
@@ -43,6 +44,17 @@ const inside = (path: string, root: string | null | undefined): boolean => {
   } catch {
     return false
   }
+}
+
+function importReceiver(game: GameEntry, bundle: string) {
+  const link = libraryLinks(game).find(row => row.libraryId && inside(bundle, row.path) &&
+    (inside(bundle, join(row.path, 'exports')) || inside(bundle, join(row.path, 'exports-by-game', game.id))))
+  if (!link) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
+  return { id: game.id, aixelLibrary: link.path, libraryId: link.libraryId }
+}
+
+function saveLibraries(gameId: string, paths: string[]): GameEntry {
+  return setGameAixel(gameId, { aixelLibrary: paths[0] ?? null, aixelExtraLibraries: paths.length > 1 ? paths.slice(1) : undefined })
 }
 
 /** Width and height from a PNG's header, without decoding the picture; null when the bytes are not a PNG. */
@@ -104,6 +116,11 @@ function writtenProfile(library: string | null | undefined, gameId: string): { v
  * leaves the pending record in step with what the profile now names (impl-a 「C · 동시 쓰기」).
  */
 async function writeGameProfile(game: GameEntry, library: string): Promise<AixelProfileWrite> {
+  if (game.aixelLibrary !== library) {
+    // The palette and style IDs belong to the first library only.
+    const settings = { ...readSettings(game.path), aixelPalette: undefined, aixelStyle: undefined }
+    return writeProfile(game.path, game.id, library, game.displayName ?? game.name, settings)
+  }
   const write = (): AixelProfileWrite => {
     // The game may have moved to another library while this waited for the lock: that library's write does the work.
     const now = getGame(game.id)
@@ -148,7 +165,7 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelSettings', (gameId) => {
     const game = getGame(gameId)
     const found = findAixelApp(configuredAixelApp(), app.getAppPath())
-    return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false, app: 'root' in found ? found.root : configuredAixelApp(),
+    return { links: libraryLinks(game), library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false, app: 'root' in found ? found.root : configuredAixelApp(),
       profile: writtenProfile(game.aixelLibrary, game.id) }
   })
   handle('aixelPickApp', async () => {
@@ -168,53 +185,65 @@ export function registerAixelIpc(ctx: MainContext): void {
     if ('problem' in found) return { status: 'problem' as const, message: found.problem }
     return openInAixel(found.root, request, join(app.getPath('userData'), 'logs', 'aixel-start.log'))
   })
-  handle('aixelPickLibrary', async (gameId) => {
+  handle('aixelUnlinkLibrary', async (gameId, path) => {
     const game = getGame(gameId)
+    const paths = libraryPaths(game)
+    if (!paths.includes(path)) return
+    saveLibraries(gameId, paths.filter(other => other !== path))
+    if (game.aixelLibrary === path) await leavePendingStyle(gameId, path)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+  })
+  handle('aixelPickLibrary', async (gameId, mode, previous) => {
+    const current = getGame(gameId)
     const win = BrowserWindow.getFocusedWindow() ?? ctx.getWindow()
-    const options = { title: 'aixel 라이브러리 고르기', properties: ['openDirectory' as const], defaultPath: game.aixelLibrary ?? undefined }
+    const options = { title: 'aixel 라이브러리 고르기', properties: ['openDirectory' as const], defaultPath: previous ?? current.aixelLibrary ?? undefined }
     const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     const folder = picked.canceled ? undefined : picked.filePaths[0]
     if (!folder) return null
     const info = readLibraryInfo(folder)
     if ('why' in info) return { problem: existsSync(join(folder, 'library.json')) ? info.why : noLibraryYet(folder) }
-    const left = game.aixelLibrary
-    const next = setGameAixel(gameId, { aixelLibrary: folder })
-    if (left && resolve(left) !== resolve(folder)) await leavePendingStyle(gameId, left)
+    const game = getGame(gameId)
+    const paths = libraryPaths(game)
+    const left = mode === 'add' ? undefined : previous ?? current.aixelLibrary
+    if (left && !paths.includes(left)) return { problem: '연결이 바뀌었습니다. 보관함을 다시 고르세요.' }
+    if (libraryLinks(game).some(row => row.path !== left && (row.path === folder || row.libraryId === info.libraryId))) {
+      return { problem: '이미 연결한 보관함입니다. 같은 ID의 사본은 함께 연결할 수 없습니다.' }
+    }
+    const next = saveLibraries(gameId, left ? paths.map(path => path === left ? folder : path) : [...paths, folder])
+    if (left && left === game.aixelLibrary && resolve(left) !== resolve(folder)) await leavePendingStyle(gameId, left)
     // The screen says what the write did (its version, or why it failed), so it never claims a profile it did not write.
     const profile = next.aixelProfileAuto !== false ? await writeGameProfile(next, folder) : undefined
-    if (!profile) await settlePendingStyle(next, folder)
-    ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
-    const palette = paletteLinkProblem(folder, readSettings(next.path).aixelPalette)
+    if (!profile && folder === next.aixelLibrary) await settlePendingStyle(next, folder)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+    const palette = folder === next.aixelLibrary && paletteLinkProblem(folder, readSettings(next.path).aixelPalette)
     return { library: folder, ...(profile && { profile }), ...(palette && { palette }) }
   })
   handle('aixelSetProfileAuto', (gameId, on) => {
     setGameAixel(gameId, { aixelProfileAuto: on })
   })
-  handle('aixelLibrary', (gameId, recover) => {
+  handle('aixelLibrary', (gameId, recover, library, focus) => {
     const game = getGame(gameId)
     const roomFormats = () => gameRoomFormats(game.path)
-    if (recover !== true) return readLibraryView(game, { gameId: game.id, roomFormats })
+    if (recover !== true) return readLibraryView(game, { gameId: game.id, roomFormats }, library, focus)
     if (recoverInto(game.id, game.path).length) ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     const found = recoveredSince.get(game.id) ?? []
     recoveredSince.delete(game.id)
-    return readLibraryView(game, { gameId: game.id, roomFormats, ...describeRecovery(game, found) })
+    return readLibraryView(game, { gameId: game.id, roomFormats, ...(found.length && describeRecovery(game, found)) }, library, focus)
   })
   handle('aixelImage', (gameId, ref, thumb) => {
     const game = getGame(gameId)
-    if (!inside(ref.path, game.path) && !inside(ref.path, game.aixelLibrary)) return null
+    if (!inside(ref.path, game.path) && !libraryPaths(game).some(path => inside(ref.path, path))) return null
     return sheet(ref.path, ref.frameWidth, ref.frameHeight, ref.frameCount, thumb === true)
   })
   handle('aixelPlan', (gameId, bundle) => {
     const game = getGame(gameId)
-    if (!inside(bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
-    return planImport(bundle, game.path, game)
+    return planImport(bundle, game.path, importReceiver(game, bundle))
   })
   handle('aixelApply', (gameId, request) => {
     const game = getGame(gameId)
-    if (!inside(request.bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
     const result = applyImport(game.path, request, {
       godot: godotPathFor(game), onGodotFailure: message => ctx.emit(EVENTS.aixelGodotImportFailed, { gameId, message })
-    }, game)
+    }, importReceiver(game, request.bundle))
     if (result.status === 'installed' || result.status === 'updated') ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return result
   })
@@ -223,9 +252,11 @@ export function registerAixelIpc(ctx: MainContext): void {
     if (dismissRecovery === true) recoveredSince.delete(gameId)
     return readNotices(game, recoveredSince.get(gameId))
   })
-  handle('aixelWriteProfile', async (gameId) => {
+  handle('aixelWriteProfile', async (gameId, path) => {
     const game = getGame(gameId)
-    return game.aixelLibrary ? writeGameProfile(game, game.aixelLibrary) : writeProfile(game.path, game.id, game.aixelLibrary)
+    const library = path ?? game.aixelLibrary
+    if (!library || !libraryPaths(game).includes(library)) return { status: 'no-library' as const }
+    return writeGameProfile(game, library)
   })
   handle('aixelPalettes', (gameId) => {
     const game = getGame(gameId)
@@ -340,10 +371,11 @@ export function registerAixelIpc(ctx: MainContext): void {
         console.info('게임 폴더가 없어 aixel 게임 프로필 쓰기를 건너뜁니다.', game.path)
         return
       }
-      const result = await writeGameProfile(game, game.aixelLibrary)
-      if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
-      // An open 설정 reads the new version and time. The unwrapped emit does not start another write.
-      if (result.status === 'written') emit(EVENTS.changed, { gameId, scope: 'settings' })
+      const results = await Promise.all(libraryLinks(game).filter(row => !row.why).map(row => writeGameProfile(game, row.path)))
+      for (const result of results) {
+        if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
+      }
+      if (results.some(result => result.status === 'written')) emit(EVENTS.changed, { gameId, scope: 'settings' })
     }, PROFILE_DEBOUNCE_MS))
   }
 }

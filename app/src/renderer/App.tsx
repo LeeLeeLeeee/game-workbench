@@ -189,7 +189,7 @@ export function App() {
         }
         setTab('assets')
         setAssetsRoute((current) => ({ key: current.key + 1, route: {
-          view: 'aixel-import', focus: openRequest.assetId, requestedVersion: openRequest.exportVersion,
+          view: 'aixel-import', focus: openRequest.assetId, requestedVersion: openRequest.exportVersion, library: openRequest.library,
           returnTo: { view: 'home' }, fromLabel: 'aixel에서 열었습니다', backLabel: '에셋으로 돌아가기'
         } }))
         void window.wb.setLast({ gameId: openRequest.gameId, tab: 'assets', item: null })

@@ -29,7 +29,7 @@ export type AssetsRoute =
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
   /** aixel에서 가져오기: `returnTo` is the screen it was opened from. */
-  | { view: 'aixel-import'; focus: string | null; requestedVersion?: number; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
+  | { view: 'aixel-import'; focus: string | null; requestedVersion?: number; library?: string; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
 
 /** W99 g3 (s2-F10): where 「aixel에서 가져오기」 goes back to: a registered asset keeps the motion, cut and side tab it showed. */
 export function importReturn(route: AssetsRoute, at: AssetLocation | undefined): AssetsRoute {
@@ -84,7 +84,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onImport={() => aixelImport(null, '방에 쓸 재료를 가져오세요.', '새 방으로 돌아가기')}
     onOpen={openRoom}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
-  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} onBusy={onImportBusy} onRooms={onBackToExport ? undefined : rooms} onSkills={onSkills}
+  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} library={route.library} onBusy={onImportBusy} onRooms={onBackToExport ? undefined : rooms} onSkills={onSkills}
     onGameScreen={ui => onRoute({ view: 'game-screen', roomList: true, ui })}
     onBackground={(room, background) => openRoom({ name: room.name, registered: room.inGame }, undefined, { background })}
     from={{ label: route.fromLabel, back: route.backLabel, onBack: () => onRoute(route.returnTo) }} />

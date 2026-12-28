@@ -26,7 +26,7 @@ function singleSource({ source, name }: { source: { libraryId: string; assetId: 
 }
 
 /** Identify old copies in memory only. A missing library or an ambiguous match must never block opening a room. */
-export function identifyRoomBackgrounds(game: Pick<GameEntry, 'id' | 'aixelLibrary'>, room: RoomSnapshot) {
+export function identifyRoomBackgrounds(game: Pick<GameEntry, 'id' | 'aixelLibrary' | 'aixelExtraLibraries'>, room: RoomSnapshot) {
   const copies = room.placement.pictures?.filter(row => !row.background && !row.singleBackground && !row.prop &&
     /^background(?:-[0-9]+)?$/.test(row.id) && room.pictures?.[row.id])
   if (!copies?.length) return
@@ -55,7 +55,7 @@ export function identifyRoomBackgrounds(game: Pick<GameEntry, 'id' | 'aixelLibra
 }
 
 /** A background sent from aixel, copied into the room after its bundle is checked. */
-export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, name: string, assetId: string,
+export function importRoomBackground(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary' | 'aixelExtraLibraries'>, name: string, assetId: string,
   view?: Extract<RoomPictureFrom, { background: string }>): RoomPictureImport {
   try {
     const found = readBackgrounds(game).find(({ source }) => source.assetId === assetId)

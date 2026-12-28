@@ -1,3 +1,4 @@
+import { libraryPaths } from './links'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
@@ -22,7 +23,7 @@ function approvals(): MigrationApprovedCopy[] {
   }
 }
 
-const configuredLibraries = (games: GameEntry[]) => games.flatMap(game => game.aixelLibrary ? [game.aixelLibrary] : [])
+const configuredLibraries = (games: GameEntry[]) => games.flatMap(libraryPaths)
 const originals = () => {
   const { games } = loadConfig()
   return [...games.map(game => game.path), ...configuredLibraries(games)]

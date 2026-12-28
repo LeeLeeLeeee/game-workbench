@@ -1,3 +1,4 @@
+import { libraryPaths } from './aixel/links'
 import { realpathSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { aixelEdition, aixelUuid } from './assets/aixelBundle'
@@ -80,10 +81,10 @@ export function resolveOpenRequest(request: OpenRequest, games: GameEntry[], cur
     return 'problem' in game ? game : sortPlannedRooms(game, request)
   }
   const library = realPath(request.library)
-  const candidates = library ? games.filter(game => game.aixelLibrary && realPath(game.aixelLibrary) === library) : []
+  const candidates = library ? games.filter(game => libraryPaths(game).some(path => realPath(path) === library)) : []
   const game = request.gameId
     ? candidates.find(candidate => candidate.id === request.gameId)
     : candidates.find(candidate => candidate.id === current) ?? candidates[0]
   if (!game) return { problem: '이 라이브러리를 이은 게임이 없습니다 · 설정 › aixel' }
-  return { gameId: game.id, assetId: request.assetId, exportVersion: request.exportVersion }
+  return { ...(libraryPaths(game).length > 1 && { library: libraryPaths(game).find(path => realPath(path) === library) }), gameId: game.id, assetId: request.assetId, exportVersion: request.exportVersion }
 }

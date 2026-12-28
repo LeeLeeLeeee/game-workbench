@@ -15,7 +15,7 @@ import { directoryExists, resolveInside } from '../infra/pathGuard'
 const ORIGIN = '.workbench-ui.json'
 const BASIC = { folder: 'basic', name: '기본 UI 한 벌' }
 
-type Game = Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>
+type Game = Pick<GameEntry, 'id' | 'path' | 'aixelLibrary' | 'aixelExtraLibraries'>
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error)
 const picturesOf = (pictures: Map<string, Buffer>): Record<string, string> =>
   Object.fromEntries([...pictures].map(([file, bytes]) => [file, `data:image/png;base64,${bytes.toString('base64')}`]))
@@ -24,12 +24,16 @@ const readFolder = (folder: string) => readUiSet(readFileSync(join(folder, 'asse
 /** One folder for each version, so a set that is in use, or edited in the game, is never written over. */
 const aixelFolder = (assetId: string, version: number): string => `ui-${assetId.slice(0, 8)}-${version}`
 
+function originOf(dir: string) {
+  let origin: unknown
+  try { origin = JSON.parse(readFileSync(join(dir, ORIGIN), 'utf8')) } catch { /* A set made by hand has none. */ }
+  return isRecord(origin) ? origin : {}
+}
+
 function gameSet(game: string, folder: string): UiSet {
   const dir = resolveInside(game, `${UI_FOLDER}/${folder}`)
   const { parts, pictures } = readFolder(dir)
-  let origin: unknown
-  try { origin = JSON.parse(readFileSync(join(dir, ORIGIN), 'utf8')) } catch { /* A set made by hand has none. */ }
-  const from = isRecord(origin) ? origin : {}
+  const from = originOf(dir)
   return { key: `game:${folder}`, name: typeof from.name === 'string' ? from.name : folder, folder, parts, images: picturesOf(pictures),
     ...(typeof from.assetId === 'string' && typeof from.exportVersion === 'number' ? { aixel: { assetId: from.assetId, exportVersion: from.exportVersion } } : {}) }
 }
@@ -94,6 +98,12 @@ export function installUiSet(game: Game, basic: string, key: string): string {
   const { source: { assetId, exportVersion }, name } = found
   const bundle = uiBundle(found.folder)
   const folder = aixelFolder(assetId, exportVersion)
+  const target = resolveInside(game.path, `${UI_FOLDER}/${folder}`)
+  if (directoryExists(target)) {
+    const from = originOf(target)
+    if (from.libraryId === bundle.source.libraryId && from.assetId === assetId && from.exportVersion === exportVersion) return folder
+    throw new Error('이 폴더에는 출처가 다른 UI 한 벌이 있습니다.')
+  }
   putFolder(game.path, `${UI_FOLDER}/${folder}`, new Map([...bundle.inputs, ['asset.json', bundle.layout],
     [ORIGIN, jsonBytes({ version: 1, name, libraryId: bundle.source.libraryId, assetId, exportVersion })]]))
   return folder

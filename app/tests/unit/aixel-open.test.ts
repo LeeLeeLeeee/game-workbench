@@ -1,3 +1,4 @@
+import { libraryLinks } from '../../src/main/aixel/links'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -101,11 +102,32 @@ describe('findAixelApp', () => {
 })
 
 describe('aixelRequest', () => {
+  function library(app?: string) {
+    const path = mkdtempSync(join(tmpdir(), 'wb-aixel-link-'))
+    dirs.push(path)
+    writeFileSync(join(path, 'library.json'), JSON.stringify({ schemaVersion: 1, name: '보관함', libraryId: path, app }))
+    return path
+  }
+  it('shows only the name for unmarked or unknown apps, and keeps a short future app identifier', () => {
+    const links = libraryLinks({ aixelLibrary: library(), aixelExtraLibraries: [library('aixel-future'), library('aixel-3d')] })
+    expect(links.map(link => link.label)).toEqual(['보관함', '보관함', '3D · 보관함'])
+    expect(links[1].app).toBe('aixel-future')
+  })
+  it('routes requests only to the selected linked library and explains unsupported apps', () => {
+    const dot = library('aixel')
+    const paint = library('aixel-paint')
+    const game = { id: 'g', name: '나루', path: '/game', godotPath: null, aixelLibrary: paint, aixelExtraLibraries: [dot] }
+    expect(aixelRequest(game, { screen: 'path' })).toMatchObject({ status: 'problem' })
+    expect(aixelRequest(game, { screen: 'path', library: paint })).toMatchObject({ status: 'problem', message: expect.stringContaining('2D') })
+    expect(aixelRequest(game, { screen: 'path', library: dot })).toEqual({ library: dot, screen: 'path' })
+    expect(aixelRequest(game, { screen: 'path', library: library() })).toMatchObject({ status: 'problem' })
+  })
+
   it('opens a room suggestion as an editable prop request for the same game', () => {
-    const game = { id: 'g', name: '나루', path: '/game', godotPath: null, aixelLibrary: '/lib' }
+    const game = { id: 'g', name: '나루', path: '/game', godotPath: null, aixelLibrary: library() }
     const form = { cols: 5, rows: 2, heightAllowance: 1, view: 'top-down', tileSize: 16 } as const
     const idea = { screen: 'new-prop', room: '북문', form, name: '갈대', request: '물가에 놓을 갈대 한 포기' } as const
-    expect(aixelRequest(game, idea)).toEqual({ library: '/lib', screen: 'new-asset', kind: 'prop', gameId: 'g',
+    expect(aixelRequest(game, idea)).toEqual({ library: game.aixelLibrary, screen: 'new-asset', kind: 'prop', gameId: 'g',
       name: idea.name, request: idea.request, room: { game: game.name, name: '북문', form } })
     expect(aixelRequest({ ...game, aixelLibrary: null }, idea)).toMatchObject({ status: 'problem' })
   })
@@ -122,8 +144,10 @@ describe('aixelRequest', () => {
   })
 
   it('asks aixel to pick this game as the one to send to only when told so (W176)', () => {
-    const entry: GameEntry = { id: 'g', path: '/game', name: 'g', godotPath: null, aixelLibrary: '/lib' }
-    expect(aixelRequest(entry, { screen: 'asset', assetId: 'a' })).toEqual({ library: '/lib', screen: 'asset', assetId: 'a' })
-    expect(aixelRequest(entry, { screen: 'asset', assetId: 'a', sendHere: true })).toEqual({ library: '/lib', screen: 'asset', assetId: 'a', sendTo: 'g' })
+    const path = mkdtempSync(join(tmpdir(), 'wb-aixel-game-'))
+    dirs.push(path)
+    const entry: GameEntry = { id: 'g', path, name: 'g', godotPath: null, aixelLibrary: library() }
+    expect(aixelRequest(entry, { screen: 'asset', assetId: 'a' })).toEqual({ library: entry.aixelLibrary, screen: 'asset', assetId: 'a' })
+    expect(aixelRequest(entry, { screen: 'asset', assetId: 'a', sendHere: true })).toEqual({ library: entry.aixelLibrary, screen: 'asset', assetId: 'a', sendTo: 'g' })
   })
 })
