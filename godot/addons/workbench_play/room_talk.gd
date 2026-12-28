@@ -374,6 +374,7 @@ func _advance_line() -> void:
 		line = ""
 		_closing = true
 		_layer.hide()
+		_update_health()
 		_show_hints(true)
 
 func _start() -> void:
@@ -561,6 +562,7 @@ func _lay_out() -> void:
 		if screen != null:
 			speaker = Rect2(_area.position + speaker.position * screen.units(), speaker.size * screen.units())
 		_lay_out_bubble(speaker, row, font_size)
+		_update_health()
 		return
 	var left := padding + (side + padding if side > 0.0 else 0.0)
 	_label.position = Vector2(left, padding)
@@ -577,7 +579,20 @@ func _lay_out() -> void:
 		_box.size = (_box.size / _units).ceil() * _units
 	_box.position = Vector2(_area.position.x + (_area.size.x - width) / 2.0,
 		_area.position.y + margin if above > below and (_texture == null or not _large) else _area.end.y - margin - _box.size.y).round()
+	_update_health()
 	_box.queue_redraw()
+
+# Dialogue is in window pixels. The HUD lives inside the game viewport.
+func _update_health() -> void:
+	var hud = _host.get("screen_hud")
+	if hud == null or not hud.layout.has("hideHealthInTalk"):
+		return
+	if _closing or _bubble or not get_tree().paused:
+		hud.set_talk_box(Rect2())
+		return
+	var screen: PixelScreen = _host.pixel_screen
+	var zoom := screen.units() if screen != null else 1.0
+	hud.set_talk_box(Rect2((_box.position - _area.position) / zoom, _box.size / zoom))
 
 func _portrait_position() -> Vector2:
 	if not _large:

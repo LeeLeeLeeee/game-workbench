@@ -37,18 +37,38 @@ func _run() -> void:
 	_check(shadow.radius == Vector2(10, 3) and shadow.show_behind_parent, "its size follows the feet: %s" % shadow.radius)
 	_check(shadow.global_position == hero.global_position, "under the feet")
 	_check(_shadow(enemies[0].node).visible and is_equal_approx(_shadow(enemies[0].node).global_position.y, 128), "on the floor under a flying enemy: %s" % _shadow(enemies[0].node).global_position)
+	_check(shadow._smooth == null, "pixel art keeps the original shadow")
+	var ellipse: Image = shadow._ellipse(Vector2i(10, 3), true)
+	var ground := Image.create_empty(960, 160, false, Image.FORMAT_RGBA8)
+	ground.fill(Color.WHITE)
+	ground.set_pixel(100, 128, Color8(0, 0, 0, 254))
+	scene.room._shadow_floor = ground
+	var clipped: Image = scene.room.surface_shadow(Vector2(100, 128), shadow.radius, ellipse).get_image()
+	_check(clipped.get_pixel(10, 0).a8 == 0 and clipped.get_pixel(11, 0).a8 == 102, "only on opaque ground")
+	_check(scene.room.surface_shadow(Vector2(100, 112), shadow.radius, ellipse).get_image().is_invisible(), "no shadow on air")
 	_key(KEY_SPACE, true)
 	await _frames(12)
 	_key(KEY_SPACE, false)
 	_check(hero.position.y < 110 and is_equal_approx(shadow.global_position.y, 128), "stays on the floor in a jump: %s %s" % [hero.position, shadow.global_position])
 	scene.free()
 
+	const FILE := "res://assets/characters/hero/asset.json"
+	var asset: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	asset.display = "smooth"
+	var file := FileAccess.open(FILE, FileAccess.WRITE)
+	file.store_string(JSON.stringify(asset))
+	file.close()
 	for name: String in ["top", "small", "quarter"]:
 		scene = load("res://rooms/%s/room.tscn" % name).instantiate()
 		root.add_child(scene)
 		await _frames(4)
 		hero = scene.get("player")
 		_check(_shadow(hero) != null and _shadow(hero).global_position == hero.global_position, name + " shadow under the feet")
+		var mask: Image = _shadow(hero)._smooth
+		var edge := []
+		for x in range(10, 20):
+			edge.append(mask.get_pixel(x, 4).a8)
+		_check(edge == [102, 102, 102, 102, 102, 102, 102, 97, 58, 7], name + " editor coverage " + str(edge))
 		var before := root.get_canvas_transform()
 		await _frames(2)
 		_check(root.get_canvas_transform() == before, name + " a still hero, a still camera")

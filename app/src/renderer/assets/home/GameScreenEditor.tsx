@@ -711,6 +711,12 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const viewTools = view === 'play' ? null : [textRole && sizeButtons(textRole),
     ...(view === 'talk' ? [plainButton('talk', '상자 빼기'), plainButton('bubble', '말풍선 빼기')] : [plainButton('end', '창 빼기'), plainButton('again', '단추 빼기'), view === 'pause' && plainButton('pointer', '표시 빼기')])].filter(Boolean)
   const hasViewTools = !!viewTools?.length
+  const talkBox = view === 'talk' && shown?.hideHealthInTalk ? talkPlace(look, screen, pixel).box : null
+  const heartsWidth = maxHp <= 12 ? maxHp * 18 - 4 : 18 + look.width(`${maxHp}/${maxHp}`, look.px('text', 11))
+  function covered(left: number, top: number, [width, height]: Point) {
+    return talkBox && left < talkBox.left + talkBox.width && left + width > talkBox.left &&
+      top < talkBox.top + talkBox.height && top + height > talkBox.top
+  }
   const bubble = view === 'talk' && shown && look.used('bubble') && bubblePlace(look, screen, pixel, '안녕하세요!')
 
   return <section className="gs-editor" aria-label="게임 화면">
@@ -728,8 +734,9 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         </div>}
       </>} primary={play.button} />
     {play.dialog}
-    {layout && (layout.start || layout.pause || layout.hidden || layout.ui?.pointer || layout.ui?.bubble || layout.ui?.heart || layout.ui?.enemy || smoothUi) && <PlayAddonUpdate gameId={gameId}
+    {layout && (layout.start || layout.pause || layout.hideHealthInTalk || layout.hidden || layout.ui?.pointer || layout.ui?.bubble || layout.ui?.heart || layout.ui?.enemy || smoothUi) && <PlayAddonUpdate gameId={gameId}
       features={[...(layout.start ? ['start' as const] : []), ...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : []),
+        ...(layout.hideHealthInTalk ? ['talkHealth' as const] : []),
         ...(layout.ui?.pointer || layout.ui?.bubble ? ['uiExtras' as const] : []),
         ...(layout.ui?.heart || layout.ui?.enemy ? ['extraSlots' as const] : smoothUi ? ['smoothUi' as const] : [])]} />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
@@ -751,7 +758,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
           {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, own, pixel, units)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
-          {view !== 'start' && shown && !shown.hidden?.health && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
+          {view !== 'start' && shown && !shown.hidden?.health && !shown.health && !covered(screen[0] - 8 - heartsWidth, 8, [heartsWidth, 14]) && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
           {view !== 'start' && shown && !shown.hidden?.ammo && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
           {view !== 'start' && shown && controls && <span className="gs-controls" style={{ top: controlsTop(look, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16, ...look.text(controlsPx(look, screen, pixel), '#f4f3f2', hudUnits(screen, pixel)), whiteSpace: 'normal' }}>{look.shown(controls)}</span>}
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
@@ -761,6 +768,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
               aria-pressed={selected === key} aria-label={LABELS[key]} onClick={() => { setSelected(key); setIconPicker(false) }}><span style={look.text(look.px('damage', 16), '#ffe7a5', 1, true)}>{look.shown('−3')}</span></button>
             const size = pieceSize(look, key, screen, maxHp)
             const [left, top] = screenPosition(shown[key].at, screen, size)
+            if ((key === 'health' || key === 'boss') && covered(left, top, size)) return null
             const piece = shown[key]
             const resizable = key === 'boss' || key === 'minimap' || (key === 'health' && shown.health?.style === 'bar')
             const image = isIconPiece(key) ? shown[key]?.image : undefined
@@ -838,8 +846,15 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
           }} />Esc로 일시정지 메뉴 열기</label>
           {viewTools}
           <span>{menuSettings ? '미리 보기 · ←→ 조절 · Esc 뒤로' : '미리 보기 · ↑↓ 고르기 · Enter 결정'}</span>
+        </div> : view === 'talk' && layout ? <div className="gs-counters">
+          <label><input type="checkbox" checked={!!layout.hideHealthInTalk} disabled={saving} onChange={() => {
+            const next = { ...layout }
+            if (next.hideHealthInTalk) delete next.hideHealthInTalk
+            else next.hideHealthInTalk = true
+            save(next)
+          }} />대화 상자와 겹치는 하트·체력 막대 숨기기</label>
+          {hasViewTools ? viewTools : <span>말풍선은 그대로 보입니다. 대사는 방에서 적습니다.</span>}
         </div> : hasViewTools ? <div className="gs-tools">{viewTools}</div>
-          : view === 'talk' ? <p className="gs-hint">인물이 말할 때 나오는 상자입니다. 글은 방에서 인물마다 적습니다.</p>
           : view === 'end' ? <p className="gs-hint">게임이 끝나면 나오는 화면입니다. 글을 누르면 고칠 수 있고, 비우면 「{DEFAULT_END_TEXT}」로 돌아갑니다.</p> : selected && shown?.[selected] ? <div className="gs-tools" aria-label={`${LABELS[selected]} 편집`}>
           {selected === 'health' && layout?.health && Object.entries(STYLES).map(([style, label]) =>
             <Button key={style} variant="segment" disabled={saving} aria-pressed={layout.health?.style === style} onClick={() => {
