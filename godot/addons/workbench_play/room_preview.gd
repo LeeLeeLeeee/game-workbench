@@ -104,6 +104,9 @@ func fall_through_floor() -> void:
 		return
 	_stop_slide()
 	_hero_fell()
+	if side_body != null: # The jump it fell from does not go on once it is back.
+		side_body.velocity = Vector2.ZERO
+		side_body._jump.forget()
 	if life != null and life.sinking:
 		_walk_velocity = Vector2.ZERO
 		return
@@ -528,7 +531,8 @@ func _keys_line() -> String:
 
 ## An enemy that comes in while the room is played (room_spawns.gd).
 func add_enemy(mark: Dictionary, id: String, data: Dictionary) -> void:
-	var actor := _place_actor(mark, id, data)
+	var spot := objects.entry_spot(Vector2(mark.at[0], mark.at[1]))
+	var actor := _place_actor(mark.merged({"at": [spot.x, spot.y]}, true), id, data)
 	if not actor.is_empty():
 		fight.add_enemy(actor, data)
 

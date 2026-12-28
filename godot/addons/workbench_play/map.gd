@@ -696,17 +696,24 @@ func _block_tall_props(data: Dictionary) -> void:
 		var meta := _read(folder.path_join("prop.json"))
 		if prop.get("blockBy") == "collision" and meta.has("collision"):
 			continue
-		var texture := _texture(folder.path_join(str(prop.name) + ".png"))
-		if meta.is_empty() or texture == null:
-			continue
-		var footprint := Vector2i(_point(meta.get("footprint", [1, 1])))
-		var above := roundi(texture.get_height() * float(prop.get("scale", 1)) / float(tile_size)) - footprint.y
-		for y in range(maxi(int(prop.y) - above, 0), int(prop.y)):
-			for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
-				if exits.has(Vector2i(x, y)) or rows[y].unicode_at(x) != 46:
-					continue
-				rows[y] = rows[y].substr(0, x) + "#" + rows[y].substr(x + 1)
+		for cell in cells_above(prop, meta):
+			if exits.has(cell) or rows[cell.y].unicode_at(cell.x) != 46:
+				continue
+			rows[cell.y] = rows[cell.y].substr(0, cell.x) + "#" + rows[cell.y].substr(cell.x + 1)
 	_pass = rows
+
+## The cells a side room's prop also blocks: those its picture covers above its footprint.
+func cells_above(prop: Dictionary, meta: Dictionary) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var texture := _texture(_asset_root.path_join(str(prop.name)).path_join(str(prop.name) + ".png"))
+	if meta.is_empty() or texture == null:
+		return cells
+	var footprint := Vector2i(_point(meta.get("footprint", [1, 1])))
+	var above := roundi(texture.get_height() * float(prop.get("scale", 1)) / float(tile_size)) - footprint.y
+	for y in range(maxi(int(prop.y) - above, 0), int(prop.y)):
+		for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
+			cells.append(Vector2i(x, y))
+	return cells
 
 # The saved pass rows hold the ground. Only movement tests the precise shape.
 # Clip at cell edges so an exit or a painted passage overrides just its own cell.

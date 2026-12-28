@@ -246,6 +246,9 @@ func _read_changing(props: Array) -> void:
 		if change.has("seconds"):
 			entry.done = false
 			entry.cells = _room.prop_cells(prop)
+			entry.body_cells = entry.cells
+			if _room.view == "side":
+				entry.body_cells = entry.cells + _room.cells_above(prop, _room._prop_metadata[prop.name])
 			_timed.append(entry)
 			continue
 		if entry.done:
@@ -254,6 +257,7 @@ func _read_changing(props: Array) -> void:
 		elif _is_hit(change):
 			_add_thing(entry, placed)
 	if not _timed.is_empty():
+		_unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 		var clock := FloorClock.new()
 		clock.process_physics_priority = 2 # Between survival and defeat-count checks in room_links.gd.
 		clock.tick = _tick_floor
@@ -266,6 +270,13 @@ class FloorClock extends Node2D:
 		tick.call(self, delta)
 
 const WARNING := 1.5
+var _unshaded := CanvasItemMaterial.new()
+## The cells the clock has changed.
+var _timed_over := {}
+
+## Where an enemy that comes in at this point stands: beside it once the clock has closed or flooded it.
+func entry_spot(at: Vector2) -> Vector2:
+	return _room.safe_spot(at, at) if _timed_over.has(_room.cell_at(at - Vector2(0, 0.001))) else at
 
 func _outline(cell: Vector2i) -> PackedVector2Array:
 	var center := _room.cell_center(cell)
@@ -290,6 +301,7 @@ func _warn(entry: Dictionary, left: float) -> void:
 			line.width = 1.5
 			line.default_color = Color("ff9127")
 			line.z_index = 8
+			line.material = _unshaded # A dimmed room leaves it bright.
 			_room.add_child(line)
 			entry.lines.append(line)
 	var pulse := 0.5 - 0.5 * cos((WARNING - left) * TAU * 2)
@@ -327,7 +339,7 @@ func _tick_floor(clock: FloorClock, delta: float) -> void:
 		var left := float(entry.change.seconds) - _elapsed
 		if left > WARNING + 0.000001:
 			continue
-		if left > 0.000001 or (entry.change.get("pass") == "block" and _busy(entry.cells)):
+		if left > 0.000001 or (entry.change.get("pass") == "block" and _busy(entry.body_cells)):
 			_warn(entry, left)
 			continue
 		if entry.has("lines"):
@@ -338,7 +350,8 @@ func _tick_floor(clock: FloorClock, delta: float) -> void:
 		entry.done = true
 		due.append(entry.index)
 		changed.append(entry)
-		for cell: Vector2i in entry.cells:
+		for cell: Vector2i in entry.body_cells:
+			_timed_over[cell] = true
 			if not _room.hazard_at(cell):
 				dry[cell] = true
 	if due.is_empty():
@@ -362,7 +375,7 @@ func _tick_floor(clock: FloorClock, delta: float) -> void:
 	if _room.hazard.get("enemy") != "fall":
 		return
 	for enemy: Dictionary in _host.fight.enemies.duplicate():
-		if enemy.hp > 0 and not enemy.get("fly", false) and _occupied(wet, enemy.node):
+		if enemy.hp > 0 and not enemy.get("fly", enemy.settings.get("fly", false)) and _occupied(wet, enemy.node):
 			_host.fight._drown(enemy, enemy.node.position, Vector2.DOWN)
 
 func _painted(sprite: Sprite2D) -> Rect2:

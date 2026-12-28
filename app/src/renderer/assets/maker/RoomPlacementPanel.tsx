@@ -191,9 +191,12 @@ function PropChanges({ map, room, indexes, disabled, change }: {
       }
     }
   }
-  const similar = pass === 'hazard' && to ? [...new Set(selected.map(p => p.name))].map(name => ({
-    before: room.props[name]?.image, after: room.props[name]?.stateImages?.[to]
-  })).find(({ before, after }) => after && looksAlike(before, after)) : undefined
+  // Each prop on its own: the picked ones may change to different looks, and not all into a hazard.
+  const flooded = new Map(selected.flatMap(p => {
+    const next = p.change ?? p.timedChange
+    return next?.pass === 'hazard' && p.pass !== 'hazard' ? [[`${p.name}/${next.to}`, { before: room.props[p.name]?.image, after: room.props[p.name]?.stateImages?.[next.to] }] as const] : []
+  }))
+  const similar = [...flooded.values()].find(({ before, after }) => after && looksAlike(before, after))
   const unavailable = selected.find(p => !room.props[p.name]?.states?.length)
   const first = changes[0]
   return <dl className="room-picked-rows">
@@ -215,7 +218,7 @@ function PropChanges({ map, room, indexes, disabled, change }: {
         {by === undefined && '각각 다름'}
         <span className="room-seg" role="group" aria-label="바뀌는 때">
           {(['use', 'hit', 'time'] as const).map(mode => <button key={mode} type="button" disabled={disabled} aria-pressed={by === mode}
-            onClick={() => apply(now => changedBy(now, mode))}>{mode === 'use' ? '앞에서 ↑나 Z' : mode === 'time' ? '몇 초 뒤' : '때리면'}</button>)}
+            onClick={() => { if (by !== mode) apply(now => changedBy(now, mode)) }}>{mode === 'use' ? '앞에서 ↑나 Z' : mode === 'time' ? '몇 초 뒤' : '때리면'}</button>)}
         </span>
         {!group && by === 'hit' && <StageValue label="맞는 횟수" value={first.hp ?? 1} text={`${first.hp ?? 1}번 맞으면`} disabled={disabled}
           onChange={value => apply(now => withHits(now, value))} />}

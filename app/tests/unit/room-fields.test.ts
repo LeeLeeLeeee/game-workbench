@@ -277,3 +277,14 @@ it('previews both lamp states per placement, including mirrored props and top-do
   expect(on[0].prop.light?.at).toEqual([13, 4])
   expect(samePreviewProps(map.props, map.props.map(p => ({ ...p, change: lamp.change })))).toBe(false)
 })
+
+it('merges a prop moved in one window with its time set in the other, and tells two times apart', () => {
+  const ice = { name: 'ice', x: 2, y: 2, order: 0, pass: 'walk' as const }
+  const base = { ...flat, props: [{ ...ice, change: { to: 'broken' as const } }] }
+  const timed = (seconds: number, x = 2) => ({ ...flat, props: [{ ...ice, x, timedChange: { to: 'broken' as const, seconds, pass: 'hazard' as const } }] })
+  const merged = mergeRoomDraft(base, timed(8), { ...flat, props: [{ ...base.props[0], x: 5 }] }, [], () => undefined)
+  expect(merged.conflicts).toEqual([])
+  expect(merged.next.props).toEqual(timed(8, 5).props)
+  const { conflicts } = mergeRoomDraft(base, timed(8), timed(22), [], () => undefined)
+  expect(conflicts).toMatchObject([{ saved: 'ice · 칸 2, 2 · 부서진 그림 8초 뒤 바뀐 뒤 위험', mine: 'ice · 칸 2, 2 · 부서진 그림 22초 뒤 바뀐 뒤 위험' }])
+})

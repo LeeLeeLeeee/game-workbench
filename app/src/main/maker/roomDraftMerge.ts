@@ -165,11 +165,14 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   const matches = matchRoomProps(base.props, props)
   const position = ({ x, y }: MapProp): Point => [x, y]
   const passLabels = { walk: '걸음', block: '막힘', platform: '발판', hazard: '위험' }
+  const describeTurn = ({ timedChange, change = timedChange }: MapProp) => !change ? '바뀌지 않음' :
+    [`${PROP_STATE_NAMES[change.to]} 그림`, change.seconds !== undefined && `${change.seconds}초 뒤`, change.pass && `바뀐 뒤 ${passLabels[change.pass]}`].filter(Boolean).join(' ')
   const describeProp = (prop: MapProp, other: MapProp | undefined) => [
     prop.name, `칸 ${position(prop).join(', ')}`,
     !equal(prop.offset, other?.offset) && `칸 안 위치 ${(prop.offset ?? [0, 0]).join(', ')}`,
     prop.scale !== other?.scale && `배율 ${prop.scale ?? 1}`,
     prop.pass !== other?.pass && `통행 ${prop.pass ? passLabels[prop.pass] : '기본값'}`,
+    other && describeTurn(prop) !== describeTurn(other) && describeTurn(prop),
     prop.front !== other?.front && (prop.front ? '캐릭터 앞' : '캐릭터 뒤'),
     !prop.swapFootprint !== !other?.swapFootprint && (prop.swapFootprint ? '막는 칸 그림에 맞춤' : '막는 칸 원래대로')
   ].filter(Boolean).join(' · ')
