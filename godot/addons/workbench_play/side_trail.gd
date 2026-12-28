@@ -184,6 +184,7 @@ class Mover extends Node2D:
 		reach = rise + (middle.y - image.get_used_rect().position.y) * _scale
 		stand.centered = false
 		stand.texture = texture
+		stand.texture_filter = sprite.texture_filter
 		stand.region_enabled = true
 		stand.region_rect = Rect2(Vector2.ZERO, size)
 		stand.self_modulate.a = 0.0

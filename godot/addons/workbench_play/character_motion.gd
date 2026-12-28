@@ -150,6 +150,17 @@ func _first(names: Array, way: Vector2, idle := false) -> Dictionary:
 			return sheet
 	return {}
 
+## Cutting a big smooth sheet can take longer than a frame, so it is done while the room opens, for every way it can look.
+func warm(skills: Array) -> void:
+	if _asset.get("display") != "smooth":
+		return
+	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT] if _side else [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN,
+			Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		for state in ["idle", "move", "jump", "fall", "land", "hit", "defeat"]:
+			_first(_names_for(state), way, state == "idle")
+		for skill: String in skills:
+			_pick(skill, way)
+
 ## Whether the cuts of its walk go by how far it walks.
 func strides() -> bool:
 	return is_instance_valid(_sprite) and not _first(_names_for("move"), facing).get("strides", []).is_empty()
@@ -416,17 +427,22 @@ func _load_sheet(name: String) -> Dictionary:
 	if width == 0 or height == 0 or count == 0:
 		return {}
 	var path := _folder.path_join(name + ".png")
+	var cuts: Array[Texture2D] = []
+	if _asset.get("display") == "smooth":
+		cuts = Assets.smooth_sheet(path, Vector2i(width, height), count)
 	var texture: Texture2D
-	if ResourceLoader.exists(path, "Texture2D"):
+	if not cuts.is_empty():
+		texture = null
+	elif ResourceLoader.exists(path, "Texture2D"):
 		texture = load(path) as Texture2D
 	elif FileAccess.file_exists(path):
 		var image := Image.load_from_file(path)
 		if not image.is_empty():
 			texture = ImageTexture.create_from_image(image)
-	if texture == null or texture.get_width() % width != 0 or texture.get_height() % height != 0:
+	if cuts.is_empty() and (texture == null or texture.get_width() % width != 0 or texture.get_height() % height != 0):
 		return {}
-	var columns := int(texture.get_width() / float(width))
-	var rows := int(texture.get_height() / float(height))
+	var columns := count if texture == null else int(texture.get_width() / float(width))
+	var rows := 1 if texture == null else int(texture.get_height() / float(height))
 	if count > columns * rows:
 		return {}
 	var durations: Variant = entry.get("durations", [])
@@ -441,11 +457,6 @@ func _load_sheet(name: String) -> Dictionary:
 		if not (duration is int or duration is float) or duration <= 0:
 			return {}
 		total += float(duration)
-	var cuts: Array[Texture2D] = []
-	if _asset.get("display") == "smooth":
-		cuts = Assets.smooth_frames(texture.get_image(), Vector2i(width, height), count)
-		if not cuts.is_empty():
-			texture = null
 	return {"name": name, "texture": texture, "cuts": cuts, "size": Vector2(width, height), "count": count,
 		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true),
 		"strides": Stride.strides_of(entry, count), "grounded": Stride.grounded_of(entry, count),

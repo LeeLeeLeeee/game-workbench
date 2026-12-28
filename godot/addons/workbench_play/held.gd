@@ -73,7 +73,7 @@ func set_item(path: String) -> void:
 	_weapon.hide()
 	_restore()
 	_weapon.texture = null
-	_weapon_cuts.clear()
+	_weapon_cuts = []
 	_poses = {}
 	_hold = {}
 	if path.is_empty():
@@ -104,7 +104,7 @@ func set_item(path: String) -> void:
 		return
 	_size = int(size)
 	if _character.get("display") == "smooth":
-		_weapon_cuts = Assets.smooth_frames(texture.get_image(), Vector2i(_size, _size), 4)
+		_weapon_cuts = Assets.smooth_sheet(texture_path, Vector2i(_size, _size), 4)
 	_weapon.texture = texture if _weapon_cuts.is_empty() else _weapon_cuts[0]
 	_poses = poses
 	var hold: Variant = item.get("hold")

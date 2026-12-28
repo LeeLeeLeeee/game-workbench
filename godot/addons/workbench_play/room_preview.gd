@@ -284,7 +284,7 @@ func _place_actor(mark: Dictionary, id: String, data: Dictionary, body: Node2D =
 	sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
 	var display := asset if registration.is_empty() else registration
 	if display.get("display") == "smooth":
-		var cuts := CharacterMotion.Assets.smooth_frames(texture.get_image(), Vector2i(sprite.region_rect.size), 1)
+		var cuts := CharacterMotion.Assets.smooth_sheet(texture_path, Vector2i(sprite.region_rect.size), 1)
 		if not cuts.is_empty():
 			sprite.texture = cuts[0]
 			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -541,6 +541,8 @@ func _ready() -> void:
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	game_canvas.add_child(fight)
 	fight.start(self, data, placed)
+	if character_motion != null:
+		character_motion.warm(fight.player_plays.map(func(play: Node2D) -> String: return play.skill.motion))
 	if weapons != null:
 		weapons.changed.connect(_show_weapon.bind(player_picture, player_file))
 	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \

@@ -523,6 +523,10 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   if (trailKinds && trails?.game && trailKinds.state !== 'game-changed' && trailUses(read(CHARACTER_SETTINGS_FILE), gameAsset, trails.game).length) {
     notes.push(`게임에서 「${trailWay(trails.game)}」를 켜 두었습니다. aixel 묶음을 가져오면 「${trailWay(trails.bundle)}」로 바뀝니다. 가져온 뒤 캐릭터 화면에서 맞는 범위를 확인하세요.`)
   }
+  const displayChanged = current !== undefined && !previous?.same && (current.display === 'smooth') !== bundle.smooth
+  if (displayChanged) {
+    notes.push(`캐릭터를 ${bundle.smooth ? '도트에서 매끈한 그림으로' : '매끈한 그림에서 도트로'} 바꿔 그립니다. 게임에서 고친 그림과 게임에서 만든 동작에도 함께 적용됩니다.`)
+  }
   if (bundle.targetProfile && !prior && !Number.isInteger(size.gameScale)) notes.push('표시 배율이 정수배가 아니어서 픽셀이 고르지 않게 보일 수 있습니다.')
   if (motions.some(pair => pair.gameName && pair.bundleName && pair.gameName !== pair.bundleName)) read(CHARACTER_SETTINGS_FILE)
   const plan = {

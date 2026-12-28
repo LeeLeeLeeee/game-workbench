@@ -388,8 +388,39 @@ func _check_smooth_cuts() -> void:
 		var data := image.get_data()
 		_check(data.decode_u32(data.size() - 4) == [0xff0000ff, 0xff00ff00][i], "1px mip excludes adjacent cut")
 
+## Several of one big character: its sheet is cut once, while the room opens, and let go with the last of them.
+func _check_shared_cuts() -> void:
+	DirAccess.make_dir_absolute("res://smooth")
+	Image.create(16, 16, false, Image.FORMAT_RGBA8).save_png("res://smooth/기준그림.png")
+	Image.create(32, 16, false, Image.FORMAT_RGBA8).save_png("res://smooth/걷기.png")
+	var file := FileAccess.open("res://smooth/asset.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"display": "smooth", "motions": {"기준그림": {"frameWidth": 16, "frameHeight": 16, "frameCount": 1},
+		"걷기": {"frameWidth": 16, "frameHeight": 16, "frameCount": 2, "durations": [100, 100]}}}))
+	file.close()
+	var shown: Array[Texture2D] = []
+	var kept: WeakRef
+	for i in 2:
+		var sprite := Sprite2D.new()
+		sprite.texture = ImageTexture.create_from_image(Image.create(16, 16, false, Image.FORMAT_RGBA8))
+		root.add_child(sprite)
+		var pictures := CharacterMotion.new()
+		sprite.add_child(pictures)
+		pictures.setup(sprite, "res://smooth/asset.json", {"side": true})
+		pictures.warm([])
+		_check(pictures._sheets.has("걷기"), "smooth walk is ready before the first step")
+		pictures.report_state("move", Vector2.RIGHT)
+		pictures._process(0.0)
+		shown.append(sprite.texture)
+	_check(shown[0].get_width() == 16 and shown[0] == shown[1], "same smooth characters share their cuts")
+	kept = weakref(shown[0])
+	shown.clear()
+	for sprite in root.get_children().filter(func(node: Node) -> bool: return node is Sprite2D):
+		sprite.free()
+	_check(kept.get_ref() == null, "smooth cuts are let go with the last character")
+
 func _run() -> void:
 	_check_smooth_cuts()
+	_check_shared_cuts()
 	for view in ["top-down", "quarter", "side"]:
 		await _check_room(view)
 		await _check_skill_during_hit(view)

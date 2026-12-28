@@ -69,6 +69,17 @@ func _run() -> void:
 	var attack_y := int(picture.offset.y)
 	fight._settle(fighter, [])
 	print("ENEMY_GROUND %d %d" % [attack_y, int(picture.offset.y)])
+	# An enemy with nothing but an attack has no character_motion.gd: its cuts are apart too.
+	var standing := picture.texture
+	fighter.asset.display = "smooth"
+	fighter.pictures = {}
+	fight._show(fighter, "attack", 2)
+	var cue: Dictionary = fight._play_options(fighter, "side").attackPose.call("attack", Vector2.ZERO)
+	print("SMOOTH_ATTACK %d %s %d %s" % [picture.texture.get_width(), picture.texture.get_image().has_mipmaps(), picture.get_meta(&"workbench_cut"), cue.rect == picture.get_rect() and cue.frames > 1])
+	fight._settle(fighter, [])
+	print("SMOOTH_SETTLED %s" % (picture.texture == standing))
+	fighter.asset.erase("display")
+	fighter.pictures = {}
 	print("SIDE_HURT_Y %d" % int(_hurt_y(fight.player_play)))
 	var before: int = fight.enemy_hp(enemy)
 	_press(KEY_Z, true)

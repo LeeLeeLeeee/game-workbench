@@ -87,7 +87,7 @@ export function RoomPalette({ room, map, savedAt, acknowledged, selected, disabl
             event.dataTransfer.setData(roomAssetDrag, name)
             onSelect({ kind, name })
           }} onDragEnd={onDragEnd}>
-          {image && <RoomThumb image={image} size={48} />}
+          {image && <RoomThumb display={actor?.display} image={image} size={48} />}
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
             <span>{newlyImported && <><span className="room-chip">새로 가져옴</span>{' '}</>}{count ? `방에 ${count}개` : '아직 안 놓음'}</span>

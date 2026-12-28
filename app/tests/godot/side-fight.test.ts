@@ -79,6 +79,8 @@ it('lets the hero strike with Z and enemies patrol and fight back in a side room
     expect(output).toContain('PICK ["b-2","b-10","","c-3","c-9","d-2",""]')
     expect(output).toContain('HINT true')
     expect(output).toContain('ENEMY_GROUND -58 -58')
+    expect(output).toContain('SMOOTH_ATTACK 72 true 2 true')
+    expect(output).toContain('SMOOTH_SETTLED true')
     expect(output).toContain('ENEMY_ROOM_FEET -61')
     expect(output).toContain('SIDE_HURT_Y -26')
     expect(output).toContain('SIDE_ATTACK_Y -34')

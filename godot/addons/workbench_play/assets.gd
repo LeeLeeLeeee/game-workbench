@@ -25,6 +25,26 @@ static func smooth_frames(image: Image, size: Vector2i, count: int) -> Array[Tex
 		frames.append(ImageTexture.create_from_image(cut))
 	return frames
 
+static var _shared := {} # Path, cut size and count, to weak references: the cuts live as long as somebody shows them.
+
+## The cuts of a sheet on disk, the same ones for everybody who shows them, as load() does for a whole sheet.
+static func smooth_sheet(path: String, size: Vector2i, count: int) -> Array[Texture2D]:
+	var key := [path, size, count]
+	var frames: Array[Texture2D] = []
+	frames.assign(_shared.get(key, []).map(func(kept: WeakRef) -> Texture2D: return kept.get_ref()))
+	if not frames.is_empty() and not frames.has(null):
+		return frames
+	var image: Image
+	if ResourceLoader.exists(path, "Texture2D"):
+		image = (load(path) as Texture2D).get_image()
+	elif FileAccess.file_exists(path):
+		image = Image.load_from_file(path)
+	if image == null or size.x <= 0 or size.y <= 0 or image.get_width() % size.x != 0 or image.get_height() % size.y != 0:
+		return []
+	frames = smooth_frames(image, size, count)
+	_shared[key] = frames.map(func(frame: Texture2D) -> WeakRef: return weakref(frame))
+	return frames
+
 ## 대응표(res://workbench-skills.json)에서 skill.json 경로를 읽습니다. 없거나 틀리면 "".
 static func skill_path(name: String) -> String:
 	if RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}$").search(name) == null: return ""

@@ -408,6 +408,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		_arm_hero(_skills, _used)
 	for enemy in enemies:
 		_enter(enemy)
+		if enemy.pictures_node != null:
+			enemy.pictures_node.warm(enemy.plays.map(func(entry: Dictionary) -> String: return entry.play.skill.motion))
 	if _life() != null:
 		# A boss that ends the game falls with the hero when both are struck in one step, whoever swings first.
 		_life().fell.connect(_let_go_of_hero, CONNECT_DEFERRED if enemies.any(_ends_game) else 0)
@@ -625,8 +627,10 @@ func _play_options(fighter: Dictionary, view: String) -> Dictionary:
 			if view == "side":
 				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
 			return pictures.attack_pose(motion, way)
-	elif view == "top" and fighter.sprite is Sprite2D:
+	elif fighter.sprite is Sprite2D and (view == "top" or fighter.asset.get("display") == "smooth"):
 		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
+			if view == "side":
+				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
 			var picture := _attack_picture(fighter, motion, way)
 			if picture.is_empty():
 				return {}
@@ -1641,9 +1645,15 @@ func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO)
 		fighter.sheet = picture.motion
 		sprite.flip_h = picture.flip
 		sprite.offset = Vector2(_picture_x(fighter, picture.width, picture.flip), -_picture_ground(fighter, picture))
-	sprite.frame = clampi(frame, 0, sprite.hframes * sprite.vframes - 1)
+	var cut := clampi(frame, 0, picture.columns * picture.rows - 1)
+	if picture.cuts.is_empty():
+		sprite.frame = cut
+	else:
+		sprite.hframes = 1
+		sprite.vframes = 1
+		sprite.texture = picture.cuts[mini(cut, picture.cuts.size() - 1)]
 	sprite.set_meta(&"workbench_motion", picture.motion)
-	sprite.set_meta(&"workbench_cut", sprite.frame)
+	sprite.set_meta(&"workbench_cut", cut)
 
 func _attack_picture(fighter: Dictionary, motion: String, way: Vector2) -> Dictionary:
 	var left: bool = fighter.left if way == Vector2.ZERO else way.x < 0.0
@@ -1673,7 +1683,9 @@ func _motion_picture(fighter: Dictionary, choice: Dictionary) -> Dictionary:
 			if width > 0 and height > 0:
 				var texture := _texture(fighter.folder.path_join(name + ".png"))
 				if texture != null:
-					sheet = {"texture": texture, "width": width, "height": height,
+					var smooth: bool = fighter.asset.get("display") == "smooth"
+					sheet = {"cuts": Assets.smooth_sheet(fighter.folder.path_join(name + ".png"), Vector2i(width, height), int(entry.get("frameCount", 0))) if smooth else [],
+						"texture": texture, "width": width, "height": height,
 						"columns": maxi(1, texture.get_width() / width), "rows": maxi(1, texture.get_height() / height)}
 		fighter.pictures[name] = sheet
 	var picture: Dictionary = fighter.pictures[name]

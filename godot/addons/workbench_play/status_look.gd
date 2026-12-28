@@ -24,6 +24,7 @@ uniform int feet;
 uniform int reach; // How many rows from the feet are covered, before the ragged edge.
 uniform bool all;
 uniform int age;
+uniform bool filtered; // A smooth picture is averaged where it is drawn smaller.
 
 uint noise(int a, int b, int c) {
 	uint n = uint(a) * 374761393u + uint(b) * 668265263u + uint(c) * 1274126177u + 1013904223u;
@@ -38,6 +39,7 @@ void fragment() {
 	ivec2 corner = cell.xy + ivec2(floor(vec2(texel - cell.xy) / vec2(cell.zw))) * cell.zw;
 	ivec2 at = texel - corner;
 	vec4 own = texelFetch(TEXTURE, texel, 0);
+	if (filtered) own = texture(TEXTURE, UV);
 	uint ragged = noise(at.x, 1, 0);
 	int jag = int(ragged >= 858993460u) + int(ragged >= 1717986919u) + int(ragged >= 2576980378u) + int(ragged >= 3435973837u);
 	if (own.a > 0.0 && (all || feet - 1 - at.y + jag < reach)) {
@@ -214,6 +216,7 @@ func _colour(status: Dictionary, cut: Dictionary, figure: Dictionary) -> void:
 	if not on:
 		return
 	var region: Rect2i = cut.region
+	_material.set_shader_parameter("filtered", _sprite.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
 	for entry: Array in shade(figure, status.look, int(_body.clock - status.at)):
 		_material.set_shader_parameter(entry[0], entry[1])
 	_material.set_shader_parameter("cell", Vector4i(region.position.x, region.position.y, region.size.x, region.size.y))

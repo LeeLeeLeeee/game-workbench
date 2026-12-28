@@ -771,6 +771,7 @@ it('applies character display changes even when the sheet stays the same', () =>
   expect(JSON.parse(readFileSync(installed, 'utf8')).display).toBe('smooth')
   for (const [i, value] of ['pixel', 'smooth', undefined].entries()) {
     send(i + 2, value)
+    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining(value === 'smooth' ? '도트에서 매끈한 그림으로' : '매끈한 그림에서 도트로')])
     expect(importAixelBundle(bundle, game).status).toBe('updated')
     expect(JSON.parse(readFileSync(installed, 'utf8')).display).toBe(value === 'smooth' ? value : undefined)
   }

@@ -120,7 +120,7 @@ static func parts(room: Node2D, asset: Dictionary, folder: String, settings: Dic
 	for name: String in FILES if not found.is_empty() else {}:
 		var texture: Texture2D = room._texture(folder.path_join(FILES[name]))
 		if texture != null and texture.get_size() == found[name].size and not texture.get_image().is_invisible():
-			textures[name] = texture
+			textures[name] = room._display_texture(texture, asset.get("display") == "smooth")
 	if textures.size() < FILES.size():
 		push_warning("Cannot read the leg parts of %s; it is shown as before." % folder.get_file())
 		return {}
@@ -163,6 +163,7 @@ func _setup(room: Node2D, sprite: Sprite2D, actor: Node2D, found: Dictionary, te
 	var foot := maxf(painted.end.y - middle.y, rise / _scale)
 	stand.centered = false
 	stand.texture = textures.body
+	stand.texture_filter = sprite.texture_filter
 	stand.region_enabled = true
 	stand.region_rect = Rect2(Vector2.ZERO, size)
 	stand.self_modulate.a = 0.0

@@ -35,7 +35,7 @@ export function RoomSpawnLine({ spawn, room, disabled, change }: {
             : <span className="room-spawn-gap" style={{ width: space }} />)}
           <button type="button" className="room-spawn-enemy" disabled={disabled || shown.list.length === 1} aria-label={`${at + 1}번째 · ${title} · 빼기`} title={`${at + 1}번째 · ${title} · 누르면 빼기`}
             onClick={() => save({ ...spawn, list: spawn.list.filter((_, index) => index !== at) })}>
-            {image ? <RoomThumb image={image} size={THUMB - 2} /> : '?'}</button>
+            {image ? <RoomThumb display={room.actors[name].display} image={image} size={THUMB - 2} /> : '?'}</button>
         </span>
       })}
       <StageGrip label={`줄 끝 · ${shown.list.length}마리`} className="room-spawn-end" disabled={disabled}
