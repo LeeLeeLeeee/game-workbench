@@ -605,7 +605,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
     </div> : <div className="room-quick">
       <div className="room-popup-row">
         {heading}
-        <span className="room-quick-tag">{actor ? roomActorTagName(actor.tag) : '소품'}</span>
+        <span className="room-quick-tag">{actor ? roomActorTagName(actor.tag) : action?.seconds ? `${action.seconds}초 뒤` : '소품'}</span>
         {facing}
         {expand}
       </div>
