@@ -1,3 +1,5 @@
+import { RoomRepaint } from './RoomRepaint'
+import { repaintSource } from '../../../shared/maker/roomRepaint'
 import { RoomPropFlip } from './RoomPropFlip'
 import { faceProps } from './propFlip'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
@@ -553,6 +555,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const inspectingDoodle = showDoodle && !!doodleSnapshot && !doodleProblem
   const doodleCells = useMemo(() => inspectingDoodle && doodleSource
     ? roomDoodleImportCells(map, doodleSource.snapshot, footprints, doodleSource) : [], [inspectingDoodle, doodleSource, map, footprints])
+  const [repaintOpen, setRepaintOpen] = useState(false)
+  const repaint = repaintSource(map)
   const [activePicture, setActivePicture] = useState<string | null>(null)
   const [fitTargets, setFitTargets] = useState<Record<string, MapPicture>>({})
   const [pictureSources, setPictureSources] = useState<Record<string, RoomPictureImage>>(() => initial.pictures ?? {})
@@ -3296,6 +3300,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
         </>}
       </div></>} />
+    <RoomRepaint gameId={gameId} name={name} initial={initial} map={map} sources={pictureSources}
+      fresh={!registered && !newestVersion && !needsPassCheck} open={repaintOpen} setOpen={setRepaintOpen}
+      disabled={locked || pictureImporting} settle={async () => await settled() ? save.current.revision : null}
+      saveVersion={saveVersion} replace={(id, result) => {
+        if (map !== latest.current) return null
+        const pictures = map.pictures?.map(p => {
+          if (p.id !== id) return p
+          const { singleBackground: _link, ...keep } = p
+          return { ...keep, id: result.picture.id, file: result.picture.file }
+        })
+        if (!updatePlacement({ ...map, pictures })) return null
+        setPictureSources(prev => ({ ...prev, [result.picture.id]: result.image }))
+        setActivePicture(result.picture.id)
+        setCameraPreview(false)
+        return latest.current
+      }} undo={() => void undoOrRedo('undo')} brush={point => { setTurn(0); showProblemCell(point, 'pass') }} />
     <RoomPropFlip map={map} room={initial} disabled={locked} change={updatePlacement} />
     {wallChange && <p className="room-message" role="status">{wallChange} <Button disabled={locked}
       onClick={() => void checkWalls(true)}>벽 세트 다시 읽기</Button></p>}
@@ -4184,6 +4204,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           )} sources={pictureSources} name={pictureName} active={activePicture}
             disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setMeasuring(undefined); setCameraPreview(false); setActivePicture(id) }}
             onAdd={(from, replaceId) => void addPicture(from, undefined, replaceId)} onDragCard={setPictureCard}>
+            {repaint === 'paint' ? <span>여러 겹 배경은 aixel Paint에서 고쳐 다시 보내세요.</span>
+              : repaint && pictureSources[repaint.id] && <Button disabled={locked || pictureImporting || aligning}
+                onClick={() => setRepaintOpen(true)}>배경 다시 그리기</Button>}
             {!aligning && !grouped && selectedPicture && floorButton}
             {selectedPicture && fit && (selectedPicture.resolution ?? 1) !== (fit.resolution ?? 1) &&
               <Button disabled={locked || pictureImporting} onClick={() => changePicture({

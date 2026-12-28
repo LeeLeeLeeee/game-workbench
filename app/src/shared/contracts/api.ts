@@ -211,6 +211,8 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean, description?: string): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
     confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[], claims?: string[], wallRevision?: RoomSnapshot['wallRevision']): Promise<RoomSave>
+  makerRoomRepaint(gameId: string, room: string, request: import('../maker/roomRepaint').RepaintRequest): Promise<import('../maker/roomRepaint').RepaintState>
+  makerRoomRepaintHero(gameId: string, room: string): Promise<import('../maker/room').RoomPictureImage | null>
   makerRoomImportPicture(gameId: string, room: string, from?: RoomPictureFrom): Promise<RoomPictureImport | null>
   makerRoomBackgrounds(gameId: string): Promise<RoomBackground[]>
   makerRoomLinkedIds(gameId: string, room: string): Promise<{ ok: true; ids: string[] } | { ok: false; message: string }>

@@ -1456,7 +1456,15 @@ function copyLayers(game: string, files: RoomFiles, placement: RoomPlacement, so
   return { ok: true, ...layers[0], layers, addonOutdated: roomPictureAddonOutdated(game, placement.version) }
 }
 
-export function importRoomPicture(game: string, name: string, source: string | null | { bytes: Buffer; pixel?: true; depth?: BackgroundCopy } | { prop: string } | Extract<import('../../shared/maker/room').RoomPictureFrom, { sky: string }>): RoomPictureImport {
+export function repaintRoomInput(game: string, name: string) {
+  const files = roomFiles(game, name)
+  const work = readRoomData(files).work
+  const map = checkPlacement(work, roomSettings(game, name, work), legacyExitCells)
+  return { map, revision: files.revision(), bytes: (picture: MapPicture) =>
+    registrationBytes(game, files.sourcePicture(picture.file)) }
+}
+
+export function importRoomPicture(game: string, name: string, source: string | null | { bytes: Buffer; pixel?: true; depth?: BackgroundCopy; repaintDesign?: true } | { prop: string } | Extract<import('../../shared/maker/room').RoomPictureFrom, { sky: string }>): RoomPictureImport {
   try {
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
@@ -1494,12 +1502,13 @@ export function importRoomPicture(game: string, name: string, source: string | n
         ...(placement.pictures ?? []).flatMap(({ singleBackground }) => singleBackground?.slot ? [basename(mapPictureFile(singleBackground.slot))] : []),
         ...(folder.stat ? readdirSync(folder.path).map((file) => file.toLowerCase()) : [])
       ])
-      const slug = source === null ? DESIGN_BACKGROUND_ID : basename(file ?? (concept ? 'concept' : flow ?? 'background'), extname(file ?? '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
+      const asDesign = source === null || (typeof source === 'object' && 'repaintDesign' in source && source.repaintDesign)
+      const slug = asDesign ? DESIGN_BACKGROUND_ID : basename(file ?? (concept ? 'concept' : flow ?? 'background'), extname(file ?? '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
       const base = slug || 'picture'
       let id = base
       // A prior version may still reference the removed design. Overwriting it also changes the open revision.
-      for (let i = 2; (source !== null && isDesignBackground(id)) || taken.has(basename(mapPictureFile(id))); i++) {
-        id = source === null ? `${base}--${i}` : `${base}-${i}`
+      for (let i = 2; (!asDesign && isDesignBackground(id)) || taken.has(basename(mapPictureFile(id))); i++) {
+        id = asDesign ? `${base}--${i}` : `${base}-${i}`
       }
       const copy = mapPictureFile(id)
       const target = registrationPath(game, files.sourcePicture(copy)).path

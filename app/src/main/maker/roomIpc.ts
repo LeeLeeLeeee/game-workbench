@@ -1,3 +1,4 @@
+import { roomRepaint, repaintHero } from './roomRepaint'
 import { filmRoom } from './filmRoom'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -123,6 +124,9 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass, renames, claims, wallRevision) =>
     saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass, renames, claims, wallRevision))
+  handle('makerRoomRepaintHero', (gameId, room) => repaintHero(getGame(gameId).path, room))
+  handle('makerRoomRepaint', (gameId, room, request) => roomRepaint(getGame(gameId).path, room, request,
+    join(app.getPath('userData'), 'room-repaints'), dirname(app.getAppPath())))
   handle('makerRoomImportPicture', async (gameId, room, from) => {
     if (from === 'design') return importRoomPicture(getGame(gameId).path, room, null)
     if (from === 'concept') return importRoomPicture(getGame(gameId).path, room, 'concept')
