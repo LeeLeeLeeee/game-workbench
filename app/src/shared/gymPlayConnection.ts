@@ -26,6 +26,7 @@ export interface PlayAddonState {
   /** side_fight.gd hurts the hero that touches an enemy set to it. */
   touch: boolean
   goalTime?: boolean
+  task?: boolean
   threadSound?: boolean
   actionEffect?: boolean
   stitch?: boolean

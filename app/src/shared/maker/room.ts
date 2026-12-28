@@ -308,6 +308,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.effects?.length) layout.push({ effects: map.effects })
   if (map.items?.length) layout.push({ items: map.items })
   if (map.goal) layout.push({ goal: map.goal })
+  if (map.task) layout.push({ task: map.task })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
   if (map.version === 3) {
     layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
@@ -335,7 +336,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, task, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), footShadows: true, ...(source.view === 'quarter' && { lowFrontWalls: true, brightOutside: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,

@@ -27,6 +27,8 @@ var _bosses: Array[Dictionary] = []
 var _damage: Array[Dictionary] = []
 var _minimap: MiniMap
 var _damage_font := FontVariation.new()
+var _task_widths: Array[float] = []
+var _task_scale := 0
 
 func setup(config: Dictionary, room_links: RoomLinks, player_life: PlayerLife, pixel: bool, data: Dictionary) -> void:
 	layout = config
@@ -98,6 +100,8 @@ func _draw() -> void:
 		_draw_ammo()
 	if _minimap != null:
 		_minimap.draw(self, _minimap_box(), links.hud_visited(), links.hud_routes(), _units)
+	if showing_task():
+		_draw_task()
 	var occupied: Array[Rect2] = []
 	for entry: Dictionary in _damage:
 		var point: Vector2 = get_viewport().get_canvas_transform() * entry.point
@@ -160,6 +164,80 @@ func placed_boxes() -> Array[Rect2]:
 	for i in boxes.size():
 		boxes[i] = Rect2(boxes[i].position / _units, boxes[i].size / _units)
 	return boxes
+
+func showing_task() -> bool:
+	return not links.task.is_empty() and not links.task_done and is_instance_valid(life) and not life.down
+
+func _task_parts() -> Array:
+	var parts := []
+	if links.task.has("seconds"):
+		var seconds := ceili(links.task_left - 0.000001)
+		var hurry := seconds <= 5
+		parts.append(["남은 시간", 9, Color.WHITE])
+		parts.append(["%d:%02d" % [seconds / 60, seconds % 60], 16 if hurry else 12, Color("#ff907b" if hurry else "#ffda97")])
+	if links.task.has("fell"):
+		var count := links.task_felled.size()
+		var done := count >= int(links.task.fell)
+		var color := Color("#adcec4") if done else Color.WHITE
+		parts.append(["쓰러뜨림", 9, color])
+		parts.append(["%d / %d" % [mini(count, links.task.fell), links.task.fell], 11, color])
+		parts.append(["완료" if done else "", 9, color])
+	return parts
+
+func task_box() -> Rect2:
+	var boxes := placed_boxes()
+	if life._hearts.visible:
+		boxes.append(Rect2(life._hearts.position / _units, life._hearts.size / _units))
+	if not _bosses.is_empty() and not layout.has("boss"):
+		var boss := _boss_box(DEFAULT_BOSS)
+		boxes.append(Rect2(boss.position / _units, boss.size / _units))
+	# Reserve the largest clock and the completion mark before the first frame.
+	if _task_scale != _units:
+		_task_scale = _units
+		_task_widths.clear()
+		if links.task.has("seconds"):
+			_task_widths.append(_task_width("남은 시간", 9))
+			var minutes := str(int(links.task.seconds / 60)).length()
+			_task_widths.append(_digits(minutes + 2, 16) + _task_width(":", 16))
+		if links.task.has("fell"):
+			_task_widths.append(_task_width("쓰러뜨림", 9))
+			_task_widths.append(_digits(str(int(links.task.fell)).length(), 11) + _task_width(" / %d" % links.task.fell, 11))
+			_task_widths.append(_task_width("완료", 9))
+	var width := 10.0 + 6.0 * _task_widths.size()
+	for slot in _task_widths:
+		width += slot
+	var size_px := _screen / _units
+	var box := Rect2(floorf((size_px.x - width) / 2), 5, width, 23)
+	box.position.y = Layout.info_top(box, size_px.y, boxes)
+	return box
+
+func _digits(count: int, size_px: int) -> float:
+	var widest := 0.0
+	for digit in 10:
+		widest = maxf(widest, _task_width(str(digit), size_px))
+	return widest * count
+
+func _task_width(words: String, size_px: int) -> float:
+	if UiLook.font != null:
+		return ceilf(UiLook.width(words, size_px))
+	return ceilf(ThemeDB.fallback_font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px * _units).x / _units)
+
+func _draw_task() -> void:
+	var box := task_box()
+	var panel := Rect2(box.position * _units, box.size * _units)
+	if _talk_box.intersects(panel):
+		return
+	draw_rect(panel, Color("#0c1324da"))
+	var x := box.position.x + 8
+	var parts := _task_parts()
+	for i in parts.size():
+		var part: Array = parts[i]
+		var at := Vector2(x, floorf(box.get_center().y + part[1] * 0.38)) * _units
+		if UiLook.font != null:
+			UiLook.words(self, at, part[0], part[1] * _units, part[2])
+		else:
+			draw_string(ThemeDB.fallback_font, at, part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, part[1] * _units, part[2])
+		x += _task_widths[i] + 6
 
 func _minimap_box() -> Rect2:
 	var width := _width(layout.minimap.width)

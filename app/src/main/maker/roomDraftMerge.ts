@@ -302,7 +302,7 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`,
     exit.lockedFrame !== other?.lockedFrame && `잠긴 문틀 ${exit.lockedFrame ?? '없음'}`,
     exit.opens !== other?.opens && (exit.opens === 'key' ? '열쇠' : exit.opens === 'switch' ? '스위치를 누르면'
-      : exit.opens === 'enemy-clear' ? '적을 다 잡으면' : '늘 열림'),
+      : exit.opens === 'task' ? '방 목표를 이루면' : exit.opens === 'enemy-clear' ? '적을 다 잡으면' : '늘 열림'),
     !equal(exit.moreLinks, other?.moreLinks) && `다른 길 ${exit.moreLinks?.length ?? 0}개`,
     exit.end !== other?.end && (exit.end ? '여기서 게임 끝' : '게임 끝 아님'),
     !equal(exit.reward, other?.reward) && `보상 ${exit.reward?.asset ?? '없음'}`,
@@ -433,6 +433,10 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   })
   let backdrop = current.backdrop
   mergeItem('backdrop', '빈 곳의 색', base.backdrop, current.backdrop, placement.backdrop, (color) => color, (value) => { backdrop = value })
+  let task = current.task
+  mergeItem('task', '쓰러뜨리기 · 시간', base.task, task, placement.task,
+    ({ fell, seconds, end }) => [fell && `${fell}마리`, seconds && `${seconds}초 ${end === 'win' ? '버티기' : '안에 끝내기'}`].filter(Boolean).join(' · '),
+    (value) => { task = value })
   let hazard = current.hazard
   mergeItem('hazard', '위험 칸', base.hazard, hazard, placement.hazard,
     (value) => value ? `적이 빠짐 · 주인공 하트 ${value.hero}개 잃음${value.effect ? ` · 이펙트 ${value.effect}` : ''}${value.sound ? ` · 소리 ${value.sound}` : ''}` : '주인공만 돌아옴', (value) => { hazard = value })
@@ -546,6 +550,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
   else delete next.pickupSound
   if (goal) next.goal = goal
   else delete next.goal
+  if (task) next.task = task
+  else delete next.task
   if (hazard) next.hazard = hazard
   else delete next.hazard
   if (footShadows === undefined) delete next.footShadows

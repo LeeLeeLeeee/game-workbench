@@ -50,9 +50,9 @@ var _sound: AudioStreamPlayer
 var _effect: Tween
 var _continue: Callable
 
-func setup(host: Node2D, layout: Dictionary) -> void:
+func setup(host: Node2D, layout: Dictionary, has_task := false) -> void:
 	_host = host
-	text = layout.get("end", {}).get("text", DEFAULT_TEXT)
+	text = layout.get("end", {}).get("text", "목표를 이뤘습니다" if has_task else DEFAULT_TEXT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	screen.layer = 101 # Over room_talk.gd.
 	screen.hide()

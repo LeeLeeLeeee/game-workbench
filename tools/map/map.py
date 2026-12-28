@@ -1327,6 +1327,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
                 output["effects"] = layout["effects"]
             if "goal" in layout:
                 output["goal"] = layout["goal"]
+            if "task" in layout:
+                output["task"] = layout["task"]
             picture_outputs, pictures = [], []
             for picture in layout.get("pictures", []):
                 picture_id = picture.get("id") if isinstance(picture, dict) else None

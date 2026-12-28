@@ -21,6 +21,7 @@
   "items": "game",
   "effects": "game",
   "goal": "game",
+  "task": "game",
   "exits": "game",
   "pictures": "game",
   "rest": "game",

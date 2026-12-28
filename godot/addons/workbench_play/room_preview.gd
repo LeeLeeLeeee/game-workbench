@@ -147,9 +147,16 @@ func _avoid_hud() -> void:
 	var units := pixel_screen.ui_units() if pixel_screen != null else float(PixelScreen.hud_units(get_viewport()))
 	var screen := (pixel_screen.text.size if pixel_screen != null else get_viewport().get_visible_rect().size) / units
 	var base_top := 26.0 if pixel_screen != null else 24.0
+	var below_task := screen_hud.task_box().end.y + 3.0 if screen_hud != null and screen_hud.showing_task() else 0.0
+	if below_task > 0:
+		base_top = maxf(base_top, below_task)
+		if _hud_rows != null:
+			_hud_rows.position.y = base_top * units
+		else:
+			exit_label.position.y = base_top * units
 	if _guide != null:
 		var beside := _guide.visible and not exit_label.visible
-		base_top = 8.0 if beside else 26.0
+		base_top = maxf(below_task, 8.0 if beside else 26.0)
 		var right := screen.x
 		if beside and life != null and life._hearts.visible:
 			right = life._hearts.position.x / PixelScreen.world_ui_units(pixel_screen.base.y)
@@ -636,7 +643,7 @@ func _ready() -> void:
 		character_motion.warm(fight.player_plays.map(func(play: Node2D) -> String: return play.skill.motion))
 	if weapons != null:
 		weapons.changed.connect(_show_weapon.bind(player_picture, player_file))
-	if screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
+	if data.has("task") or screen_layout.size() > 1 or fight.enemies.any(ScreenHud.configured_boss) \
 			or (weapons != null and weapons.all.values().any(func(weapon: Dictionary) -> bool: return weapon.has("magazine"))):
 		if life != null and (screen_layout.has("health") or screen_layout.get("hidden", {}).has("health")):
 			life.hide_default_hearts()
@@ -668,7 +675,7 @@ func _ready() -> void:
 		ending = RoomEnd.new()
 		ending.name = "RoomEnd"
 		add_child(ending)
-		ending.setup(self, screen_layout)
+		ending.setup(self, screen_layout, data.has("task"))
 		ending.set_goal(data.get("goal"))
 		room.problems.append_array(ending.problems)
 	controls = UiLook.shown(_keys_line())

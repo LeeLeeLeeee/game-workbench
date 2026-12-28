@@ -46,6 +46,7 @@ const featureAddons = {
   portraits: { missing: (state: PlayAddonState) => !state.portraits, subject: '대화 초상과 표정', particle: '을' },
   roomSound: { missing: (state: PlayAddonState) => !state.roomSound, subject: '환경음과 아이템 소리', particle: '를' },
   roomEffects: { missing: (state: PlayAddonState) => !state.roomEffects, subject: '방 이펙트', particle: '를' },
+  task: { missing: (state: PlayAddonState) => !state.task, subject: '방 목표와 다음 무리', particle: '를' },
   goalTime: { missing: (state: PlayAddonState) => !state.goalTime, subject: '다 이룬 모습 보여 주기', particle: '를' },
   actionEffect: { missing: (state: PlayAddonState) => !state.actionEffect, subject: '줍기와 착지 이펙트', particle: '를' },
   threadSound: { missing: (state: PlayAddonState) => !state.threadSound, subject: '지나온 길 소리와 줍는 소리 음 높이기', particle: '를' },

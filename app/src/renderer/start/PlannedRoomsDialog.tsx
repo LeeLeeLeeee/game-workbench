@@ -5,7 +5,7 @@ import { Button } from '../ui'
 import { SketchThumb } from './SketchThumb'
 import './start.css'
 
-const OPENS = { 'enemy-clear': '적을 다 잡으면 열림', key: '열쇠로 열림', switch: '스위치를 누르면 열림' } as const
+const OPENS = { 'enemy-clear': '적을 다 잡으면 열림', task: '방 목표를 이루면 열림', key: '열쇠로 열림', switch: '스위치를 누르면 열림' } as const
 const goalText = ({ name, count, destination }: PlannedGoal): string => `${name} ${count}개를 모아 ${destination ? `「${destination}」에 도착` : '도착'}`
 const conditionText = ({ need, opens }: PlannedDoor): string => [opens && OPENS[opens], need && `필요한 것: ${need.name}`].filter(Boolean).join(' · ') || '늘 열림'
 

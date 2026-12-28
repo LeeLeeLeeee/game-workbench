@@ -812,15 +812,15 @@ export function endRemoves(exit: Pick<MapExit, 'link' | 'moreLinks' | 'reward'>,
   return [rooms && `${rooms} 방과 오가는 길`, exit.reward && `문 보상 ${item(exit.reward.asset)}`].filter(Boolean).join(', ')
 }
 
-export function RoomExitConditionFields({ exit, switches, disabled, change }: {
-  exit: MapExit; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
+export function RoomExitConditionFields({ exit, hasTask, switches, disabled, change }: {
+  exit: MapExit; hasTask?: boolean; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
 }) {
   return <>
     <RoomPicks label="열리는 때" value={exit.opens ?? ''} disabled={disabled} picks={[{ value: '', label: '늘 열림' },
       // Every view fights in play since W62b (side rooms W59c).
-      { value: 'enemy-clear', label: '적을 다 잡으면' }, { value: 'switch', label: '스위치를 누르면' }, { value: 'key', label: '열쇠' }]}
+      { value: 'enemy-clear', label: '적을 다 잡으면' }, ...(hasTask ? [{ value: 'task', label: '방 목표를 이루면' }] : []), { value: 'switch', label: '스위치를 누르면' }, { value: 'key', label: '열쇠' }]}
       onPick={(opens) => change(opens === 'switch' ? { opens, switch: exit.switch ?? (switches.length === 1 ? switches[0].order : undefined) }
-        : { opens: opens === 'enemy-clear' || opens === 'key' ? opens : undefined, switch: undefined })} />
+        : { opens: opens === 'enemy-clear' || opens === 'key' || opens === 'task' ? opens : undefined, switch: undefined })} />
     {exit.opens === 'switch' && (switches.length ? <>
       <RoomPicks label="스위치" value={String(exit.switch ?? '')} disabled={disabled} picks={switches.map(({ order, label }) => ({ value: String(order), label }))}
         onPick={(order) => change({ switch: Number(order) })} />

@@ -103,6 +103,10 @@ func drain(damage: int) -> void:
 	if hp <= 0:
 		_fall_down()
 
+func time_up() -> void:
+	_fall_down()
+	_host.info_label.text = "시간이 끝났습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다"
+
 func _fall_down() -> void:
 	down = true
 	fell_step = Engine.get_physics_frames()
@@ -128,7 +132,7 @@ func _fall_down() -> void:
 	var info: Variant = _host.get("info_label")
 	if info is Label:
 		var links: RoomLinks = _host.get("links")
-		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() else "모닥불" if links.rest_passed() else "처음 자리")
+		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() or not links.task.is_empty() else "모닥불" if links.rest_passed() else "처음 자리")
 	fell.emit()
 
 ## The game was won in the step the hero fell: room_end.gd goes on from here.
@@ -164,7 +168,7 @@ func restart() -> void:
 	if _restarting:
 		return
 	var links: RoomLinks = _host.get("links")
-	var rest := links.rest_arrival() if links != null else {}
+	var rest := links.rest_arrival(_arrival) if links != null else {}
 	if not rest.is_empty():
 		_arrival = rest
 	_open(rest.get("path", _host.scene_file_path))
