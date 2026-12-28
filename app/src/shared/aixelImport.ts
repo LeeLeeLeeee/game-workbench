@@ -158,6 +158,7 @@ export type AixelLibraryView =
       state: 'ready'
       library: string
       libraryName: string
+      app?: string
       libraryId: string
       readAt: string
       /** This game's profile as last written; null if never written. */

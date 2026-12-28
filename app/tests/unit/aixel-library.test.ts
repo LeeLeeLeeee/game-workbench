@@ -71,6 +71,14 @@ describe('readLibraryView', () => {
     expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, B, D])
   })
 
+  it.each(['aixel-paint', 'aixel-3d', 'aixel'])('identifies a single library from %s without tabs', app => {
+    json(join(library, 'library.json'), { schemaVersion: 1, libraryId: 'lib-1', name: '그림', createdAt: '2026-12-01T00:00:00.000Z', app })
+    bundle(D, 1, { gameId: 'other', version: 1 })
+    const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
+    expect(view).toMatchObject({ state: 'ready', app })
+    expect(view.links).toBeUndefined()
+  })
+
   it('names an adopted character by its existing folder when it has no display name', () => {
     bundle(A, 2)
     installed(A, 1, 'lib-1', 'knight')
@@ -93,7 +101,7 @@ describe('readLibraryView', () => {
     if (view.state !== 'ready') throw new Error(view.state)
     expect(view.entries.map((entry) => [entry.source.assetId, entry.status])).toEqual([[B, 'newer'], [A, 'new'], [C, 'blocked']])
     expect(view.entries[0].installed).toMatchObject({ exportVersion: 2, displayName: '게임 2', base: 'import' })
-    expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: 'other', sendable: true }])
+    expect(view.otherProfiles).toEqual([{ assetId: D, name: '에셋 4', kind: 'character', profile: '이름 없는 게임', sendable: true }])
     expect(view.gameOnly).toEqual({ count: 1, names: ['knight'] })
     expect(readNotices({ id: 'g', path: game, aixelLibrary: library })).toMatchObject({
       fresh: 1, newVersions: [{ assetId: B, installedVersion: 2, latestVersion: 3 }]

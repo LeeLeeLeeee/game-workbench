@@ -458,7 +458,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 
   const profile = readJson(join(library, 'profiles', `${options.gameId}.json`))
   const names = gameOnly(game.path, installed)
   return {
-    state: 'ready', library, ...tabs, libraryName: active.name ?? active.label, libraryId: active.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
+    state: 'ready', library, ...tabs, libraryName: active.name ?? active.label, ...(active.app && { app: active.app }), libraryId: active.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
     direct: sent.flatMap(({ kind, name, source }) => kind === 'background' || kind === 'ui' ? [{ kind, name, source, ...(conflicts.has(source.assetId) && { conflict: true as const }) }] : []),
     entries, otherProfiles: bundles.filter((bundle) => !madeForGame(bundle, options.gameId)).map((bundle) => ({
@@ -469,10 +469,10 @@ export function readLibraryView(game: Pick<GameEntry, 'path' | 'aixelLibrary' | 
   }
 }
 
-/** The game name a profile carries, or its ID. */
+/** A library copy may no longer contain the original game profile. */
 function profileName(library: string, gameId: string): string {
   const profile = readJson(join(library, 'profiles', `${gameId}.json`))
-  return isRecord(profile) && text(profile.name) ? profile.name : gameId
+  return isRecord(profile) && text(profile.name) ? profile.name : '이름 없는 게임'
 }
 
 const CAMERA_LABEL: Record<string, string> = { side: '옆 시점', 'top-down': '위 시점', quarter: '쿼터뷰', top: '위 시점' }

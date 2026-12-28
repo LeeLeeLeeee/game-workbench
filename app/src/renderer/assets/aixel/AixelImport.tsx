@@ -1,7 +1,6 @@
 import type { RejoinAnswers, RejoinMotion, RejoinPrompt } from '../../../shared/aixelImport'
 import { rejoinProblem } from '../../../shared/aixelRejoin'
 import { frameAt } from '../../../shared/combat'
-import { aixelAppName } from '../../../shared/aixelScreen'
 import type { GameMapRoom } from '../../../shared/maker/gameMap'
 import { PortraitPreview, type Expression } from '../Portrait'
 import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
@@ -1712,8 +1711,10 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       </>}
     </div>)}
   </section>
-  const active = view.links?.find(link => link.path === view.library)
-  const sender = active ? aixelAppName(active.app) || active.label : 'aixel'
+  const sender = view.app === 'aixel-paint' ? 'Paint' : view.app === 'aixel-3d' ? '3D' : 'aixel'
+  const resend = sender === 'Paint' ? 'Paint에서 작업 열기 → 보내기 설정 → 받는 게임에서 이 게임 선택 → 게임에 보내기'
+    : sender === '3D' ? '3D에서 작업 열기 → 게임에 보내기 → 보낼 게임에서 이 게임 선택 후 보내기'
+    : 'aixel에서 이 게임으로 보내면 가져올 수 있습니다.'
   return <BundleSender.Provider value={sender}><div className="ai-screen">{crumbs}
     {openNotice && <p role="status" className="ai-sub">{openNotice}</p>}
     {!directOnly && shortcuts}
@@ -1780,9 +1781,9 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
         <footer>
           {view.otherProfiles.length > 0 && <details className="ai-others">
             <summary><b>다른 게임 프로필 · {view.otherProfiles.length}개</b></summary>
-            <span className="ai-sub">aixel에서 이 게임으로 보내면 가져올 수 있습니다.</span>
+            <span className="ai-sub">{resend}</span>
             <ul>{view.otherProfiles.map((other) => <li key={other.assetId}>{other.name} <span className="ai-sub">{KIND_LABEL[other.kind]} · {other.profile} 프로필</span>
-              {other.sendable && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: other.assetId, sendHere: true, library: view.library }} label="aixel에서 열어 이 게임으로 보내기" />}</li>)}</ul>
+              {sender === 'aixel' && other.sendable && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: other.assetId, sendHere: true, library: view.library }} label="aixel에서 열어 이 게임으로 보내기" />}</li>)}</ul>
           </details>}
           {view.gameOnly.count > 0 && <><b>게임에만 있는 것 {view.gameOnly.count}개 · {view.gameOnly.names.slice(0, 3).join(', ')}{view.gameOnly.count > 3 ? ' 외' : ''}</b></>}
         </footer>
@@ -1793,8 +1794,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
         {!directOnly && !entry && (entries.length === 0
           ? view?.state === 'ready' && view.otherProfiles.length > 0
             ? <p className="ai-empty-line">{otherProfilesLine(view.otherProfiles)}
-              <span className="ai-sub" style={{ display: 'block' }}>그 게임에서 쓰려면 위 「게임」에서 바꾸기 · 이 게임에 쓰려면 왼쪽 「다른 게임 프로필」에서 「aixel에서 열어 이 게임으로 보내기」</span></p>
-            : <p className="ai-empty-line">가져올 에셋 없음 · aixel에서 「게임에 보내기」</p>
+              <span className="ai-sub" style={{ display: 'block' }}>{sender === 'aixel' ? '그 게임에서 쓰려면 위 「게임」에서 바꾸기 · 이 게임에 쓰려면 왼쪽 「다른 게임 프로필」에서 「aixel에서 열어 이 게임으로 보내기」' : resend}</span></p>
+            : <p className="ai-empty-line">가져올 에셋 없음 · {sender}에서 「게임에 보내기」</p>
           : <p className="ai-empty-line">{rows.length === 0 ? '해당 에셋 없음' : '에셋 선택 필요'}{' '}
             {filter !== 'all' && <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => pickFilter('all')}>모두 {counts.all} 보기</button>}</p>)}
         {libraryProblem !== null && <div className="ai-empty-line">
