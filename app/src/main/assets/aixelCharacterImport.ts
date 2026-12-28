@@ -34,6 +34,7 @@ import {
 import { readMovementTrail, type MovementTrail } from '../../shared/snakeTrail'
 import { trailWay } from '../../shared/characterStage'
 import { usesSmoothHeight } from '../aixel/links'
+import { applyStrike, compareStrikes } from './aixelStrike'
 import { lostSkillFrames, movedSkillTimes, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
@@ -239,6 +240,9 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     role: isAssetRole(current?.role) ? current.role : null,
     gameScale: isGameScale(current?.gameScale) ? current.gameScale : 1
   }
+  const gameMake = () => getGameMake(productionSettings(game))
+  let camera: ReturnType<typeof gameMake>['view'] | undefined
+  try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
   const rooms = prior ? roomUsage(game, gameAsset, read) : { rooms: 0, placements: 0 }
 
   function file(path: string, oldPath: string, name: string | null, count: number | null, nextCount: number | null,
@@ -253,9 +257,10 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     let state = managed ? comparison(original, localHash, incomingHash, exportedBefore) : 'game-owned'
     let images: AixelFileCompare['images'] = null
     let pixels: AixelFileCompare['pixels'] = null
+    let gamePicture = null, nextPicture = null
     if (path.toLowerCase().endsWith('.png')) {
-      const gamePicture = picture(local, join(game, dir, oldPath), count)
-      const nextPicture = picture(incoming, join(folder, path), nextCount)
+      gamePicture = picture(local, join(game, dir, oldPath), count)
+      nextPicture = picture(incoming, join(folder, path), nextCount)
       const stored = original && managed ? read(picturePath(maker, original)) : null
       const savedPicture = original && stored && fileHash(stored) === original
         ? picture(stored, join(game, picturePath(maker, original)), oldCount) : null
@@ -272,7 +277,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     }
     const row = { path, state, base: original, game: localHash, bundle: incomingHash, motion: name, images, pixels }
     files.push(row)
-    return row
+    return { row, gamePicture, nextPicture }
   }
 
   if (!previous?.same) {
@@ -293,7 +298,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const mapping = frameMapping(count, after, oldCutIds, next.cutIds, local !== undefined && (gameModel || bundleModel))
       const before = oldName ? oldLayout?.[oldName] : undefined
       const sentCount = oldName && pictureBasis(oldPath) !== baseFiles.get(oldPath) ? previous?.sentCutIds?.get(oldName)?.length : undefined
-      const row = file(next.path, oldPath, oldName ?? name, count, after, sentCount ?? frameCount(isRecord(before) ? before : undefined) ?? count)
+      const { row, gamePicture, nextPicture } = file(next.path, oldPath, oldName ?? name, count, after, sentCount ?? frameCount(isRecord(before) ? before : undefined) ?? count)
       const pair: AixelMotionPair = {
         motionId: next.id, gameName: oldName ?? null, bundleName: name, gameFrames: count, bundleFrames: after,
         ...(gameDurations && { gameDurations }),
@@ -309,6 +314,22 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
       const oldHand = previousHand(oldName)
       const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
       const usedBy = skills.filter(skill => skill.motion === oldName)
+      // A locally retouched sheet still receives new timing and intent if the layout fits.
+      const retouched = row.state === 'game-changed' && !shadowChanged
+      const incoming = retouched ? gamePicture : nextPicture
+      if (usedBy.length && local && gamePicture && incoming && incoming.ref.frameCount === after &&
+          incoming.ref.frameWidth === next.motion.frameWidth && incoming.ref.frameHeight === next.motion.frameHeight) {
+        const strikes = compareStrikes(usedBy,
+          { sheet: gamePicture, motion: local, times: gameDurations, smooth: current?.display === 'smooth' },
+          { sheet: incoming, motion: retouched ? { ...local, frameIntents: next.motion.frameIntents } : next.motion,
+            times: next.motion.durations, smooth: !!bundle.smooth },
+          keptValues.gameScale, camera === 'quarter' || camera === 'top-down' ? 'top' : 'side')
+        if (strikes.length) {
+          pair.strikes = strikes
+          if (retouched) pair.keepsStrikePicture = true
+          if (pair.state === 'same') pair.state = 'changed'
+        }
+      }
       if (gameModel) {
         if (gameDurations && next.motion.durations) {
           const times = usedBy.flatMap(skill => movedSkillTimes(skill, mapping.at, gameDurations, next.motion.durations!))
@@ -391,7 +412,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
     if (trails) {
       const taken = Object.keys(current?.motions ?? {}).find(name => TRAIL_PARTS.some(part => trailPath(part) === name.toLowerCase() + '.png'))
       if (taken) throw new Error('게임에 뱀이나 보행의 부위 그림과 이름이 같은 동작이 있습니다. 동작 이름을 바꾼 뒤 다시 가져오세요. ' + taken)
-      const rows = TRAIL_PARTS.map(part => file(trailPath(part), trailPath(part), null, null, null, null, true, oldBundle?.get(trailPath(part)) ?? null))
+      const rows = TRAIL_PARTS.map(part => file(trailPath(part), trailPath(part), null, null, null, null, true, oldBundle?.get(trailPath(part)) ?? null).row)
       trailKinds = compareTrailKinds(rows, trails, readAsset)
       if (trailKinds) {
         const { state, kinds, keepGameDisabledReason } = trailKinds
@@ -405,7 +426,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
         trailChoices.set(path, { trail: { part, pointsDiffer, kind: trails.bundle.kind }, ...(keepGameDisabledReason && { keepGameDisabledReason }) })
       }
     } else if (previous?.oldTrail) {
-      const rows = TRAIL_PARTS.map(part => file(trailPath(part), trailPath(part), null, null, null, null, true, oldBundle?.get(trailPath(part)) ?? null))
+      const rows = TRAIL_PARTS.map(part => file(trailPath(part), trailPath(part), null, null, null, null, true, oldBundle?.get(trailPath(part)) ?? null).row)
       if (current?.trail !== undefined || rows.some(row => row.game !== null)) trailLeft = previous.oldTrail
       // aixel never sends the trail with a 모형, so only a bundle of basic motions says that it was taken out.
       if (sendsModel || previous.trailKept) for (const row of rows) row.state = comparison(row.base, row.game, row.base)
@@ -472,10 +493,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
   const sized = 'bodySize' in bundle ? bundle.bodySize : undefined
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio
-  const gameMake = () => getGameMake(productionSettings(game))
   const gameHeight = () => gameReferenceHeight(gameMake(), bundle.smooth === true && usesSmoothHeight(library))
-  let camera: ReturnType<typeof gameMake>['view'] | undefined
-  try { camera = gameMake().view } catch { /* Older games may not have usable room settings. */ }
   let suggestedScale = 1
   let scaleWhy: string | undefined
   const changedHeight = (target: number, made: number) => `만들 때 기준 키 ${made}px → 이 게임 ${target}px`
@@ -601,7 +619,7 @@ export function buildCharacterPlan(folder: string, game: string, bundle: Extract
 type ImportContext = ReturnType<typeof buildCharacterPlan>
 
 export function persistCharacter(game: string, context: ImportContext, answers: AixelImportApply['answers'], values: AixelGameValues | null,
-  checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
+  checkpoint?: (point: RegistrationCheckpoint) => void, strikes?: AixelImportApply['strikes']): AixelInstallResult {
   const { plan, current, previousHand, previous, migrated, dir, gameAsset, asset, maker, bundle, read, readAsset } = context
   const { source } = bundle
   const motions: Record<string, Record<string, unknown>> = Object.assign(Object.create(null), current?.motions)
@@ -781,6 +799,15 @@ export function persistCharacter(game: string, context: ImportContext, answers: 
           JSON.stringify(updated.sounds) !== JSON.stringify(old?.sounds) || moves.skills.some(({ frames }) => frames.moved))) {
         received.push(bundleName + ' 동작에 붙인 게임 값을 같은 그림 컷 자리로 옮겼습니다.')
       }
+    }
+    for (const strike of pair.strikes ?? []) {
+      const pick = strikes?.[strike.id]
+      if (keepLayout || !pick || pick.timing !== true && pick.range !== true) continue
+      const path = context.skills.find(skill => skill.id === strike.id)!.path
+      const raw = skillEdits.get(path)!
+      const before = JSON.stringify(raw)
+      applyStrike(raw, strike, pick, motion.frameCount)
+      if (before !== JSON.stringify(raw)) received.push(strike.name + ' 스킬을 새 타격 그림에 맞췄습니다.')
     }
     const body = plan.bodyBoxes?.[bundleName]
     const feet = (updated.partRig as { groundY?: number } | undefined)?.groundY ?? (updated.directionGroundY as number | undefined)

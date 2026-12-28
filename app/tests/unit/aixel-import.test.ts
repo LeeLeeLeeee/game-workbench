@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import * as registration from '../../src/main/assets/registrationTransaction'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { installedAixelProfileCandidate, readLibraryView } from '../../src/main/aixel/library'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
@@ -24,7 +25,7 @@ import { getCharacter, registeredAssets, registeredBasePicture, registeredThumb 
 import { parseMotionLayout } from '../../src/main/assets/layout'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { newSkill } from '../../src/shared/playAssets'
+import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 import { proposeSkillBoxes, skillBoxParts } from '../../src/main/gym/skillBoxProposal'
 import { writeSettings } from '../../src/main/workbench'
 import { productionSettings, saveGameMake } from '../../src/main/productionFiles'
@@ -911,6 +912,136 @@ it('describes the game motion and idle fallback for side, top and quarter views'
 function apply(plan: AixelImportPlan, answers: AixelImportApply['answers'] = {}) {
   return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, comparison: plan.comparison, answers, gameValues: plan.suggested ?? undefined })
 }
+
+function sendStrike(version: number, hit: number | null, firstMs = 70, reach = 20, smooth = false) {
+  const image = new PNG({ width: 64 * 5, height: 16 })
+  image.data.fill(0)
+  for (let cut = 0; cut < 5; cut++) for (let y = 0; y < 16; y++) for (let x = 26; x < 32 + (cut === hit ? reach : 10); x++) {
+    image.data[4 * (image.width * y + cut * 64 + x) + 3] = 255
+  }
+  const motion = { frameWidth: 64, frameHeight: 16, frameCount: 5, durations: [firstMs, 60, 80, 50, 60],
+    frameIntents: Array.from({ length: 5 }, (_, i) => ({ intent: i === hit ? '타격' : '준비', next: '다음' })) }
+  const bytes = JSON.stringify({ ...layout, ...(smooth && { display: 'smooth' }), motions: { ...layout.motions, attack: motion } })
+  const strip = PNG.sync.write(image)
+  writeFileSync(join(bundle, 'attack.png'), strip)
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  writeManifest({ exportVersion: version, motions: { ...fixture.motions, attack: { motionId: attackId } },
+    files: { ...fixture.files, 'attack.png': sha256(strip), 'asset.json': sha256(bytes) } })
+}
+
+function strikeSkill(kind: 'melee' | 'projectile' = 'melee') {
+  const path = skillFile()
+  const skill = newSkill('slime-strike', '별', shortName, 'attack', 5, 3, kind)
+  if (kind === 'melee') skill.hitboxes![0].box = { x: 3, y: -7, width: 15, height: 9 }
+  writeFileSync(path, JSON.stringify(skillDefinition(skill)))
+  return path
+}
+
+it.each([false, true])('offers the strike and a custom reach separately, smooth=%s', smooth => {
+  sendStrike(1, 3, 70, 20, smooth)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill()
+  sendStrike(2, 1, 70, 26, smooth)
+  const plan = planAixelImport(bundle, game)
+  const [strike] = plan.motions.flatMap(m => m.strikes ?? [])
+  expect(strike).toMatchObject({ before: { frame: 3, ms: 210 }, after: { frame: 1, ms: 70 },
+    range: { custom: true, before: 18, after: smooth ? 31 : 26 } })
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {},
+    strikes: { [strike.id]: { timing: true, range: true } } }).status).toBe('updated')
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ hitFrame: 1, activeStart: 1, activeEnd: 1,
+    hitboxes: [{ from: 1, to: 1, box: { x: 3, y: -7, width: smooth ? 28 : 23, height: 9 } }] })
+})
+
+it('keeps the original skill bytes without a pick and ignores a sheet with no strike', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill()
+  const original = readFileSync(path)
+  sendStrike(2, 1, 80, 25)
+  expect(apply(planAixelImport(bundle, game)).status).toBe('updated')
+  expect(readFileSync(path)).toEqual(original)
+  sendStrike(3, null)
+  expect(planAixelImport(bundle, game).motions.flatMap(m => m.strikes ?? [])).toEqual([])
+})
+
+it('keeps a locally touched-up strike picture when only the timing is sent again', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  strikeSkill()
+  const path = join(game, destination, 'attack.png')
+  const image = PNG.sync.read(readFileSync(path))
+  image.data[26 * 4] = 200
+  const edited = PNG.sync.write(image)
+  writeFileSync(path, edited)
+  sendStrike(2, 3, 110)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions.find(m => m.bundleName === 'attack')).toMatchObject({
+    keepsStrikePicture: true, strikes: [{ before: { ms: 210 }, after: { ms: 250 } }]
+  })
+  expect(apply(plan).status).toBe('updated')
+  expect(readFileSync(path)).toEqual(edited)
+})
+
+it('shows a timing-only change and moves the projectile launch when chosen', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill('projectile')
+  sendStrike(2, 3, 100)
+  const timed = planAixelImport(bundle, game)
+  expect(timed.motions.flatMap(m => m.strikes ?? [])).toMatchObject([{ before: { ms: 210 }, after: { ms: 240 } }])
+  expect(apply(timed).status).toBe('updated')
+  sendStrike(3, 1, 100, 26)
+  const plan = planAixelImport(bundle, game)
+  const [strike] = plan.motions.flatMap(m => m.strikes ?? [])
+  expect(strike.range).toBeUndefined()
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {},
+    strikes: { [strike.id]: { timing: true } } }).status).toBe('updated')
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ hitFrame: 1, activeStart: 1, activeEnd: 1, hitboxes: [] })
+})
+
+it('keeps picks local to each skill and does not ask again for an installed edition', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill()
+  const dir = join(game, 'assets/skills/shot')
+  mkdirSync(dir, { recursive: true })
+  const shot = join(dir, 'skill.json')
+  writeFileSync(shot, JSON.stringify(skillDefinition(newSkill('shot', '발사', shortName, 'attack', 5, 3, 'projectile'))))
+  sendStrike(2, 1, 70, 26)
+  const plan = planAixelImport(bundle, game)
+  const cards = plan.motions.flatMap(m => m.strikes ?? [])
+  expect(cards.map(s => s.id).sort()).toEqual(['shot', 'slime-strike'])
+  expect(cards.find(s => s.projectile)?.boxes).toEqual([])
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {},
+    strikes: { 'slime-strike': { range: true }, shot: { timing: true } } }).status).toBe('updated')
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ hitFrame: 3, hitboxes: [{ from: 3, box: { width: 23 } }] })
+  expect(JSON.parse(readFileSync(shot, 'utf8'))).toMatchObject({ activeStart: 1, hitboxes: [] })
+  expect(planAixelImport(bundle, game).motions.flatMap(m => m.strikes ?? [])).toEqual([])
+  sendStrike(3, 1, 70, 26)
+  expect(planAixelImport(bundle, game).motions.flatMap(m => m.strikes ?? [])).toEqual([])
+})
+
+it('restores the skill and its picture together if the update stops before commit', () => {
+  sendStrike(1, 3)
+  importAixelBundle(bundle, game)
+  const path = strikeSkill()
+  const snapshot = () => [path, join(game, destination, 'attack.png'), join(game, destination, 'asset.json')].map(p => readFileSync(p))
+  const previous = snapshot()
+  sendStrike(2, 1, 70, 26)
+  const plan = planAixelImport(bundle, game)
+  let published: number | undefined
+  const run = registration.executeRegistration
+  const cut = vi.spyOn(registration, 'executeRegistration').mockImplementationOnce((root, tx) => run(root, tx, point => {
+    if (point !== 'after-publish') return
+    published = JSON.parse(readFileSync(path, 'utf8')).hitFrame
+    throw new Error('interrupted')
+  }))
+  try {
+    applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {}, strikes: { 'slime-strike': { timing: true, range: true } } })
+    expect(published).toBe(1)
+    expect(snapshot()).toEqual(previous)
+  } finally { cut.mockRestore() }
+})
 
 function skillFile() {
   const path = join(game, 'assets/skills/slime-strike')

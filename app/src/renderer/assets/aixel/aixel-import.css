@@ -81,6 +81,11 @@
 .ai-option[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
 .ai-option-title { font-weight: 700; font-size: 13px; }
 .ai-option-body { font-size: 12px; line-height: 17px; color: var(--pearl); }
+.ai-strike { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.ai-strike .ai-cut > svg { background: var(--midnight); border-radius: 6px; }
+.ai-strike rect { fill: #ffbe472e; stroke: #ffca68; stroke-width: 1.5; }
+.ai-strike .ai-cuts-col { margin-left: 8px; }
+.ai-strike label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .ai-cuts-row { display: grid; grid-template-columns: 1fr 296px; gap: 16px; }
 .ai-cuts { align-self: start; display: flex; justify-content: space-between; gap: 4px; overflow: hidden; background: var(--midnight); border-radius: 8px; padding: 24px 8px 8px; }
 .ai-cut { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }

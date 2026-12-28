@@ -3,7 +3,7 @@ import type { GameMapRoom } from '../../../shared/maker/gameMap'
 import { PortraitPreview, type Expression } from '../Portrait'
 import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type {
-  AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair,
+  AixelStrike, AixelStrikePicks, AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair,
   AixelLibraryEntry, AixelNotices, AixelRoomMaterial, AixelRoomTarget, AixelSource
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
@@ -596,6 +596,55 @@ function KindPreview({ gameId, picture, compareFile, stamp, detail, effectDurati
 
 const cutRange = (value: { from: number; to: number }): string => value.from === value.to ? `${value.from + 1}번` : `${value.from + 1}–${value.to + 1}번`
 
+function StrikeChoice({ gameId, file, strike, keepPicture, pick, onPick }: {
+  gameId: string; file: AixelFileCompare; strike: AixelStrike; keepPicture?: boolean
+  pick?: AixelStrikePicks[string]; onPick: (value: AixelStrikePicks[string]) => void
+}) {
+  const old = useImage(gameId, file.images?.game ?? null, false, file.game)
+  const fresh = useImage(gameId, file.images?.bundle ?? null, false, file.bundle)
+  const { name, projectile, before, after, skillFrame, scale, boxes, range } = strike
+  const action = projectile ? '발사' : '타격'
+  const label = (cut: AixelStrike['before']) => <span>{cut.frame + 1}컷{cut.ms !== undefined && ` · ${cut.ms}ms`}</span>
+  // Both poses share the same foot origin and scale, even when the box reaches beyond the image.
+  // Use the same vertical origin as the skill range editor for side-view attacks.
+  const place = ({ height, feet }: AixelStrike['before'], areas: AixelStrike['boxes']) =>
+    height === undefined ? areas : areas.map(b => ({ ...b, y: b.y + ((b.groundY ?? height) - feet) * scale }))
+  const original = place(before, boxes)
+  const kept = place(after, boxes)
+  const changed = place(after, range?.boxes ?? [])
+  const bounds = original.concat(kept, changed)
+  const half = Math.max(old?.frameWidth ?? 0, fresh?.frameWidth ?? 0) * scale / 2
+  const left = Math.min(-half, ...bounds.map(b => b.x)) - 2
+  const right = Math.max(half, ...bounds.map(b => b.x + b.width)) + 2
+  const top = Math.min(-Math.max(before.feet, after.feet) * scale, ...bounds.map(b => b.y)) - 2
+  const bottom = Math.max(((old?.frameHeight ?? 0) - before.feet) * scale, ((fresh?.frameHeight ?? 0) - after.feet) * scale,
+    ...bounds.map(b => b.y + b.height)) + 2
+  const pose = (sheet: SpriteSheet | null, cut: AixelStrike['before'], areas: AixelStrike['boxes']) =>
+    <svg width={148} height={140} viewBox={`${left} ${top} ${right - left} ${bottom - top}`}>
+      {sheet && <svg x={-sheet.frameWidth * scale / 2} y={-cut.feet * scale} width={sheet.frameWidth * scale} height={sheet.frameHeight * scale}>
+        <image href={sheet.image} x={-cut.frame * sheet.frameWidth * scale} width={sheet.sheetWidth * scale} height={sheet.sheetHeight * scale} />
+      </svg>}
+      {areas.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.width} height={b.height} vectorEffect="non-scaling-stroke" />)}
+    </svg>
+  return <section className="ai-card" aria-label={`${name} 스킬 맞추기`}>
+    <header><b>{name}</b><span className="ai-sub">{choiceMotionLabel(file.motion)} · {projectile ? '투사체' : '근접'}</span>
+      <span className="ai-state ai-warn">{before.frame !== after.frame ? '타격 컷이 바뀜' : before.ms !== after.ms ? '타격 시각이 바뀜' : '닿는 거리가 바뀜'}</span></header>
+    <div className="ai-strike">
+      <div className="ai-cut"><span className="ai-sub">게임</span>{pose(old, before, original)}{label(before)}</div>
+      <span aria-hidden>→</span>
+      <div className="ai-cut"><span className="ai-sub">{keepPicture ? '게임 그림 · 새 컷' : '새 묶음'}</span>{pose(keepPicture ? old : fresh, after, pick?.range && range ? changed : kept)}{label(after)}</div>
+      <div className="ai-cuts-col">
+        {skillFrame !== after.frame ? <label><input type="checkbox" checked={!!pick?.timing}
+          onChange={e => onPick({ ...pick, timing: e.target.checked })} /> 스킬도 새 컷에 맞추기 · {action} {skillFrame + 1} → {after.frame + 1}컷</label>
+          : <span>{action}은 이미 {skillFrame + 1}컷입니다.{before.ms !== after.ms && ' 시각은 새 컷 길이를 따릅니다.'}</span>}
+        {range && <label><input type="checkbox" checked={!!pick?.range}
+          onChange={e => onPick({ ...pick, range: e.target.checked })} /> 공격 범위 맞추기 · {range.before} → {range.after}px</label>}
+        {range?.custom && <span className="ai-sub">게임에서 조정한 범위입니다. 고르지 않으면 그대로 둡니다.</span>}
+      </div>
+    </div>
+  </section>
+}
+
 function LostFramesChoice({ gameId, plan, choice, answer, onAnswer }: {
   gameId: string; plan: AixelImportPlan; choice: Extract<AixelImportChoice, { kind: 'lost-frames' }>
   answer: AixelImportAnswer | undefined; onAnswer: (a: AixelImportAnswer) => void
@@ -951,6 +1000,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
   const listRef = useRef<HTMLUListElement>(null)
   const listScrolled = useRef(false)
   const [plan, setPlan] = useState<AixelImportPlan | null>(null)
+  const [strikes, setStrikes] = useState<AixelStrikePicks>({})
   const [answers, setAnswers] = useState<Record<string, AixelImportAnswer>>({})
   const [values, setValues] = useState<AixelGameValues | null>(null)
   /** Values as last saved in the game (installed assets), to fall back to when a save is refused. */
@@ -1110,6 +1160,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
       for (const choice of next.choices) {
         if (choice.kind === 'item-made-for') kept[choice.id] ??= { kind: 'item-made-for', pick: 'keep-game' }
       }
+      setStrikes({})
       setAnswers(kept)
       const nextKey = sourceKey(gameId, next.source)
       const chosen = next.status === 'first-install' ? editedValues.current.get(nextKey) : undefined
@@ -1294,7 +1345,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     // The count of an earlier 한꺼번에 가져오기 is not this install's result.
     setBatchNote('')
     try {
-      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, roomApproval, ...((plan.status === 'first-install' || offerPortrait) && values ? { gameValues: values } : {}) })
+      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, comparison: plan.comparison, answers, strikes, roomApproval, ...((plan.status === 'first-install' || offerPortrait) && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
       if (finished) {
         editedValues.current.delete(selectedSource)
@@ -1457,6 +1508,16 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
     setValues(next)
   }
 
+  const strikeCards = !imported && plan?.status === 'update' ? plan.motions.flatMap(pair => {
+    if (!pair.strikes || answers['frames:' + pair.motionId]?.pick === 'keep-game') return []
+    const file = plan.files.find(f => f.path === pair.bundleName + '.png')
+    if (!file || answers['file:' + file.path]?.pick === 'keep-game') return []
+    return pair.strikes.map(strike => ({ file, strike, keepPicture: pair.keepsStrikePicture }))
+  }) : []
+  const skillChanges = strikeCards.reduce((count, { strike }) => {
+    const pick = strikes[strike.id]
+    return count + Number(!!pick?.timing) + Number(!!pick?.range)
+  }, 0)
   const standsAs = findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')
   const standBody = plan?.bodyBoxes?.[standsAs?.name ?? '기준그림']
   const directOnly = !entries.length && view.direct.length > 0
@@ -1625,6 +1686,8 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
           {!imported && plan.bundleSummary.trail && <TrailPreview gameId={gameId} plan={plan} trail={plan.bundleSummary.trail} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motionLabel(motion.gameName)).join(', ')}</p>}
+          {strikeCards.map(card => <StrikeChoice key={card.strike.id} gameId={gameId} {...card}
+            pick={strikes[card.strike.id]} onPick={value => setStrikes(all => ({ ...all, [card.strike.id]: value }))} />)}
           {!imported && plan.status === 'update' && modelChanges(plan)
             .map((pair) => <ModelChange key={pair.motionId} plan={plan} pair={pair} />)}
           {!imported && plan.status === 'update' && plan.choices.map((choice) => {
@@ -1684,7 +1747,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
             : plan.status === 'same' || result?.status === 'already-installed' ? <b>같은 묶음</b>
             : left > 0 ? <b>선택 {left}개 남음</b>
             : offerPortrait && values?.role === 'portrait' ? <span className="ai-sub">대화 초상화 · 배율 1배 · 맞는 범위 없음</span>
-            : plan.status === 'update' && plan.gameKeeps ? <span className="ai-sub">게임 값 유지 · 배율 {formatGameScale(plan.gameKeeps.gameScale)}</span>
+            : plan.status === 'update' && plan.gameKeeps ? <span className="ai-sub">{skillChanges > 0 && `스킬 ${skillChanges}곳 바꿈 · `}배율 {formatGameScale(plan.gameKeeps.gameScale)} 유지</span>
             : null}
       </div>
       {imported ? (() => {

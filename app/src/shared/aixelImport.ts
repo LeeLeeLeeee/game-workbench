@@ -3,7 +3,7 @@
 
 import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole, DirectionId, PortraitInfo } from './contracts/assets'
-import type { FrameBox } from './play/types'
+import type { CombatBox, FrameBox } from './play/types'
 import type { EffectFile } from './playAssets'
 
 // ───────────────────────── Shared pieces ─────────────────────────
@@ -205,7 +205,23 @@ export interface AixelFileCompare {
  */
 export type AixelMotionState = 'same' | 'changed' | 'renamed' | 'new' | 'removed' | 'game-only'
 
+export interface AixelStrike {
+  id: string
+  name: string
+  projectile: boolean
+  before: { frame: number; feet: number; height?: number; ms?: number }
+  after: { frame: number; feet: number; height?: number; ms?: number }
+  skillFrame: number
+  scale: number
+  boxes: CombatBox[]
+  range?: { before: number; after: number; custom: boolean; boxes: CombatBox[] }
+}
+
+export type AixelStrikePicks = Record<string, { timing?: boolean; range?: boolean }>
+
 export interface AixelMotionPair {
+  strikes?: AixelStrike[]
+  keepsStrikePicture?: boolean
   motionId: string | null
   state: AixelMotionState
   gameName: string | null
@@ -421,6 +437,7 @@ export interface AixelImportApply {
   comparison?: AixelImportComparison
   /** One answer per choice id of the plan. */
   answers: Record<string, AixelImportAnswer>
+  strikes?: AixelStrikePicks
   /** Returned when the selected replacement does not fit rooms that use it. */
   roomApproval?: string
   /** Required on a first character install. */

@@ -499,7 +499,7 @@ test('an open asset gets the new version notice; the update names the values it 
   await expect(page.getByText('aixel 2번째 묶음 · 게임 1번째 묶음')).toBeVisible()
   await expect(page.locator('.ai-lead')).toContainText(/aixel 2번째 묶음 \(\d+월 \d+일 보냄\)/)
   await expect(page.getByText(/게임에서 더한 동작 · .*대기/)).toBeVisible()
-  await expect(page.getByText('게임 값 유지 · 배율 1배')).toBeVisible()
+  await expect(page.getByText('배율 1배 유지')).toBeVisible()
   await expect(page.getByText(/게임 연결 · .*이동 없음/)).toBeVisible()
   await expect(page.locator('.ai-import-role')).toHaveText('용암 주술사 · 보스')
   await shot('4-1-newer-no-choices')
