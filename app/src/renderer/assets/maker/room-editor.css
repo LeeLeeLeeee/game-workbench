@@ -138,7 +138,7 @@
 .room-card h2 small { margin-left: 6px; color: var(--fog); font-size: 12px; font-weight: 400; }
 /* 급한 알림은 오른쪽 줄 맨 아래에 붙어, 나타나도 위의 카드가 움직이지 않습니다. 창이 낮으면 오른쪽 줄을 굴립니다. */
 .room-alerts { flex: 0 0 auto; max-height: 200px; overflow: auto; }
-.room-alerts .room-tileset-replace { height: auto; min-height: 32px; flex: none; white-space: normal; overflow-wrap: anywhere; }
+.room-alerts .room-tileset-replace, .room-alerts .room-start-choice { height: auto; min-height: 32px; flex: none; white-space: normal; overflow-wrap: anywhere; }
 .room-info { flex: 0 0 auto; }
 .room-exit-pictures { display: grid; gap: 6px; margin: 0; padding: 0; min-width: 0; border: 0; }
 .room-exit-pictures legend { padding: 0 0 4px; }
