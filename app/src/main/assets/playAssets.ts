@@ -1,3 +1,4 @@
+import { firstStrikeBox } from '../../shared/strikePicture'
 import { characterSettingsOf } from '../characterSettings'
 import { skillKeys } from '../../shared/characterStage'
 import { weaponArms } from '../weapons'
@@ -407,7 +408,9 @@ export function createRoomPlayerAttack(game: string, character: string, view: Co
     const { frameCount } = motion
     const hit = defaultHitFrame(frameCount, motion.frameIntents)
     const skill = newSkill('new', name, character, motionName, frameCount, hit, kind, view)
-    if (motion.sheet.display !== 'smooth') return createSkill(game, skill)
+    const smooth = motion.sheet.display === 'smooth'
+    const directional = view === 'top' && kind !== 'projectile' && actor?.directions
+    if (!smooth && !directional) return createSkill(game, skill)
     const { frameWidth, frameHeight } = motion.sheet
     const image = decodePng(readFileSync(join(game, motion.file)))
     const bounds = paintedBounds(image.data, image, motion.sheet, hit)
@@ -416,7 +419,19 @@ export function createRoomPlayerAttack(game: string, character: string, view: Co
       const middle = -(reach.top + reach.bottom) / 2
       return createSkill(game, startShot(skill, { x: 0, y: -(view === 'side' ? Math.min(middle, lowestEnemyMiddle(game)) : middle) }, view))
     }
-    return createSkill(game, withNewBox(skill, boxForBody(reach, view, true)))
+    const fallback = smooth ? boxForBody(reach, view, true) : skill.hitbox
+    if (!directional || !actor) return createSkill(game, withNewBox(skill, fallback))
+    const box = firstStrikeBox(actor, motion, hit, (m, cut) => {
+      const png = m === motion ? image : decodePng(readFileSync(join(game, m.file)))
+      const { frameWidth: width, frameHeight: height } = m.sheet
+      const data = new Uint8Array(width * height * 4)
+      for (let y = 0; y < height; y++) {
+        const start = (y * png.width + cut * width) * 4
+        data.set(png.data.subarray(start, start + width * 4), y * width * 4)
+      }
+      return { width, height, feet: m.groundY ?? height, data }
+    }, fallback)
+    return createSkill(game, withNewBox(skill, box))
   } catch (error) { return fail(error) }
 }
 

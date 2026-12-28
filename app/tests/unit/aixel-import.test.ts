@@ -960,6 +960,19 @@ function strikeSkill(kind: 'melee' | 'projectile' | 'dash' | 'area' = 'melee') {
   return path
 }
 
+it.each([[22, false], [31, true]] as const)('warns only for a large change of reach to %ipx and keeps the custom box', (reach, warn) => {
+  sendStrike(1, 3)
+  const first = planAixelImport(bundle, game)
+  applyAixelImport(game, { bundle, planHash: first.planHash, answers: {}, gameValues: { ...first.suggested!, gameScale: 1 } })
+  const path = strikeSkill()
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  sendStrike(2, 3, 70, reach)
+  const plan = planAixelImport(bundle, game)
+  expect(!!plan.notes?.some(note => note.includes('그림과 상자가 다릅니다'))).toBe(warn)
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} }).status).toBe('updated')
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(saved)
+})
+
 it.each([false, true])('offers the strike and a custom reach separately, smooth=%s', smooth => {
   sendStrike(1, 3, 70, 20, smooth)
   // Compare reach at the same scale, independent of the first-install suggestion.
