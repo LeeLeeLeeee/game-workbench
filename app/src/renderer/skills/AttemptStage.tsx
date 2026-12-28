@@ -40,7 +40,7 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
   }
   const box = (b: PlayBundle['skill']['hitbox']): string => `x ${b.x} · y ${b.y} · ${b.width}×${b.height}px`
   if (!sameValue(before.skill.hitbox, after.skill.hitbox)) out.push(`공격 영역 ${box(before.skill.hitbox)}→${box(after.skill.hitbox)}`)
-  const combatLabels: Record<Exclude<keyof typeof DEFAULT_COMBAT, 'delivery'>, string> = {
+  const combatLabels: Record<Exclude<keyof typeof DEFAULT_COMBAT, 'delivery' | 'launch'>, string> = {
     stand: '치는 동안 서 있기', tremor: '맞은 쪽 떨림 (px)', dashDistance: '돌진 거리 (px)', dashMs: '돌진 시간 (ms)', hitstopTarget: '정지 대상', stunMs: '피격 경직 (ms)',
     recoveryMs: '공격 회복 (ms)', knockMs: '밀림 시간 (ms)', knockEase: '감속', knockDirection: '밀림 방향',
     reaction: '피격 종류', flashColor: '번쩍임 색', flashStrength: '번쩍임 강도 (%)'
@@ -50,6 +50,11 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
   for (const key of Object.keys(combatLabels) as (keyof typeof combatLabels)[]) {
     const a = (before.skill.combat ?? DEFAULT_COMBAT)[key], b = (after.skill.combat ?? DEFAULT_COMBAT)[key]
     if (a !== b) out.push(`${combatLabels[key]} ${combatValue(a)}→${combatValue(b)}`)
+  }
+  if (!sameValue(before.skill.combat?.launch, after.skill.combat?.launch)) {
+    const show = (l: typeof DEFAULT_COMBAT.launch): string => l
+      ? `${{ away: '멀리', keys: '누른 방향', up: '위로' }[l.to]} ${l.speed}px/초 · ${l.ms}ms · 충돌 피해 ${l.hit.damage} · 최대 ${l.hit.most}마리 · 전달 ${l.hit.pass}% · ${{ stop: '멈춤', bounce: '튕김', return: '돌아옴' }[l.wall]}${l.wall === 'return' ? ` · 놓치면 하트 ${l.again?.missHurts ?? 0}개` : ''}` : '끔'
+    out.push(`맞은 적 날리기 ${show(before.skill.combat?.launch)}→${show(after.skill.combat?.launch)}`)
   }
   // In words, as 맵 전투 names it (2026-11-22: the list showed the JSON).
   const kinds: Record<Delivery['kind'], string> = { projectile: '날아가는 투사체', area: '조준 위치에 범위 공격', melee: '근접 공격', dash: '돌진 공격' }

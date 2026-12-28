@@ -16,6 +16,15 @@ const dash = (): SkillFile => newSkill('rush', '돌진', 'hero', '돌진', 4, 1,
 const valid = (skill: SkillFile): SkillFile => { const read = parseSkill(JSON.parse(JSON.stringify(skill))); expect(read.ok ? [] : read.problems).toEqual([]); return skill }
 
 describe('the bands of the timeline', () => {
+  it('matches the first damage to the impact cut without moving subsequent hits', () => {
+    const swing = strike()
+    const earlier = stage.setBoxCuts(swing, swing.hitboxes![0].id, 0, 2, 4)
+    const skill = stage.addBox(earlier, swing.hitbox, 3)
+    const aligned = valid(stage.alignHitStart({ ...skill, hitFrame: 2 }))
+    expect(aligned.activeStart).toBe(2)
+    expect(aligned.hitboxes?.map(({ from, to }) => [from, to])).toEqual([[2, 2], [3, 3]])
+    expect(skill.hitboxes![0].from).toBe(0)
+  })
   it('covers the dash through the last moving cut, even on an exact edge', () => {
     const rush = dash()
     const cuts = [100, 40, 140, 50]

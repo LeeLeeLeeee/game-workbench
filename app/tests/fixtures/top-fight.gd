@@ -87,4 +87,17 @@ func _run() -> void:
 				break
 		print("AIM %s %d %d %d" % [view, full, away, fight.enemy_hp(enemy) if fight != null else -1])
 		scene.free()
+	for damage in [0, 1]:
+		var room := await _open("top_fight")
+		var launch := {"to": "away", "speed": 500, "ms": 1200, "wall": "return", "hit": {"damage": 0, "most": 0, "pass": 0}}
+		if damage:
+			launch.again = {"missHurts": damage}
+		room.fight.player_plays[0].combat.launch = launch
+		await _swing()
+		# The slime can strike before launch. Isolate its first return from that hit and its immunity.
+		var hp: int = room.life.hp
+		room.life._safe_left = 0.0
+		await _frames(10)
+		print("RETURN ", damage, " ", hp - room.life.hp, " ", _enemy().position.x < room.player.position.x)
+		room.free()
 	quit()

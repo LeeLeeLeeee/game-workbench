@@ -8,6 +8,7 @@ extends "side_fight.gd"
 ## How far down the facing line the hero aims a shot. combat.gd sends a shot from where it starts toward the
 ## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
 ## the hero is when it is let go and flies the way the hero faced at the cast.
+const TOP_LAUNCH_API := 1
 const SHOT_AIM := 100000.0
 ## How near a wall a dash comes (combat.gd).
 const LUNGE_RADIUS := 6.0
@@ -132,6 +133,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_track_hero()
 	_check_pushes()
+	_step_flights(delta)
 	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()

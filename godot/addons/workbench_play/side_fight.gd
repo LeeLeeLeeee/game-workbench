@@ -19,6 +19,8 @@ var _near: NearMiss
 var _smooth_heads := {}
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
+const LAUNCH_API := 1
+const Combat = preload("combat.gd")
 const NEAR_MISS_API := 1 # Reports near misses to the hero in all three views.
 const TOUCH_API := 1 # An enemy set to `touch` hurts the hero it touches in a side room.
 const GROUP := "workbench_enemy"
@@ -514,7 +516,7 @@ func _enter_parts(enemy: Dictionary) -> void:
 
 ## Only the head of a snake can be hit, and only the body of one with legs.
 func _target_options(fighter: Dictionary) -> Dictionary:
-	var options := {"status": fighter.status, "tremorSprite": fighter.sprite}
+	var options := {"status": fighter.status, "tremorSprite": fighter.sprite, "roomLaunch": true}
 	if fighter.snake != null:
 		options.hurtboxes = [{"id": "head", "box": _trail_box(fighter)}]
 	if fighter.has("standin"):
@@ -886,6 +888,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_stop_at_walls()
 	_check_pushes()
+	_step_flights(delta)
 	_step_statuses(delta)
 	_read_keys()
 	_settle_hero()
@@ -940,7 +943,7 @@ func _flies(enemy: Dictionary) -> bool:
 
 ## Gravity and landing. One that is put back at its start lies down or stands anew there.
 func _fall(enemy: Dictionary, delta: float) -> void:
-	if _flies(enemy):
+	if _flies(enemy) or enemy.has("flight"):
 		return
 	enemy.body.step(delta, 0, false)
 	if enemy.snake == null:
@@ -977,6 +980,114 @@ func _follow_skills(enemy: Dictionary) -> void:
 		return
 	enemy.snake.follow(dashes and not pushed)
 
+## One flight per enemy across all of the hero's skills, including the hit that took its last heart.
+func _launch(enemy: Dictionary, f: Dictionary) -> void:
+	enemy.flight = f
+	if enemy.has("body") and not enemy.fly:
+		enemy.body.velocity = Vector2(0, f.velocity.y)
+		enemy.body.on_floor = false
+	for play in player_plays:
+		for target: Dictionary in play.state.targets:
+			if target.id == enemy.id:
+				target.erase("knock")
+	for entry: Dictionary in enemy.plays:
+		if entry.play.state.shots.is_empty(): # Those already let go fly on.
+			entry.play.set_physics_process(false)
+
+## The hero leaves the room: one killed in the air is down now, with what it drops. A boss that ends the game is not.
+func land_killed() -> void:
+	for enemy: Dictionary in enemies.duplicate():
+		if enemy.has("flight") and enemy.hp <= 0 and not _ends_game(enemy):
+			_land(enemy)
+
+func _land(enemy: Dictionary) -> void:
+	enemy.erase("flight")
+	if enemy.hp <= 0:
+		_react(enemy, enemy)
+		return
+	for entry: Dictionary in enemy.plays:
+		entry.play.set_physics_process(true)
+
+func _step_flights(delta: float) -> void:
+	for enemy: Dictionary in enemies.filter(func(e: Dictionary) -> bool: return e.has("flight")):
+		var f: Dictionary = enemy.flight
+		var ms := delta * 1000.0
+		var wait := minf(ms, f.get("wait", 0))
+		f.wait = f.get("wait", 0) - wait
+		ms = minf(ms - wait, f.left)
+		if ms <= 0:
+			continue
+		f.left -= ms
+		var side: bool = enemy.has("body") and not enemy.fly
+		if side:
+			f.velocity.y = minf(enemy.body.velocity.y + enemy.body._gravity() * ms / 1000.0, enemy.body.FALL_CELLS * room.tile_size)
+			enemy.body.velocity.y = f.velocity.y
+		var radius: Vector2 = enemy.node.get_meta("foot_radius", Vector2.ZERO)
+		var closed := func(from: Vector2, to: Vector2) -> bool:
+			return enemy.body._hits_block(to) if enemy.has("body") else not room.can_move(from, to, radius)
+		var steps := maxi(1, ceili(f.velocity.length() * ms / 1000.0))
+		for i in steps:
+			var at: Vector2 = enemy.node.position
+			var next: Vector2 = at + f.velocity * (ms / (steps * 1000.0))
+			var blocked: bool = closed.call(at, Vector2(next.x, at.y) if side else next)
+			if blocked:
+				var wall_x: bool = side or closed.call(at, Vector2(next.x, at.y))
+				var wall_y: bool = not side and closed.call(at, Vector2(at.x, next.y))
+				Combat.rebound(f, player.node.position - at, wall_x, wall_y)
+				if f.left <= 0:
+					break
+				continue
+			if side:
+				enemy.node.position.x = next.x
+				enemy.body._move_y(next.y - at.y)
+				next = enemy.node.position
+			else:
+				enemy.node.position = next
+			if room.hazard.get("enemy") == "fall" and not enemy.settings.get("fly", false):
+				_fall_on_path(enemy, at, next)
+			if not enemy.has("flight"):
+				break
+			if f.get("miss", 0) > 0 and f.velocity.dot(player.node.position - next) <= 0:
+				_missed_return(enemy, f.miss)
+				f.miss = 0
+			_hit_bodies(enemy, f)
+			if side and enemy.body.on_floor and f.velocity.y > 0 and (f.launch.to == "up" or f.velocity.x == 0):
+				f.left = 0
+				break
+		if f.left <= 0 and enemy.has("flight"):
+			_land(enemy)
+
+## Give the hero until the returning enemy passes. A new hit replaces the flight before then.
+func _missed_return(enemy: Dictionary, damage: int) -> void:
+	var life := _life()
+	if life == null or not life.open() or player_plays.any(func(play: Node2D) -> bool: return _part_left(play, "safe") > 0.0):
+		return
+	var body := _standing_boxes(player)
+	for box: Rect2 in _standing_boxes(enemy):
+		if not body.any(func(own: Rect2) -> bool: return box.intersects(own)):
+			continue
+		if life.hit(damage) and not life.reaction_picture:
+			_flash(player)
+		return
+
+func _hit_bodies(enemy: Dictionary, f: Dictionary) -> void:
+	var hit: Dictionary = f.launch.hit
+	if f.chain.count >= hit.most:
+		return
+	for other in enemies if hit["pass"] > 0 else enemies.duplicate():
+		if f.chain.count >= hit.most:
+			return
+		if other.hp <= 0 or f.chain.seen.has(other.id):
+			continue
+		var gap := _flat(other.node.position - enemy.node.position)
+		if gap.length() > (_apart_width(enemy) + _apart_width(other)) * 0.5 or not _same_floor(enemy, other):
+			continue
+		var next := Combat.transfer(f, other.id)
+		if hit["pass"] > 0:
+			_launch(other, next)
+		if hit.damage > 0:
+			_hurt(other, other, maxi(0, other.hp - int(hit.damage)))
+
 ## Skills move the bodies between physics ticks. Check the whole push, even past a narrow strip.
 func _before_pushes() -> void:
 	if room.hazard.get("enemy") != "fall":
@@ -998,7 +1109,7 @@ func _fall_on_path(enemy: Dictionary, at: Vector2, to: Vector2) -> void:
 	# Side actors stand on the upper edge of the solid floor cell.
 	var sole := Vector2(0, 0.01) if enemy.has("body") else Vector2.ZERO
 	# One that starts on a hazard may dash out of it by itself.
-	var leaving: bool = room.hazard_at(room.cell_at(at - sole)) and not player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
+	var leaving: bool = room.hazard_at(room.cell_at(at - sole)) and not enemy.has("flight") and not player_plays.any(func(play: Node2D) -> bool: return _pushes(play, enemy.id))
 	while at != to:
 		at = at.move_toward(to, 1.0)
 		var wet: bool = room.hazard_at(room.cell_at(at - sole))
@@ -1018,6 +1129,7 @@ func _drown(enemy: Dictionary, at: Vector2, direction: Vector2) -> void:
 		if not room.hazard_at(room.cell_at(next - sole)) or not room.blocked_by(at - sole, next - sole).is_empty():
 			break
 		at = next
+	enemy.erase("flight")
 	_defeat(enemy, at)
 
 ## A side room's body touches a hazard with its shoulder, or by falling, before its feet are over one, and would go back
@@ -1348,6 +1460,8 @@ func _fly(enemy: Dictionary, step: Vector2) -> bool:
 
 ## Held by the hero's hit or in the middle of a swing.
 func _busy(enemy: Dictionary, giving_way := false) -> bool:
+	if enemy.has("flight"):
+		return true
 	if player_plays.any(func(play: Node2D) -> bool: return not play.can_act(enemy.id)):
 		return true
 	# Once a room lunge has landed, its recovery prevents a new attack, not making room.
@@ -1405,7 +1519,7 @@ func _keep_apart(delta: float) -> void:
 			var away: Vector2 = from_hero[i] - from_hero[j]
 			var gap := away.length()
 			var limit: float = (widths[i] + widths[j]) * 0.5
-			if i == j or gap >= limit or not _same_floor(enemies[i], enemies[j]):
+			if i == j or enemies[j].has("flight") or gap >= limit or not _same_floor(enemies[i], enemies[j]):
 				continue
 			var behind: float = from_hero[i].length() - from_hero[j].length()
 			if behind < 0.0 or behind == 0.0 and i < j:
@@ -1498,6 +1612,12 @@ func _on_enemy_hit(target: Node2D, event: Dictionary, play: Node2D) -> void:
 		# Two shots in one step can land on a body and its hand, each with its own copy of the health.
 		var left := int(event.get("hpAfter", enemy.hp)) if enemy.parts.is_empty() else maxi(0, before - int(event.get("damage", 0)))
 		enemy.roused_until = _clock + ROUSED
+		if event.has("launchWay"):
+			var way := Vector2(event.launchWay.x, event.launchWay.y)
+			var launch: Dictionary = play.combat.launch
+			var f := Combat.flight(launch, way * launch.speed, enemy.id)
+			f.wait = play.skill.staging.hitstop if play.combat.hitstopTarget != "attacker" and not event.get("replaces", []).has("hitstop") else 0
+			_launch(enemy, f)
 		_hurt(enemy, one, left, play, play.has_method("flashes") and play.flashes(event))
 		return
 
@@ -1518,16 +1638,20 @@ func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null, f
 				other.set_target_hp(each.id, enemy.hp) # Each skill keeps its own copy of the enemy.
 	if enemy.hp <= 0:
 		Status.end(enemy.status, enemy.status.clock)
-	elif play == null:
+	elif play == null and not enemy.has("flight"):
 		return
-	for each: Dictionary in [enemy] + enemy.parts if enemy.hp <= 0 else [one]:
+	_react(enemy, one, play, flashed)
+
+func _react(enemy: Dictionary, one: Dictionary, play: Node2D = null, flashed := false) -> void:
+	var defeated: bool = enemy.hp <= 0 and not enemy.has("flight")
+	for each: Dictionary in [enemy] + enemy.parts if defeated else [one]:
 		var pictures := _character_motion(each)
-		var shown: bool = pictures != null and pictures.report_state("defeat" if enemy.hp <= 0 else "hit")
+		var shown: bool = pictures != null and pictures.report_state("defeat" if defeated else "hit")
 		if shown and play != null and play.has_method("reaction_shown"):
 			play.reaction_shown(each.id)
 		if (not shown or each.snake != null) and not flashed: # A snake's sheet is not seen, so all of it flashes.
 			_flash(each)
-	if enemy.hp <= 0:
+	if defeated:
 		_defeat(enemy)
 
 ## A thing of the room the hero's attacks can hit, a jar or a crate (room_objects.gd). It stays where it is.
@@ -1556,7 +1680,7 @@ func _touch_hero(standins_only := false) -> void:
 	if life == null or not life.open() or player_plays.any(func(play: Node2D) -> bool: return _part_left(play, "safe") > 0.0):
 		return
 	var touching := _with_parts().filter(func(enemy: Dictionary) -> bool:
-		return (not standins_only or enemy.has("standin")) and enemy.settings.get("touch", false))
+		return not enemy.has("flight") and (not standins_only or enemy.has("standin")) and enemy.settings.get("touch", false))
 	if touching.is_empty():
 		return
 	var body := _standing_boxes(player)

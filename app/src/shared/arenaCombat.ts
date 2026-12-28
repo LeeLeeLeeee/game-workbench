@@ -208,6 +208,12 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     endStatus(t, time)
     record(t.statusCast!, 'status-end', `${t.id} · 상태 끝`, {}, t)
   }
+  const kill = (t: ArenaVictim, cast: ArenaCast, causeSeq: number): void => {
+    t.reaction = 'death'
+    t.age = 0
+    record(cast, 'kill', t.id + ' · 사망', { hpBefore: 0, hpAfter: 0, damage: 0, causeSeq }, t)
+    dropStatus(t)
+  }
   executeFeedback(true)
   for (const t of targets) {
     t.facing ??= forward(scene.attacker.x - t.x, side ? 0 : scene.attacker.y - t.y)
@@ -220,7 +226,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
         t.hp = Math.max(0, hpBefore - damage)
         const info = { hpBefore, hpAfter: t.hp, damage: hpBefore - t.hp }
         record(cast, 'status-damage', `${t.id} · 상태 피해 −${info.damage}`, info, t)
-        if (t.hp === 0) {
+        if (t.hp === 0 && !t.flight) {
           t.reaction = 'death'
           t.age = 0
           record(cast, 'kill', `${t.id} · 사망`, { hpBefore: 0, hpAfter: 0, damage: 0, causeSeq: events.length }, t)
@@ -235,6 +241,51 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
       if (t.reaction) t.age = (t.age ?? 0) + 1
     }
     if (t.hp > 0 && time >= t.stunUntil && held?.move !== 'stop') t.reaction = undefined
+    // Match combat.gd's practice bodies, gravity and 1 ms clock.
+    if (t.flight && c.launch) {
+      const f = t.flight, v = f.velocity, { wall, hit, ms } = c.launch
+      f.left--
+      if (side) v.y += 0.65
+      const x = t.x + v.x / 1000, y = side ? Math.min(f.floor, t.y + v.y / 1000) : t.y + v.y / 1000
+      if (side && y === f.floor) {
+        v.y = 0
+        if (c.launch.to === 'up' || !v.x) f.left = 0
+      }
+      moveArena(t, x - t.x, y - t.y, 8, scene.obstacles, scene.area)
+      const wallX = Math.abs(t.x - x) > 1e-7, wallY = Math.abs(t.y - y) > 1e-7
+      if (wallX || wallY) {
+        if (wall === 'stop') f.left = 0
+        else if (wall === 'return' && (s.x !== t.x || s.y !== t.y)) {
+          const way = forward(s.x - t.x, s.y - t.y), speed = Math.hypot(v.x, v.y)
+          f.velocity = { x: way.x * speed, y: way.y * speed }
+        } else {
+          if (wallX) v.x *= -1
+          if (wallY) v.y *= -1
+        }
+        record(f.cast, 'wall', '벽/소품', {}, t)
+      }
+      for (const other of targets) {
+        if (f.seen.length > hit.most) break
+        if (!other.hp || f.seen.includes(other.id) || other.defense === 'invincible' && time < other.invincibleMs) continue
+        if ((other.x - t.x) ** 2 + (other.y - t.y) ** 2 > 256) continue
+        f.seen.push(other.id)
+        const before = other.hp
+        other.hp = Math.max(0, before - hit.damage)
+        other.hits++
+        other.lastHit = time
+        record(f.cast, 'hit', other.id + ' · 충돌', { hpBefore: before, hpAfter: other.hp, damage: before - other.hp }, other)
+        if (hit.pass && other.resistance < 100) {
+          delete other.knock
+          other.flight = { velocity: { x: f.velocity.x * hit.pass / 100, y: f.velocity.y * hit.pass / 100 },
+            left: ms, cast: f.cast, cause: events.length, floor: other.y, seen: f.seen }
+        }
+        if (!other.hp && !other.flight) kill(other, f.cast, events.length)
+      }
+      if (f.left > 0) continue
+      delete t.flight
+      if (!t.hp) kill(t, f.cast, f.cause)
+      continue
+    }
     const knock = t.knock
     if (!knock || knock.age >= c.knockMs) continue
     const ease = (p: number): number => c.knockEase === 'out' ? 1 - (1 - p) ** 3 : p
@@ -268,6 +319,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
       const direction = forward(s.aimX - s.x, side ? 0 : s.aimY - s.y, s.facing)
       const cast: ArenaCast = { id: ++s.serial, time, clock: -castLead(skill), animFrame: 0, facing: direction, aim: { x: s.aimX, y: s.aimY },
         hit: false, done: false, ready: false, shot: null, shots: [], contacts: {} }
+      if (c.launch && (input.dx || input.dy)) cast.launchKeys = forward(input.dx, input.dy)
       s.castAt = time
       s.facing = direction
       casts.push(cast)
@@ -349,15 +401,21 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
                 putStatus(t, rules.status, time)
                 record(cast, 'status', `${t.id} · 상태 걸림`, {}, t, undefined, shot ?? undefined)
               }
+              const launch = kind === 'hit' && t.resistance < 100 ? c.launch : undefined
               // A body that stands still keeps the cut it is in.
               if (t.hp === 0 || statusOn(t)?.move !== 'stop') {
-                t.reaction = t.hp === 0 ? 'death' : c.reaction
+                t.reaction = t.hp === 0 && !launch ? 'death' : c.reaction
                 t.age = 0
               }
               const away = forward(t.x - s.x, side ? 0 : t.y - s.y, cast.facing)
               const force = skill.staging.knockback * (1 - t.resistance / 100) * (c.knockDirection === 'away' ? 1 : -1)
-              t.knock = { age: 0, wall: false, delta: { x: away.x * force, y: away.y * force }, cast }
-              if (t.hp === 0) {
+              if (launch) {
+                const way = launch.to === 'up' ? { x: 0, y: -1 } : launch.to === 'keys' ? cast.launchKeys ?? away : away
+                delete t.knock
+                t.flight = { velocity: { x: way.x * launch.speed, y: way.y * launch.speed }, left: launch.ms,
+                  cast, cause: contactSeq, floor: t.flight?.floor ?? t.y, seen: [t.id] }
+              } else t.knock = { age: 0, wall: false, delta: { x: away.x * force, y: away.y * force }, cast }
+              if (t.hp === 0 && !t.flight) {
                 record(cast, 'kill', `${t.id} · 사망`, { ...info, hpBefore: 0, damage: 0, causeSeq: contactSeq }, t, undefined, shot ?? undefined)
                 dropStatus(t)
               }

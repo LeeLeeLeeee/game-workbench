@@ -69,6 +69,7 @@ const featureAddons = {
   hiddenCounters: { missing: (state: PlayAddonState) => state.old.includes('screen_layout.gd'), subject: '게임 화면의 숨김 설정', particle: '을' },
   ownScreen: { missing: (state: PlayAddonState) => !state.ownScreen, subject: '큰 게임 화면', particle: '을' },
   status: { missing: (state: PlayAddonState) => !state.status, subject: '맞으면 걸리는 상태', particle: '를' },
+  launch: { missing: (state: PlayAddonState) => !state.launch, subject: '맞은 적 날리기', particle: '를' },
   statusEffect: { missing: (state: PlayAddonState) => !state.statusEffect, subject: '이펙트로 만든 상태', particle: '를' },
   screenFeel: { missing: (state: PlayAddonState) => !state.screenFeel, subject: '흔들림과 번쩍임', particle: '을' },
   sounds: { missing: (state: PlayAddonState) => !state.sounds, subject: '컷 소리와 방 음악', particle: '을' }

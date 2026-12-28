@@ -522,6 +522,7 @@ export function SkillStage(props: SkillStageProps) {
   // ── The one who is hit ──
   const maxHp = fight.maxHp, bar = Math.max(74, Math.min(150, maxHp <= 20 ? maxHp * 14 : 150)), dealt = Math.min(maxHp, now.damage), tx = X(stands)
   const perDamage = bar / maxHp, armed = itemDamage(now.damage, item?.combat?.damage), add = item?.combat?.damage?.add ?? 0
+  const launch = combat.launch
   const knock = now.staging.knockback, wide = Math.max(zoom, 2)
   const setKnock = (from: SkillFile, px: number): SkillFile => ({ ...from, staging: { ...from.staging, knockback: clamp(round(px), 0, 40) } })
   const hits = byBox ? boxes.length > 0 : true
@@ -548,9 +549,13 @@ export function SkillStage(props: SkillStageProps) {
         <StageNumber text={`체력 ${scene.targetHp}`} value={scene.targetHp} label="맞는 쪽 체력" onValue={(value) => lane.change({ targetHp: clamp(round(value), 1, 9999) })} /></span>}
       {item && armed !== now.damage && <span className="ss-armed" title={`${now.damage} × ${item.combat?.damage?.multiply ?? 1} ${add < 0 ? '−' : '+'} ${Math.abs(add)}`}>{item.displayName ?? item.name}로 {armed}</span>}
     </div>}
-    {hits && <>
+    {hits && launch && <button className="ss-num" style={{ left: tx, top: floor + 32 }} type="button"
+      onClick={() => press({ kind: 'knock' }, '맞은 적 날리기', { x: stageLeft() + tx, y: stageTop() + floor + 26 })}>
+      날리기 · {launch.speed}px/초
+    </button>}
+    {hits && !launch && <>
       {strip('knock', tx, floor + 32, Math.max(24, knock * wide), '밀리는 거리', '#ffffff', (from, dx) => setKnock(from, from.staging.knockback + dx / wide), (from, by) => setKnock(from, from.staging.knockback + by),
-        { click: () => press({ kind: 'knock' }, '밀림', { x: stageLeft() + tx + 20, y: stageTop() + floor + 26 }) })}
+        { click: () => press({ kind: 'knock' }, '밀림과 날리기', { x: stageLeft() + tx + 20, y: stageTop() + floor + 26 }) })}
       {number('knock-n', tx + Math.max(24, knock * wide) + 8, floor + 32, scene?.resistance ? `${knock}px 중 ${round(knock * (1 - scene.resistance / 100))}px 밀림` : `${knock}px 밀림`, knock, '밀리는 거리 px', (value) => change((from) => setKnock(from, value)))}
     </>}
   </>
@@ -614,6 +619,7 @@ export function SkillStage(props: SkillStageProps) {
 
   const stageLeft = (): number => stage.current?.getBoundingClientRect().left ?? 0
   const stageTop = (): number => stage.current?.getBoundingClientRect().top ?? 0
+  const firstHit = Math.min(...boxes.map(({ from }) => from))
   const bodyBoxes = !side && byBox && !locked ? boxes.filter((entry) => drawnAtBodyHeight(entry.box)) : []
   const bodyHurt = !side && hurtBoxes.some((entry) => drawnAtBodyHeight(entry.box))
 
@@ -657,13 +663,43 @@ export function SkillStage(props: SkillStageProps) {
           <PicturePop title="날아가는 그림" plays={plays} value={delivery.bodyEffect} onPick={(bodyEffect) => change((from) => edit.setDelivery(from, { bodyEffect }))} /></>}
         <PicturePop title="사라지는 그림" plays={plays} value={delivery?.endEffect} onPick={(endEffect) => change((from) => edit.setDelivery(from, { endEffect }))} />
       </>
-      case 'knock': return <>
-        {keep('뒤로 밀림', () => change((from) => edit.setCombat(from, { knockDirection: 'away' })), combat.knockDirection === 'away')}
-        {keep('앞으로 당김', () => change((from) => edit.setCombat(from, { knockDirection: 'toward' })), combat.knockDirection === 'toward')}
-        {keep('점점 느리게', () => change((from) => edit.setCombat(from, { knockEase: (from.combat?.knockEase ?? 'out') === 'out' ? 'linear' : 'out' })), combat.knockEase === 'out')}
-        <StageNumber text={`${combat.knockMs / 1000}초 동안`} value={combat.knockMs / 1000} label="밀리는 시간 초" onValue={(value) => change((from) => edit.setCombat(from, { knockMs: clamp(round(value * 1000), 1, 2000) }))} />
-        {resisting}
-      </>
+      case 'knock': {
+        if (launch) {
+          const set = (patch: Partial<typeof launch>): void => change((from) => edit.setCombat(from, { launch: { ...launch, ...patch } }))
+          const miss = launch.again?.missHurts ?? 0
+          const hit = (key: keyof typeof launch.hit, label: string, unit: string, max: number): ReactNode =>
+            <StageNumber text={`${label} ${launch.hit[key]}${unit}`} value={launch.hit[key]} label={label}
+              onValue={(n) => set({ hit: { ...launch.hit, [key]: clamp(round(n), 0, max) } })} />
+          return <>
+            {keep('멀리', () => set({ to: 'away' }), launch.to === 'away')}
+            {keep('누른 방향', () => set({ to: 'keys' }), launch.to === 'keys')}
+            {side && keep('위로', () => set({ to: 'up' }), launch.to === 'up')}
+            <StageNumber text={`속도 ${launch.speed}px/초`} value={launch.speed} label="날리는 속도 px/초" onValue={(n) => set({ speed: clamp(round(n), 1, 2000) })} />
+            <StageNumber text={`최대 ${launch.ms / 1000}초`} value={launch.ms / 1000} label="나는 시간 초" onValue={(n) => set({ ms: clamp(round(n * 1000), 1, 10000) })} />
+            {hit('damage', '충돌 피해', '', 9999)}{hit('most', '최대', '마리', 100)}{hit('pass', '넘길 힘', '%', 100)}
+            {keep('벽에서 멈춤', () => set({ wall: 'stop' }), launch.wall === 'stop')}
+            {keep('튕김', () => set({ wall: 'bounce' }), launch.wall === 'bounce')}
+            {!side && keep('나에게 돌아옴', () => set({ wall: 'return' }), launch.wall === 'return')}
+            {launch.wall === 'return' && <StageNumber text={miss ? `놓치면 하트 ${miss}개 잃음` : '놓쳐도 안전'} value={miss} label="놓치면 잃는 하트 수 (0은 안전)"
+              onValue={(n) => set({ again: round(n) > 0 ? { missHurts: Math.min(round(n), 99) } : undefined })} />}
+            {act('밀림으로 바꾸기', () => change((from) => {
+              const next = edit.setCombat(from, {})
+              delete next.combat!.launch
+              return next
+            }))}
+          </>
+        }
+        return <>
+          {!enemy && delivery && act('맞은 적 날리기', () => change((from) => edit.setCombat(from, { launch: {
+            to: 'away', speed: 420, ms: 900, hit: { damage: 1, most: 5, pass: 80 }, wall: 'stop'
+          } })))}
+          {keep('뒤로 밀림', () => change((from) => edit.setCombat(from, { knockDirection: 'away' })), combat.knockDirection === 'away')}
+          {keep('앞으로 당김', () => change((from) => edit.setCombat(from, { knockDirection: 'toward' })), combat.knockDirection === 'toward')}
+          {keep('점점 느리게', () => change((from) => edit.setCombat(from, { knockEase: (from.combat?.knockEase ?? 'out') === 'out' ? 'linear' : 'out' })), combat.knockEase === 'out')}
+          <StageNumber text={`${combat.knockMs / 1000}초 동안`} value={combat.knockMs / 1000} label="밀리는 시간 초" onValue={(value) => change((from) => edit.setCombat(from, { knockMs: clamp(round(value * 1000), 1, 2000) }))} />
+          {resisting}
+        </>
+      }
       case 'target': return <>
         {lane && <div className="ss-pop-row ss-pop-line">{laneSpot('targetX', '맞는 쪽 자리')}{resisting}{sceneHurt && act('맞는 범위', () => setMode({ kind: 'hurt' }))}</div>}
         {props.rows.map((row) => <Face key={row.name} row={row} current={row.name === range.target.character} onPick={() => { close(); props.onTarget(row.name) }} />)}
@@ -796,7 +832,14 @@ export function SkillStage(props: SkillStageProps) {
         {ground?.set && <Button variant="text" onClick={() => { change((from) => ({ ...from, anchors: { ...from.anchors, ground: (from.anchors?.ground ?? []).filter(({ frame }) => frame !== mode.frame) } })); setMode(null) }}>지우기</Button>}
         <Button onClick={() => setMode(null)}>다 됐어요</Button></div>}
       {mode?.kind === 'guide' && props.guideTool && <GuideBar tool={props.guideTool} onOther={(node) => press({ kind: 'guide' }, '참고 경로', node, false)} onClose={() => setMode(null)} />}
-      {tips?.warn && !mode && !open && <div className="ss-ask ss-tip-gap">
+      {byBox && boxes.length > 0 && firstHit !== now.hitFrame && !locked && !mode && !open && !props.old && !bodyBoxes.length
+        ? <div className="ss-ask ss-tip-gap" role="status">
+          <span>타격 {now.hitFrame + 1}번 컷 · 판정 시작 {firstHit + 1}번 컷</span>
+          {boxes.every(({ to }) => to >= now.hitFrame)
+            ? <Button onClick={() => change(edit.alignHitStart)}>판정을 타격 컷에 맞추기</Button>
+            : <Button onClick={() => change((from) => ({ ...from, ...edit.hitFramePatch(from, firstHit) }))}>타격을 첫 판정에 맞추기</Button>}
+        </div>
+        : tips?.warn && !mode && !open && <div className="ss-ask ss-tip-gap">
         <span>{now.hitFrame + 1}번 컷 · {side ? '무기 끝' : '바닥점'}이 상대와 {tips.warn.gap}px 떨어짐</span>
         {tips.suggest !== null && <Button onClick={() => seek(edit.cutStarts(durations)[tips.suggest!])}>{tips.suggest + 1}번 컷 보기</Button>}
       </div>}

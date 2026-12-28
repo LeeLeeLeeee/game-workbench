@@ -186,12 +186,12 @@ export function drawFight(ctx: CanvasRenderingContext2D, cast: Cast, time: numbe
     const flip = (victim.facing?.x ?? -1) < 0 !== extra.targetLeft, frame = frameAt(clock, hurtArt.ms), held = plain ? undefined : victim.status, look = held && statusArt(hurtArt)
     if (held && look) {
       ctx.save()
-      ctx.globalAlpha = victim.hp > 0 ? 1 : 0.35
+      ctx.globalAlpha = victim.hp > 0 || victim.flight ? 1 : 0.35
       drawStatus(ctx, { art: look, frame, standing: statusArt(cast.targetIdle) ?? undefined, x, y: victim.y, flip, scale: target.scale, status: held.look, age: state.time - held.at, effect: statusEffectArt(held.look, effects, sheets, palettes), flash: { strength: flash.strength, color: flashRgb(flash.color) },
         ...(held.endedAt !== undefined && { ended: state.time - held.endedAt }) })
       ctx.restore()
     } else put({ actor: actorSprite(hurtArt.bitmap, hurtArt.motion), frame, x: x - frameWidth * target.scale / 2, y: victim.y - hurtArt.feet * target.scale,
-      flip, scale: target.scale }, flash, victim.hp > 0 ? 1 : 0.35)
+      flip, scale: target.scale }, flash, victim.hp > 0 || victim.flight ? 1 : 0.35)
   }
   const test = extra.testAt === null ? null : testBall(cast, state, extra.testAt)
   put(pose(state), test?.outcome === 'hit' && test.after >= 0 && test.after < 220 ? { strength: 0.75, color: '#ff5b5b' } : feedbackFlash(events, state.time, null, 0, 0, combat.flashColor))

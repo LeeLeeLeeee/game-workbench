@@ -40,6 +40,8 @@ export function worldBox(box: CombatBox, x: number, direction = 1): CombatBox {
 }
 export const MAX_WINDOW_MS = 15000, MIN_WINDOW_MS = 20, MAX_WARN_LEAD_MS = 3000
 
+const whole = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+
 export function combatSettingsProblems(value: unknown, version = 1): string[] {
   if (!isRecord(value)) return ['combat: 객체여야 합니다']
   const v = value
@@ -56,6 +58,13 @@ export function combatSettingsProblems(value: unknown, version = 1): string[] {
   for (const [key, values] of Object.entries({ hitstopTarget: ['both', 'attacker', 'target'], knockEase: ['linear', 'out'], knockDirection: ['away', 'toward'], reaction: ['light', 'heavy', 'down'] })) {
     if (!values.includes(String(v[key]))) errors.push(`combat.${key}: ${values.join('/')} 중 하나여야 합니다`)
   }
+  if (v.launch !== undefined) {
+    const l = v.launch
+    if (!isRecord(l) || !['away', 'keys', 'up'].includes(String(l.to)) || !['stop', 'bounce', 'return'].includes(String(l.wall)) ||
+      !whole(l.speed, 1, 2000) || !whole(l.ms, 1, 10000) || !isRecord(l.hit) || !whole(l.hit.damage, 0, 9999) ||
+      !whole(l.hit.most, 0, 100) || !whole(l.hit.pass, 0, 100) ||
+      (l.again !== undefined && (!isRecord(l.again) || (l.again.missHurts !== undefined && !whole(l.again.missHurts, 0, 99))))) errors.push('combat.launch: 날리는 방향, 속도, 시간과 충돌 값을 확인하세요.')
+  }
   if (typeof v.flashColor !== 'string' || !HEX_COLOR.test(v.flashColor)) errors.push('combat.flashColor: #rrggbb 색이어야 합니다')
   if (version === 2 || v.delivery != null) errors.push(...deliveryProblems(v.delivery, version))
   if (version === 2 && typeof v.delivery === 'object' && v.delivery !== null && 'kind' in v.delivery && v.delivery.kind === 'dash' && v.dashDistance === 0) errors.push('combat.dashDistance: 돌진 거리는 0보다 커야 합니다.')
@@ -65,7 +74,6 @@ export function combatSettingsProblems(value: unknown, version = 1): string[] {
 
 function skillAdditionProblems(v: Record<string, unknown>): string[] {
   const errors: string[] = []
-  const whole = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
   for (const key of ['safe', 'guard', 'warn', 'trail'] as const) {
     const value = v[key]
     if (value === undefined) continue

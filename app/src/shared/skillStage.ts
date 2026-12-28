@@ -115,6 +115,13 @@ function withBoxes(skill: SkillFile, boxes: AttackBox[]): SkillFile {
   return { ...skill, hitboxes: boxes, hitbox: boxes[0].box, activeStart, activeEnd, ...hitFramePatch(skill, heldIn(skill.hitFrame, activeStart, activeEnd)) }
 }
 
+/** Only move the leading edge. Preserve later hits and the start of a dash. */
+export function alignHitStart(skill: SkillFile): SkillFile {
+  const boxes = attackBoxes(skill)
+  const first = Math.min(...boxes.map(({ from }) => from))
+  return withBoxes(skill, boxes.map(box => box.from === first || box.from < skill.hitFrame ? { ...box, from: skill.hitFrame } : box))
+}
+
 export const setBox = (skill: SkillFile, id: string, box: CombatBox): SkillFile => {
   const boxes = attackBoxes(skill).map((entry) => entry.id === id ? { ...entry, box } : entry)
   return { ...skill, hitboxes: boxes, hitbox: boxes[0]?.box ?? skill.hitbox }

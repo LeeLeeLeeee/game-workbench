@@ -724,6 +724,9 @@ func _follow(id: String, link: Dictionary) -> void:
 
 func _travel(id: String, target: Dictionary) -> void:
 	var tree := get_tree()
+	var fight: Variant = _host.get("fight")
+	if fight is Object and is_instance_valid(fight) and fight.has_method("land_killed"):
+		fight.land_killed()
 	var life: Variant = _host.get("life")
 	if life is Object and is_instance_valid(life):
 		_run.hp = life.get("hp")
