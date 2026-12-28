@@ -132,7 +132,7 @@ export function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame, 
   motion: MotionView; bitmap: ImageBitmap | null; frame: number; narrow: boolean; durations: number[]; onFrame: (index: number) => void; pixels?: PixelPos[]
 }) {
   const count = motion.sheet.frameCount
-  const offFrames = new Set(motion.offPixels.map((p) => p.frame))
+  const offFrames = new Set(motion.offPalette.flatMap(c => c.frames))
   const normalFrames = new Set(motion.normalIssuePixels.map((p) => p.frame))
   const markedFrames = new Set(pixels?.map((p) => p.frame))
   const thumb = fitScale(motion.sheet, narrow ? 44 : 50)

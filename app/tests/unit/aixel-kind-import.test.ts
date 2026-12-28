@@ -82,6 +82,22 @@ it('W75 두 번째 리뷰 2: an item, prop or effect bundle has no bodySize, so 
   expect(readAixelBundle(realpathSync(bundle))).not.toHaveProperty('bodySize')
 })
 
+it('keeps a smooth prop through import and room loading and rejects an unknown display', () => {
+  const prop = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 } }
+  const send = (display: string) => publish('prop', 1, { 'prop.json': data({ ...prop, display }), 'prop.png': image(32, 16) })
+  send('other')
+  expect(() => readAixelBundle(realpathSync(bundle))).toThrow(/prop.json/)
+  send('pixel')
+  expect(() => readAixelBundle(realpathSync(bundle))).not.toThrow()
+  send('smooth')
+  const dir = join(game, importAixelBundle(bundle, game).dir)
+  expect(read(join(dir, 'prop.json'))).toEqual({ ...prop, display: 'smooth' })
+  const name = basename(dir)
+  const room = roomResources(game, { view: 'side', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [{ name, x: 0, y: 0 }], actors: [] }, [])
+  expect(room.props[name].display).toBe('smooth')
+})
+
 it('installs a prop in the sprite directory and offers a choice for a prop file edited on both sides', () => {
   const prop = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 },
     light: { color: '#ffcc88', radius: 12, at: [16, 4] } }

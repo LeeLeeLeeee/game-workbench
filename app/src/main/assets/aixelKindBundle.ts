@@ -42,7 +42,8 @@ export const itemAnimationFits = (animation: unknown, size: number, sheet: Buffe
 export function propFits(raw: Record<string, unknown>, width: number, height: number) {
   const { footprint, tileSize, anchor, collision, light, exitFrame } = raw
   const inBounds = (point: unknown) => propPoint(point) && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height
-  return propPoint(footprint) && footprint.every(n => n >= 1 && n <= 8) && validTileSize(tileSize) && inBounds(anchor) &&
+  return (raw.display === undefined || raw.display === 'pixel' || raw.display === 'smooth') &&
+    propPoint(footprint) && footprint.every(n => n >= 1 && n <= 8) && validTileSize(tileSize) && inBounds(anchor) &&
     isCollisionBox(collision) && collision.width >= 1 && collision.height >= 1 &&
     inBounds([collision.x, collision.y]) && inBounds([collision.x + collision.width, collision.y + collision.height]) &&
     (light === undefined || isPropLight(light) && inBounds(light.at)) &&
@@ -123,10 +124,10 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
   }
   if (madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
   if (kind === 'prop') {
-    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states', 'animation']) ||
+    if (!fields(json, ['footprint', 'tileSize', 'anchor', 'collision', 'light', 'exitFrame', 'exitSide', 'exitState', 'exitSet', 'exitLayer', 'exitWallHeight', 'layers', 'states', 'animation', 'display']) ||
         !propFits(json, width, height) || readExitFrameFields(json) === null || readExitLayer(json) === null ||
         json.layers !== undefined && (json.layers !== 1 || json.exitFrame !== undefined)) {
-      throw new Error('prop.json의 칸 크기, 기준점, 충돌 영역과 빛을 확인하세요.')
+      throw new Error('prop.json의 칸 크기, 기준점, 충돌 영역, 빛과 표시 방식을 확인하세요.')
     }
     const states = readPropStates(json)
     if (states === null) throw new Error('prop.json의 상태 그림을 확인하세요. 움직이는 소품과 문틀에는 상태를 둘 수 없습니다.')
@@ -149,7 +150,7 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     }
     const layered = json.layers === 1
     if (layered) readPropLayers(width, height, read, inputs)
-    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '') + (states.length ? ` · 상태 그림 ${states.length}` : '') +
+    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.display === 'smooth' ? ' · 매끄러움' : '') + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '') + (states.length ? ` · 상태 그림 ${states.length}` : '') +
       (isPropAnimation(animation) ? ` · 성공 연출 ${animation.frameCount}컷` : '')
     return { ...base, kind, json, detail }
   }

@@ -342,6 +342,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const selectHighlight = (next: Highlight): void => {
     setHighlight(next)
     if (!motion || !next) return
+    if (count === 1) {
+      setPlaying(false)
+      return
+    }
     const positions = highlightPixels(next, motion, bitmap)
     if (positions.length === 0) return
     if (positions.some((pixel) => pixel.frame === shown + 1)) {

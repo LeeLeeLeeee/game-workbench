@@ -20,6 +20,19 @@ test.beforeAll(async () => {
   for (const name of ['draft_cave_stone', 'draft_cave_tiles', 'draft_cave_arena', 'draft_cave_rock']) {
     cpSync(join(APP_DIR, '../examples/sprite-lab/assets/characters', name), join(assets, name), { recursive: true })
   }
+  const smooth = join(assets, 'smooth')
+  mkdirSync(smooth)
+  const image = new PNG({ width: 16, height: 16 })
+  image.data.fill(0)
+  image.data.set([255, 0, 0, 255, 0, 255, 0, 255, 255, 0, 0, 128, 0, 0, 0, 255], 16 * 4)
+  writeFileSync(join(smooth, 'smooth.png'), PNG.sync.write(image))
+  writeFileSync(join(smooth, 'asset.json'), JSON.stringify({
+    version: 1, kind: 'prop', palette: { file: null, colors: ['#000000', '#ffffff'] },
+    motions: { smooth: { frameWidth: 16, frameHeight: 16, frameCount: 1 } }
+  }))
+  writeFileSync(join(smooth, 'prop.json'), JSON.stringify({
+    display: 'smooth', footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 }
+  }))
   const tiles = join(assets, 'draft_cave_tiles')
   cpSync(join(tiles, 'tiles.png'), join(tiles, 'variants.png'))
   const colors = new Set<string>()
@@ -91,6 +104,17 @@ test('shows repeated materials, tile indices, map placements and prop collision 
     }
     await screen.getByRole('button', { name: '에셋', exact: true }).first().click()
   }
+})
+
+test('a smooth prop highlights all outside colors or one selected color on demand', async () => {
+  await page.locator('[data-card="registered:smooth"]').click()
+  const check = page.locator('button.check-row').filter({ hasText: '팔레트 밖 2색 · 2픽셀' })
+  await check.click()
+  const dots = page.locator('.static-preview-stage path[fill="#ff5454"]')
+  await expect(dots).toHaveAttribute('d', 'M0,1h1v1h-1zM1,1h1v1h-1z')
+  await page.locator('.swatch-off[aria-label="#00ff00"]').click()
+  await expect(dots).toHaveAttribute('d', 'M1,1h1v1h-1z')
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).first().click()
 })
 
 test('a registered asset with no maker record keeps its original files', async () => {

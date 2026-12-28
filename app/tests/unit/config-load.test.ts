@@ -461,7 +461,19 @@ it.each(['generated/rooms/_runtime', 'generated/workbench_room_runtime'])(
   const backups = join(game.path, '.workbench/project-godot-backups')
   expect(readdirSync(backups)).toHaveLength(1)
   expect(readFileSync(join(backups, readdirSync(backups)[0]), 'utf8')).toBe(original)
-  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'enabled' })
+  expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'enabled', smoothScreen: false })
+  const pixel = readFileSync(project, 'utf8')
+  await expect(invoke('setSmoothScreen', game.id, 'elsewhere', true)).rejects.toThrow()
+  await invoke('setSmoothScreen', game.id, game.path, true)
+  expect(await invoke('getSettings', game.id)).toMatchObject({ smoothScreen: true })
+  const smooth = pixel.replace('[workbench_pixel_screen]\r\n', '[workbench_pixel_screen]\r\nsmooth=true\r\n')
+  expect(readFileSync(project, 'utf8')).toBe(smooth)
+  await invoke('setSmoothScreen', game.id, game.path, false)
+  expect(readFileSync(project, 'utf8')).toBe(smooth.replace('smooth=true', 'smooth=false'))
+  const mixed = smooth.replace('config_version=5\r\n', 'config_version=5\n').replace('smooth=true', 'smooth = false ; 메모')
+  writeFileSync(project, mixed)
+  await invoke('setSmoothScreen', game.id, game.path, true)
+  expect(readFileSync(project, 'utf8')).toBe(mixed.replace('smooth = false', 'smooth =true'))
 })
 
 it.each([
@@ -515,6 +527,7 @@ it('preserves an existing display block without prompting or touching the projec
   const { invoke } = await register()
 
   expect(await invoke('getSettings', game.id)).toMatchObject({ pixelScreen: 'custom' })
+  await expect(invoke('setSmoothScreen', game.id, game.path, true)).rejects.toThrow()
   await invoke('alignPixelScreen', game.id, game.path)
   expect(dialog.showMessageBox).not.toHaveBeenCalled()
   expect(readFileSync(project, 'utf8')).toBe(original)

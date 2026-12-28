@@ -70,6 +70,7 @@ export interface ConfigApi {
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
+  setSmoothScreen(gameId: string, expectedPath: string, smooth: boolean): Promise<void>
   alignPixelScreen(gameId: string, expectedPath: string): Promise<void>
   /** What the game shows at once, in project.godot. A game without screen settings asks first. */
   setGameScreen(gameId: string, size: [number, number]): Promise<{ changed: boolean; note?: string }>

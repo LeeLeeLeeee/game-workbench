@@ -119,7 +119,7 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
  * quarter rooms lie on the floor (rules.lightFlatten), side rooms face the camera (1, a circle), as map.gd's PointLight2D.
  */
 export interface RoomLight { x: number; y: number; color: [number, number, number]; radius: number; flatten: number }
-type LitSprite = { kind: string; x: number; y: number; width: number; prop: { image: RoomImage; light?: PropLight } }
+type LitSprite = { kind: string; x: number; y: number; width: number; prop: { image: RoomImage; light?: PropLight; display?: 'smooth' } }
 
 /** map.gd darkens and lights quarter and side rooms, and top-down rooms that have a backdrop. */
 export function roomLit({ view, backdrop }: { view: string; backdrop?: string }): boolean {
@@ -208,9 +208,10 @@ export function roomSpriteSample(pixel: number, source: number, drawn: number): 
   return Math.floor((pixel + 0.5) * source / drawn)
 }
 
-/** Scale with nearest pixels to the sprite's game size before applying per-pixel lighting. */
-export function scaleRoomSprite(image: RoomImage, width: number, height: number): RoomImage {
+/** Scale to the sprite's game size before applying per-pixel lighting. */
+export function scaleRoomSprite(image: RoomImage, width: number, height: number, display?: 'smooth'): RoomImage {
   if (image.width === width && image.height === height) return image
+  if (display === 'smooth') return previewPicture(image, image.width / width, { x: 0, y: 0, width, height }, false, image.height / height)
   const scaled = roomImage(width, height)
   for (let dy = 0; dy < height; dy++) for (let dx = 0; dx < width; dx++) {
     const i = (roomSpriteSample(dy, image.height, height) * image.width + roomSpriteSample(dx, image.width, width)) * 4
@@ -219,8 +220,8 @@ export function scaleRoomSprite(image: RoomImage, width: number, height: number)
   return scaled
 }
 
-export function lightRoomSprite(image: RoomImage, x: number, y: number, width: number, height: number, lights: readonly RoomLight[], brightness = 100): RoomImage {
-  return lightRoomImage(scaleRoomSprite(image, width, height), x, y, lights, brightness)
+export function lightRoomSprite(image: RoomImage, x: number, y: number, width: number, height: number, lights: readonly RoomLight[], brightness = 100, display?: 'smooth'): RoomImage {
+  return lightRoomImage(scaleRoomSprite(image, width, height, display), x, y, lights, brightness)
 }
 
 type PreviewSprite = LitSprite & { height: number; prop: { image: RoomImage; light?: PropLight } }
@@ -238,12 +239,18 @@ export function cropRoomPicture(image: RoomImage, crop: MapPicture['crop']): Roo
 }
 
 /** Average the covered source pixels in premultiplied RGBA, including the fractional outer edge. */
-export function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }, repeat = false): RoomImage {
+export function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }, repeat = false, resolutionY = resolution): RoomImage {
   const image = roomImage(box.width, box.height)
+  // When enlarging a prop, a one-pixel box centred on the sample gives bilinear interpolation.
+  const w = Math.max(1, resolution), h = Math.max(1, resolutionY)
   for (let y = 0; y < box.height; y++) {
-    const top = (box.y + y) * resolution, bottom = Math.min(source.height, top + resolution)
+    const ty = (box.y + y) * resolutionY
+    const top = resolutionY >= 1 ? ty : Math.max(0, Math.min(source.height - 1, ty + (resolutionY - 1) / 2))
+    const bottom = Math.min(source.height, top + h)
     for (let x = 0; x < box.width; x++) {
-      const left = (box.x + x) * resolution, right = repeat ? left + resolution : Math.min(source.width, left + resolution)
+      const tx = (box.x + x) * resolution
+      const left = resolution >= 1 ? tx : Math.max(0, Math.min(source.width - 1, tx + (resolution - 1) / 2))
+      const right = repeat ? left + w : Math.min(source.width, left + w)
       let alpha = 0, red = 0, green = 0, blue = 0
       for (let sy = Math.floor(top); sy < bottom; sy++) {
         const coverY = Math.min(bottom, sy + 1) - Math.max(top, sy)
@@ -261,7 +268,7 @@ export function previewPicture(source: RoomImage, resolution: number, box: { x: 
       image.data[index] = Math.round(red / alpha)
       image.data[index + 1] = Math.round(green / alpha)
       image.data[index + 2] = Math.round(blue / alpha)
-      image.data[index + 3] = Math.round(alpha / (resolution * resolution))
+      image.data[index + 3] = Math.round(alpha / (w * h))
     }
   }
   return image
@@ -305,7 +312,7 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
   drawPictures('back')
   if (back || !quarter) compositeRoomImage(image, lightRoomImage(shaded, 0, 0, lights, brightness), -left, -top)
   for (const sprite of sprites) {
-    compositeRoomImage(image, lightRoomSprite(sprite.prop.image, sprite.x, sprite.y, sprite.width, sprite.height, lights, brightness), sprite.x - left, sprite.y - top)
+    compositeRoomImage(image, lightRoomSprite(sprite.prop.image, sprite.x, sprite.y, sprite.width, sprite.height, lights, brightness, sprite.prop.display), sprite.x - left, sprite.y - top)
   }
   drawPictures('front')
   return { image, geometry: { size: [width, height], origin: [-left || 0, -top || 0] } }

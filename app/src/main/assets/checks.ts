@@ -95,7 +95,8 @@ export function analyzeSheet(
   layout: SheetLayout,
   palette: string[] | null,
   paletteIssue: string | null,
-  layoutIssue: string | null = null
+  layoutIssue: string | null = null,
+  collectPositions = true
 ): SheetAnalysis {
   const { width, height, data } = image
   const frameWidth = layout.frameWidth === null || layout.frameWidth > width ? width : layout.frameWidth
@@ -124,7 +125,7 @@ export function analyzeSheet(
       const acc = off.get(hex) ?? { pixels: 0, frames: new Set<number>(), positions: [] }
       acc.pixels++
       acc.frames.add(frame)
-      acc.positions.push({ frame, x: x % frameWidth, y })
+      if (collectPositions) acc.positions.push({ frame, x: x % frameWidth, y })
       off.set(hex, acc)
     }
   }
@@ -141,7 +142,8 @@ export function analyzeSheet(
     .sort((a, b) => b.pixels - a.pixels || a.hex.localeCompare(b.hex))
   const offPixels = offPalette.flatMap((c) => c.positions)
   const offFrames = [...new Set(offPalette.flatMap((c) => c.frames))].sort((a, b) => a - b)
-  const offSummary = offPalette.length > 0 ? `팔레트 밖 ${offPalette.length}색 · ${offPixels.length}픽셀` : null
+  const offCount = offPalette.reduce((sum, color) => sum + color.pixels, 0)
+  const offSummary = offPalette.length > 0 ? `팔레트 밖 ${offPalette.length}색 · ${offCount}픽셀` : null
 
   return {
     frameWidth,

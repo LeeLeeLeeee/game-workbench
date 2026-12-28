@@ -70,7 +70,7 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     const flat = map.view === 'quarter' ? (prop.footprint[0] + prop.footprint[1]) * tile / 4 : tile / 2
     if (map.view === 'top-down' && body.height <= prop.footprint[1] * tile && body.width >= prop.footprint[0] * tile - 2) return null
     const gap = prop.anchor[1] - body.end
-    if (body.soft || body.height <= Math.max(flat, body.width / 2) || gap < 0 || gap > 2) return null
+    if ((body.soft && prop.display !== 'smooth') || body.height <= Math.max(flat, body.width / 2) || gap < 0 || gap > 2) return null
     if (map.view !== 'side' && (map.props[index].offset?.[1] ?? 0) < 0) return null
   }
   if (map.view === 'side') {

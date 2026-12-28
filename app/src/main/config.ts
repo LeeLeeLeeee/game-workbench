@@ -609,6 +609,7 @@ export function registerConfigIpc(
     const godotPath = godotPathFor(game)
     const settings = readSettings(game.path)
     const palette = readPalette(game.path, settings.palette)
+    const project = readProject(game.path)
     const suggestFirstPalette = game.suggestFirstPalette === true && settings.palette === null
     const suggestion = suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
     return {
@@ -621,13 +622,36 @@ export function registerConfigIpc(
       settings,
       genre: game.genre,
       screen: game.screen,
-      pixelScreen: pixelScreenStatus(readProject(game.path)),
+      pixelScreen: pixelScreenStatus(project),
+      smoothScreen: !!project && projectValue(project, 'workbench_pixel_screen', 'smooth') === 'true',
       ownScreen: ownScreen(game.path),
       paletteSwatches: palette.palette ?? [],
       paletteIssue: palette.paletteIssue,
       suggestFirstPalette,
       paletteSuggestion: suggestion?.ok && suggestion.colors.length >= 2 ? suggestion.colors : undefined
     }
+  })
+
+  handle('setSmoothScreen', async (gameId, expectedPath, smooth) => {
+    const game = getGame(gameId)
+    if (game.path !== expectedPath) throw new Error('게임 폴더가 바뀌었습니다.')
+    const original = readFileSync(resolveInside(game.path, 'project.godot'))
+    const text = original.toString('utf8')
+    if (typeof smooth !== 'boolean' || pixelScreenStatus(text) !== 'enabled') throw new Error('게임 화면 배율을 먼저 맞추세요.')
+    const value = projectValue(text, 'workbench_pixel_screen', 'smooth')
+    if ((value === 'true') === smooth) return
+    // Each line keeps its own ending, so a file that mixes them changes in this one line only.
+    const lines = text.split(/(?<=\n)/)
+    const start = lines.findIndex(line => /^\s*\[workbench_pixel_screen\]/.test(line))
+    const end = lines.findIndex((line, i) => i > start && /^\s*\[/.test(line))
+    const at = lines.findIndex((line, i) => i > start && (end < 0 || i < end) && /^\s*smooth\s*=/.test(line))
+    if (at < 0) lines.splice(start + 1, 0, `smooth=true${lines[start].endsWith('\r\n') ? '\r\n' : '\n'}`)
+    else lines[at] = lines[at].replace(/=\s*[^;\s]+/, `=${smooth}`)
+    checkEditor(game.path)
+    assertRoomPixelScreenCompatible(game.path)
+    refreshInstalledRoomRuntime(game.path, roomScripts())
+    writeGymProject(game.path, original, lines.join(''))
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
   handle('alignPixelScreen', async (gameId, expectedPath) => {
