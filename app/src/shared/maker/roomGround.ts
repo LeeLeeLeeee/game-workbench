@@ -9,7 +9,7 @@ import { roomResizeSource, roomResizeSteps } from './roomResize'
 import { chooseTilesetVariant, diamondPixel, normalizeBlob, type QuarterSides, type TilesetLayout, type TilesetSide } from './tileset'
 import rules from './tilesetRules.json'
 
-export interface RoomImage { width: number; height: number; data: Uint8Array; floor?: QuarterFloor }
+export interface RoomImage { display?: 'smooth'; width: number; height: number; data: Uint8Array; floor?: QuarterFloor }
 export type RegisteredRoomGround = RoomImage & {
   hiddenTerrains: string[]
   designBackground?: boolean
@@ -20,6 +20,8 @@ export interface RoomTileFrame { tiles: Record<number, RoomImage>; lowerImage: R
 export interface RoomTiles extends RoomTileFrame {
   name?: string
   upper: string; lower: string | null; lowerEmpty?: true; layout: TilesetLayout; quarterSides?: QuarterSides
+  display?: 'smooth'
+  light?: number[]
   detail?: TerrainDetail
   detailAtlas?: RoomImage
   motion?: { durations: number[]; cuts: RoomTileFrame[] }
@@ -304,8 +306,27 @@ function heightCorners(settings: MapSettings, map: GroundMap, edge: (a: Point, b
   }
 }
 
-/** Mirrors tools/map/map_geometry.py::render_ground. The parity test covers both implementations. */
+// Anchor the light to the top vertex of cell (0,0). Extending the room and painting a crop
+// must sample the same part of the 64×32 image at a given cell.
+function lightGround({ data, width, height }: RoomImage, light: number[], tile: number, left: number, top: number) {
+  for (let y = 0; y < height; y++) {
+    const v = (top + y) / tile, j = Math.floor(v), fy = v - j
+    const row = (j & 31) * 64, next = ((j + 1) & 31) * 64
+    for (let x = 0, p = y * width * 4; x < width; x++, p += 4) {
+      if (!data[p + 3]) continue
+      const u = (left + x) / tile, i = Math.floor(u), fx = u - i
+      const a = i & 63, b = (i + 1) & 63
+      const upper = light[row + a] * (1 - fx) + light[row + b] * fx
+      const lower = light[next + a] * (1 - fx) + light[next + b] * fx
+      const shift = Math.round(upper * (1 - fy) + lower * fy)
+      for (let k = p; k < p + 3; k++) data[k] = Math.max(0, Math.min(255, data[k] + shift))
+    }
+  }
+}
+
+/** Mirrors tools/map/map_geometry.py::render_ground for pixel tiles. */
 export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>, options?: GroundRenderOptions): {
+  smoothStop?: 'height' | 'mixed'
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
   missingOverlays: { terrain: string; under: string }[]
   missingJunctionOverlays: { terrain: string; corners: number }[]
@@ -909,6 +930,22 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])
     compositeRoomImage(image, layer, 0, 0)
   }
+  let smoothStop: 'height' | 'mixed' | undefined
+  if (sets.some(set => set.display === 'smooth')) {
+    const visible = [...new Set(map.terrain.flat())].filter(id => !hidden.has(id))
+    const sources = new Set(visible.map(id => direct.has(id) ? undefined : pure.get(id)?.set))
+    // A boundary can come from a different pair than either of its pure tiles.
+    for (const set of blobPairs.values()) {
+      if (visible.includes(set.upper) && visible.includes(set.lower) && !direct.has(set.upper) && !direct.has(set.lower)) sources.add(set)
+    }
+    const smooth = [...sources].find(set => set?.display === 'smooth')
+    if (smooth?.light && edge) smoothStop = 'height'
+    else if (smooth?.light && sources.size > 1) smoothStop = 'mixed'
+    else if (smooth?.light) {
+      image.display = 'smooth'
+      lightGround(image, smooth.light, w, originX - rows * w / 2 + 32 * w, originY)
+    }
+  }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
   const blockedReasons = [...blockedNames.keys()].sort()
   if (detail) {
@@ -992,6 +1029,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   }
   if (options?.motionOverlapBlocks) diagnostics()
   return {
+    ...(smoothStop && { smoothStop }),
     image, missingTilesets, junctions, blockedCorners, blockedCells: order ? blocked.size : 0,
     ...(detail && { detailPieces: detail.pieces }),
     get motionOverlaps() { return diagnostics()?.count ?? 0 },

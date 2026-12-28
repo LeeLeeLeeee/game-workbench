@@ -164,6 +164,8 @@ v4에서는 이동 방식에 따라 머리·몸통·꼬리 또는 윗다리·몸
 - 굽기 결과 `baked/latest.json`에 `layerFileHashes`와 `nativeValues: true`를 적습니다. 레이어 그림만 바뀐 판도 다시 굽습니다.
 - 굽기는 `layers/` 시트의 컷 길이, `sheet.anchor`, 레이어 `scale`을 읽습니다. 픽셀 시트는 부착점을 기준으로 최근접 방식으로 크기를 바꾸고 한 변 4096px 이내에 컷을 다시 배치합니다. 게임 재생은 레이어 오프셋을 진행 방향에 맞춰 적용합니다. 투사체 몸통에 붙은 반복 시트는 비행이 끝날 때까지 재생합니다.
 
+[매끈한 쿼터뷰 바닥](export-bundle-spec.md#매끈한-쿼터뷰-바닥)의 `tileset.json`에 `display`나 `light`가 있으면 두 값을 함께 검사합니다. 정지한 쿼터뷰 47장, `display: "smooth"`, −16~16 정수 2,048개의 `light` 배열만 받습니다. 기존 파일 목록과 해시 검사를 그대로 씁니다. 두 값이 모두 없으면 도트 방식으로 가져옵니다.
+
 쿼터뷰 타일셋의 `tileset.json.quarterSides`는 [묶음 규격의 옆면 규칙](export-bundle-spec.md#쿼터뷰-바닥-옆면)으로 검사합니다. 다른 시점에 이 항목이 있거나 밝기·덮개 길이·색이 규격을 벗어나면 설치 전에 거절합니다. 원본 `tileset.json`을 그대로 설치하고 기존 파일별 손수정 선택과 이전 판 보관 절차를 유지합니다. 조각 크기, 기준점, 시트 파일 목록은 바뀌지 않습니다.
 
 게임 설정의 두께가 바뀌면 해당 방을 다시 게임에 넣어 적용합니다. Workbench는 평지의 옆면을 `map-ground.png` 아래 여백까지 그리고 `map.json`의 `ground.size`에 실제 크기를 씁니다. 적용할 때만 `ground.floor`에 `{ thickness, styles }`를 기록합니다. `styles`는 지형 ID별 `quarterSides`입니다. Godot은 이 값으로 높은 바닥과 벽 밑단을 그립니다. 기존 게임에서는 이 동작을 지원하는 애드온(`map.gd`의 `QUARTER_FLOOR_API` 1 이상)으로 갱신합니다. 방 배치와 원본 묶음에는 게임 두께를 복사하지 않습니다.

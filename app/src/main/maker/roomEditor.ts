@@ -1743,8 +1743,8 @@ export function saveRoom(game: string, name: string, session: string, revision: 
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }
 }
 
-function bakedGround({ width, height, floor }: RoomImage) {
-  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }) }
+function bakedGround({ width, height, floor, display }: RoomImage) {
+  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }), ...(display && { display }) }
 }
 
 function encodePng(image: RoomImage): Buffer {
@@ -2314,7 +2314,8 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     const motion = set?.motion ? [{ motion: set.motion.durations,
       cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
     const sides = room.settings.floorThickness && set?.quarterSides ? [room.settings.floorThickness, set.quarterSides] : []
-    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion, ...sides]
+    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion, ...sides,
+      ...(set.light ? [set.light] : [])]
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]

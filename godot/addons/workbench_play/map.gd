@@ -294,6 +294,8 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	floor_sprite.centered = false
 	_shadow_floor = null
 	floor_sprite.texture = ground
+	if data.ground.get("display", "") == "smooth":
+		floor_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
 	var floor_data: Dictionary = data.ground

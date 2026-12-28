@@ -46,7 +46,7 @@ export function isQuarterSides(value: unknown): value is QuarterSides {
     (value.color === undefined || (typeof value.color === 'string' && HEX_COLOR.test(value.color)))
 }
 
-export interface TilesetOutput { version: 1; quarterSides?: QuarterSides; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
+export interface TilesetOutput { version: 1; display?: 'smooth'; light?: number[]; quarterSides?: QuarterSides; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
 
 /** Baked water cuts sent beside the first-cut pictures. Each file stacks cut k as the k-th band from the top. */
 export const TILESET_MOTION_FILES = { tiles: 'motion/tiles.png', lower: 'motion/lower.png', variants: 'motion/variants.png' } as const
@@ -175,6 +175,11 @@ export function chooseTilesetVariant(seed: number, x: number, y: number, weights
 export function readTilesetOutput(v: unknown, settings: TilesetSettings): TilesetOutput | null {
   if (!isRecord(v) || v.version !== 1 || v.layout !== settings.layout || v.tileSize !== settings.tileSize || v.view !== settings.view || v.columns !== 8) return null
   const [w, h] = tileDimensions(settings)
+  if (v.display !== undefined || v.light !== undefined) {
+    if (v.display !== 'smooth' || settings.view !== 'quarter' || settings.layout !== 47 || v.motion !== undefined ||
+        !Array.isArray(v.light) || v.light.length !== 64 * 32 ||
+        !v.light.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= -16 && n <= 16)) return null
+  }
   if (v.quarterSides !== undefined && (settings.view !== 'quarter' || !isQuarterSides(v.quarterSides))) return null
   if (v.tileWidth !== w || v.tileHeight !== h || !Number.isInteger(v.pairs) || Number(v.pairs) < 0 || !Array.isArray(v.tiles) || !Array.isArray(v.mismatches)) return null
   const point = (p: unknown): p is Point => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isInteger(n) && n >= 0)

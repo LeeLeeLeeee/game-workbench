@@ -2504,7 +2504,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {droppingPicture}
       {pictures('back', 0)}
       <div className="room-floor" style={{ opacity: combinedOutside ? 1 : groundOpacity }}>
-        <RoomBitmap image={stageGround} zoom={zoom} at={shift(0, 0)} />
+        <RoomBitmap image={stageGround} display={floorGround.display} zoom={zoom} at={shift(0, 0)} />
         {animateGround && groundMotion && <RoomGroundMotion {...groundMotion} base={background} frame={frame.ground}
           clock={motionClock} at={shift(0, 0)} zoom={zoom} lights={stageLights} brightness={brightness} lighting={lighting} />}
       </div>
@@ -3991,6 +3991,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
             </p>
             <div className="room-notes">
+            {ground.smoothStop && <span role="status" className="room-height-notice">
+              {ground.smoothStop === 'height' ? '높은 단이 있어' : '다른 지형과 섞여'} 바닥 명암과 매끈한 표시를 껐어요
+            </span>}
             {!playerNote?.warning && playerStatus}
             {feedback && <span role="status">{feedback}</span>}
             {checks}
