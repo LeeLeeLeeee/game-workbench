@@ -1,3 +1,4 @@
+import { standSurface } from './standLine'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { gapHint } from './RoomPropBlocks'
 import { goalPropIndex } from '../../../shared/maker/roomGoal'
@@ -169,7 +170,7 @@ export function sideFooting(map: RoomPlacement, footprints: Readonly<Record<stri
 }
 
 /** Warn only outside the jump envelope. Allow a running jump from either side of a gap. */
-export function highPickups(map: RoomPlacement, actors: RoomSnapshot['actors'], footprints: Readonly<Record<string, Point>> = {}) {
+export function highPickups(map: RoomPlacement, actors: RoomSnapshot['actors'], footprints: Readonly<Record<string, Point>> = {}, art: RoomSnapshot['props'] = {}) {
   const high = new Set<number>()
   if (map.view !== 'side' || !map.items?.length) return high
   const player = map.actors.find(actor => actor.tag === 'player')
@@ -199,8 +200,15 @@ export function highPickups(map: RoomPlacement, actors: RoomSnapshot['actors'], 
   }
   const holds = (row: number, col: number) => [map.pass[row][col], later[row][col]].some(pass => pass === '#' || pass === '=')
   const open = (row: number, col: number) => map.pass[row][col] !== '#' || later[row][col] !== '#'
+  const lines = map.props.flatMap(p => p.standLine && art[p.name] ? [standSurface(map, p, art[p.name])] : [])
   map.items.forEach(({ at: [x, y], pickup }, index) => {
     if (pickup === false) return
+    for (const [left, right, top] of lines) {
+      const drop = cells * tile + y + above - top
+      if (drop < 0) continue
+      const dx = side + speed * (riseMs + fallMs(drop) + lateMs) / 1000
+      if (left <= x + dx && right >= x - dx) return
+    }
     const last = Math.min(map.size[1] - 1, Math.floor((y + above) / tile + cells))
     for (let row = last; row > 0; row--) {
       const flight = riseMs + fallMs(Math.max(0, cells * tile + y + above - row * tile))

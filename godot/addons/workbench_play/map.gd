@@ -51,6 +51,7 @@ const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
 const BOX_WALL_API := 2
 const SHADOW_FREE_ROOM_API := 1
+const STAND_LINE_API := 1
 const TOUCH_PICKUP_API := 1
 const SHADOW_LIFT_API := 1
 const FLAT_SHADOW_API := 1
@@ -135,6 +136,7 @@ var _prop_passages := {} # Exits and painted cells, where no prop closes the way
 var _tight := {} # By feet, then by pair of cells: whether a prop stops those feet between the two centres.
 var hero_radius := Vector2.ZERO
 var _side_blocks: Array[Rect2] = []
+var _stand_lines: Array[Rect2] = []
 var _ledges: Array[Rect2] = []
 ## The placed props by their index in map.json: {sprite, spot (the ground point), offset (the picture's own)}.
 var _placed_props: Dictionary = {}
@@ -236,10 +238,16 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	var width := int(data.get("tileSize", 0))
 	var projection: String = data.get("view", "")
 	var version := int(data.get("version", 0))
-	if width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
+	if width <= 0 or projection not in ["quarter", "side", "top-down"] or (version not in [1, 2, 3] and not (version == 4 and projection == "side")):
 		push_error("Invalid map: " + folder)
-		problems.append("맵 파일(map.json)의 타일 크기, 보기, 판(1–3)이 맞지 않습니다.")
+		problems.append("맵 파일(map.json)의 타일 크기, 보기, 판(1–4)이 맞지 않습니다.")
 		return false
+	for prop in data.get("props", []):
+		if prop is Dictionary and prop.has("standLine"):
+			var line: Variant = prop.standLine
+			if version != 4 or prop.get("pass") != "platform" or not line is Array or line.size() != 3 or not _layer_int(line[0], 0, 65535) or not _layer_int(line[1], line[0] + 1, 65536) or not _layer_int(line[2], 0, 65535):
+				problems.append("소품의 밟는 선이 잘못되었습니다.")
+				return false
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D
 	var layer_number := int(options.get("collision_layer", 1))
@@ -280,6 +288,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_door_at.clear()
 	_blocked_exits.clear()
 	_collision_layer = layer_number
+	_stand_lines.clear()
 	_ledges.clear()
 	size = dimensions
 	tile_size = width
@@ -940,7 +949,7 @@ func _pass_again(cells: Array[Vector2i]) -> void:
 		values[cell] = terrains[_map_data.terrain[cell.y][cell.x]]
 	for prop: Dictionary in _map_data.props:
 		var value: Variant = prop.get("pass", null if view == "side" else "block")
-		if value == null or (value == "block" and prop.get("blockBy") == "collision"):
+		if value == null or (value == "platform" and prop.has("standLine")) or (value == "block" and prop.get("blockBy") == "collision"):
 			continue
 		for cell in prop_cells(prop):
 			if values.has(cell):
@@ -1859,7 +1868,46 @@ func ledge_at(at: Vector2) -> Rect2:
 			return ledge
 	return Rect2()
 
+## One-way surfaces use the centre of the foot, including for enemies in flight.
+func stand_top(at: Vector2, to_y: float) -> float:
+	var top := INF
+	for line in _stand_lines:
+		if at.x >= line.position.x and at.x < line.end.x and at.y <= line.position.y and to_y >= line.position.y:
+			top = minf(top, line.position.y)
+	return top
+
+func _add_stand_line(prop: Dictionary, thickness: int) -> void:
+	var line: Array = prop.standLine
+	var meta: Dictionary = _prop_metadata[prop.name] if _prop_metadata.has(prop.name) else _read(prop_file(prop.name))
+	if not meta.has("anchor"):
+		return
+	var foot := _prop_foot(Vector2i(int(prop.x), int(prop.y)), _placed_footprint(prop, meta)) + _point(prop.get("offset", [0, 0]))
+	var scale_by := Vector2(-1 if prop.get("facing") == "left" else 1, 1) * float(prop.get("scale", 1))
+	var at := foot + (Vector2(line[0], line[2]) - _point(meta.anchor)) * scale_by
+	var rect := Rect2(at, Vector2((line[1] - line[0]) * scale_by.x, thickness)).abs()
+	var row := floori(at.y / tile_size)
+	if row < 0 or row >= size.y:
+		return
+	# Keep adjoining cells together so enemies turn only at the ends.
+	var stop := mini(size.x, ceili(rect.end.x / tile_size))
+	var start := -1
+	for x in range(maxi(0, floori(rect.position.x / tile_size)), stop + 1):
+		var cell := Vector2i(x, row)
+		if x < stop and not _prop_passages.has(cell) and pass_at(cell) != "block":
+			if start < 0:
+				start = x
+			continue
+		if start >= 0:
+			var left := maxf(rect.position.x, start * tile_size)
+			_stand_lines.append(Rect2(left, at.y, minf(rect.end.x, x * tile_size) - left, thickness))
+			start = -1
+
 func _build_ledges(platform_thickness: int) -> void:
+	_stand_lines.clear()
+	for prop: Dictionary in _map_data.get("props", []):
+		if prop.has("standLine") and prop.get("pass") == "platform":
+			_add_stand_line(prop, platform_thickness)
+	_ledges.append_array(_stand_lines)
 	for y in size.y:
 		var start := -1
 		for x in range(size.x + 1):
@@ -2261,6 +2309,19 @@ func _on_floor(foot: Vector2, prop: Dictionary) -> bool:
 
 # Only the lower half touches the ground. The painted edge can curve inside a solid cell.
 func surface_shadow(foot: Vector2, radius: Vector2, smooth: Image = null) -> Texture2D:
+	# The surface is on the prop, not painted into Ground. Clip to the segment instead.
+	var surface := Rect2()
+	for line in _stand_lines:
+		if roundf(line.position.y) == foot.y and foot.x >= floorf(line.position.x) and foot.x <= ceilf(line.end.x):
+			surface = line
+			break
+	if smooth != null and surface.has_area():
+		var clipped: Image = smooth.duplicate()
+		for x in clipped.get_width():
+			var px := foot.x + x - floorf(clipped.get_width() / 2.0)
+			if px < surface.position.x or px >= surface.end.x:
+				clipped.fill_rect(Rect2i(x, 0, 1, clipped.get_height()), Color.TRANSPARENT)
+		return ImageTexture.create_from_image(clipped)
 	if _shadow_floor == null:
 		_shadow_floor = $Ground.texture.get_image()
 		if _shadow_floor.is_compressed():
@@ -2276,7 +2337,10 @@ func surface_shadow(foot: Vector2, radius: Vector2, smooth: Image = null) -> Tex
 			var at := Vector2i(foot.round()) + Vector2i(x, y)
 			if not Rect2i(Vector2i.ZERO, _shadow_floor.get_size()).has_point(at):
 				continue
-			if pass_at(at / tile_size) in ["block", "platform"] and _shadow_floor.get_pixelv(at).a == 1:
+			if surface.has_area():
+				if at.x >= surface.position.x and at.x < surface.end.x:
+					mask.set_pixel(x + rx, y, Color(0, 0, 0, 0.4))
+			elif pass_at(at / tile_size) in ["block", "platform"] and _shadow_floor.get_pixelv(at).a == 1:
 				mask.set_pixel(x + rx, y, Color(0, 0, 0, 0.4))
 	return ImageTexture.create_from_image(mask)
 

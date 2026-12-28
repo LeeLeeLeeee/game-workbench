@@ -85,4 +85,24 @@ func _run() -> void:
 	var visible := canvas.affine_inverse() * root.get_visible_rect()
 	result.camera_inside = Rect2(0, 0, 320, 160).grow(0.5).encloses(visible) and visible.size.x >= 100.0
 	result.hint = (preview.get("info_label") as Label).text.get_slice("\n", 0)
+	# After checking the unchanged cell room, place a ledge between grid rows.
+	var room = preview.get("room")
+	room._prop_metadata["roof"] = {"anchor": [8, 16], "footprint": [1, 1]}
+	room._map_data.props = [{"name": "roof", "x": 4, "y": 7, "pass": "platform", "standLine": [4, 14, 5]}]
+	room._ledges.clear()
+	room._build_ledges(16)
+	var shadow = preload("res://character_shadow.gd").new()
+	shadow._room = room
+	for hz in [30, 60]:
+		_teleport(Vector2(72, 144))
+		var body = preview.get("side_body")
+		body.on_floor = true
+		for i in hz * 2:
+			body.step(1.0 / hz, 0, i == 0, true)
+		result[str(hz)] = [_at(), shadow._floor_under(player.position), room.stand_top(Vector2(78, 116), 119) == INF]
+		_teleport(Vector2(78, 117))
+		for i in hz:
+			body.step(1.0 / hz, 0, false, true)
+		result["off" + str(hz)] = _at()
+	shadow.free()
 	_report(result)

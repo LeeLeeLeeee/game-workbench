@@ -341,7 +341,7 @@ export function outputContract(
       const map = registrationJson(game, maker + '/map.json')
       // The water blocks travel only with the map that places them.
       if (isRecord(map) && isRecord(map.ground) && map.ground.motion !== undefined) add(MAP_GROUND_MOTION)
-      if (isRecord(map) && (map.version === 2 || map.version === 3)) {
+      if (isRecord(map) && (map.version === 2 || map.version === 3 || map.version === 4)) {
         const pictures = readMapPictures(map.pictures)
         if (!pictures) throw new Error('map.json의 방 그림 배치를 읽을 수 없습니다.')
         for (const { file } of pictures) add(file, 'output', '05-map/' + file)

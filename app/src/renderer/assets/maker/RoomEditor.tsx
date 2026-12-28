@@ -913,6 +913,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
     ...(map.view !== 'side' && map.terrains.some((item) => (item.pass ?? 'walk') === 'walk' && item.slip) ? ['slip' as const] : []),
     ...(flattensShadows(map, initial.actors) ? ['flatShadows' as const] : []),
+    ...(map.props.some(p => p.standLine) ? ['standLine' as const] : []),
     ...(map.view === 'side' && map.touchPickup ? ['touchPickup' as const] : []),
     ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
@@ -3081,7 +3082,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
-  const tooHigh = useMemo(() => highPickups(checked, initial.actors, footprints), [checked, initial.actors, footprints])
+  const tooHigh = useMemo(() => highPickups(checked, initial.actors, footprints, initial.props), [checked, initial.actors, footprints, initial.props])
   const threatened = useMemo(() => threatenedItems(map, footprints), [map, footprints])
   const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
   const fireWarning = fire && <div className="room-blocked-entry">

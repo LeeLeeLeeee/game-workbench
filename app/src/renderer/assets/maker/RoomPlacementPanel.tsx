@@ -1,3 +1,4 @@
+import { StandLineControl } from './StandLineControl'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { blocking } from './RoomPropBlocks'
 import { StandinHero } from './StandinHero'
@@ -492,7 +493,7 @@ export function RoomItemFields({ onWaves, changePreview, onTalk, pickupEffect, m
     {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
       .map((pass) => <button key={pass} type="button" disabled={disabled}
         aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
-        onClick={() => setProp({ pass, blockBy: pass === 'block' ? prop.blockBy : undefined })}>{passes[pass]}</button>)}
+        onClick={() => setProp({ pass, standLine: pass === 'platform' ? prop.standLine : undefined, blockBy: pass === 'block' ? prop.blockBy : undefined })}>{passes[pass]}</button>)}
   </span>
   const talkButton = <Button aria-pressed={talkRequested} disabled={disabled} onClick={() => setTalkRequested(!talkRequested)}>말하기</Button>
   function talkHint(tag: string) {
@@ -615,6 +616,8 @@ export function RoomItemFields({ onWaves, changePreview, onTalk, pickupEffect, m
         {noAttack && !lunge && <span className="room-quick-alert" title="공격이 없어 쫓지 않음">공격 없음 · 안 쫓음</span>}
         {actions}
       </div>
+      {prop?.pass === 'platform' && map.view === 'side' && room.props[prop.name] &&
+        <StandLineControl map={map} prop={prop} room={room} disabled={disabled} set={standLine => setProp({ standLine })} />}
       {actor?.tag === 'spawn' && (actor.spawn
         ? map.waveWaitMs ? <Button disabled={disabled} onClick={onWaves}>무리 {actor.spawn.waveNos?.join(' · ')} 편집</Button>
         : <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />

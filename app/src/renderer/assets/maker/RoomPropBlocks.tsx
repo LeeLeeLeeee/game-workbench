@@ -1,3 +1,4 @@
+import { standSurface } from './standLine'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { heightCellRise } from './roomEdits'
 import { mapCellKey, mapCellPosition, mapTileHeight, type MapProp } from '../../../shared/maker/map'
@@ -61,6 +62,10 @@ export function withPropBlocks(map: RoomPlacement, art: RoomSnapshot['props']) {
 export function PropBlockGuide({ map, prop, art, zoom }: {
   map: RoomPlacement; prop: MapProp; art: RoomPropImage; zoom: number
 }) {
+  if (art && map.view === 'side' && prop.pass === 'platform') {
+    const [x, end, y] = standSurface(map, prop, art)
+    return <span className="stand-guide" data-cell={!prop.standLine} style={{ left: x * zoom, top: y * zoom, width: (end - x) * zoom }} />
+  }
   if (!blocking(map, prop)) return null
   const { box, cells } = propBlock(map, prop, art)
   const w = map.tileSize, h = mapTileHeight(map)

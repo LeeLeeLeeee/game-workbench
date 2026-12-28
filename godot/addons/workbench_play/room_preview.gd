@@ -595,7 +595,7 @@ func _ready() -> void:
 	var player_top := 0.0
 	var player_room_feet := false
 	var placed: Array[Dictionary] = []
-	heights = int(data.get("version", 0)) >= 3
+	heights = int(data.get("version", 0)) == 3
 	var seen := {}
 	var idles := 0
 	for mark: Dictionary in data.get("actors", []):

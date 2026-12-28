@@ -71,6 +71,7 @@ it('lets the side room player land, stop at walls, jump through platforms and co
     expect(JSON.parse(result![1])).toEqual({
       player: true, landed: [72, 144], wall: [220, 144], platform: [120, 96], stays: [120, 96],
       head: true, fell_back: [72, 144], faces_left: true, running: '뛰기', resting: '대기',
+      '30': [[72, 117], 117, true], '60': [[72, 117], 117, true], off30: [78, 144], off60: [78, 144],
       camera_inside: true, hint: '← → 이동 · Space 점프'
     })
   } finally {

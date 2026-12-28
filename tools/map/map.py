@@ -1315,7 +1315,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None, 
             if structure_conflicts:
                 coordinates = ", ".join(f"({x}, {y})" for x, y in structure_conflicts)
                 summary += f" · 먼저 저장한 벽·출구를 보존한 칸 {coordinates}"
-            output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
+            version = 4 if any("standLine" in p for p in layout["props"]) else 2
+            output = {"version": version, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": None,
                       "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in scene_sets],
