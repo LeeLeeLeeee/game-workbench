@@ -85,7 +85,9 @@ it('copies the app\'s set and a font with its licence into the game once, and ne
 it('offers a UI set sent from aixel on the game screen only, each version in a folder of its own', () => {
   send()
   expect(readAixelBundle(join(library, 'exports', SET))).toMatchObject({ kind: 'ui', name: '노을 UI', parts: layout.parts })
-  expect(readLibraryView(entry(), { gameId: 'mine' })).toMatchObject({ entries: [] })
+  expect(readLibraryView(entry(), { gameId: 'mine' })).toMatchObject({
+    entries: [], direct: [{ kind: 'ui', name: '노을 UI', source: { assetId: SET, exportVersion: 1 } }]
+  })
   expect(readNotices(entry())).toMatchObject({ fresh: 0, newVersions: [] })
   expect(planAixelImport(join(library, 'exports', SET), game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('게임 화면') })
   const offered = () => readScreenLook(entry(), basic).sets.filter(({ aixel }) => aixel).map(({ key, folder, aixel }) => [key, folder, aixel!.exportVersion])

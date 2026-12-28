@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DEFAULT_END_TEXT, END_AGAIN, MAX_END_TEXT } from '../../../shared/gameScreen'
+import type { UiState } from '../../../shared/screenUi'
 import type { Point } from '../../../shared/maker/projection'
 import { textWidth, UiPiece, type ScreenLook } from './screenLook'
 
@@ -68,14 +69,14 @@ export function EndScreen({ look, text, screen, pixel, disabled, onChange, onTex
   look: ScreenLook; text: string; screen: Point; pixel: boolean; disabled: boolean; onChange: (text: string) => void; onText: () => void
 }) {
   const [words, setWords] = useState(text)
-  const [hover, setHover] = useState(false)
+  const [state, setState] = useState<UiState>('normal')
   const { units, panel, button, px, againPx, baseline, words: againWords, again, box } = endPlace(look, words || DEFAULT_END_TEXT, screen, pixel)
   const line = (top: number, size: number) => ({ top, fontSize: size, height: size, WebkitTextStrokeWidth: 4 * units })
   const ink = look.ink('end') ?? '#fff'
   const plain = panel ? { color: ink, WebkitTextStrokeWidth: 0 } : {}
   const title = look.font ? { top: baseline - look.ascent(px), height: look.height(px), ...look.text(px, ink, panel ? 0 : units) }
     : { ...line(baseline - px * 0.86, px), ...plain }
-  const againInk = button ? look.ink('again') ?? '#fff' : ink
+  const againInk = button ? look.ink('again', state) ?? '#fff' : ink
   const againStyle = look.font ? { top: againWords.top, height: againWords.height, ...look.text(againPx, againInk, panel || button ? 0 : units) }
     : { ...line(screen[1] / 2 + 32 * units - againPx * 0.86, againPx), ...(button ? { color: againInk, WebkitTextStrokeWidth: 0 } : plain) }
   return <div className="gs-end">
@@ -90,8 +91,10 @@ export function EndScreen({ look, text, screen, pixel, disabled, onChange, onTex
         // Typing not saved yet is taken back here, not in the whole screen.
         else if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ' && words !== text) event.stopPropagation()
       }} />
-    {button && <span className="gs-end-box again" style={{ left: again.left, top: again.top }} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-      <UiPiece used={button} art={look.art} size={[again.width / units, again.height / units]} zoom={units} state={hover ? 'hover' : 'normal'} /></span>}
+    {button && <span className="gs-end-box again" style={{ left: again.left, top: again.top }}
+      onPointerEnter={event => setState(event.buttons & 1 ? 'pressed' : 'hover')} onPointerLeave={() => setState('normal')}
+      onPointerDown={event => { if (event.button === 0) setState('pressed') }} onPointerUp={() => setState('hover')} onPointerCancel={() => setState('normal')}>
+      <UiPiece used={button} art={look.art} size={[again.width / units, again.height / units]} zoom={units} state={state} /></span>}
     <span className="gs-end-again" style={againStyle}>{button ? END_AGAIN : `▸ ${END_AGAIN}`}</span>
   </div>
 }

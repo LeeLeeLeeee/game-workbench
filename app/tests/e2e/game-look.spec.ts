@@ -1,7 +1,9 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { publishAixelBundle } from '../fixtures/aixel-publish'
 import type { AppConfig } from '../../src/shared/types'
 import { launchApp } from '../fixtures/launch'
 import { MANUAL_AGENTS } from './agents-off'
@@ -10,7 +12,7 @@ import { MANUAL_AGENTS } from './agents-off'
 const appDir = join(__dirname, '..', '..')
 let root: string, game: string, app: ElectronApplication | undefined, page: Page
 
-async function launch(screen: [number, number], layout?: object): Promise<void> {
+async function launch(screen: [number, number], layout?: object, fromLibrary = false): Promise<void> {
   root = mkdtempSync(join(tmpdir(), 'wb-game-look-e2e-'))
   game = join(root, 'game')
   mkdirSync(join(game, '.workbench'), { recursive: true })
@@ -23,11 +25,27 @@ async function launch(screen: [number, number], layout?: object): Promise<void> 
   if (layout) writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify(layout))
   const userData = join(root, 'userData')
   mkdirSync(userData, { recursive: true })
-  const config: AppConfig = { games: [{ id: 'look', path: game, name: 'Look', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'look', tab: 'assets', item: null } }
+  const aixelLibrary = fromLibrary ? join(root, 'lib') : undefined
+  if (aixelLibrary) {
+    mkdirSync(aixelLibrary)
+    writeFileSync(join(aixelLibrary, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: '작업실', createdAt: '2026-12-23T00:00:00.000Z' }))
+    const assetId = '20900000-0000-4000-8000-000000000001'
+    const basic = join(appDir, 'resources/ui/basic')
+    const files: Record<string, Buffer> = Object.fromEntries(readdirSync(basic).filter(file => file.endsWith('.png') || file === 'asset.json').map(file => [file, readFileSync(join(basic, file))]))
+    const light = PNG.sync.read(files['button-hover.png'])
+    light.data.fill(255)
+    files['button-hover.png'] = PNG.sync.write(light)
+    publishAixelBundle(join(aixelLibrary, 'exports', assetId), 'lib', { assetId, kind: 'ui', name: '달빛' }, files)
+  }
+  const config: AppConfig = { games: [{ id: 'look', path: game, name: 'Look', aixelLibrary, godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'look', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   app = await launchApp(userData)
   page = await app.firstWindow()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 900))
+  await app.evaluate(({ BrowserWindow }, compact) => BrowserWindow.getAllWindows()[0].setContentSize(compact ? 1280 : 1440, compact ? 800 : 900), fromLibrary)
+  if (fromLibrary) {
+    await page.getByRole('button', { name: /aixel에서 가져오기/ }).first().click()
+    return
+  }
   await page.getByRole('navigation').getByRole('button', { name: '방', exact: true }).click()
   await page.getByRole('button', { name: '게임 화면', exact: true }).click()
   await expect(editor().getByRole('button', { name: '막대 그림 놓기' })).toBeVisible()
@@ -88,11 +106,11 @@ test('one press turns the game screen to dots, one undo takes it back, and nothi
   await button('32px').click()
   await expect.poll(() => saved().font).toEqual({ id: 'neodgm', sizes: { damage: 2 } })
   await take('dots-damage')
-  await editor().locator('.gs-card.talk').click()
+  await button('대사').click()
   await button('대사 글자').click()
   await expect(button('16px')).toHaveAttribute('aria-pressed', 'true')
   await take('dots-talk')
-  await editor().locator('.gs-card.end').click()
+  await button('끝 화면').click()
   await expect(editor().locator('.gs-end-box')).toHaveCount(2)
   await take('dots-end')
   await editor().getByRole('button', { name: /^글꼴/ }).click()
@@ -151,4 +169,45 @@ test('a small screen where the letters do not fit says so, and keeps the font', 
   await editor().getByRole('button', { name: '갈무리11' }).click()
   await expect.poll(() => saved().font).toEqual({ id: 'galmuri11' })
   await expect(editor().getByRole('note')).toHaveCount(0)
+})
+
+test('aixel에서 한 벌을 열고 그림을 둘러본 뒤, 입히기와 되돌리기는 한 번씩', async () => {
+  await launch([480, 270], undefined, true)
+  await expect(page.getByText('UI 한 벌 〈달빛〉은 게임 화면에서 씁니다.')).toBeVisible()
+  await expect(page.getByText(/가져올 에셋 없음|모두 0/)).toHaveCount(0)
+  await page.getByRole('button', { name: '게임 화면에서 열기' }).click()
+  const picker = editor().getByRole('button', { name: /UI 한 벌/ })
+  await expect(picker).toContainText('달빛')
+  await picker.click()
+  const moon = editor().locator('.gs-set').filter({ hasText: '달빛' })
+  await moon.hover()
+  expect(existsSync(file())).toBe(false)
+  await moon.click()
+  await expect(button('되돌리기')).toBeEnabled()
+  expect(saved().ui.again.set).toBe('ui-20900000-1')
+  await button('끝 화면').click()
+  const words = editor().locator('.gs-end-again')
+  await expect(words).toHaveCSS('color', 'rgb(244, 234, 214)')
+  await editor().locator('.gs-end-box.again').hover()
+  await expect(words).toHaveCSS('color', 'rgb(36, 31, 43)')
+  await page.mouse.down()
+  await expect(words).toHaveCSS('color', 'rgb(244, 234, 214)')
+  await page.mouse.up()
+  await button('되돌리기').click()
+  await expect.poll(saved).toEqual({ version: 1 })
+  await button('다시 하기').click()
+  await expect(button('되돌리기')).toBeEnabled()
+  const all = saved()
+  await picker.click()
+  await editor().locator('.gs-set-row').filter({ hasText: '기본 UI' }).getByText('그림만 보기').click()
+  expect(saved()).toEqual(all)
+  await button('단추 그림 놓기').click()
+  await expect.poll(() => saved().ui.again.set).toBe('basic')
+  const mixed = saved()
+  await picker.click()
+  await expect(moon).toContainText('바뀔 그림 · 처음부터 다시 단추')
+  await moon.click()
+  await expect.poll(saved).toEqual(all)
+  await button('되돌리기').click()
+  await expect.poll(saved).toEqual(mixed)
 })

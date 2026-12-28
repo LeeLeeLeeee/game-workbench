@@ -5,7 +5,8 @@ import { NewRoom, useQuickRoomDrafts } from './RoomList'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
 import { NewAsset, type NewAssetLeaveGuard, type RoomFormSeed } from './NewAsset'
-import type { RoomAssetRequest } from '../maker/RoomEditor'
+import type { UiSet } from '../../../shared/screenUi'
+import type { InitialRoomTool, RoomAssetRequest } from '../maker/RoomEditor'
 import { SoundPage } from '../sound/SoundPage'
 import { MigrationScreen } from '../aixel/MigrationScreen'
 import { AixelImport } from '../aixel/AixelImport'
@@ -19,12 +20,12 @@ export type AssetsRoute =
   | { view: 'rooms'; at?: { room: string; door?: string } }
   /** 게임 검사, which is its own menu: the app opens it. */
   | { view: 'check' }
-  | { view: 'game-screen'; roomList: true }
+  | { view: 'game-screen'; roomList: true; ui?: UiSet['aixel'] }
   | { view: 'new-room'; roomList: true }
   | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
-  | { view: 'make'; char: string; fromTodo?: true; fromCheck?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
-  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromCheck?: true; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; roomList?: true }
+  | { view: 'make'; char: string; fromTodo?: true; fromCheck?: true; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: InitialRoomTool; roomList?: true }
+  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromCheck?: true; fromRoom?: RoomAssetContext; initialRoomTool?: InitialRoomTool; roomList?: true }
   | { view: 'migration'; returnTo: AssetsRoute }
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
   /** aixel에서 가져오기: `returnTo` is the screen it was opened from. */
@@ -73,17 +74,19 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     ? { view: 'registered', name, location: null, initialRoomTool } : { view: 'make', char: name, initialRoomTool })
   const aixelImport = (focus: string | null, fromLabel: string, backTo: string, at?: AssetLocation): void =>
     onRoute({ view: 'aixel-import', focus, returnTo: importReturn(route, at), fromLabel, backLabel: backTo })
-  const openRoom = (row: { name: string; registered: boolean; draft?: boolean }, notice?: string): void => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
-    : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })
+  const openRoom = (row: { name: string; registered: boolean; draft?: boolean }, notice?: string, initialRoomTool?: InitialRoomTool): void => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true, initialRoomTool }
+    : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true, initialRoomTool })
   if (route.view === 'rooms') return <GameMapScreen key={gameId} gameId={gameId} startAt={route.at} onOpen={openRoom} onCreate={() => onRoute({ view: 'new-room', roomList: true })}
     onCharacter={(name) => onRoute({ view: 'registered', name, location: null, roomList: true })}
     onGameScreen={() => onRoute({ view: 'game-screen', roomList: true })} />
-  if (route.view === 'game-screen') return <GameScreenEditor key={gameId} gameId={gameId} onBack={rooms} onOpen={openRoom} />
+  if (route.view === 'game-screen') return <GameScreenEditor initialUi={route.ui} key={gameId} gameId={gameId} onBack={rooms} onOpen={openRoom} />
   if (route.view === 'new-room') return <NewRoom key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')} onBack={rooms}
     onImport={() => aixelImport(null, '방에 쓸 재료를 가져오세요.', '새 방으로 돌아가기')}
     onOpen={openRoom}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
   if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} requestedVersion={route.requestedVersion} onBusy={onImportBusy} onRooms={onBackToExport ? undefined : rooms} onSkills={onSkills}
+    onGameScreen={ui => onRoute({ view: 'game-screen', roomList: true, ui })}
+    onBackground={(room, background) => openRoom({ name: room.name, registered: room.inGame }, undefined, { background })}
     from={{ label: route.fromLabel, back: route.backLabel, onBack: () => onRoute(route.returnTo) }} />
   const openMigration = (): void => onRoute({ view: 'migration', returnTo: route })
   if (route.view === 'migration') return <MigrationScreen key={gameId} gameId={gameId} onBack={() => onRoute(route.returnTo)} />

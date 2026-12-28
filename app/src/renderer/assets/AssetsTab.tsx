@@ -19,7 +19,7 @@ import { RenameDialog } from './maker/MakerActions'
 import { useAssetRemoval } from './removal/AssetRemoval'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, staticFileLabel, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
-import { RoomEditor, type RoomAssetRequest } from './maker/RoomEditor'
+import { RoomEditor, type InitialRoomTool, type RoomAssetRequest } from './maker/RoomEditor'
 import { useSheetBitmap } from './sprite'
 import { AutoChecks, visibleAssetChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
@@ -60,7 +60,7 @@ interface AssetsTabProps {
   onLibrary: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
-  initialRoomTool?: RoomAssetRequest['tool'] | 'place'
+  initialRoomTool?: InitialRoomTool
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 묶음 알림). */
@@ -209,7 +209,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   registeredAssets: CharacterListView['characters']
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool'] | 'place'; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: InitialRoomTool; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   onMigration?: () => void
   onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
 }) {

@@ -53,8 +53,8 @@ export function useRoomPictureCards(gameId: string, room: Pick<RoomSnapshot, 'pr
   ]
 }
 
-export function RoomPictureDock({ cards, room, pictures, sources, name, active, disabled, busy, problem, onPick, onAdd, onDragCard, children }: {
-  cards: RoomPictureCard[]; room: Pick<RoomSnapshot, 'props' | 'placement'>
+export function RoomPictureDock({ preferred, cards, room, pictures, sources, name, active, disabled, busy, problem, onPick, onAdd, onDragCard, children }: {
+  preferred?: string; cards: RoomPictureCard[]; room: Pick<RoomSnapshot, 'props' | 'placement'>
   pictures: readonly MapPicture[]; sources: Record<string, RoomPictureImage>; name: (id: string) => string; active: string | null
   disabled: boolean; busy: boolean; problem: string
   onPick: (id: string) => void; onAdd: (from?: RoomPictureFrom, replaceId?: string) => void; onDragCard: (card: RoomPictureCard | null) => void
@@ -87,6 +87,7 @@ export function RoomPictureDock({ cards, room, pictures, sources, name, active, 
         const another = single(card) && pictures.some(row => row.singleBackground?.assetId === key)
         const image = prop ? room.props[prop]?.image : undefined
         return <button key={key} type="button" className="room-palette-card" disabled={disabled || busy} draggable={!disabled && !busy}
+          aria-current={key === preferred} style={key === preferred ? { order: -1 } : undefined}
           title="방에 끌어 놓기" onClick={() => onAdd(card.from)}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'copy'
@@ -95,7 +96,7 @@ export function RoomPictureDock({ cards, room, pictures, sources, name, active, 
           }} onDragEnd={() => onDragCard(null)}>
           {sheet ? <span className="room-thumb"><img src={sheet.image} alt="" draggable={false} /></span>
             : image ? <RoomThumb image={image} size={48} /> : <span className="room-thumb room-thumb-empty" aria-hidden="true">디자인</span>}
-          <span className="room-palette-text"><strong>{card.name}</strong>{another && <span>추가로 놓기</span>}{prop && <span>흐르는 그림</span>}</span>
+          <span className="room-palette-text"><strong>{card.name}</strong>{key === preferred && <span>고른 배경</span>}{another && <span>추가로 놓기</span>}{prop && <span>흐르는 그림</span>}</span>
         </button>
       })}
       {pictures.length > 0 && <span className="room-dock-line">놓은 그림</span>}

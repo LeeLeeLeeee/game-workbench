@@ -173,3 +173,8 @@
   .ai-values-row:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; }
   .ai-values-row > :nth-child(2):not(:last-child) { grid-column: 1 / -1; grid-row: 2; }
 }
+.ai-direct { padding: 8px 24px; display: grid; gap: 8px; background: var(--charcoal); }
+.ai-screen > .ai-direct { max-height: 104px; overflow: auto; }
+.ai-direct > div { display: flex; align-items: center; gap: 16px; }
+.ai-direct span { overflow-wrap: anywhere; }
+.ai-direct select { max-width: 160px; }

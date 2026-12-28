@@ -20,6 +20,9 @@ func _init() -> void:
 		result.boxes.append(Marshalls.raw_to_base64(image.get_data()))
 	for role: String in ["text", "damage", "talk", "end"]:
 		result.sizes[role] = UiLook.px(role)
+	result.button = []
+	for state in ["normal", "hover", "pressed", "normal"]:
+		result.button.append("#" + UiLook.ink("again", state).to_html(false))
 	result.ink = UiLook.ink("talk").to_html(false)
 	result.barHeight = UiLook.bar_height("health")
 	result.shown = UiLook.shown("↑ −1")

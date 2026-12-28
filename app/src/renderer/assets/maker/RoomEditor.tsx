@@ -322,13 +322,15 @@ export function NewRoomForm({ gameId, source, sourceSize, reference, floorName, 
 
 export type RoomAssetRequest = { room: string } & ({ tool: 'exit'; tileSize: number } | { tool: 'wall' })
 
+export type InitialRoomTool = RoomAssetRequest['tool'] | 'place' | { background: string }
+
 interface EditorProps {
   gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
   form?: { onCreated: (name: string) => void; onCancel: () => void }
   onBack: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
-  initialTool?: RoomAssetRequest['tool'] | 'place'
+  initialTool?: InitialRoomTool
   /** `tool`: open that room's editor on this tool (「그 방 열기」 from an exit opens it on 출구). */
   onOpenMaterial?: (name: string, registered?: boolean, tool?: RoomAssetRequest['tool']) => void
   onRoomCreated?: (name: string) => void
@@ -524,7 +526,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     },
     onArtChanged: () => artChanged()
   })
-  const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
+  const [tool, setTool] = useState<RoomTool>(typeof initialTool === 'object' ? 'picture' : initialTool ?? 'place')
   const [showDoodle, setShowDoodle] = useState(false)
   const [doodleCell, setDoodleCell] = useState<Point | null>(null)
   const doodlePanelId = useId()
@@ -3937,7 +3939,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             onStart={() => setGoalDraft({})} onChange={changeGoal} onRemove={removeGoal} />
         </div>}
         {tool === 'picture' && <div className="room-dock" onKeyDown={shortcuts}>
-          <RoomPictureDock cards={pictureCards} room={initial} pictures={(map.pictures ?? []).filter((row, index, all) =>
+          <RoomPictureDock preferred={typeof initialTool === 'object' ? initialTool.background : undefined}
+            cards={pictureCards} room={initial} pictures={(map.pictures ?? []).filter((row, index, all) =>
             singleLayer || !row.background || all.findIndex(other => other.background?.assetId === row.background?.assetId) === index
           )} sources={pictureSources} name={pictureName} active={activePicture}
             disabled={locked} busy={pictureImporting} problem={pictureError} onPick={(id) => { setCameraPreview(false); setActivePicture(id) }}

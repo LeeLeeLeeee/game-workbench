@@ -101,11 +101,12 @@ static func edge(slot: String) -> int:
 	return int(slice.max())
 
 ## Light text over a dark box and dark text over a light one.
-static func ink(slot: String) -> Color:
+static func ink(slot: String, state := "normal") -> Color:
 	var use: Dictionary = _slots[slot]
-	if not use.has("ink"):
+	var key := "ink_" + state
+	if not use.has(key):
 		var part: Dictionary = use.part
-		var image := _image(use.set, part.file if part.has("file") else part.normal.file)
+		var image := _image(use.set, part.file if part.has("file") else part[state].file)
 		var sum := 0.0
 		var count := 0
 		for y in range(int(part.slice[1]), image.get_height() - int(part.slice[3])):
@@ -114,8 +115,8 @@ static func ink(slot: String) -> Color:
 				if color.a > 0.0:
 					sum += color.r8 * 0.299 + color.g8 * 0.587 + color.b8 * 0.114
 					count += 1
-		use.ink = DARK_INK if count > 0 and sum / count > 140.0 else LIGHT_INK
-	return use.ink
+		use[key] = DARK_INK if count > 0 and sum / count > 140.0 else LIGHT_INK
+	return use[key]
 
 static func draw_box(canvas: CanvasItem, slot: String, rect: Rect2, units: float, state := "normal", alpha := 1.0) -> void:
 	var use: Dictionary = _slots[slot]

@@ -290,9 +290,9 @@ func _draw_end() -> void:
 	if UiLook.has("again"):
 		_button = _on_dots(button, area, units)
 		var held := _was_down and _age >= DARK_SECONDS
-		UiLook.draw_box(_canvas, "again", _button, units,
-			"pressed" if held else "hover" if _button.has_point(_canvas.get_local_mouse_position()) else "normal", seen)
-		_line(AGAIN, again_at, again, units, seen, UiLook.ink("again"), false)
+		var state := "pressed" if held else "hover" if _button.has_point(_canvas.get_local_mouse_position()) else "normal"
+		UiLook.draw_box(_canvas, "again", _button, units, state, seen)
+		_line(AGAIN, again_at, again, units, seen, UiLook.ink("again", state), false)
 		return
 	_button = _line(AGAIN, again_at, again, units, seen, Color.WHITE if not panel else UiLook.ink("end"), not panel)
 	var tip := Vector2(_button.position.x - 6.0 * units, _button.get_center().y)

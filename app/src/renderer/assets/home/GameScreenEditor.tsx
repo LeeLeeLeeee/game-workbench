@@ -170,7 +170,8 @@ function roomPicture(room: GameMapRoom, screen: Point, pixel: boolean) {
   return { left: screen[0] / 2 + (at[0] - center[0]) * zoom, top: screen[1] / 2 + (at[1] - center[1]) * zoom, width: size[0] * zoom, height: size[1] * zoom }
 }
 
-export function GameScreenEditor({ gameId, onBack, onOpen }: {
+export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
+  initialUi?: UiSet['aixel']
   gameId: string; onBack: () => void; onOpen: (room: { name: string; registered: boolean; draft?: boolean }) => void
 }) {
   const { overview } = useAssetOverview(gameId)
@@ -198,7 +199,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const [dropping, setDropping] = useState<{ part: UiPart; zones: Zone[]; slot?: UiSlot; at: Point } | null>(null)
   const partDrag = useRef<PartDrag | null>(null)
   const [choices, reloadChoices] = useUiChoices(gameId)
-  const [setKey, setSetKey] = useState<string | null>(null)
+  const [setKey, setSetKey] = useState<string | UiSet['aixel']>(initialUi)
   const fontsReady = useGameFonts()
   const [tick, setTick] = useState(0)
   const [scale, setScale] = useState(1)
@@ -222,7 +223,9 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   const danger = shown?.hidden?.health ? map?.rooms.filter(({ layout }) => layout?.hasEnemies || layout?.pass.some(row => row.includes('!'))) : undefined
   const look = new ScreenLook(shown && fontsReady ? shown : { ...shown, version: 1, font: undefined }, choices)
   const usedSets = Object.values(layout?.ui ?? {}).map(use => use.set)
-  const uiSet = choices.sets.find(({ key }) => key === setKey) ?? choices.sets.find(set => usedSets.includes(setName(set))) ?? choices.sets[0]
+  const uiSet = choices.sets.find(({ key, aixel }) => typeof setKey === 'string' ? key === setKey
+    : setKey && aixel?.assetId === setKey.assetId && aixel.exportVersion === setKey.exportVersion)
+    ?? choices.sets.find(set => usedSets.includes(setName(set))) ?? choices.sets[0]
   const asset = room?.layout?.heroes[0]?.asset ?? map?.rooms.find(entry => entry.name === map.start?.room)?.layout?.heroes[0]?.asset
   const settings = heroSettings?.asset === asset ? heroSettings?.settings : undefined
   const maxHp = settings?.hp ?? FIGHTER_DEFAULTS.hp.player
@@ -336,6 +339,7 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     }
     saveTask.current = write().then((kept) => {
       setLayout(kept)
+      if (step && kept.ui !== layout.ui) setSetKey(undefined)
       setProblem('')
       setHistory(({ past, future }) => {
         if (step === 'past') return { past: past.slice(0, -1), future: [...future, layout] }
@@ -645,11 +649,17 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
   return <section className="gs-editor" aria-label="게임 화면">
     <ScreenHeader title="게임 화면" back={{ label: '게임 지도', onClick: onBack }}
       meta={map ? `${screen[0]}×${screen[1]}` : undefined}
-      actions={map && <div className="gs-room-picker">
-        <Button variant="segment" aria-expanded={roomPicker} onClick={() => setRoomPicker(!roomPicker)}>{room?.title ?? '방 고르기'}</Button>
-        {roomPicker && <div className="gs-room-options" aria-label="미리 볼 방">{map.rooms.map(room =>
-          <Button key={room.name} variant="segment" onClick={() => { setRoomId(room.name); setRoomPicker(false) }}>{room.title}</Button>)}</div>}
-      </div>} primary={play.button} />
+      actions={<>
+        <div className="gs-views" role="group" aria-label="화면 고르기">
+          {(['play', 'talk', 'end'] as const).map(key => <Button key={key} variant="segment" aria-pressed={view === key}
+            disabled={!layout} onClick={() => show(key)}>{{ play: '플레이', talk: '대사', end: '끝 화면' }[key]}</Button>)}
+        </div>
+        {map && <div className="gs-room-picker">
+          <Button variant="segment" aria-expanded={roomPicker} onClick={() => setRoomPicker(!roomPicker)}>{room?.title ?? '방 고르기'}</Button>
+          {roomPicker && <div className="gs-room-options" aria-label="미리 볼 방">{map.rooms.map(room =>
+            <Button key={room.name} variant="segment" onClick={() => { setRoomId(room.name); setRoomPicker(false) }}>{room.title}</Button>)}</div>}
+        </div>}
+      </>} primary={play.button} />
     {play.dialog}
     {layout?.hidden && <PlayAddonUpdate gameId={gameId} feature="hiddenCounters" />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
@@ -714,17 +724,11 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
     {dropping && uiSet && !dropping.slot && <span className="gs-ghost" style={{ left: dropping.at[0], top: dropping.at[1] }}>
       <UiPiece used={{ set: uiSet, part: dropping.part }} art={choices.art} size={dropping.part === 'bar' ? [80, 14] : [60, 30]} zoom={Math.max(1, Math.round(scale))} share={0.7} /></span>}
     <div className="gs-bottom">
-      <div className="gs-tray" aria-label="화면에 놓을 조각">
+      {view === 'play' && <div className="gs-tray" aria-label="화면에 놓을 조각">
         {SCREEN_PIECES.map(key => <button key={key} type="button" className={`gs-card ${key}`} aria-label={`${LABELS[key]} 놓기`}
-          aria-pressed={!!shown?.[key]} disabled={!layout || saving || view !== 'play'} {...pointer(key, 'place')}
+          aria-pressed={!!shown?.[key]} disabled={!layout || saving} {...pointer(key, 'place')}
           onClick={event => { if (event.detail === 0) select(key) }}><i aria-hidden="true">{ICONS[key]}</i><b>{LABELS[key]}</b></button>)}
-        <button type="button" className="gs-card talk" aria-pressed={view === 'talk'} disabled={!layout} onClick={() => show(view === 'talk' ? 'play' : 'talk')}><i aria-hidden="true">💬</i><b>대사</b></button>
-        <button type="button" className="gs-card end" aria-pressed={view === 'end'} disabled={!layout} onClick={() => show(view === 'end' ? 'play' : 'end')}><i aria-hidden="true">🏁</i><b>끝 화면</b></button>
-        <div className="gs-history" role="group" aria-label="편집 기록">
-          <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!history.past.length} onClick={() => pressStep('past')} />
-          <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!history.future.length} onClick={() => pressStep('future')} />
-        </div>
-      </div>
+      </div>}
       {layout && view === 'play' && <div className="gs-counters" role="group" aria-label="게임에 표시">
         게임에 표시
         {AUTO_COUNTERS.map(key => {
@@ -738,8 +742,6 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           </label>
         })}
       </div>}
-      {layout && <ScreenLookTray layout={layout} choices={choices} set={uiSet} disabled={saving} tooBig={tooBig} pointer={partPointer}
-        onSet={setSetKey} onOpenSets={() => { reloadChoices().catch(error => setProblem(errorText(error))) }} onAll={dressAll} onPart={usePart} onFont={useFont} />}
       <div className="gs-foot">
         {hasViewTools ? <div className="gs-tools">{viewTools}</div>
           : view === 'talk' ? <p className="gs-hint">인물이 말할 때 나오는 상자입니다. 글은 방에서 인물마다 적습니다.</p>
@@ -769,6 +771,14 @@ export function GameScreenEditor({ gameId, onBack, onOpen }: {
           <Button variant="segment" disabled={saving} onClick={() => remove(selected)}>치우기</Button>
         </div>
           : <p className="gs-hint">조각을 화면에 끌어 놓으세요. 돈과 탄약은 미리 보기 값입니다.</p>}
+      </div>
+      <div className="gs-common">
+        {layout && <ScreenLookTray layout={layout} choices={choices} set={uiSet} disabled={saving} tooBig={tooBig} pointer={partPointer}
+          onSet={setSetKey} onOpenSets={() => { reloadChoices().catch(error => setProblem(errorText(error))) }} onAll={dressAll} onPart={usePart} onFont={useFont} />}
+        <div className="gs-history" role="group" aria-label="편집 기록">
+          <Button variant="icon" icon={<Icon name="undo" />} aria-label="되돌리기" title="되돌리기 ⌘Z" disabled={!history.past.length} onClick={() => pressStep('past')} />
+          <Button variant="icon" icon={<Icon name="redo" />} aria-label="다시 하기" title="다시 하기 ⇧⌘Z" disabled={!history.future.length} onClick={() => pressStep('future')} />
+        </div>
       </div>
     </div>
   </section>

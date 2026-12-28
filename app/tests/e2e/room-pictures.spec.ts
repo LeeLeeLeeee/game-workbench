@@ -245,3 +245,18 @@ test('W199: 이름은 그대로 두고 파일만 바꾼 방 그림도 「1판과
   await room.getByRole('button', { name: '판으로 저장', exact: true }).click()
   await expect(room.getByRole('button', { name: '2판과 견주기', exact: true })).toBeDisabled()
 })
+
+test('aixel에서 배경을 고르면 지정한 방 그림 목록만 열고 아직 놓지 않는다', async () => {
+  sendBackground()
+  const made = createBlankRoom(game, { view: 'side', tileSize: 16, size: [40, 24] }, 'right', '달빛 정원')
+  if (!made.ok) throw new Error(made.message)
+  const page = await openApp()
+  await page.getByRole('button', { name: /aixel에서 가져오기/ }).first().click()
+  await expect(page.getByText('배경 〈배경 1〉은 방 그림에서 씁니다.')).toBeVisible()
+  await page.getByLabel('배경을 쓸 방').selectOption(made.room)
+  await page.getByRole('button', { name: '방 그림에서 열기' }).click()
+  const card = page.getByRole('button', { name: /배경 1.*고른 배경/ })
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('aria-current', 'true')
+  expect(readPlacement(game, made.room).pictures ?? []).toEqual([])
+})

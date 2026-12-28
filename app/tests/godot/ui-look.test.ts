@@ -24,8 +24,13 @@ it('reads and draws the UI set and the pixel font as the app does, and neither w
     copyFileSync(join(__dirname, '../fixtures/ui-look.gd'), join(root, 'test.gd'))
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="UI look test"\n')
     const parts = readUiParts(JSON.parse(readFileSync(join(resources, 'ui/basic/asset.json'), 'utf8')))!
+    // Make just the hover state light. Visiting normal again must use its own cached ink.
+    const hover = join(root, 'assets/ui/basic', parts.button!.hover.file)
+    const light = PNG.sync.read(readFileSync(hover))
+    light.data.fill(255)
+    writeFileSync(hover, PNG.sync.write(light))
     const bar = { at: { left: 8, top: 8 }, style: 'bar', height: 20 }
-    const layout = { version: 1, health: bar, ui: { health: { set: 'basic', part: 'bar' }, talk: { set: 'basic', part: 'dialog' } }, font: { id: 'neodgm', sizes: { damage: 2 } } }
+    const layout = { version: 1, health: bar, ui: { again: { set: 'basic', part: 'button' }, health: { set: 'basic', part: 'bar' }, talk: { set: 'basic', part: 'dialog' } }, font: { id: 'neodgm', sizes: { damage: 2 } } }
     const layouts = [layout, { version: 1, health: { at: { left: 8, top: 8 }, style: 'hearts' } }, { version: 1, ui: {} }, { version: 1, ui: { health: { set: 'basic', part: 'window' } } },
       { version: 1, ui: { talk: { set: '../basic', part: 'dialog' } } }, { version: 1, font: { id: 'neodgm', sizes: { damage: 5 } } }, { version: 1, font: { id: 'neodgm', extra: 1 } },
       { version: 1, font: { id: 'neodgm', sizes: {} } }, { version: 1, boss: { at: { center: 0, top: 8 }, width: 200, height: 12 } }, { version: 1, health: { ...bar, height: 0 } },
@@ -51,6 +56,12 @@ it('reads and draws the UI set and the pixel font as the app does, and neither w
     expect(game.sizes).toEqual({ text: 16, damage: 32, talk: 16, end: 32 })
     const dialog = PNG.sync.read(readFileSync(join(resources, 'ui/basic', parts.dialog!.file)))
     expect(`#${game.ink}`).toBe(inkOver(dialog.data, [dialog.width, dialog.height], parts.dialog!.slice))
+    const inks = (['normal', 'hover', 'pressed', 'normal'] as const).map(state => {
+      const image = PNG.sync.read(readFileSync(join(root, 'assets/ui/basic', parts.button![state].file)))
+      return inkOver(image.data, [image.width, image.height], parts.button!.slice)
+    })
+    expect(inks[1]).not.toBe(inks[0])
+    expect(game.button).toEqual(inks)
     expect(game.barHeight).toBe(PNG.sync.read(readFileSync(join(resources, 'ui/basic', parts.bar!.frame.file))).height)
     expect(game.shown).toBe('▲ -1')
     expect(game.wrapped[0].split('\n').join(' ')).toBe('등불이 꺼지기 전에 레버를 당기세요.')

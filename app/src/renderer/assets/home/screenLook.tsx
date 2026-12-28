@@ -81,10 +81,10 @@ export class ScreenLook {
     return used ? Math.max(...partPicture(used.set.parts, used.part)!.slice) : 0
   }
 
-  ink(slot: UiSlot): string | undefined {
+  ink(slot: UiSlot, state: UiState = 'normal'): string | undefined {
     const used = this.used(slot)
     if (!used) return undefined
-    const { file, slice } = partPicture(used.set.parts, used.part)!
+    const { file, slice } = partPicture(used.set.parts, used.part, state)!
     const { data, size } = this.art.get(artKey(used.set, file))!
     return inkOver(data, size, slice)
   }

@@ -1,3 +1,4 @@
+import type { GameMapRoom } from '../../../shared/maker/gameMap'
 import { PortraitPreview, type Expression } from '../Portrait'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type {
@@ -889,6 +890,8 @@ function choiceDone(choice: AixelImportChoice, answer: AixelImportAnswer | undef
 }
 
 export interface AixelImportProps {
+  onGameScreen: (source: AixelSource) => void
+  onBackground: (room: GameMapRoom, background: string) => void
   gameId: string
   /** Where the screen was opened from, e.g. 「방 편집기에서 열었습니다」, and the way back. */
   from: { label: string; back: string; onBack: () => void }
@@ -907,7 +910,7 @@ const scaleFor = (plan: AixelImportPlan, role: AssetRole | null) =>
   role === 'portrait' ? { gameScale: 1, why: undefined } : plan.roleScales?.[role === 'player' ? 'player' : 'other'] ?? { gameScale: plan.suggested?.gameScale ?? 1, why: plan.scaleWhy }
 const sourceKey = (gameId: string, source: AixelSource): string => JSON.stringify([gameId, source.libraryId, source.assetId])
 
-export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills }: AixelImportProps) {
+export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills, onGameScreen, onBackground }: AixelImportProps) {
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null)
   const [planProblem, setPlanProblem] = useState<string | null>(null)
@@ -1048,6 +1051,18 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
   }), [gameId, read])
 
   const entries = view?.state === 'ready' ? view.entries : []
+  const hasBackground = view?.state === 'ready' && view.direct.some(row => row.kind === 'background')
+  const [rooms, setRooms] = useState<GameMapRoom[] | null>(null)
+  const [roomName, setRoomName] = useState('')
+  const room = rooms?.find(row => row.name === roomName) ?? rooms?.[0]
+  useEffect(() => {
+    if (!hasBackground) return
+    let current = true
+    window.wb.makerMap(gameId).then(map => {
+      if (current) setRooms(map.rooms.filter(row => row.layout))
+    }, error => { if (current) setLibraryProblem(errorText(error)) })
+    return () => { current = false }
+  }, [gameId, hasBackground])
   const batch = batchPlan(entries)
   const entry = entries.find((e) => e.source.assetId === selected) ?? null
   const selectedSource = entry ? sourceKey(gameId, entry.source) : null
@@ -1418,19 +1433,38 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
 
   const standsAs = findMotionFor(summary?.motions.filter(m => m.sheet) ?? [], 'idle')
   const standBody = plan?.bodyBoxes?.[standsAs?.name ?? '기준그림']
+  const directOnly = !entries.length && view.direct.length > 0
+  const showList = !directOnly || view.otherProfiles.length > 0 || view.gameOnly.count > 0 || recovery.done.length > 0 || recovery.undone.length > 0
+  const locked = installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval
+  const shortcuts = view.direct.length > 0 && <section className="ai-direct" aria-label="바로 쓰는 묶음">
+    {view.direct.map(({ kind, name, source }) => <div key={source.assetId}>
+      {kind === 'ui' ? <>
+        <span>UI 한 벌 〈{name}〉은 게임 화면에서 씁니다.</span>
+        <button className="ai-small" disabled={locked} onClick={() => afterName(() => onGameScreen(source))}>게임 화면에서 열기</button>
+      </> : <>
+        <span>배경 〈{name}〉은 방 그림에서 씁니다.</span>
+        {rooms && room && <select aria-label="배경을 쓸 방" value={room.name} onChange={event => setRoomName(event.target.value)}>
+          {rooms.map(row => <option key={row.name} value={row.name}>{row.title || row.name}</option>)}
+        </select>}
+        {room ? <button className="ai-small" disabled={locked} onClick={() => afterName(() => onBackground(room, source.assetId))}>방 그림에서 열기</button>
+          : rooms && onRooms && <button className="ai-small" disabled={locked} onClick={() => afterName(onRooms)}>방 만들러 가기</button>}
+      </>}
+    </div>)}
+  </section>
   return <div className="ai-screen">{crumbs}
     {openNotice && <p role="status" className="ai-sub">{openNotice}</p>}
+    {!directOnly && shortcuts}
     <div className="ai-body">
-      <aside className="ai-list">
+      {showList && <aside className="ai-list">
         <AixelRecoveryNotice recovered={recovery.done} rolledBack={recovery.undone} />
         {/* 구성안 4: the counts are on the filter buttons below, not in a second line here. */}
-        <h3>가져올 수 있는 에셋</h3>
+        {!directOnly && <h3>가져올 수 있는 에셋</h3>}
         {/* 7: the count is what one press takes (characters are checked one by one); once that is 0 a line keeps its place. */}
         {batch.ordered.length > 0 ? <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => afterName(() => { void installBatch() })}>
           {busy === 'batch' ? '에셋을 가져오는 중…' : batch.updates > 0
             ? `${batch.fresh > 0 ? `새로 ${batch.fresh}개 · ` : ''}방 재료 새 묶음 ${batch.updates}개 한꺼번에 가져오기`
             : `새로 ${batch.fresh}개 한꺼번에 가져오기`}
-        </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
+        </button> : !directOnly && <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
           ? '캐릭터는 하나씩 가져옵니다' : '일괄 가져올 에셋 없음'}</span>}
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
         <BatchWarnings problems={batchProblems.filter(issue => !issue.blockedSource || entries.some(row =>
@@ -1448,7 +1482,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
         </section>}
         {roomNote && <span className="ai-sub" role="status">{roomNote}</span>}
         {roomProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
-        <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => afterName(() => pickFilter(f.id))}>{f.label} {counts[f.id]}<Picked on={filter === f.id} /></button>)}</div>
+        {!directOnly && <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => afterName(() => pickFilter(f.id))}>{f.label} {counts[f.id]}<Picked on={filter === f.id} /></button>)}</div>}
         <ul ref={listRef}>
           {listOrder(rows).map(({ row, group, doorSet }) => {
             if (!row && doorSet) {
@@ -1475,7 +1509,7 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
               <span className="ai-seeing">{on ? '보는 중' : ''}</span>
             </button></li>
           })}
-          {rows.length === 0 && <li className="ai-sub ai-none">해당 에셋 없음</li>}
+          {!directOnly && rows.length === 0 && <li className="ai-sub ai-none">해당 에셋 없음</li>}
         </ul>
         <footer>
           {view.otherProfiles.length > 0 && <details className="ai-others">
@@ -1486,10 +1520,11 @@ export function AixelImport({ gameId, from, focus, requestedVersion, onBusy, onR
           </details>}
           {view.gameOnly.count > 0 && <><b>게임에만 있는 것 {view.gameOnly.count}개 · {view.gameOnly.names.slice(0, 3).join(', ')}{view.gameOnly.count > 3 ? ' 외' : ''}</b></>}
         </footer>
-      </aside>
+      </aside>}
 
       <main className="ai-detail">
-        {!entry && (entries.length === 0
+        {directOnly && <><h3>바로 쓰는 묶음 {view.direct.length}개</h3>{shortcuts}</>}
+        {!directOnly && !entry && (entries.length === 0
           ? view?.state === 'ready' && view.otherProfiles.length > 0
             ? <p className="ai-empty-line">{otherProfilesLine(view.otherProfiles)}
               <span className="ai-sub" style={{ display: 'block' }}>그 게임에서 쓰려면 위 「게임」에서 바꾸기 · 이 게임에 쓰려면 왼쪽 「다른 게임 프로필」에서 「aixel에서 열어 이 게임으로 보내기」</span></p>

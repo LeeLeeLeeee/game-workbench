@@ -8,7 +8,7 @@ import { Button, ScreenHeader, Spinner, type MoreItem } from '../../ui'
 import { useAutoContinue } from '../../ui/useAutoContinue'
 import { useMakerActions } from '../maker/MakerActions'
 import { Progress, type AssetFrame } from '../maker/Progress'
-import { RoomEditor, type RoomAssetRequest } from '../maker/RoomEditor'
+import { RoomEditor, type InitialRoomTool, type RoomAssetRequest } from '../maker/RoomEditor'
 import { screenOf } from '../maker/kindScreens'
 import { makerStages } from '../../../shared/maker/stages'
 import { DetailSettings } from './DetailSettings'
@@ -65,7 +65,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   onNewAssetName: (kind: ReadyAssetKind) => void
   onNewRoomAsset: (request: RoomAssetRequest) => void
   backLabel?: string
-  initialRoomTool?: RoomAssetRequest['tool'] | 'place'
+  initialRoomTool?: InitialRoomTool
   onOpenMaterial: (name: string, registered?: boolean) => void
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void

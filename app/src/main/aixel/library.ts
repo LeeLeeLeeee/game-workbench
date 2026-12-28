@@ -399,7 +399,8 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const byId = new Map(installed.map((entry) => [entry.source.assetId, entry]))
   const bundles = readBundles(library, options.gameId)
   // A background is not installed: a room copies its picture (readBackgrounds). The game screen copies a UI set (screenLook.ts).
-  const mine = bundles.filter((bundle) => bundle.kind !== 'background' && bundle.kind !== 'ui' && madeForGame(bundle, options.gameId))
+  const sent = bundles.filter(bundle => madeForGame(bundle, options.gameId))
+  const mine = sent.filter(bundle => bundle.kind !== 'background' && bundle.kind !== 'ui')
   const sets = new Map(mine.flatMap((set) => set.contains.map((id) => [id, { assetId: set.source.assetId, name: set.name }] as const)))
   const currentFormat = gameRoomFormat(game.path)
   let roomFormats: AixelRoomFormat[] | undefined
@@ -430,6 +431,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   return {
     state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
+    direct: sent.flatMap(({ kind, name, source }) => kind === 'background' || kind === 'ui' ? [{ kind, name, source }] : []),
     entries, otherProfiles: bundles.filter((bundle) => !madeForGame(bundle, options.gameId)).map((bundle) => ({
       assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? ''),
       ...(sentPerGame(bundle.kind) && bundle.kind !== 'effect' && bundle.kind !== 'effect-set' && !bundle.doorSet && { sendable: true as const })
