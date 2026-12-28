@@ -100,6 +100,8 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 var _last_dry := Vector2.ZERO
 
 func fall_through_floor() -> void:
+	if (ending != null and ending.won and links.task_done) or (life != null and (life.down or life.sinking)):
+		return
 	_stop_slide()
 	_hero_fell()
 	if life != null and life.sinking:

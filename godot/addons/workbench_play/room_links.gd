@@ -346,7 +346,8 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	_label = label
 	# Read enemies after the room's setup and put the exit notice on its own HUD line.
 	process_priority = 1
-	process_physics_priority = 1 # Count defeats in the final physics step before checking the deadline.
+	# Resolve survival before the floor changes (priority 2). A quota also counts enemies lost to that floor.
+	process_physics_priority = 3 if task.has("fell") else 1
 	set_physics_process(task_active())
 	for exit: Dictionary in exits:
 		_exits[exit.id] = exit

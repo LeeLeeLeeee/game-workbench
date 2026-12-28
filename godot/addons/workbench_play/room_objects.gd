@@ -255,7 +255,7 @@ func _read_changing(props: Array) -> void:
 			_add_thing(entry, placed)
 	if not _timed.is_empty():
 		var clock := FloorClock.new()
-		clock.process_physics_priority = 1 # After room_links resolves a simultaneous time limit.
+		clock.process_physics_priority = 2 # Between survival and defeat-count checks in room_links.gd.
 		clock.tick = _tick_floor
 		_room.add_child(clock)
 
@@ -357,7 +357,8 @@ func _tick_floor(clock: FloorClock, delta: float) -> void:
 	if wet.is_empty():
 		return
 	if is_instance_valid(_host.player) and (_host.life == null or not _host.life.sinking) and _occupied(wet, _host.player):
-		_host.fall_through_floor()
+		# The same ice can also take the last enemy. Settle the quota before dropping the hero.
+		_host.fall_through_floor.call_deferred()
 	if _room.hazard.get("enemy") != "fall":
 		return
 	for enemy: Dictionary in _host.fight.enemies.duplicate():

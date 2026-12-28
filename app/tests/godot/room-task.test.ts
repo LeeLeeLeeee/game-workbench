@@ -14,7 +14,13 @@ it('counts, times and restarts a room challenge once', async () => {
   const room = (actors: TestRoom['actors'], more: object, pass = open): TestRoom => ({ view: 'top-down', pass, actors: [hero, ...actors], more })
   const three = [foe([120, 72]), foe([184, 72]), foe([250, 100])]
   const door = { id: 'out', cell: [23, 4], opens: 'task' }
+  const ice = {
+    assetRoot: 'res://assets', hazard: { hero: 1, enemy: 'fall' },
+    terrains: [{ id: 'floor', pass: 'walk' }], terrain: open.map(row => Array(row.length).fill('floor')),
+    props: [{ name: 'ice', x: 11, y: 4, pass: 'walk', timedChange: { to: 'broken', seconds: 2, pass: 'hazard' } }]
+  }
   await playTestGame(godot, {
+    props: ['ice'],
     characters: { hero: ['기준그림', '공격'], biter: ['기준그림'] },
     skills: [testSkill('gun', 'hero')],
     weapons: ['pistol'],
@@ -22,6 +28,9 @@ it('counts, times and restarts a room challenge once', async () => {
     settings: { hero: { weapon: 'pistol' } },
     published: true,
     rooms: {
+      iceLast: room([foe([184, 72])], { ...ice, task: { fell: 1, seconds: 2, end: 'lose' } }),
+      iceBoth: room([foe([184, 72])], { ...ice, task: { fell: 1, seconds: 2, end: 'win' } }),
+      iceHold: room([], { ...ice, task: { seconds: 2, end: 'win' } }),
       count: room([...three, foe([300, 24], { tag: 'boss' }), line([300, 120], 1)], { task: { fell: 9, end: 'win' }, hazard: { hero: 1, enemy: 'fall' } }, pool),
       last: room([foe([184, 72])], { task: { fell: 1, end: 'win' } }),
       returning: room([foe([120, 72]), line([184, 72], 3, 0)], { task: { fell: 1, seconds: 10, end: 'lose' }, rest: [24, 40], exits: [door] }),

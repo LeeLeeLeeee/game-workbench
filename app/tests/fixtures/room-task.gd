@@ -46,8 +46,34 @@ func _water(name: String, hearts: int, seconds: float) -> void:
 	await _frames(roundi(seconds / STEP))
 	_check(links.task_left == 0.0 and (scene.life.sinking or scene.life.down), "the clock ran out during the fall")
 
+func _ice(name: String) -> void:
+	await _open(name)
+	await _frames(roundi(links.task_left / STEP) - 1)
+	for enemy: Dictionary in fight.enemies:
+		enemy.node.position = scene.room.cell_center(Vector2i(11, 4))
+	_check(is_equal_approx(links.task_left, STEP) and is_equal_approx(scene.objects._elapsed, 2.0 - STEP), "%s: both clocks have one step left" % name)
+
 func _run() -> void:
 	root.size = Vector2i(640, 360)
+
+	await _ice("iceLast")
+	await _frames(1)
+	_check(fight.enemies.is_empty() and links.task_felled.size() == 1 and links.task_done and scene.ending.won and not scene.life.down, "ice takes the last enemy in time on the deadline")
+
+	for name in ["iceHold", "iceBoth"]:
+		await _ice(name)
+		scene.life.hp = 1
+		scene.player.position = scene.room.cell_center(Vector2i(11, 4))
+		await _frames(1)
+		_check(links.task_done and scene.ending.won and not scene.life.sinking and scene.life.hp == 1, "%s: holding out wins before the hero falls" % name)
+		await _frames(10)
+		_check(not scene.life.sinking and not scene.life.down and scene.life.hp == 1, "%s: no fall during the win" % name)
+
+	await _ice("iceHold")
+	scene.player.position = scene.room.cell_center(Vector2i(11, 4))
+	links.task_left += STEP
+	await _frames(1)
+	_check(scene.life.sinking and not links.task_done, "ice breaking a step earlier still drops the hero")
 
 	await _open("count")
 	var foes: Array = fight.enemies.duplicate()
