@@ -350,6 +350,26 @@ export function itemCell(current: RoomPlacement, entry: RoomItem): Point | null 
   return at ? mapCellAt(current, at[0], at[1] - (current.view === 'side' ? 0.5 : 0)) : null
 }
 
+/** A pickup can be stranded by a change unless the cell has a higher-priority passage rule. */
+export function threatenedItems(room: RoomPlacement, footprints: Readonly<Record<string, Point>>) {
+  return (room.items ?? []).flatMap((item, index) => {
+    if (item.pickup === false) return []
+    const cell = itemCell(room, { kind: 'item', index })
+    if (!cell) return []
+    const [x, y] = cell
+    if (room.walls[y]?.[x] || room.exits.some(exit => exit.cell[0] === x && exit.cell[1] === y) ||
+        room.passEdits.some(edit => edit.x === x && edit.y === y)) return []
+    for (const prop of room.props) {
+      const change = prop.change ?? prop.timedChange
+      if (change?.pass !== 'hazard' && change?.pass !== 'block') continue
+      const [w, h] = placedFootprint(prop, footprints[prop.name])
+      if (x < prop.x || y < prop.y || x >= prop.x + w || y >= prop.y + h) continue
+      return [{ index, cell, key: item.role === 'key', pass: change.pass, seconds: change.seconds }]
+    }
+    return []
+  })
+}
+
 /** The ways out nobody can see in the game: no picture, sign or prop on the cell, and no gap in a wall. */
 export function unmarkedExits(map: RoomPlacement, { props, effects }: Pick<RoomSnapshot, 'props' | 'effects'>): number[] {
   const marked = new Set(map.props.flatMap(prop => {

@@ -64,7 +64,7 @@ import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass, withTerrainSlip } from './terrainPaint'
 import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
-import { added, flatProp, flatRectangle, timedLabels, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
+import { added, flatProp, flatRectangle, threatenedItems, timedLabels, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { RoomTaskDock, taskTitle, TaskPreview } from './RoomTask'
@@ -3021,6 +3021,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
+  const threatened = useMemo(() => threatenedItems(map, footprints), [map, footprints])
   const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
   const fireWarning = fire && <div className="room-blocked-entry">
     <span className="room-chip" data-warn>모닥불 {cellLabel(fire.cell)} {fire.reason}</span>
@@ -3030,7 +3031,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       updatePlacement({ ...map, rest: roomCellFoot(map, fire.near) })
     }}>{fire.near ? `${cellLabel(fire.near)}로 옮기기` : '통행 고치기'}</Button>
   </div>
-  const nothingToCheck = !fire && !entryWarnings.length && !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
+  const nothingToCheck = !threatened.length && !fire && !entryWarnings.length && !goalBlock && !unmarked.length && !blockedEntrances.length && !passNotice && !unlinkedTilesets.length && !hasUrgent && playerCount <= 1 && !placeFirst.length
   const alerts = <>
     <RoomImportNotices actors={initial.actors} placed={map.actors.map(({ asset }) => asset)} savedAt={newestVersion?.savedAt}
       acknowledged={acknowledgedImports} onAcknowledge={acknowledgeImport} />
@@ -3045,6 +3046,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   // Over the room rather than in the line under it, where more than one would not fit.
   const checks = (!nothingToCheck || hasCodeHandoff) && <section className="room-checks" aria-label="확인할 것">
     {fireWarning}
+    {threatened.map(({ index, cell, key, pass, seconds }) => <div key={index} className="room-blocked-entry">
+      <span className="room-chip" data-warn>{key ? '열쇠를' : '아이템을'} 못 주울 수 있어요</span>
+      <span>{seconds ? `${seconds}초 뒤` : '소품이 바뀌면'} 이 칸이 {pass === 'hazard' ? '위험해져요' : '막혀요'}</span>
+      <Button disabled={locked} onClick={() => showProblemCell(cell)}>{cellLabel(cell)} 보기</Button>
+    </div>)}
     {unmarked.length > 0 && <div className="room-blocked-entry">
       <span className="room-chip" data-warn>출입구 표시 없음</span>
       <span>{exitNames[unmarked[0]]}{unmarked.length > 1 && ' 외 ' + (unmarked.length - 1) + '곳'} · 파란 칸은 편집기에서만 보여요</span>

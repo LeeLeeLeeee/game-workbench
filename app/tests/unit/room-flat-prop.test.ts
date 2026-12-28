@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { added, flatRectangle, timedLabels } from '../../src/renderer/assets/maker/roomEdits'
+import { added, flatRectangle, threatenedItems, timedLabels } from '../../src/renderer/assets/maker/roomEdits'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
-import type { RoomPlacement, RoomPropImage } from '../../src/shared/maker/room'
+import { roomCellFoot, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 
 /** A picture drawn where `drawn` says, asked at each pixel's middle from 0 to 1. */
@@ -59,4 +59,21 @@ it('lays a whole strip in one edit and groups times by shared edges', () => {
   props.push(timed(8, 18, 8), timed(9, 18, 22), timed(10, 18, 22))
   const marks = timedLabels(props, { ice: [1, 1] }, new Map(props.map((p, i) => [i, [p.x * 12, p.y * 6]])))
   expect([...marks.values()]).toEqual([8, 8, 22])
+})
+
+it('소품이 바뀌면 위험하거나 막히는 칸의 열쇠와 아이템만 알리고 옮기지 않는다', () => {
+  const map = blankRoom({ view: 'quarter', tileSize: 32, size: [12, 12] }, {}, null)
+  const pickup = (x: number) => ({ at: roomCellFoot(map, [x, 4]), asset: 'star', order: 0 })
+  map.items = [{ ...pickup(3), role: 'key' }, pickup(5), pickup(6), { ...pickup(2), pickup: false }]
+  const before = structuredClone(map.items)
+  const check = () => threatenedItems(map, { ice: [2, 1] })
+  expect(check()).toEqual([])
+  map.props = [{ name: 'ice', x: 2, y: 4, timedChange: { to: 'broken', seconds: 8, pass: 'hazard' } },
+    { name: 'gate', x: 5, y: 4, change: { to: 'broken', pass: 'block' } }]
+  expect(check()).toEqual([{ index: 0, cell: [3, 4], key: true, seconds: 8, pass: 'hazard' },
+    { index: 1, cell: [5, 4], key: false, pass: 'block' }])
+  map.passEdits = [{ x: 3, y: 4, pass: 'walk' }]
+  map.walls[4][5] = 'stone'
+  expect(check()).toEqual([])
+  expect(map.items).toEqual(before)
 })
