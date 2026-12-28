@@ -168,6 +168,8 @@ func _check_bodies() -> void:
 				_press(talk)
 				assert(not paused and talk.line == "")
 				host.free()
+	_check_idle()
+	_check_idle()
 	# A spark far over the head lifts the bubble by the height of the standing body, 32px, and no more.
 	var sparks := Image.create_empty(20, 120, false, Image.FORMAT_RGBA8)
 	sparks.fill_rect(Rect2i(4, 86, 12, 32), Color.TEAL)
@@ -191,6 +193,43 @@ func _check_bodies() -> void:
 	assert(speaker.get_meta(&"workbench_motion") == "offer" and is_equal_approx(talk._speaker_body.position.y, 200 - 64))
 	host.free()
 	paused = false
+
+func _check_idle() -> void:
+	var host := Host.new()
+	root.add_child(host)
+	var hero := _person(0)
+	host.add_child(hero)
+	var placed := [{"sprite": hero, "mark": {"asset": "bird"}}]
+	for action in ["offer", "offer", "gone", ""]:
+		var sprite := _person(0)
+		host.add_child(sprite)
+		placed.append({"sprite": sprite, "anchor": Vector2(8, 32), "mark": {"asset": "bird", "idleMotion": action}})
+	var speaker: Sprite2D = placed[1].sprite
+	speaker.position.x += 6
+	speaker.flip_h = true
+	placed[1].mark.talk = {"lines": ["Hi"], "lineMotions": [{"line": "Hi", "motion": null, "speakerMotion": "offer"}]}
+	var talk := RoomTalk.new()
+	host.add_child(talk)
+	talk.setup(host, placed, {"bird": {"file": "res://offer.png", "size": [16, 32]}}, hero, -32.0)
+	var idle := speaker.get_child(0)
+	assert(speaker.get_meta(&"workbench_cut") == 0 and speaker.flip_h)
+	assert(placed[2].sprite.get_meta(&"workbench_cut") == 1)
+	assert(placed[3].sprite.get_child_count() == 0 and placed[4].sprite.get_child_count() == 0)
+	idle._process(0.318)
+	var texture := speaker.texture
+	_press(talk)
+	assert(paused and not idle.can_process() and not placed[2].sprite.get_child(0).can_process())
+	assert(speaker.get_meta(&"workbench_cut") == 0)
+	talk._posed_at -= 2
+	talk._process(1.0)
+	assert(speaker.get_meta(&"workbench_cut") == 2)
+	_press(talk)
+	assert(idle.can_process() and speaker.texture == texture and speaker.get_meta(&"workbench_cut") == 1)
+	idle._process(0.003)
+	assert(speaker.get_meta(&"workbench_cut") == 2)
+	idle._process(0.060)
+	assert(speaker.get_meta(&"workbench_cut") == 0)
+	host.free()
 
 func _run() -> void:
 	root.size = Vector2i(480, 270)

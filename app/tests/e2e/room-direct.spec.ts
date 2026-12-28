@@ -213,6 +213,23 @@ test('W163 I3·J3: 해를 끌면 방이 어두워지고, 말풍선에 적은 대
   await expect.poll(() => saved().actors[0].talk?.face).toBe('knight')
 })
 
+test('같은 그림의 두 인물 중 한 명만 가만히 있을 때 움직이고 한 번에 되돌린다', async () => {
+  asset('bird', { 'idle.png': png(96, 32, [65, 54, 33, 255]),
+    'asset.json': { version: 1, kind: 'character', motions: { idle: { frameWidth: 32, frameHeight: 32, frameCount: 3 } } } })
+  setRoom(now => ({ ...now, actors: [400, 464].map((x, i) => ({ ...knight(x, i, 'npc'), asset: 'bird' })) }))
+  const before = saved()
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  const select = picked().getByLabel('가만히 있을 때')
+  await expect(select).toHaveValue('')
+  await select.selectOption('idle')
+  await expect.poll(() => saved().actors.map(a => a.idleMotion)).toEqual(['idle', undefined])
+  await expect(page.locator('.room-layered-prop')).toHaveCount(1)
+  await page.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect.poll(saved).toEqual(before)
+  await expect(page.locator('.room-layered-prop')).toHaveCount(0)
+})
+
 test('몸 동작은 대사와 함께 옮겨지고, 초상과 말풍선을 바꿔도 두 사람의 선택이 남는다', async () => {
   for (const [id, action] of [['post', 'offer'], ['fox', 'jump']]) {
     asset(id, { 'idle.png': png(32, 32, [65, 54, 33, 255]), [action + '.png']: png(96, 48, [20, 150, 100, 255]),

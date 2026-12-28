@@ -68,10 +68,10 @@ export function pickupCenter({ x, y, prop }: { x: number; y: number; prop: Pick<
   return [x + (bounds.x0 + bounds.x1) / 2, y + (bounds.y0 + bounds.y1) / 2]
 }
 
-export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,
+export function RoomLayeredProp({ index, layers, offsetMs = 0, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,
   opacity, lights, brightness, lighting, display }: {
   /** The prop to find under the pointer by these pixels; an item is found by its icon. */
-  index?: number; layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
+  index?: number; offsetMs?: number; layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
   clock: EffectClock; playing: boolean; x: number; y: number; at: Point; zoom: number
   opacity: number; lights: readonly RoomLight[]; brightness: number; lighting: number; display?: 'smooth'
 }) {
@@ -102,7 +102,7 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
     // A placed one-shot stays selectable as a still after its preview ends.
     const start = geometry.some(layer => layer.once && layer.effect) ? clock.time() : 0
     const draw = () => {
-      const elapsed = clock.time() - start
+      const elapsed = clock.time() - start + offsetMs
       const next = geometry.map(({ ends, once, effect }) => once && effect && elapsed >= effect.cycle
         ? effect.still : propLayerFrame(ends, elapsed, once, effect))
       if (next.every((frame, i) => frame === frames[i])) return
@@ -132,7 +132,7 @@ export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHe
     }
     draw()
     if (geometry.some(({ ends }) => ends.length > 1)) return clock.subscribe(draw)
-  }, [geometry, fallback, playing, opacity, clock, x, y, lights, brightness, lighting, left, top, width, height, display])
+  }, [geometry, fallback, playing, opacity, clock, offsetMs, x, y, lights, brightness, lighting, left, top, width, height, display])
 
   return <canvas ref={canvas} aria-hidden="true" width={width} height={height} className="room-bitmap room-layered-prop" data-room-prop={index}
     style={{ opacity, imageRendering: display ? 'auto' : undefined, width: width * zoom, height: height * zoom, left: (at[0] + left) * zoom, top: (at[1] + top) * zoom }} />

@@ -2057,7 +2057,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === bodyLoaderOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomShadowAddonError || error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === roomOutsideOldMessage || message === smoothOutsideOldMessage || message === idleLoaderOldMessage || message === bodyLoaderOldMessage || message === bubbleLoaderOldMessage || message === portraitLoaderOldMessage || message === pictureLoaderOldMessage || message === valuesLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2351,14 +2351,19 @@ function installedOutsideFloor(game: string): boolean {
   catch { return false }
 }
 
+const idleLoaderOldMessage = '가만히 있을 때의 동작을 재생하려면 게임의 Godot 애드온을 업데이트하세요.'
 const bodyLoaderOldMessage = '대화 중 몸 동작을 재생하려면 게임의 Godot 애드온을 업데이트하세요.'
 const bubbleLoaderOldMessage = '말풍선을 표시하려면 게임의 Godot 애드온을 앱 것으로 바꾸세요.'
 const portraitLoaderOldMessage = '대화에 초상과 표정을 표시하려면 게임의 Godot 애드온을 업데이트하세요.'
 
 function checkPortraitLoader(scripts: string, room: RoomSnapshot): void {
-  if (!roomUsesPortrait(room.placement, room.actors)) return
+  const idle = room.placement.actors.some(actor => actor.idleMotion)
+  const portrait = roomUsesPortrait(room.placement, room.actors)
+  if (!idle && !portrait) return
   const file = join(scripts, 'room_talk.gd')
   const script = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  if (idle && addonApi(script, 'IDLE_API') < 1) throw new Error(idleLoaderOldMessage)
+  if (!portrait) return
   if (roomUsesTalkBodies(room.placement) && addonApi(script, 'BODY_API') < 1) throw new Error(bodyLoaderOldMessage)
   if (roomUsesBubble(room.placement) && addonApi(script, 'BUBBLE_API') < 1) throw new Error(bubbleLoaderOldMessage)
   if (!supportsPortraits(script)) throw new Error(portraitLoaderOldMessage)

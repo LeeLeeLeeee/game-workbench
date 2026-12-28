@@ -76,6 +76,13 @@ it('W159 H2: reads which enemies come in and how often, only at a spot for it', 
   expect([...roomActorNames(at(spawn) as EditableMap)]).toEqual(['bat', 'spear'])
 })
 
+it('reads the chosen idle only on characters that can talk, even without dialogue', () => {
+  const at = (idleMotion: unknown, tag = 'npc') => room({ actors: [{ asset: 'elder', at: [10, 20], scale: 1, tag, order: 0, idleMotion }] })
+  expect(at('숨쉬기')).toMatchObject({ actors: [{ idleMotion: '숨쉬기' }] })
+  for (const tag of ['player', 'enemy', 'boss', 'spawn']) expect(at('숨쉬기', tag)).toBeNull()
+  for (const wrong of [null, 1, '  ']) expect(at(wrong)).toBeNull()
+})
+
 it('W159 J3: reads what a character says, but not of the hero and enemies', () => {
   const at = (talk: unknown, tag = 'npc') => room({ actors: [{ asset: 'elder', at: [10, 20], scale: 1, tag, order: 0, talk }] })
   expect(at({ lines: ['안녕'] })).toMatchObject({ actors: [{ talk: { lines: ['안녕'] } }] })

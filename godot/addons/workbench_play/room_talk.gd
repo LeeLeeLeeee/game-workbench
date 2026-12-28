@@ -11,6 +11,7 @@ const UiLook = preload("ui_look.gd")
 const PORTRAIT_API := 1
 const BUBBLE_API := 1
 const BODY_API := 1
+const IDLE_API := 1
 const PAPER := Color("#fff3d9")
 const BORDER := Color("#251d33")
 const FONT_SIZE := 12
@@ -73,10 +74,10 @@ class Pose extends "character_motion.gd":
 	const MARKS := [&"workbench_original", &"workbench_motion", &"workbench_cut"]
 	var saved := {}
 
-	func begin(person: Dictionary, other: Sprite2D, action: String, view: String) -> bool:
+	func begin(person: Dictionary, other: Sprite2D, action: String, view: String, phase := 0.0) -> bool:
 		var sprite: Sprite2D = person.sprite
 		setup(sprite, person.file.get_base_dir().path_join("asset.json"), {"side": view == "side", "roomFeet": person.room_feet})
-		var way := other.global_position - sprite.global_position
+		var way := other.global_position - sprite.global_position if other != null else Vector2.ZERO
 		# Keep both faces visible for nearly level conversations, as in talkDirection.
 		if view == "quarter" and absf(way.y) <= absf(way.x) * 0.25:
 			way.y = absf(way.x) * 0.5
@@ -91,6 +92,7 @@ class Pose extends "character_motion.gd":
 			if sprite.has_meta(key):
 				saved[key] = sprite.get_meta(key)
 		_select(sheet, true)
+		_ms = phase * sheet.total
 		_timed_frame(false)
 		_carry()
 		return true
@@ -100,6 +102,11 @@ class Pose extends "character_motion.gd":
 		for held: Variant in _sprite.get_meta(&"workbench_held", []):
 			if is_instance_valid(held):
 				held._process(0.0)
+
+	# Only idles join the tree. The dialogue poses advance separately while it is paused.
+	func _process(delta: float) -> void:
+		_ms += delta * 1000.0
+		_timed_frame(true)
 
 	# Measure the entire action once, including jumps, so the tail stays clear and still.
 	func painted_top(fallback: float) -> float:
@@ -149,14 +156,28 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_host = host
 	_picture = picture
 	_hero_top = top
+	var ordinal := 0
 	for actor: Dictionary in placed:
-		if actor.sprite != picture and not actor.mark.get("talk") is Dictionary:
+		var action: String = actor.mark.get("idleMotion", "")
+		if actor.sprite != picture and action.is_empty() and not actor.mark.get("talk") is Dictionary:
 			continue
 		var body: Dictionary = assets.get(actor.mark.get("asset", ""), {})
 		var person := {"sprite": actor.sprite, "file": body.get("file", ""), "width": body.get("size", [0])[0],
 			"anchor": actor.get("anchor", Vector2.ZERO), "room_feet": actor.get("room_feet", false)}
 		if actor.sprite == picture:
 			_hero = person
+			continue
+		if not action.is_empty():
+			var idle := Pose.new()
+			# Golden angle, as in the room editor. No random state or wall clock.
+			var phase := fmod(ordinal * 0.38196601125, 1.0)
+			ordinal += 1
+			if idle.begin(person, null, action, host.room.view, phase):
+				idle.process_mode = Node.PROCESS_MODE_PAUSABLE
+				actor.sprite.add_child(idle)
+			else:
+				idle.free()
+		if picture == null or not actor.mark.get("talk") is Dictionary:
 			continue
 		var talk: Dictionary = actor.mark.talk
 		person.talk = talk

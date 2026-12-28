@@ -39,6 +39,7 @@ import { roomAssetName, RoomThumb, type RoomAsset } from './RoomThumb'
 import { RoomPlayerAttack } from './RoomPlayerAttack'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
+import { useRoomIdles } from './roomIdle'
 import { pickupCenter, RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomImportNotices, RoomSavedPanel } from './RoomVersionsPanel'
@@ -552,6 +553,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [cameraPreview, setCameraPreview] = useState(false)
   const [showMotion, setShowMotion] = useState(true)
   const motionClock = useEffectClock()
+  const idleClock = useEffectClock()
+  const [talkOpen, setTalkOpen] = useState(false)
   // Keep the scrollport and its fitted zoom still through a stroke, even if the window resizes.
   const [heldStage, setHeldStage] = useState<Point | null>(null)
   const paintingGround = !!heldStage && (tool === 'terrain' || tool === 'height')
@@ -866,6 +869,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsArrivalAddon ? ['roomArrival' as const] : []),
     ...(needsRoomGoalAddon ? ['roomGoal' as const] : []),
     ...(addon[0]?.installed && !addon[0].standinItems && roomItemNames(map).has(STANDIN_ITEM) ? ['standinItems' as const] : []),
+    ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkBodies(map) ? ['talkBodies' as const] : []),
     ...(roomUsesBubble(map) ? ['bubbles' as const] : []),
     ...(roomUsesPortrait(map, initial.actors) ? ['portraits' as const] : []),
@@ -2291,6 +2295,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [map.backdrop, emptyLeft, emptyTop, emptyWidth, emptyHeight, stageLights, brightness, lighting])
   const animatePictures = showMotion && stagePictures.some(({ prop, layer }) => layerOpacity(layer) > 0 && prop &&
     initial.props[prop]?.layers?.some(({ durations }) => durations.length > 1))
+  const idles = useRoomIdles(gameId, visual, initial)
+  const animateIdles = showMotion && !talkOpen && layerOpacity('actor') > 0 && idles.some(idle => idle && idle.layers[0].durations.length > 1)
+  useEffect(() => { idleClock.play(animateIdles) }, [idleClock, animateIdles])
   const animateProps = showMotion && frame.sprites.some(({ kind, prop }) => (kind === 'prop' || kind === 'item' || kind === 'effect' || (kind === 'exit' && prop.layers?.[0]?.effect)) && layerOpacity(kind) > 0 &&
     prop.layers?.some(({ durations, effect }) => effect || durations.length > 1))
   useEffect(() => { motionClock.play(animateProps || animateGround || animatePictures) }, [motionClock, animateProps, animateGround, animatePictures])
@@ -2525,6 +2532,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
         const marker = kind === 'exit' && prop.layers?.[0]?.effect
+        const idle = kind === 'actor' ? idles[index] : undefined
+        const layers = kind === 'prop' || kind === 'item' || kind === 'effect' || marker ? prop.layers : idle?.layers
         const key = `${marker ? 'marker' : kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
         const shadow = roomFootShadow(visual, initial, frame.sprites[i], floor.ground)
         if (goalShow.showing && arrival?.hide && center && kind === 'actor' && map.actors[index]?.tag === 'player') return null
@@ -2535,9 +2544,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : animate && !arrival?.state && prop.goalMotion ? <RoomLayeredProp display={prop.display} key={`${key}:goal`} layers={[prop.goalMotion]}
           fallback={spriteImages[i]} sourceWidth={prop.image.width} sourceHeight={prop.image.height} clock={goalShow.clock} playing x={x} y={y} at={at} zoom={zoom}
           opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
-        : (kind === 'prop' || kind === 'item' || kind === 'effect' || marker) && prop.layers
-          ? <RoomLayeredProp display={prop.display} key={key} index={kind === 'prop' ? index : undefined} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
-              sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
+        : layers
+          ? <RoomLayeredProp display={prop.display} key={key} index={kind === 'prop' ? index : undefined} layers={layers} offsetMs={idle?.offsetMs} fallback={spriteImages[i]} sourceWidth={prop.image.width}
+              sourceHeight={prop.image.height} clock={idle ? idleClock : motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
           : <RoomBitmap display={prop.display} key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} joined={kind === 'height'} />
         return shadow ? <Fragment key={key}>
@@ -3645,7 +3654,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </RoomPopup>}
             {pickAnchor && !edgePull && <RoomPopup key={item ? `${item.kind}:${item.index}` : pickedExit?.id ?? pickedCell?.cell.join()} box={pickAnchor} bounds={stageView}
               label="고른 것" onKeyDown={shortcuts}>
-              {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
+              {tool === 'place' && item ? <RoomItemFields onTalk={setTalkOpen} key={`${item.kind}:${item.index}`} map={map} room={initial} item={item} frame={frame} title={name} gameId={gameId}
             pickupEffect={item.kind === 'item' && <PickupEffect query={pickups} room={initial} gameId={gameId} asset={map.items?.[item.index]?.asset}
               disabled={locked} onNotice={setNotice} preview={id => setFlash(id && selectedSprite ? {
                 id, start: performance.now(), index: item.index, at: pickupCenter(selectedSprite, showMotion ? motionClock.time() : undefined)

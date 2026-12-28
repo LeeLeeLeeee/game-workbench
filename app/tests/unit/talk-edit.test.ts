@@ -14,8 +14,10 @@ it('writes, adds and takes away lines, keeping the portrait', () => {
   expect(withLine(talk, 0, '어서 와')).toBe(talk)
 })
 it('someone who fights does not talk', () => {
-  const actor = { asset: 'elder', tag: '', at: [0, 0] as [number, number], scale: 1, order: 0, talk: { lines: ['안녕'] } }
+  const actor = { asset: 'elder', tag: '', at: [0, 0] as [number, number], scale: 1, order: 0, idleMotion: '숨쉬기', talk: { lines: ['안녕'] } }
   expect(withActorTag(actor, 'enemy')).not.toHaveProperty('talk')
+  expect(withActorTag(actor, 'enemy')).not.toHaveProperty('idleMotion')
+  expect(withActorTag(actor, 'treasure').idleMotion).toBe('숨쉬기')
   expect(withActorTag(actor, 'treasure').talk).toEqual(actor.talk)
 })
 

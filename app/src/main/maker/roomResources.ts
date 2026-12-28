@@ -425,6 +425,7 @@ export function roomResources(game: string, settings: MapSettings,
           sheet: { ...(meta.display === 'smooth' && { display: 'smooth' as const }), frameWidth, frameHeight, frameCount, sheetWidth, sheetHeight: frameHeight, image: 'data:image/png;base64,' + bytes.toString('base64') } }]
       })
       actors[name] = {
+        idleChoices: motions.filter(m => !m.dir && m.name !== '기준그림').map(m => m.name),
         ...(meta.display === 'smooth' && { display: 'smooth' as const }),
         ...(settingsOf[name]?.footpath?.stitch?.enabled && { stitch: settingsOf[name].footpath.stitch }),
         ...(settingsOf[name]?.shadow && { shadow: true }),

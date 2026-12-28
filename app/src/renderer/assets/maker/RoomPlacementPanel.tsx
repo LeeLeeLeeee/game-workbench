@@ -266,7 +266,8 @@ export function EffectZone({ x, y, view, radius, zoom, disabled, change }: {
   </div>
 }
 
-export function RoomItemFields({ pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+export function RoomItemFields({ onTalk, pickupEffect, map, room, item, frame, title, gameId, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, detail, onDetail, placedNote, flies, onPlayer }: {
+  onTalk: (open: boolean) => void
   pickupEffect: ReactNode
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   frame: ReturnType<typeof import('../../../shared/maker/room').roomFrame>; title: string; gameId: string
@@ -299,6 +300,11 @@ export function RoomItemFields({ pickupEffect, map, room, item, frame, title, ga
     ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
   const [talking, setTalking] = useState(false)
+  useEffect(() => {
+    if (!talking) return
+    onTalk(true)
+    return () => onTalk(false)
+  }, [talking, onTalk])
   const [everyRoom, setEveryRoom] = useState(true)
   const players = actor?.tag === 'player'
     ? Object.keys(room.actors).filter((asset) => asset === actor.asset || (!room.actors[asset].standin && room.actors[asset].role === 'player')) : []
@@ -437,6 +443,17 @@ export function RoomItemFields({ pickupEffect, map, room, item, frame, title, ga
     </div>
     {pickup && pickup.pickup !== false && pickupEffect}
     {prop && <PropBlockButtons map={map} room={room} props={[prop]} disabled={disabled} set={setProp} />}
+    {actor && canTalk(actor.tag) && asset && (!!asset.idleChoices?.length || actor.idleMotion) && <div className="room-popup-row">
+      <label>가만히 있을 때 <select disabled={disabled} value={actor.idleMotion ?? ''} onChange={event => {
+        const idleMotion = event.target.value
+        const { idleMotion: _, ...rest } = actor
+        change({ ...map, actors: map.actors.map((value, index) => index === item.index ? { ...rest, ...(idleMotion && { idleMotion }) } : value) })
+      }}>
+        <option value="">끔</option>
+        {actor.idleMotion && !asset.idleChoices?.includes(actor.idleMotion) && <option disabled value={actor.idleMotion}>{actor.idleMotion} · 없음</option>}
+        {asset.idleChoices?.map(name => <option key={name}>{name}</option>)}
+      </select></label>
+    </div>}
     {actor && players.length > 1 && <div className="room-popup-row">
       <RoomPicks label="주인공" value={actor.asset} disabled={disabled} onPick={(to) => onPlayer(actor.asset, to, everyRoom)}
         picks={players.map((value) => ({ value, label: roomAssetName(room, { kind: 'actor', name: value }), image: room.actors[value].image }))} />
