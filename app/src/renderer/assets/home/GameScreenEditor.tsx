@@ -17,6 +17,7 @@ import { useAssetOverview } from './AssetsHome'
 import { roomsOf } from './RoomList'
 import { ScreenLook, setName, UiPiece, useGameFonts, useUiChoices } from './screenLook'
 import { menuPlace, ScreenMenu } from './ScreenMenu'
+import { StartTools } from './StartTools'
 import { ScreenLookTray } from './ScreenLookTray'
 import { EndScreen, endPlace, hudUnits, talkPlace, TalkScreen, type Box } from './screenViews'
 import './GameScreenEditor.css'
@@ -29,7 +30,7 @@ const MAX_ROOM_SIZE: Point = [24, 16]
 type Positional = Exclude<ScreenPiece, 'damageNumbers'>
 type Drag = { key: ScreenPiece; mode: 'place' | 'move' | 'width' | 'height'; start: Point; origin: Point; changed: boolean }
 type IconOption = { path: string; title: string }
-type View = 'play' | 'pause' | 'talk' | 'end'
+type View = 'start' | 'play' | 'pause' | 'talk' | 'end'
 type Zone = { slot: UiSlot; box: Box }
 type PartDrag = { part: UiPart; start: Point; zones?: Zone[]; slot?: UiSlot }
 const ROLE_LABELS: Record<TextRole, string> = { text: '작은 글자', damage: '피해 숫자', talk: '대사 글자', end: '끝 글자' }
@@ -194,6 +195,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const saveTask = useRef<Promise<boolean> | null>(null)
   const pressedStep = useRef<'past' | 'future' | null>(null)
   const [history, setHistory] = useState<{ past: GameScreen[]; future: GameScreen[] }>({ past: [], future: [] })
+  const [gameTitle, setGameTitle] = useState('게임 제목')
   const [menuSettings, setMenuSettings] = useState(false)
   const [view, setView] = useState<View>('play')
   /** The text of the talk box or the end screen that was pressed. */
@@ -216,8 +218,10 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   const draft = useRef<GameScreen | null>(null)
   const writing = useRef(false)
   const screen = map?.screen ?? [480, 270]
-  const room = map?.rooms.find(room => room.name === roomId)
+  const previewRoom = view === 'start' ? map?.start?.room ?? roomId : roomId
+  const room = map?.rooms.find(room => room.name === previewRoom)
   const current = live ?? layout
+  const start = current?.start ?? { title: gameTitle, disabled: true as const }
   const shown = current?.hidden ? { ...current } : current
   if (shown?.hidden) {
     for (const key of AUTO_COUNTERS) if (key !== 'collection' && shown.hidden[key]) delete shown[key]
@@ -264,7 +268,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   }, [gameId, asset])
 
   const play = useRoomsPlay({
-    gameId, available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), settled: savedNow,
+    gameId, start: view === 'start', blocked: view === 'start' && start.disabled ? '시작 화면 꺼짐' : undefined,
+    available: !!map?.rooms.some(({ layout, inGame }) => layout || inGame), settled: savedNow,
     onRoomsChanged: () => { void window.wb.makerMap(gameId).then(setMap, reason => setProblem(errorText(reason))) },
     onOpen: name => onOpen((overview && roomsOf(overview).find(row => row.name === name)) ??
       { name, registered: !!map?.rooms.find(room => room.name === name)?.inGame }),
@@ -278,8 +283,11 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   useEffect(() => {
     let active = true
-    void Promise.all([window.wb.makerMap(gameId), window.wb.gameScreenLayout(gameId)]).then(([nextMap, nextLayout]) => {
+    void Promise.all([window.wb.makerMap(gameId), window.wb.gameScreenLayout(gameId), window.wb.getState()]).then(([nextMap, nextLayout, state]) => {
       if (!active) return
+      const game = state.games.find(item => item.id === gameId)
+      const name = game?.name?.trim().replace(/[\n\r]/g, ' ')
+      if (name && Array.from(name).length <= 20) setGameTitle(name)
       setMap(nextMap)
       setLayout(nextLayout)
       setRoomId(nextMap.rooms.find(room => room.name === nextMap.start?.room && room.picture)?.name ??
@@ -292,22 +300,23 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   useEffect(() => {
     setPicture(null)
-    if (!roomId) return
+    if (!previewRoom) return
     let active = true
-    void window.wb.makerMapPicture(gameId, roomId).then(next => { if (active) setPicture(next) }, error => { if (active) setProblem(errorText(error)) })
+    void window.wb.makerMapPicture(gameId, previewRoom).then(next => { if (active) setPicture(next) }, error => { if (active) setProblem(errorText(error)) })
     return () => { active = false }
-  }, [gameId, roomId])
+  }, [gameId, previewRoom])
 
   useEffect(() => {
     const element = stage.current
     if (!element) return
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
-      setScale(Math.max(0.1, Math.min((width - 32) / screen[0], (height - 28) / screen[1], 3)))
+      const margin = view === 'start' ? 12 : 28
+      setScale(Math.max(0.1, Math.min((width - 32) / screen[0], (height - margin) / screen[1], view === 'start' ? 2 : 3)))
     })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [screen[0], screen[1]])
+  }, [screen[0], screen[1], view])
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick(tick => (tick + 1) % 12), 1100)
@@ -315,7 +324,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   }, [])
 
   useEffect(() => {
-    const sources = [layout?.health?.image, layout?.coin?.image, layout?.key?.image, layout?.ammo?.image, ...icons.map(icon => icon.path)]
+    const sources = [layout?.start?.background, layout?.start?.logo, layout?.health?.image, layout?.coin?.image, layout?.key?.image, layout?.ammo?.image, ...icons.map(icon => icon.path)]
     const paths = [...new Set(sources)].filter((path): path is string => !!path && !Object.hasOwn(images, path))
     if (!paths.length) return
     let active = true
@@ -329,14 +338,14 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
   }, [gameId, layout, icons, images])
 
   /** `prepare` copies what the new layout uses into the game first and says the layout to keep. */
-  function save(next: GameScreen, step?: 'past' | 'future', prepare?: () => Promise<GameScreen>): void {
+  function save(next: GameScreen, step?: 'past' | 'future', prepare?: () => Promise<GameScreen>, backgroundHash?: string): void {
     if (!layout || writing.current || JSON.stringify(next) === JSON.stringify(layout)) return
     writing.current = true
     setSaving(true)
     setLive(next)
     const write = async (): Promise<GameScreen> => {
       const kept = prepare ? await prepare() : next
-      await window.wb.gameScreenSave(gameId, kept)
+      await window.wb.gameScreenSave(gameId, kept, backgroundHash)
       return kept
     }
     saveTask.current = write().then((kept) => {
@@ -393,7 +402,7 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
     if (!layout || !uiSet) return
     dress(set => uiSlots.filter(slot => UI_SLOTS[slot][0] === part).reduce((made, slot) =>
       slot === 'health' ? putPart(made, slot, { set, part }, screen) : withUi(made, slot, { set, part }), layout), uiSet)
-    if (view === 'pause' && uiSlots.some(slot => viewOf(slot) === 'end' && UI_SLOTS[slot][0] === part)) return
+    if ((view === 'pause' || view === 'start') && uiSlots.some(slot => viewOf(slot) === 'end' && UI_SLOTS[slot][0] === part)) return
     show(part === 'bar' || (part === 'window' && layout.minimap) ? 'play' : part === 'dialog' ? 'talk' : 'end')
   }
 
@@ -407,6 +416,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   function show(next: View): void {
     setView(next)
+    setMenuSettings(false)
+    setRoomPicker(false)
     setSelected(null)
     setTextRole(null)
     setIconPicker(false)
@@ -414,9 +425,9 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
 
   function zonesOf(part: UiPart, view: View): Zone[] {
     if (!layout || !uiSet) return []
-    if (view === 'pause') {
-      const boxes = menuPlace(screen, menuSettings)
-      return uiSlots.filter(slot => viewOf(slot) === 'end' && slotTakes(slot, part))
+    if (view === 'pause' || view === 'start') {
+      const boxes = menuPlace(screen, menuSettings, !start.disabled, view === 'start' ? start : undefined)
+      return uiSlots.filter(slot => viewOf(slot) === 'end' && slotTakes(slot, part) && (view === 'pause' || menuSettings || slot === 'again'))
         .map(slot => ({ slot, box: slot === 'end' ? boxes.end : boxes.again }))
     }
     return uiSlots.filter(slot => viewOf(slot) === view && slotTakes(slot, part)).map(slot => {
@@ -659,18 +670,18 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
       meta={map ? `${screen[0]}×${screen[1]}` : undefined}
       actions={<>
         <div className="gs-views" role="group" aria-label="화면 고르기">
-          {(['play', 'pause', 'talk', 'end'] as const).map(key => <Button key={key} variant="segment" aria-pressed={view === key}
-            disabled={!layout} onClick={() => show(key)}>{{ play: '플레이', pause: '일시정지 메뉴', talk: '대사', end: '끝 화면' }[key]}</Button>)}
+          {(['start', 'play', 'pause', 'talk', 'end'] as const).map(key => <Button key={key} variant="segment" aria-pressed={view === key}
+            disabled={!layout} onClick={() => show(key)}>{{ start: '시작 화면', play: '플레이', pause: '일시정지 메뉴', talk: '대사', end: '끝 화면' }[key]}</Button>)}
         </div>
-        {map && <div className="gs-room-picker">
+        {map && view !== 'start' && <div className="gs-room-picker">
           <Button variant="segment" aria-expanded={roomPicker} onClick={() => setRoomPicker(!roomPicker)}>{room?.title ?? '방 고르기'}</Button>
           {roomPicker && <div className="gs-room-options" aria-label="미리 볼 방">{map.rooms.map(room =>
             <Button key={room.name} variant="segment" onClick={() => { setRoomId(room.name); setRoomPicker(false) }}>{room.title}</Button>)}</div>}
         </div>}
       </>} primary={play.button} />
     {play.dialog}
-    {(layout?.pause || layout?.hidden) && <PlayAddonUpdate gameId={gameId}
-      features={[...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : [])]} />}
+    {(layout?.start || layout?.pause || layout?.hidden) && <PlayAddonUpdate gameId={gameId}
+      features={[...(layout.start ? ['start' as const] : []), ...(layout.pause ? ['pause' as const] : []), ...(layout.hidden ? ['hiddenCounters' as const] : [])]} />}
     {danger && danger.length > 0 && <p className="gs-problem" role="status">
       「{danger[0].title}」{danger.length > 1 && ` 외 ${danger.length - 1}곳`}에 적이나 위험 칸이 있습니다. 체력을 숨겨도 피해를 입습니다.
     </p>}
@@ -690,11 +701,11 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         <div className="gs-pixels" style={{ width: screen[0], height: screen[1], transform: `scale(${scale})` }}>
           {picture && room?.picture ? <img className="gs-room" src={picture} alt="" draggable={false} style={roomPicture(room, screen, pixel)} />
             : <p className="gs-no-room">{map ? '방 그림이 없습니다' : '게임 화면을 읽는 중입니다'}</p>}
-          {shown && !shown.hidden?.health && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
-          {shown && !shown.hidden?.ammo && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
-          {shown && controls && <span className="gs-controls" style={{ top: controlsTop(look, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16, ...look.text(controlsPx(look, screen, pixel), '#f4f3f2', hudUnits(screen, pixel)), whiteSpace: 'normal' }}>{look.shown(controls)}</span>}
+          {view !== 'start' && shown && !shown.hidden?.health && !shown.health && <span className="gs-old-hearts" aria-label="기본 하트">{drawPiece('health', [50, 14])}</span>}
+          {view !== 'start' && shown && !shown.hidden?.ammo && !shown.ammo && countsShots && <span className="gs-old-hearts gs-old-ammo" aria-label="기본 탄약">{drawPiece('ammo', [0, 14])}</span>}
+          {view !== 'start' && shown && controls && <span className="gs-controls" style={{ top: controlsTop(look, screen, controls, pixel, maxHp), fontSize: pixel ? 11 : 16, ...look.text(controlsPx(look, screen, pixel), '#f4f3f2', hudUnits(screen, pixel)), whiteSpace: 'normal' }}>{look.shown(controls)}</span>}
           {moving && moving !== 'damageNumbers' && <span className={`gs-guide${snapped ? ' snapped' : ''}`} />}
-          {shown && SCREEN_PIECES.map(key => {
+          {view !== 'start' && shown && SCREEN_PIECES.map(key => {
             if (!shown[key]) return null
             if (key === 'damageNumbers') return <button key={key} type="button" className="gs-number gs-piece"
               aria-pressed={selected === key} aria-label={LABELS[key]} onClick={() => { setSelected(key); setIconPicker(false) }}><span style={look.text(look.px('damage', 16), '#ffe7a5', 1, true)}>{look.shown('−3')}</span></button>
@@ -731,7 +742,8 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
                 }} />}
             </div>
           })}
-          {view === 'pause' && shown && <ScreenMenu key={String(menuSettings)} screen={screen} look={look} settings={menuSettings} onPage={setMenuSettings} />}
+          {(view === 'pause' || view === 'start') && shown && <ScreenMenu key={view + menuSettings} start={view === 'start' ? start : undefined} images={images}
+            onStart={next => { if (layout) save({ ...layout, start: next }) }} screen={screen} look={look} settings={menuSettings} onPage={setMenuSettings} />}
           {view === 'talk' && shown && <TalkScreen look={look} screen={screen} pixel={pixel} selected={textRole === 'talk'} onText={() => setTextRole('talk')} />}
           {view === 'end' && shown && <EndScreen key={shown.end?.text ?? ''} look={look} text={shown.end?.text ?? DEFAULT_END_TEXT} screen={screen} pixel={pixel} disabled={saving}
             onText={() => setTextRole('end')} onChange={(text) => { if (layout) save(withEndText(layout, text)) }} />}
@@ -761,7 +773,10 @@ export function GameScreenEditor({ gameId, initialUi, onBack, onOpen }: {
         })}
       </div>}
       <div className="gs-foot">
-        {view === 'pause' && layout ? <div className="gs-counters">
+        {view === 'start' && layout ? <StartTools gameId={gameId} start={start} saving={saving} onError={setProblem}
+          onChange={(next, hash) => save({ ...layout, start: next }, undefined, undefined, hash)}>
+          {menuSettings && plainButton('end', '창 빼기')}{plainButton('again', '단추 빼기')}
+        </StartTools> : view === 'pause' && layout ? <div className="gs-counters">
           <label><input type="checkbox" checked={!!layout.pause} disabled={saving} onChange={() => {
             const next = { ...layout }
             if (next.pause) delete next.pause

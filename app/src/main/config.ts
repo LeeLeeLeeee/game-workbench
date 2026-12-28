@@ -736,8 +736,8 @@ export function registerConfigIpc(
       return result.canceled ? undefined : result.filePath
     }, progress, signal)
   }, (update) => ctx.emit(EVENTS.gameExportChanged, update)))
-  handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene, importWait(gameId),
-    () => ctx.emit(EVENTS.changed, { gameId, scope: 'liveGame' }))))
+  handle('playGodotScene', (gameId, scene, start) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene, importWait(gameId),
+    () => ctx.emit(EVENTS.changed, { gameId, scope: 'liveGame' }), start)))
   handle('liveGame', (gameId, of) => { const { path } = getGame(gameId); return liveGameView(path, openGamePid(path), of) })
 
   handle('saveGif', async (name, bytes) => {

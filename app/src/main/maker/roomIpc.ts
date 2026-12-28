@@ -16,7 +16,7 @@ import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
 import { screenRoomSize } from '../../shared/maker/map'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { playAddonDir } from '../gym/addonFiles'
-import { gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
+import { copyStartPicture, gameScreenIcon, gameScreenIcons, gameScreenLayout, saveGameScreenLayout } from './gameScreen'
 import { installFont, installUiSet, readScreenLook } from './screenLook'
 import { cutDoorReturns, editGameMap, readGameMap, settleRoomPlaces, stepDoorReturns } from './gameMap'
 import { changePlayer, stepPlayerChange } from './playerChange'
@@ -175,7 +175,11 @@ export function registerRoomIpc(ctx: MainContext): void {
     return [entry.path, gameScreen(entry)] as const
   }
   handle('gameScreenLayout', (gameId) => gameScreenLayout(getGame(gameId).path))
-  handle('gameScreenSave', (gameId, layout) => saveGameScreenLayout(getGame(gameId).path, layout))
+  handle('gameScreenSave', (gameId, layout, hash) => {
+    const game = getGame(gameId)
+    if (hash) copyStartPicture(game, layout, hash)
+    saveGameScreenLayout(game.path, layout)
+  })
   handle('gameScreenIcons', (gameId) => gameScreenIcons(getGame(gameId).path))
   handle('gameScreenIcon', (gameId, path) => gameScreenIcon(getGame(gameId).path, path))
   const basicUi = join(app.getAppPath(), 'resources/ui/basic')

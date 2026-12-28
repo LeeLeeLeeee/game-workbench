@@ -32,6 +32,14 @@ static func enter(room: Node, music: Variant, meta := META) -> void:
 	else:
 		box.ready.connect(box.change.bind(music), CONNECT_ONE_SHOT)
 
+## Returning to the title also silences any tracks still fading between rooms.
+static func stop(room: Node) -> void:
+	var root := room.get_tree().root
+	for meta: StringName in [META, AMBIENCE]:
+		if root.has_meta(meta):
+			root.get_meta(meta).queue_free()
+			root.remove_meta(meta)
+
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # The end screen pauses the game.
 

@@ -10,7 +10,7 @@ import { requirePrereqs } from '../fixtures/test-prereqs'
 const godot = requirePrereqs('godot').godot ?? ''
 const addon = join(__dirname, '../../../godot/addons/workbench_play')
 
-function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, screen?: 'hud' | 'menu'): string {
+function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, screen?: 'hud' | 'menu' | 'start'): string {
   const hud = screen === 'hud'
   const root = mkdtempSync(join(tmpdir(), 'wb-room-run-'))
   const { write, png } = projectFiles(root)
@@ -19,6 +19,11 @@ function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, screen?: 
   writeInstalledRoomRuntime(root, addon, installedRoomRuntime)
   for (const name of ['hero', 'bat', 'coin', 'gem']) png(`assets/${name}/${name}.png`, 12, 12)
   png('assets/ground.png', 192, 96)
+  const sound = { sound: 'test', volume: 50 }
+  if (screen === 'start') {
+    write('assets/sounds/test/sound.json', JSON.stringify({ file: 'sample.tres' }))
+    write('assets/sounds/test/sample.tres', '[gd_resource type="AudioStreamWAV" format=3]\n[resource]\nloop_end = 3\ndata = PackedByteArray(0, 0, 0)\n')
+  }
   const side = view === 'side'
   // The same spots in both views: in side rooms row 3 is the floor the hero walks on.
   const base = {
@@ -33,9 +38,9 @@ function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, screen?: 
     { ...enemy, tag: 'boss', override: { hp: 5 } },
     { ...enemy, tag: 'boss', at: [160, floor], order: 2, override: { hp: 8 } },
   ] : [enemy]
-  const speakers = screen === 'menu' ? [{ asset: 'bat', at: [54, floor], scale: 1, tag: 'npc', order: 2, talk: { lines: ['반가워요.'] } }] : []
+  const speakers = screen === 'menu' || screen === 'start' ? [{ asset: 'bat', at: [54, floor], scale: 1, tag: 'npc', order: 2, talk: { lines: ['반가워요.'] } }] : []
   const rooms: Record<string, object> = {
-    a: { ...base, actors: [{ asset: 'hero', at: [40, floor], scale: 1, tag: 'player', order: 0 }, ...enemies, ...speakers],
+    a: { ...base, ...(screen === 'start' && { music: sound, ambience: sound }), actors: [{ asset: 'hero', at: [40, floor], scale: 1, tag: 'player', order: 0 }, ...enemies, ...speakers],
       items: [{ asset: 'coin', at: [72, floor], order: 2 }],
       exits: [
         { id: 'east', cell: [11, 3], link: { room: 'b', exit: 'west' }, reward: { asset: 'gem' } },
@@ -62,7 +67,7 @@ function project(view: 'side' | 'top-down' | 'quarter', fire: boolean, screen?: 
 }
 
 const roots: Record<string, string> = {}
-const play = (root: string, seed: number, prefix = 'ROOM_RUN ') => new Promise<Record<string, unknown>>((done, fail) => {
+const play = (root: string, seed: number | string, prefix = 'ROOM_RUN ') => new Promise<Record<string, unknown>>((done, fail) => {
   const child = spawn(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--quit-after', '3000', '--script', 'res://test.gd', '--', String(seed)])
   let output = ''
   child.stdout.on('data', (text) => { output += text })
@@ -164,3 +169,27 @@ it('pauses a published room, changes the game settings, and restarts through the
     })
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
+
+it.each(['side', 'top-down', 'quarter'] as const)('holds the start room until play, and returns only on request in %s', async view => {
+  const game = project(view, true, 'start')
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Workbench start test"\nrun/main_scene="res://generated/rooms/a/published.tscn"\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\n[workbench_pixel_screen]\nenabled=true\n')
+    cpSync(join(__dirname, '../fixtures/start-screen.gd'), join(game, 'test.gd'))
+    const start = { title: '등불 항구', play: '첫 번째 방에서 시작하기' }
+    const write = (enabled: boolean) => writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify({
+      version: 1, pause: true, start: enabled ? start : { ...start, disabled: true }
+    }))
+    write(true)
+    expect(await play(game, '--workbench-live', 'START ')).toEqual({ skipped: true })
+    expect(await play(game, 1, 'START ')).toEqual({
+      held: true, settings: true, playing: true, fell: true, door: true, returned: true, held_up: true, fresh: true, again: true,
+    })
+    write(false)
+    expect(await play(game, '--workbench-start', 'START ')).toEqual({ off: true })
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Workbench start test"\n')
+    writeFileSync(join(game, 'workbench-screen.json'), JSON.stringify({ version: 1, start }))
+    expect(await play(game, '--workbench-start', 'START ')).toEqual({ forced: true })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+}, 60_000)

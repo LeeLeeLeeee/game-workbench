@@ -68,6 +68,14 @@ it('opens the room scene straight away once the game was imported', async () => 
   expect(calls()).toEqual([`--path ${game} --scene ${scene} -- --workbench-live`])
 })
 
+it('previews the start menu without changing the main scene or enabling live room shortcuts', async () => {
+  mkdirSync(join(game, '.godot'))
+  await playGodotScene(godot, game, published, undefined, undefined, true)
+  await waitForCalls(1)
+  expect(calls()).toEqual([`--path ${game} --scene ${published} -- --workbench-start`])
+  expect(readFileSync(join(game, 'project.godot'), 'utf8')).toBe('config_version=5\n')
+})
+
 it.each([true, false])('plays without a new import if the floor is current or has no cached texture (cache %s)', async (cache) => {
   cachedRoom({ roomScene: published, folder: 'assets/characters/lake', picture: 'map-ground.png', cache, stale: !cache })
   await playGodotScene(godot, game, published)

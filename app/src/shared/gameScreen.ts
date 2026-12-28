@@ -8,6 +8,8 @@ export type AutoCounter = typeof AUTO_COUNTERS[number]
 export type ScreenPiece = typeof SCREEN_PIECES[number]
 export type ScreenAnchor = Partial<Record<'left' | 'right' | 'center' | 'top' | 'bottom', number>>
 type Placed = { at: ScreenAnchor }
+export type StartScreen = { title: string; play?: string; background?: string; logo?: string; disabled?: true }
+export const startPicturePath = (hash: string) => `assets/screen/${hash}.png`
 export type GameScreen = {
   version: 1
   /** Keep placed pieces intact while hidden. Omit when empty so older apps can read the layout. */
@@ -21,6 +23,7 @@ export type GameScreen = {
   minimap?: Placed & { width: number }
   damageNumbers?: true
   pause?: true
+  start?: StartScreen
   /** What the end of the game says. Kept only when it differs from DEFAULT_END_TEXT: an older app refuses the whole file. */
   end?: { text: string }
   /** Drawn parts of UI sets in the game (assets/ui/<set>) and the pixel font (assets/fonts/<id>). A game without them looks as before (W209). */
@@ -55,6 +58,10 @@ export function isScreenImage(value: unknown): value is string {
     !/[\\:\x00-\x1f]/.test(value) && value.split('/').every(part => part && part !== '.' && part !== '..')
 }
 
+function startLine(value: unknown, limit: number): boolean {
+  return typeof value === 'string' && !!value.trim() && !/[\r\n]/.test(value) && Array.from(value).length <= limit
+}
+
 function isAnchor(value: unknown): value is ScreenAnchor {
   if (!isRecord(value) || Object.keys(value).length !== 2) return false
   const axis = (names: string[]) => {
@@ -74,6 +81,16 @@ export function readGameScreen(raw: unknown): GameScreen | null {
     if (key === 'hidden') {
       if (!isRecord(piece) || !Object.keys(piece).length ||
         Object.entries(piece).some(([name, value]) => !AUTO_COUNTERS.some(counter => counter === name) || value !== true)) return null
+      continue
+    }
+    if (key === 'start') {
+      if (!isRecord(piece) || !startLine(piece.title, 20)) return null
+      for (const [field, value] of Object.entries(piece)) {
+        if (field === 'title' || (field === 'disabled' && value === true)) continue
+        if ((field === 'background' || field === 'logo') && isScreenImage(value)) continue
+        if (field === 'play' && startLine(value, 16)) continue
+        return null
+      }
       continue
     }
     if (key === 'end') {

@@ -440,8 +440,11 @@ func _ready() -> void:
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
-	RoomMusic.enter(self, data.get("music"))
-	RoomMusic.enter(self, data.get("ambience"), RoomMusic.AMBIENCE)
+	var starting := ScreenMenu.opens_start(self, screen_layout)
+	if starting:
+		RoomMusic.stop(self)
+	else:
+		_enter_music(data)
 	spawns = RoomSpawns.new()
 	spawns.name = "RoomSpawns"
 	add_child(spawns)
@@ -559,10 +562,6 @@ func _ready() -> void:
 		ending.setup(self, screen_layout)
 		ending.set_goal(data.get("goal"))
 		room.problems.append_array(ending.problems)
-		if screen_layout.has("pause"):
-			var menu := ScreenMenu.new()
-			add_child(menu)
-			menu.setup(self)
 	controls = UiLook.shown(_keys_line())
 	var lines: Array[String] = []
 	if not controls.is_empty():
@@ -641,6 +640,23 @@ func _ready() -> void:
 		player.position = walk_start
 		if side_body != null:
 			side_body.start = walk_start
+	if starting or (life != null and screen_layout.has("pause")):
+		var menu := ScreenMenu.new()
+		add_child(menu)
+		menu.setup(self, screen_layout, starting)
+		if starting:
+			hud.hide()
+			menu.started.connect(hud.show, CONNECT_ONE_SHOT)
+			menu.started.connect(_enter_music.bind(data), CONNECT_ONE_SHOT)
+			menu.started.connect(_begin.bind(game_canvas), CONNECT_ONE_SHOT)
+			return
+	_begin(game_canvas)
+
+func _enter_music(data: Dictionary) -> void:
+	RoomMusic.enter(self, data.get("music"))
+	RoomMusic.enter(self, data.get("ambience"), RoomMusic.AMBIENCE)
+
+func _begin(game_canvas: Node) -> void:
 	_process(0.0)
 	if game_content != null:
 		game_canvas.add_child(game_content.instantiate())
