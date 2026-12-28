@@ -4,7 +4,7 @@ import type { PixelPos, SpriteSheet } from '../../shared/types'
 import type { HandFrame, WeaponPoint, WeaponPoseCell } from '../../shared/weapon'
 
 // Preserve the caller's pixel-art settings. Use inside save/restore when drawing a mixed scene.
-export function smoothSheet(ctx: CanvasRenderingContext2D, sheet: { display?: 'smooth' | 'pixel' }) {
+export function smoothSheet(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, sheet: { display?: 'smooth' | 'pixel' }) {
   if (sheet.display !== 'smooth') return
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
@@ -115,6 +115,7 @@ function strokeOutlines(ctx: CanvasRenderingContext2D, pixels: PixelPos[], pad: 
 }
 
 export interface HeldFrame {
+  display?: 'smooth'
   bitmap: ImageBitmap
   size: number
   cell: WeaponPoseCell
@@ -172,8 +173,11 @@ export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NO
       if (!held) return
       const { size, cell, hand } = held
       const [x, y] = hand.at
+      ctx.save()
+      smoothSheet(ctx, held)
       ctx.drawImage(held.bitmap, cell.cell * size, 0, size, size,
         (pad + x - cell.grip[0]) * scale, (pad + y - cell.grip[1]) * scale, size * scale, size * scale)
+      ctx.restore()
     }
     drawEquipped(bitmap, !!equipped || !!held, held?.hand.layer,
       image => ctx.drawImage(image, frame * fw, 0, fw, fh, pad * scale, pad * scale, fw * scale, fh * scale), drawHeld)

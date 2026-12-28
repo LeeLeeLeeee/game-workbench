@@ -300,12 +300,30 @@ function readSheetMetadata(file: string): unknown {
   }
 }
 
-function smoothAsset(dir: string, kind: ReadyAssetKind, layout: ReturnType<typeof readAssetLayout>) {
+function smoothAsset(dir: string, kind: ReadyAssetKind, layout = readAssetLayout(dir)): boolean {
   if (kind === 'character') return layout.display === 'smooth'
-  if (kind !== 'prop' && kind !== 'item' && kind !== 'map') return false
+  if (kind !== 'prop' && kind !== 'item' && kind !== 'map' && kind !== 'tileset') return false
   const raw = readSheetMetadata(join(dir, kind + '.json'))
-  const meta = kind === 'map' && isRecord(raw) ? raw.ground : raw
-  return isRecord(meta) && meta.display === 'smooth'
+  return kind === 'map' ? smoothRoom(dirname(dir), raw) : isRecord(raw) && raw.display === 'smooth'
+}
+
+/** Whether a room's one saved picture has any smooth picture in it: only a quarter floor can say so itself. `known` keeps the answers for the next room. */
+export function smoothRoom(charRoot: string, map: unknown, known = new Map<string, boolean>()): boolean {
+  if (!isRecord(map)) return false
+  const list = (value: unknown) => Array.isArray(value) ? value.filter(isRecord) : []
+  if ([map.ground, ...list(map.pictures)].some((picture) => isRecord(picture) && picture.display === 'smooth')) return true
+  const placed: [ReadyAssetKind, unknown][] = [
+    ...list(map.actors).map(({ asset }): [ReadyAssetKind, unknown] => ['character', asset]),
+    ...list(map.items).map(({ asset }): [ReadyAssetKind, unknown] => ['item', asset]),
+    ...list(map.props).map(({ name }): [ReadyAssetKind, unknown] => ['prop', name]),
+    ...list(map.exits).map(({ frame }): [ReadyAssetKind, unknown] => ['prop', frame])
+  ]
+  return placed.some(([kind, name]) => {
+    if (typeof name !== 'string' || !isPlainName(name)) return false
+    const smooth = known.get(name) ?? smoothAsset(join(charRoot, name), kind)
+    known.set(name, smooth)
+    return smooth
+  })
 }
 
 function readMotions(ctx: AssetContext, character: string, detail?: { kind: ReadyAssetKind; inspection: boolean; layout: ReturnType<typeof readAssetLayout> }): MotionView[] {
@@ -317,7 +335,7 @@ function readMotions(ctx: AssetContext, character: string, detail?: { kind: Read
   // A large room can have millions of off-palette pixels. The viewer finds them on the decoded image when selected.
   const kind = detail?.kind ?? readAssetInfo(dir).kind ?? assetKind(ctx.gamePath, character)
   const smooth = smoothAsset(dir, kind, layout)
-  const mode = kind === 'map' ? 'illustration' : smooth && kind !== 'item' ? 'smooth' : 'dot'
+  const mode = kind === 'map' ? 'illustration' : smooth && kind !== 'item' && kind !== 'tileset' ? 'smooth' : 'dot'
   const order = Object.keys(layout.motions)
   const registered = order.filter(name => hasMotionPicture(dir, name))
   return [...registered, ...loosePictures(ctx.charRoot, character, layout)].flatMap((motion) => {

@@ -59,12 +59,12 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
   const paths = [...new Set([...owned, ...incoming])].sort()
   const layered = paths.length > 0
   const previousProduction = previous?.production
-  const frameCounts = (effect: Parameters<typeof effectLayers>[0]) => new Map(effectLayers(effect)
-    .flatMap(layer => layer.style === 'sheet' ? [[layer.sheet.file, layer.sheet.frameCount] as const] : []))
+  const sheets = (effect: Parameters<typeof effectLayers>[0]) => new Map(effectLayers(effect)
+    .flatMap(layer => layer.style === 'sheet' ? [[layer.sheet.file, layer.sheet] as const] : []))
   const sheetEdited = !!previous && !same && !!original && original.ok &&
     editedSheetEffect(previous, original.value, path => read(dir + '/' + path))
-  const currentFrames = original && original.ok ? frameCounts(original.value) : new Map<string, number>()
-  const incomingFrames = frameCounts(bundle.effect)
+  const currentSheets = original && original.ok ? sheets(original.value) : undefined
+  const incomingSheets = sheets(bundle.effect)
   const rows: AixelFileCompare[] = [metadata, ...paths].map(path => {
     const base = previous?.oldBundle?.get(path) ?? null
     const local = read(dir + '/' + path)
@@ -73,8 +73,8 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
     const gameChanged = !!previous && (gameHash !== (previous.installed.get(path) ?? null) ||
       path === metadata && (sheetEdited || isRecord(previousProduction) && previousProduction.keptValueEffect === true))
     const bundleChanged = base !== bundleHash
-    const gamePicture = isEffectLayerPath(path) ? picture(local, join(game, dir, path), currentFrames.get(path) ?? null) : null
-    const bundlePicture = isEffectLayerPath(path) ? picture(bundle.inputs.get(path), join(folder, path), incomingFrames.get(path) ?? null) : null
+    const gamePicture = isEffectLayerPath(path) ? picture(local, join(game, dir, path), currentSheets?.get(path)?.frameCount ?? null, currentSheets?.get(path)?.display === 'smooth') : null
+    const bundlePicture = isEffectLayerPath(path) ? picture(bundle.inputs.get(path), join(folder, path), incomingSheets.get(path)?.frameCount ?? null, incomingSheets.get(path)?.display === 'smooth') : null
     const basePicture = base && gameHash === base ? gamePicture : base && bundleHash === base ? bundlePicture : null
     const images = gamePicture || bundlePicture ? { base: basePicture?.ref ?? null, game: gamePicture?.ref ?? null, bundle: bundlePicture?.ref ?? null } : null
     return {

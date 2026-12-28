@@ -146,7 +146,7 @@ export function useRoom(gameId: string, character: string): Backdrop | null {
       const bitmap = found && await createImageBitmap(dataUrlToBlob(found.image), { colorSpaceConversion: 'none' })
       const ctx = bitmap && new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
       if (bitmap) ctx?.drawImage(bitmap, 0, 0)
-      if (shown) setRoom(found && bitmap && ctx && { bitmap, at: found.at, ground: found.ground, edge: edgeColor(ctx.getImageData(0, 0, bitmap.width, bitmap.height)) })
+      if (shown) setRoom(found && bitmap && ctx && { bitmap, display: found.display, at: found.at, ground: found.ground, edge: edgeColor(ctx.getImageData(0, 0, bitmap.width, bitmap.height)) })
     }
     // Only the look of the stage: without a room it has its grid.
     const read = (): void => void load().catch(() => { if (shown) setRoom(null) })

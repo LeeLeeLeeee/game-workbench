@@ -128,6 +128,7 @@ export interface WeaponItem {
   displayName?: string
   /** Registered item folder relative to the game root. */
   dir: string
+  display?: 'smooth'
   size: number
   poseSet: WeaponPoseSet
   hold?: ItemHold

@@ -76,6 +76,17 @@ it('refreshes a replaced room picture even when its modification time is preserv
   expect(replace(80)).not.toBe(first)
 })
 
+it('draws a side room smooth once a smooth character stands in its picture', () => {
+  const room = blank('right')
+  hero(room, [40, 240])
+  const made = join(game, 'art/make', room)
+  writeFileSync(join(made, 'map-preview.png'), PNG.sync.write(new PNG({ width: 1, height: 1, fill: true })))
+  writeFileSync(join(made, 'map.json'), readFileSync(join(made, '05-map/placement.json')))
+  expect(read().rooms[0].picture).not.toHaveProperty('display')
+  writeFileSync(join(game, 'assets/characters/hero/asset.json'), JSON.stringify({ version: 1, kind: 'character', role: 'player', display: 'smooth', motions: {} }))
+  expect(read().rooms[0].picture?.display).toBe('smooth')
+})
+
 it('names the characters of a room as the app shows them, and by folder only without a name', () => {
   const room = blank('right')
   hero(room, [40, 240])

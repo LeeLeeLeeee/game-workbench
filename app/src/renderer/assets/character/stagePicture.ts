@@ -74,7 +74,7 @@ export function pictureOf(body: StageBody, art: CharacterArt, pictures: StatePic
 }
 
 /** A room of the game behind the stage. Its floor line meets the stage's under `home`; the fight does not know its walls. */
-export interface Backdrop { bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
+export interface Backdrop { display?: 'smooth'; bitmap: ImageBitmap; at: [number, number]; edge: Rgb; ground?: CharacterRoomGround }
 export type Rgb = [number, number, number]
 
 const NIGHT: Rgb = [11, 15, 21]
@@ -108,6 +108,7 @@ function drawRoom(ctx: CanvasRenderingContext2D, { width, height, floor, zoom }:
   ctx.fillRect(x, y, w, h)
   ctx.globalAlpha = ROOM_ALPHA
   ctx.imageSmoothingEnabled = zoom < 1
+  smoothSheet(ctx, room)
   ctx.drawImage(room.bitmap, x, y, w, h)
   ctx.globalAlpha = 1
   const fade = Math.min(FADE * cell * zoom, w / 2, h / 2)

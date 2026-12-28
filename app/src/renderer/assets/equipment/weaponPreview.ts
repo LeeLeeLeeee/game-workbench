@@ -23,5 +23,5 @@ export function useWeaponSheet(gameId: string, item: WeaponItem | undefined) {
 }
 
 export function heldFrame(item: WeaponItem | undefined, bitmap: ImageBitmap | null, hand: HandFrame | null | undefined): HeldFrame | undefined {
-  return item && bitmap && hand ? { bitmap, size: item.size, cell: item.poseSet.poses[hand.pose], hand } : undefined
+  return item && bitmap && hand ? { bitmap, display: item.display, size: item.size, cell: item.poseSet.poses[hand.pose], hand } : undefined
 }

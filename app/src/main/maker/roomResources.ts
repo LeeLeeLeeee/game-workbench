@@ -326,7 +326,7 @@ export function roomResources(game: string, settings: MapSettings,
       const meta = readJsonOptional(file(from, 'prop.json'))
       if (installed && isRecord(meta) && typeof meta.tileSize === 'number' && meta.tileSize !== w && meta.exitFrame !== true) {
         unusableProps[name] = { displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName,
-          why: `한 칸 ${meta.tileSize}px 소품 · 이 방은 ${w}px`, image: pixels(png(from, `${name}.png`)) }
+          why: `한 칸 ${meta.tileSize}px 소품 · 이 방은 ${w}px`, image: { ...pixels(png(from, `${name}.png`)), ...(meta.display === 'smooth' && { display: 'smooth' as const }) } }
       }
       if (!isRecord(meta) || (meta.tileSize !== w && !(installed && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
           !isPropFootprint(meta.footprint)) throw new Error()

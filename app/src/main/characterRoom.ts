@@ -1,8 +1,8 @@
-import { relative } from 'node:path'
+import { dirname, relative } from 'node:path'
 import type { CharacterRoom, CharacterRoomGround } from '../shared/characterSettings'
 import { registeredDirectory } from './assets/registeredDirectory'
 import { readImage, registrationBytes, registrationJson } from './assets/registrationOutput'
-import { registeredAssets } from './assets/scan'
+import { registeredAssets, smoothRoom } from './assets/scan'
 import { emptyRoomPicture } from './maker/roomEditor'
 import { gameStartRoom } from './maker/roomMainScene'
 import { isRecord } from './workbench'
@@ -77,7 +77,8 @@ export function characterRoom(game: string, character: string): CharacterRoom | 
       const origin = map.preview.origin
       const read = (): CharacterRoom => {
         const { png, origin: [left, top] } = roomPicture(game, name, bytes, origin)
-        const room: CharacterRoom = { image: `data:image/png;base64,${png.toString('base64')}`, at: [found.at[0] + left, found.at[1] + top] }
+        const room: CharacterRoom = { image: `data:image/png;base64,${png.toString('base64')}`, at: [found.at[0] + left, found.at[1] + top],
+          ...(smoothRoom(dirname(registeredDirectory(game, name)), map) && { display: 'smooth' }) }
         const ground = passage(game, map, [left, top])
         if (ground) room.ground = ground
         return room
