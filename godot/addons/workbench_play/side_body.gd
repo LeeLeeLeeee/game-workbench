@@ -245,6 +245,8 @@ func _move_y(distance: float) -> void:
 		var floor_y := room.side_prop_top(next, box_cells)
 		if part > 0.0 and (_hits_cell(next) or _crosses_platform(body.position, next.y)):
 			floor_y = minf(floor_y, floorf(next.y / cell) * cell)
+		if part > 0.0:
+			floor_y = minf(floor_y, room.stand_top(body.position, next.y))
 		if part > 0.0 and floor_y < INF:
 			body.position.y = floor_y
 			velocity.y = 0.0
@@ -254,7 +256,7 @@ func _move_y(distance: float) -> void:
 		distance -= part
 
 func _grounded(at: Vector2) -> bool:
-	return _hits_block(at + Vector2(0, 0.01)) or _crosses_platform(at, at.y + 0.01)
+	return _hits_block(at + Vector2(0, 0.01)) or _crosses_platform(at, at.y + 0.01) or room.stand_top(at, at.y + 0.01) < INF
 
 ## Whether feet going down from at.y to to_y pass the top of a platform cell under the body.
 func _crosses_platform(at: Vector2, to_y: float) -> bool:

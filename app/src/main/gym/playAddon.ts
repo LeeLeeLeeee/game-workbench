@@ -248,6 +248,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
     noLaunch: addonApi(fight, 'LAUNCH_API') >= 2,
     timedProps: [main, loader].every(source => addonApi(source, 'TIMED_PROPS_API') >= 1),
     slip: [main, loader].every((source) => addonApi(source, 'SLIP_API') >= 1),
+    standLine: addonApi(loader, 'STAND_LINE_API') >= 1,
     touchPickup: addonApi(loader, 'TOUCH_PICKUP_API') >= 1,
     shadowLift: addonApi(loader, 'SHADOW_LIFT_API') >= 1,
     flatShadows: addonApi(loader, 'FLAT_SHADOW_API') >= 1,

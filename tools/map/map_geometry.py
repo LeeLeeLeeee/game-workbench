@@ -52,7 +52,8 @@ def valid_front_walls(s, layout):
 def valid_layout(s, layout, ids):
     def point(x, y):
         return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
-    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2, HEIGHT_RULES["mapVersion"])
+    if not (isinstance(layout, dict) and (layout.get("version", 1) in (1, 2, HEIGHT_RULES["mapVersion"])
+            or (layout.get("version") == 4 and s["view"] == "side"))
             and valid_brightness(layout.get("brightness", 100)) and valid_front_walls(s, layout)
             and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
@@ -180,6 +181,10 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool
+                   and ("standLine" not in p or (layout.get("version") == 4 and p.get("pass") == "platform"
+                        and isinstance(p["standLine"], list) and len(p["standLine"]) == 3
+                        and all(type(v) is int and 0 <= v <= 65536 for v in p["standLine"])
+                        and p["standLine"][0] < p["standLine"][1] and p["standLine"][2] < 65536))
                    and ("blockBy" not in p or (p["blockBy"] == "collision" and p.get("pass", None if s["view"] == "side" else "block") == "block"))
                    and ("swapFootprint" not in p or (s["view"] == "quarter" and p.get("facing") == "left" and type(p["swapFootprint"]) is bool))
                    and p.get("facing", "right") in ("left", "right")):
@@ -866,7 +871,7 @@ def pass_rows(layout, footprints):
     for prop in layout["props"]:
         default = None if layout["view"] == "side" or layout.get("version") == 1 else "block"
         value = prop.get("pass", default)
-        if value is None or prop.get("blockBy") == "collision":
+        if value is None or prop.get("blockBy") == "collision" or (value == "platform" and "standLine" in prop):
             continue
         width, height = placed_footprint(prop, footprints.get(prop["name"], (1, 1)))
         for y in range(prop["y"], min(rows, prop["y"] + height)):

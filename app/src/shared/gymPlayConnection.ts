@@ -48,6 +48,7 @@ export interface PlayAddonState {
   noLaunch: boolean
   follow: boolean
   slip: boolean
+  standLine: boolean
   touchPickup: boolean
   shadowLift: boolean
   flatShadows: boolean

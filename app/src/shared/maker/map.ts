@@ -71,6 +71,8 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
 export interface MapProp {
   /** Quarter left only. True exchanges the axes, false acknowledges the original cells. */
   swapFootprint?: boolean
+  /** Side platform only. [left, right exclusive, top] in the original picture, before scale or flip. */
+  standLine?: [number, number, number]
   blockBy?: 'collision'; noFootShadow?: true; name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing; change?: PropChange; timedChange?: PropChange & { seconds: number } }
 export interface MapPicture extends DisplaySpec {
   /** Source of one independently placed copy. Only layered pictures move as a group. */
@@ -219,7 +221,7 @@ export type RoomEffect = { asset: string; at: Point; order: number; front: boole
   ({ when: 'always' } | { when: 'near'; radius: number } | { when: 'prop'; prop: number })
 
 export interface MapV2 extends MapLayout {
-  version: 2
+  version: 2 | 4
   tilesets: { name: string; upper: string; lower: string | null }[]
   terrainOrder?: string[]
   terrainDetailEdits?: TerrainDetailEdits
@@ -468,7 +470,7 @@ export function duplicateExitCells(exits: MapV2['exits']): MapV2['exits'][] {
 
 /** Editable layouts carry their size after the production request has been issued. */
 export function roomMapSettings(settings: MapSettings, layout: unknown): MapSettings {
-  return isRecord(layout) && (layout.version === 2 || layout.version === 3) && isRoomSize(layout.size)
+  return isRecord(layout) && (layout.version === 2 || layout.version === 3 || (layout.version === 4 && layout.view === 'side')) && isRoomSize(layout.size)
     ? { ...settings, size: layout.size } : settings
 }
 
@@ -477,7 +479,7 @@ export function readRoomMapOutput(layout: unknown, settings: MapSettings, option
 }
 
 export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {
-  if (!isRecord(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
+  if (!isRecord(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3 && !(v.version === 4 && v.view === 'side')) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
   if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color) && (t.label === undefined || mapTerrainLabel(t.label))
       && (t.material === undefined || (typeof t.material === 'string' && ASSET_NAME.test(t.material))))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
@@ -571,6 +573,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   }
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
     (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
+    (p.standLine === undefined || (v.version === 4 && p.pass === 'platform' && Array.isArray(p.standLine) && p.standLine.length === 3 &&
+      p.standLine.every((n: unknown) => integer(n) && n >= 0 && n <= 65536) && p.standLine[0] < p.standLine[1] && p.standLine[2] < 65536)) &&
     (p.blockBy === undefined || p.blockBy === 'collision' && (p.pass ?? (s.view === 'side' ? undefined : 'block')) === 'block') &&
     (p.swapFootprint === undefined || (s.view === 'quarter' && p.facing === 'left' && typeof p.swapFootprint === 'boolean')) &&
     (p.noFootShadow === undefined || p.noFootShadow === true) &&
@@ -715,7 +719,7 @@ export function withV1MapDefaults(work: unknown, fallback: MapOutput | null): un
 }
 
 export function unsupportedMapVersion(value: unknown): string | undefined {
-  if (isRecord(value) && typeof value.version === 'number' && value.version > heightRules.mapVersion) {
+  if (isRecord(value) && typeof value.version === 'number' && value.version > heightRules.mapVersion && !(value.version === 4 && value.view === 'side')) {
     return `지원하지 않는 맵 형식(${value.version}판)입니다. 이 Workbench가 읽을 수 있는 형식보다 새롭습니다. 이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요. 지금은 저장된 미리보기만 볼 수 있습니다.`
   }
 }
@@ -724,6 +728,9 @@ export const mapHeightRegistrationMessage = '이 게임은 높이가 있는 방(
 export const missingMapHeightRegistrationMessage = '벽·빛·통행이 나오지 않습니다. 게임 폴더에 workbench-map.json이 없습니다. 게임이 높이가 있는 방(맵 3판)을 읽을 수 있게 한 뒤 표시 파일을 만드세요.'
 
 export function mapRegistrationVersionProblem(value: unknown, compatibility: MapCompatibility): string | undefined {
+  if (isRecord(value) && value.version === 4 && value.view === 'side' && (!compatibility.roomLoader || compatibility.ownRoomLoader) && !compatibility.maps.includes(4)) {
+    return '밟는 선이 있는 방은 맵 4판을 읽는 게임에만 넣을 수 있습니다. 실행 애드온을 업데이트하세요.'
+  }
   if (isRecord(value) && value.version === heightRules.mapVersion && !compatibility.maps.includes(heightRules.mapVersion)) {
     return compatibility.missing ? missingMapHeightRegistrationMessage : mapHeightRegistrationMessage
   }
@@ -748,12 +755,13 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
     props: map.props.map(({ pass, ...prop }) => prop)
   }
   const [w, h] = map.size
+  if (output.view === 'side' && output.version !== 3) output.version = output.props.some(p => p.standLine) ? 4 : 2
   const marks = { walk: '.', block: '#', platform: '=', hazard: '!' }
   const terrainPass = new Map(output.terrains.map((t) => [t.id, t.pass ?? 'walk']))
   const rows = map.terrain.map((row) => row.map((id) => marks[terrainPass.get(id) ?? 'walk']))
   for (const prop of output.props) {
     const pass = prop.pass ?? (map.view === 'side' ? undefined : 'block')
-    if (!pass || prop.blockBy === 'collision') continue
+    if (!pass || prop.blockBy === 'collision' || (pass === 'platform' && prop.standLine)) continue
     const [cols, rowsHigh] = placedFootprint(prop, Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : undefined)
     for (let y = prop.y; y < Math.min(h, prop.y + rowsHigh); y++) {
       for (let x = prop.x; x < Math.min(w, prop.x + cols); x++) rows[y][x] = marks[pass]

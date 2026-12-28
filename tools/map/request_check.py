@@ -46,7 +46,7 @@ def require_supported_map(d):
         except (OSError, ValueError):
             continue
         version = data.get("version") if isinstance(data, dict) else None
-        if type(version) in (int, float) and version > HEIGHT_RULES["mapVersion"]:
+        if type(version) in (int, float) and version > HEIGHT_RULES["mapVersion"] and not (version == 4 and data.get("view") == "side"):
             raise UnsupportedMapVersion(
                 f"지원하지 않는 맵 형식({version}판)입니다. 이 Workbench가 읽을 수 있는 형식보다 새롭습니다. "
                 "이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요."

@@ -220,9 +220,11 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
   const role = character?.role ?? ''
   // A stand-in keeps no real hero from being the hero.
   const tag = role === 'player' && !character?.standin && current.actors.some(actor => actor.tag === 'player' && !assets.actors[actor.asset]?.standin) ? '' : role
+  const line = current.view === 'side' && asset.kind === 'prop' && current.props.find(p => p.name === asset.name && p.standLine)?.standLine
   const next: RoomPlacement = asset.kind === 'actor'
     ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: character?.gameScale ?? 1, tag, order }] }
     : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
+      ...(line && { standLine: line, pass: 'platform' as const }),
       ...(prop?.platform && current.view === 'side' && { pass: 'platform' as const }),
       ...(prop && current.view !== 'side' && flatProp(current, prop) && { pass: 'walk' as const }),
       ...(change && { change }) }] }

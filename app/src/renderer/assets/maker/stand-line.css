@@ -1,0 +1,14 @@
+.stand-guide { position:absolute; pointer-events:none; border-top:2px solid #69eed2; filter:drop-shadow(0 1px 1px #151920); }
+.stand-guide[data-cell=true] { border-top:2px dashed #ffbc65; }
+.stand-editor { margin:auto; padding:20px; border:1px solid #525962; border-radius:10px; background:#25292f; color:#f3f5f8; font-size:14px; }
+.stand-editor::backdrop { background:#090e17a8; }
+.stand-body, .stand-actions { display:flex; align-items:center; gap:16px; }
+.stand-body { margin:16px 0; }
+.stand-preview { display:grid; place-items:center; overflow:hidden; width:504px; height:404px; background-color:#171b20; background-image:radial-gradient(#303741 1px,transparent 1px); background-size:16px 16px; border-radius:6px; }
+.stand-preview > div { position:relative; }
+.stand-editor .stand-preview button { position:absolute; padding:0; min-height:0; min-width:0; height:18px; width:18px; border:none; touch-action:none; }
+.stand-preview .stand-bar { transform:translateY(-50%); cursor:ns-resize; background:linear-gradient(transparent 7px,#182523 7px 8px,#69eed2 8px 11px,#182523 11px 12px,transparent 12px); }
+.stand-editor .stand-preview .stand-end { background:#69eed2; transform:translate(-50%,-50%); border:2px solid #102421; border-radius:50%; cursor:ew-resize; }
+.stand-values { width:154px; display:grid; gap:14px; }
+.stand-values span { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; }
+.stand-actions span { margin-right:auto; color:#b8c0cc; font-size:13px; }

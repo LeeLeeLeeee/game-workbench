@@ -196,10 +196,11 @@ func _process(delta: float) -> void:
 
 func _floor_under(feet: Vector2) -> float:
 	var tile: float = _room.tile_size
+	var line: float = _room.stand_top(feet, INF)
 	for row in range(maxi(0, ceili(feet.y / tile - 0.0001)), _room.size.y):
 		if _room.pass_at(Vector2i(floori(feet.x / tile), row)) in ["block", "platform"]:
-			return row * tile
-	return INF
+			return minf(line, row * tile)
+	return line
 
 func _draw() -> void:
 	if _clip or _smooth != null:

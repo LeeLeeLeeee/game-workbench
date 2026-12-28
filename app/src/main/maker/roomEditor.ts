@@ -88,7 +88,7 @@ function roomFiles(game: string, name: string) {
     for (const [json, locate] of [[placement, sourcePicture], [inMaker('map.json'), sourcePicture], [inGame('map.json'), installedPicture]] as const) {
       let map: unknown
       try { map = readJsonOptional(json) } catch { continue }
-      if (!isRecord(map) || (map.version !== 2 && map.version !== 3)) continue
+      if (!isRecord(map) || (map.version !== 2 && map.version !== 3 && map.version !== 4)) continue
       for (const picture of readMapPictures(map.pictures) ?? []) picturePaths.add(locate(picture.file))
     }
     return sha256(JSON.stringify([
@@ -554,7 +554,7 @@ function installedMotionNotice(game: string, inGame: unknown, placement: RoomPla
 /** The game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
 function inGameIsDraft(inGame: unknown, made: unknown): boolean {
   const empty = (value: unknown) => value === undefined || (Array.isArray(value) && value.length === 0)
-  return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3) && isDeepStrictEqual(inGame, made) &&
+  return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3 || inGame.version === 4) && isDeepStrictEqual(inGame, made) &&
     empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items) && empty(inGame.effects) && inGame.goal === undefined && inGame.task === undefined
 }
 
@@ -2399,7 +2399,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
   const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.box ? faceSet.high : faceSet.low)]] : []
-  const areaProps = new Set(map.props.filter(p => p.blockBy).map(p => p.name))
+  const areaProps = new Set(map.props.filter(p => p.blockBy || p.standLine).map(p => p.name))
   const props = [...roomPropNames(map)].map((name) => {
     const prop = room.props[name]
     return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light, ...(areaProps.has(name) ? [prop.collision] : []), ...(prop.exitLayer ? [prop.exitLayer] : [])]
@@ -2466,6 +2466,9 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
   checkPortraitLoader(join(game, 'addons/workbench_play'), room)
   checkWallLoader(room, loader)
+  if (map.props.some(p => p.standLine) && addonApi(loader, 'STAND_LINE_API') < 1) {
+    throw new RoomWallAddonError('소품에 밟는 선을 쓰려면 새 실행 애드온이 필요합니다.')
+  }
   if (map.props.some(p => p.blockBy === 'collision') && addonApi(loader, 'PROP_BLOCK_API') < 1) {
     throw new RoomWallAddonError('소품 그림의 영역으로 막으려면 새 실행 애드온이 필요합니다.')
   }
