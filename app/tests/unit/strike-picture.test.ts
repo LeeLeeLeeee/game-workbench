@@ -40,6 +40,14 @@ it('finds only the tip extending past the idle outline and ignores empty or iden
   expect(weaponTip(idle, cut(0, 0), 1)).toBeUndefined()
 })
 
+it('measures the punch even when the opposite foot sticks out farther', () => {
+  const idle = cut(34, 46)
+  expect(weaponTip(cut(2, 56), idle, 1, 'e')).toEqual(weaponTip(cut(34, 56), idle, 1, 'e'))
+  expect(weaponTip(cut(24, 78), idle, 1, 'w')).toEqual(weaponTip(cut(24, 46), idle, 1, 'w'))
+  expect(weaponTip(cut(2, 46), idle, 1, 'e')).toBeUndefined()
+  expect(weaponTip(cut(34, 78), idle, 1, 'nw')).toBeUndefined()
+})
+
 it('seeds new attacks from both side pictures, not the right edge of the front picture', () => {
   const badge = { text: '', tier: 'done' } as const
   const motion = (name: string, dir?: MotionView['dir']): MotionView => ({

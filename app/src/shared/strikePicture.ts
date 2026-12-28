@@ -62,13 +62,16 @@ function outlineDistance(hit: CutPixels, idle: CutPixels, stride: number) {
   return distance
 }
 
-export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number): Tip | undefined {
+export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number, dir: DirectionId = 'e'): Tip | undefined {
   const { width, height, feet, data } = hit
   const stride = width + 2
   const distance = outlineDistance(hit, idle, stride)
+  // A trailing leg can move farther than the fist. Only measure the attacking side.
+  const facing = horizontal(dir) ? Math.sign(Math.cos(angles[dir] * Math.PI / 180)) : 0
+  const behind = (j: number) => (j % width + 0.5 - width / 2) * facing < 0
   let far = 0
   for (let j = 0; j < width * height; j++) {
-    if (data[j * 4 + 3] < 128) continue
+    if (data[j * 4 + 3] < 128 || behind(j)) continue
     far = Math.max(far, distance[j + 2 * Math.floor(j / width) + stride + 1])
   }
   if (!Number.isFinite(far) || far < 4) return
@@ -76,7 +79,7 @@ export function weaponTip(hit: CutPixels, idle: CutPixels, scale: number): Tip |
   const mask = new Uint8Array(distance.length)
   for (let j = 0; j < width * height; j++) {
     const i = j + 2 * Math.floor(j / width) + stride + 1
-    if (distance[i] >= far * 0.6 ** 2 && data[j * 4 + 3] >= 128) mask[i] = 1
+    if (distance[i] >= far * 0.6 ** 2 && data[j * 4 + 3] >= 128 && !behind(j)) mask[i] = 1
   }
   const neighbours = [-stride - 1, -stride, -stride + 1, -1, 1, stride - 1, stride, stride + 1]
   let largest = 1, tip: Tip | undefined
@@ -130,7 +133,7 @@ export function strikePictures(actor: CharacterView, attack: MotionView, cut: nu
     const stand = plain && directions ? directionChoice(motions.filter(m => !m.unregistered), plain, directions, dir, true) : plain && { motion: plain, flip: false }
     const hit = read(motion, cut), pose = stand && read(stand.motion, 0)
     const still = pose && stand.flip ? mirrored(pose) : pose
-    const tip = hit && still && weaponTip(hit, still, actor.gameScale ?? 1)
+    const tip = hit && still && weaponTip(hit, still, actor.gameScale ?? 1, dir)
     return [{ dir: side ? 'e' : dir, motion, tip }]
   })
 }

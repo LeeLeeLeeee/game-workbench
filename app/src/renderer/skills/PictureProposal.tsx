@@ -11,7 +11,7 @@ const labels = { e: '오른쪽', w: '왼쪽', s: '앞', n: '뒤', se: '오른앞
 const range = (box: CombatBox) => box.x + '∼' + (box.x + box.width) + 'px'
 
 function Picture({ art, picture, cut, zoom, current, next, pick, choose }: {
-  art: CharacterArt; picture: StrikePicture; cut: number; zoom: number; current: CombatBox; next: CombatBox
+  art: CharacterArt; picture: StrikePicture; cut: number; zoom: number; current: CombatBox; next?: CombatBox
   pick?: WeaponPick; choose: (point: WeaponPick) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -44,7 +44,7 @@ function Picture({ art, picture, cut, zoom, current, next, pick, choose }: {
       <svg viewBox="0 0 272 318" aria-hidden="true">
         <g transform="translate(136 178)">
           <path d="M-136 0H136M0 -178V140" stroke="#ffffff26" />
-          <g transform={'rotate(' + angles[dir] + ')'}>{box(next, 'sp-next')}{box(current, 'sp-now')}</g>
+          <g transform={'rotate(' + angles[dir] + ')'}>{next && box(next, 'sp-next')}{box(current, 'sp-now')}</g>
           <path d="M-6 0H6M0 -6V6" stroke="white" strokeWidth="2" />
           {mark && <circle cx={mark.x * zoom} cy={mark.y * zoom} r={point ? 7 : 4} stroke="#fff" strokeWidth="2" fill="#c87612" />}
         </g>
@@ -87,6 +87,7 @@ export function PictureProposal({ art, attack, skill, view, selected, close, age
   const base = forwardBox(band, reach, head)
   const proposal = pick ? pickedBox(top && !head ? pick.prior ?? base : current, reach, pick, top, head) : base
   const next = manual && top && drawnAtBodyHeight(manual) ? attackBoxToFeet(manual) : manual ?? proposal
+  const needsPick = !measured && !pick && !manual
   const distance = Math.max(current.x + current.width, reach.end, 1)
   const zoom = Math.min(126 / distance, ...pictures.map(({ motion }) =>
     Math.min(264 / motion.sheet.frameWidth, 176 / Math.max(1, art?.all.get(motion.name)?.feet ?? motion.sheet.frameHeight)) / (art?.scale ?? 1)))
@@ -101,16 +102,16 @@ export function PictureProposal({ art, attack, skill, view, selected, close, age
       <div className="sp-key"><span>＋ 발</span><span>현재 상자</span><span>제안 상자</span></div>
     </header>
     {available ? <>
-      <div className="sp-guide">점이 무기를 벗어났다면 그림에서 무기를 누르세요.</div>
+      <div className="sp-guide">{needsPick ? '때릴 곳을 찾지 못했어요. 그림에서 주먹이나 무기를 눌러 주세요.' : '점이 무기를 벗어났다면 그림에서 무기를 누르세요.'}</div>
       <div className="sp-pictures">
-        {pictures.map(picture => <Picture key={picture.dir} {...{ art, picture, cut, zoom, current, next, pick }}
+        {pictures.map(picture => <Picture key={picture.dir} {...{ art, picture, cut, zoom, current, pick }} next={needsPick ? undefined : next}
           choose={point => { setManual(undefined); setPick({ ...point, prior: top && !head ? proposal : undefined }) }} />)}
       </div>
       <div className="sp-options">
         <div role="group" aria-label="맞는 범위">{['몸 앞부터', '무기 머리만'].map((label, i) =>
           <button key={label} aria-pressed={head === !!i && !manual} onClick={() => { setManual(undefined); setHead(!!i) }}>{label}</button>)}</div>
         {(pick || manual) && <button onClick={reset}>다시 찾기</button>}
-        <span>{range(current)} · {heightLabel} {current.height}px　→　<strong>{range(next)} · {heightLabel} {next.height}px</strong></span>
+        <span>{range(current)} · {heightLabel} {current.height}px{!needsPick && <>　→　<strong>{range(next)} · {heightLabel} {next.height}px</strong></>}</span>
       </div>
       <div className="sp-hint">{pick && !horizontal(pick.dir) ? head ? '좌우 위치만 맞췄습니다.' : '몸을 중심으로 짚은 곳까지 덮습니다.' : ''}
         {top && pictures.length > 1 && ' 한 상자를 네 방향으로 돌려 씁니다.'}</div>
@@ -124,7 +125,7 @@ export function PictureProposal({ art, attack, skill, view, selected, close, age
     <footer className="sp-actions">
       <AgentBoxButton outsideAttackSpan={false} onPick={() => { close(); agent() }} />
       <button className="sp-cancel" onClick={close}>취소</button>
-      {!!available && <button className="sp-apply" disabled={!measured && !pick && !manual} onClick={() => { apply(entry.id, next); close() }}>이 상자 적용</button>}
+      {!!available && <button className="sp-apply" disabled={needsPick} onClick={() => { apply(entry.id, next); close() }}>이 상자 적용</button>}
     </footer>
   </dialog>
 }
