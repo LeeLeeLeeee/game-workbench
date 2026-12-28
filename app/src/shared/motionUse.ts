@@ -56,8 +56,9 @@ const DIRECTIONS = {
 
 const MIRROR: Partial<Record<DirectionId, DirectionId>> = { e: 'w', w: 'e', se: 'sw', sw: 'se', ne: 'nw', nw: 'ne' }
 
-function directionChoice<T extends NamedMotion>(
-  motions: readonly T[], motion: T, directions: CharacterDirections, direction: DirectionId, idle: boolean
+export function directionChoice<T extends NamedMotion>(
+  motions: readonly T[], motion: T, directions: CharacterDirections, direction: DirectionId, idle: boolean,
+  fallbackFlip = direction === 'w' || direction === 'sw' || direction === 'nw'
 ): { motion: T; source: DirectionId; flip: boolean } {
   // The basis can have both sides drawn even when this motion has only one.
   const sources = new Set([direction, MIRROR[direction], directions.flip[direction]])
@@ -72,7 +73,7 @@ function directionChoice<T extends NamedMotion>(
       if (match) return { motion: match, source, flip: source !== direction }
     }
   }
-  return { motion, source: directions.base, flip: direction === 'w' || direction === 'sw' || direction === 'nw' }
+  return { motion, source: directions.base, flip: fallbackFlip }
 }
 
 export function idleMotion<T extends NamedMotion>(motions: readonly T[], directions?: CharacterDirections, direction?: DirectionId): T | undefined {

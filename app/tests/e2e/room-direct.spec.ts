@@ -213,6 +213,42 @@ test('W163 I3·J3: 해를 끌면 방이 어두워지고, 말풍선에 적은 대
   await expect.poll(() => saved().actors[0].talk?.face).toBe('knight')
 })
 
+test('몸 동작은 대사와 함께 옮겨지고, 초상과 말풍선을 바꿔도 두 사람의 선택이 남는다', async () => {
+  for (const [id, action] of [['post', 'offer'], ['fox', 'jump']]) {
+    asset(id, { 'idle.png': png(32, 32, [65, 54, 33, 255]), [action + '.png']: png(96, 48, [20, 150, 100, 255]),
+      'asset.json': { version: 1, kind: 'character', motions: { idle: { frameWidth: 32, frameHeight: 32, frameCount: 1 },
+        [action]: { frameWidth: 32, frameHeight: 48, frameCount: 3, directionGroundY: 46 } } } })
+  }
+  setRoom(now => ({ ...now, actors: [
+    { ...knight(400, 0, 'npc'), asset: 'fox', talk: { lines: ['편지야!', '고마워!'] } },
+    { ...knight(352, 1, 'player'), asset: 'post' }
+  ] }))
+  await open()
+  await page.mouse.click(...await at(24, ground - 1))
+  const button = (name: string | RegExp) => picked().getByRole('button', { name, exact: true })
+  await button('말하기').click()
+  await button(/주인공 동작/).click()
+  await expect(button('jump')).toHaveCount(0)
+  await button('offer').hover()
+  await expect(picked().locator('.pt-screen canvas')).toBeVisible()
+  expect(saved().actors[0].talk).toEqual({ lines: ['편지야!', '고마워!'] })
+  await button('offer').click()
+  await button(/상대 동작/).click()
+  await expect(button('offer')).toHaveCount(0)
+  await button('jump').click()
+  await button('초상 · 없음').click()
+  await picked().getByRole('group', { name: '초상 고르기' }).getByRole('button', { name: 'fox', exact: true }).click()
+  await button('말풍선').click()
+  await button('뒤로').click()
+  const talk = () => saved().actors[0].talk
+  await expect.poll(() => talk()?.lineMotions?.[1]).toEqual({ line: '편지야!', bubble: true, motion: null, heroMotion: 'offer', speakerMotion: 'jump' })
+  await expect(picked().locator('.pt-card').nth(1)).toContainText('jump')
+  await button(/상대 동작/).click()
+  await button('없음').click()
+  await expect.poll(() => talk()?.lineMotions?.[1]).toEqual({ line: '편지야!', bubble: true, motion: null, heroMotion: 'offer' })
+  expect(talk()?.face).toBe('fox')
+})
+
 test('대사마다 말풍선과 대화 상자를 고르고 초상을 바꿔도 표시를 지킨다', async () => {
   const image = new PNG({ width: 32, height: 32 })
   for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {

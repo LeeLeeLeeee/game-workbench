@@ -1,3 +1,4 @@
+import { talkDirection } from '../../src/renderer/assets/maker/TalkBodies'
 import { talkRows } from '../../src/shared/maker/map'
 import { expect, it } from 'vitest'
 import { talkFace, withLine } from '../../src/renderer/assets/maker/talkEdit'
@@ -31,6 +32,15 @@ it('keeps the next matching expression after an older editor changed lines', () 
   expect(withLine(talk, 1, '네?')?.lineMotions?.[1]).toEqual({ line: '네?', motion: '화남' })
 })
 
+it('keeps both actions on the right occurrence while editing repeated lines', () => {
+  const first = { line: '응', motion: null, heroMotion: '내밀기' }
+  const second = { line: '응', motion: '웃음', heroMotion: '인사', speakerMotion: '반기기' }
+  const talk = { lines: ['응', '응'], lineMotions: [first, second] }
+  expect(withLine(talk, 0, '')?.lineMotions).toEqual([second])
+  expect(withLine(talk, 1, '응!')?.lineMotions).toEqual([first, { ...second, line: '응!' }])
+  expect(withLine(talk, 2, '또 봐')?.lineMotions?.[2]).toEqual({ line: '또 봐', motion: null })
+})
+
 it('cuts the old kind of face from the painted body, as the game does', () => {
   const data = new Uint8Array(64 * 64 * 4)
   for (let y = 20; y < 60; y++) for (let x = 22; x < 42; x++) data[(y * 64 + x) * 4 + 3] = 255
@@ -38,4 +48,14 @@ it('cuts the old kind of face from the painted body, as the game does', () => {
   expect([face?.width, face?.height]).toEqual([20, 20])
   expect(face?.data.every((value, index) => index % 4 !== 3 || value === 255)).toBe(true)
   expect(talkFace({ width: 8, height: 8, data: new Uint8Array(256) })).toBeNull()
+})
+
+it('shows both faces only for nearly level quarter-view dialogue', () => {
+  const pair = (dy: number) => [talkDirection(40, dy, 'quarter', 'quarter'), talkDirection(-40, -dy, 'quarter', 'quarter')]
+  for (const dy of [-10, 0, 10]) expect(pair(dy)).toEqual(['se', 'sw'])
+  for (const dy of [11, 20]) {
+    expect(pair(dy)).toEqual(['se', 'nw'])
+    expect(pair(-dy)).toEqual(['ne', 'sw'])
+  }
+  expect([talkDirection(40, 0, 'top-down', 'top-down'), talkDirection(-40, 0, 'top-down', 'top-down')]).toEqual(['e', 'w'])
 })

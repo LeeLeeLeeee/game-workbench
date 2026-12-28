@@ -10,6 +10,7 @@ const UiLook = preload("ui_look.gd")
 
 const PORTRAIT_API := 1
 const BUBBLE_API := 1
+const BODY_API := 1
 const PAPER := Color("#fff3d9")
 const BORDER := Color("#251d33")
 const FONT_SIZE := 12
@@ -31,6 +32,11 @@ var _hero_top := 0.0
 var _speaker_rect: Rect2
 ## The same without the empty rows of its picture, and as narrow as its body allows around the same middle, for the bubble.
 var _speaker_body: Rect2
+var _standing_body: Rect2
+var _hero := {}
+var _speaker := {}
+var _poses: Array[Pose] = []
+var _posed_at := 0 # The frame the poses began in.
 var _speakers: Array[Dictionary] = []
 var _faces := {}
 var _smooth_faces := {}
@@ -61,16 +67,100 @@ var _label: Label
 var _area := Rect2()
 var _units := 1.0
 
+# An independent picture clock. Never tick the player's movement, attacks or sounds during a pause.
+class Pose extends "character_motion.gd":
+	const PROPERTIES := ["texture", "hframes", "vframes", "frame", "region_enabled", "region_rect", "offset", "flip_h"]
+	const MARKS := [&"workbench_original", &"workbench_motion", &"workbench_cut"]
+	var saved := {}
+
+	func begin(person: Dictionary, other: Sprite2D, action: String, view: String) -> bool:
+		var sprite: Sprite2D = person.sprite
+		setup(sprite, person.file.get_base_dir().path_join("asset.json"), {"side": view == "side", "roomFeet": person.room_feet})
+		var way := other.global_position - sprite.global_position
+		# Keep both faces visible for nearly level conversations, as in talkDirection.
+		if view == "quarter" and absf(way.y) <= absf(way.x) * 0.25:
+			way.y = absf(way.x) * 0.5
+		var sheet := _pick(action, way)
+		if sheet.is_empty():
+			return false
+		_anchor = person.anchor
+		_anchor_width = person.width
+		for key in PROPERTIES:
+			saved[key] = sprite.get(key)
+		for key in MARKS:
+			if sprite.has_meta(key):
+				saved[key] = sprite.get_meta(key)
+		_select(sheet, true)
+		_timed_frame(false)
+		_carry()
+		return true
+
+	# What it holds (held.gd) stands still with the game, so its place on the hand is worked out here.
+	func _carry() -> void:
+		for held: Variant in _sprite.get_meta(&"workbench_held", []):
+			if is_instance_valid(held):
+				held._process(0.0)
+
+	# Measure the entire action once, including jumps, so the tail stays clear and still.
+	func painted_top(fallback: float) -> float:
+		var size := Vector2i(_sheet.size)
+		var top := size.y
+		for cut: Texture2D in _sheet.cuts:
+			var rect := cut.get_image().get_used_rect()
+			if rect.has_area():
+				top = mini(top, rect.position.y)
+		if _sheet.cuts.is_empty():
+			var image: Image = _sheet.texture.get_image()
+			if image.is_compressed():
+				image.decompress()
+			for row in _sheet.rows:
+				var count := mini(_sheet.columns, _sheet.count - row * _sheet.columns)
+				if count <= 0:
+					break
+				var strip := image if _sheet.rows == 1 and count == _sheet.columns else image.get_region(Rect2i(0, row * size.y, count * size.x, size.y))
+				var rect := strip.get_used_rect()
+				if rect.has_area():
+					top = mini(top, rect.position.y)
+		if top == size.y:
+			return fallback
+		return _sprite.to_global(_sprite.get_rect().position + Vector2(0, top)).y
+
+	func advance(delta: float) -> void:
+		if _ms >= _sheet.total:
+			return
+		_ms += delta * 1000.0
+		_timed_frame(false)
+		_carry()
+
+	func restore() -> void:
+		if not is_instance_valid(_sprite):
+			return
+		for key in PROPERTIES:
+			_sprite.set(key, saved[key])
+		for key in MARKS:
+			if saved.has(key):
+				_sprite.set_meta(key, saved[key])
+			else:
+				_sprite.remove_meta(key)
+		_carry()
+
 ## picture and top: the hero's Sprite2D and how far above its feet the painted body starts.
 func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, top: float) -> void:
 	_host = host
 	_picture = picture
 	_hero_top = top
 	for actor: Dictionary in placed:
-		if not actor.mark.get("talk") is Dictionary:
+		if actor.sprite != picture and not actor.mark.get("talk") is Dictionary:
+			continue
+		var body: Dictionary = assets.get(actor.mark.get("asset", ""), {})
+		var person := {"sprite": actor.sprite, "file": body.get("file", ""), "width": body.get("size", [0])[0],
+			"anchor": actor.get("anchor", Vector2.ZERO), "room_feet": actor.get("room_feet", false)}
+		if actor.sprite == picture:
+			_hero = person
 			continue
 		var talk: Dictionary = actor.mark.talk
-		_speakers.append({"sprite": actor.sprite, "talk": talk})
+		person.talk = talk
+		_speakers.append(person)
 		var asset: Dictionary = assets.get(talk.get("face", ""), {})
 		if asset.is_empty() or _faces.has(talk.face) or _portraits.has(talk.face):
 			continue
@@ -120,6 +210,7 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_box.add_child(_smooth_face)
 
 func _exit_tree() -> void:
+	_restore_bodies()
 	if not _talk.is_empty():
 		get_tree().paused = false
 
@@ -156,6 +247,10 @@ func _process(delta: float) -> void:
 		return
 	if _screen() != _area:
 		_lay_out()
+	# Reading big pictures can take longer than a cut. That time is in the next frame's delta, so the poses go on after it.
+	if Engine.get_process_frames() > _posed_at + 1:
+		for pose in _poses:
+			pose.advance(delta)
 	if _frame >= _hold:
 		return
 	_elapsed += delta * 1000.0
@@ -192,6 +287,7 @@ func _read_keys() -> void:
 		_show_line()
 	else:
 		line = ""
+		_restore_bodies()
 		_closing = true
 		_layer.hide()
 		_show_hints(true)
@@ -202,14 +298,15 @@ func _start() -> void:
 	var reach := float(_host.room.tile_size) / 2.0
 	var hero := _rect(_picture)
 	var near := _speakers.filter(func(speaker: Dictionary) -> bool:
-		return hero.intersects(_rect(speaker.sprite).grow_individual(reach, 0.0 if _host.room.view == "side" else reach, reach, 0.0 if _host.room.view == "side" else reach)))
+		return is_instance_valid(speaker.sprite) and hero.intersects(_rect(speaker.sprite).grow_individual(reach, 0.0 if _host.room.view == "side" else reach, reach, 0.0 if _host.room.view == "side" else reach)))
 	if near.is_empty():
 		return
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a.sprite.global_position.distance_squared_to(_picture.global_position) < b.sprite.global_position.distance_squared_to(_picture.global_position))
-	_talk = near[0].talk
+	_speaker = near[0]
+	_talk = _speaker.talk
 	_speaker_rect = _rect(near[0].sprite)
-	_speaker_body = _body(near[0].sprite)
+	_standing_body = _body(near[0].sprite)
 	_index = 0
 	_texture = null
 	_portrait_cuts.clear()
@@ -244,7 +341,30 @@ static func _body(sprite: Sprite2D) -> Rect2:
 		rect = Rect2(rect.position.x + middle - half, rect.position.y + painted.position.y, half * 2.0, painted.size.y)
 	return sprite.get_global_transform() * rect
 
+func _play_body(person: Dictionary, other: Sprite2D, action: String) -> void:
+	if action.is_empty() or person.is_empty() or person.file.is_empty():
+		return
+	var pose := Pose.new()
+	if pose.begin(person, other, action, _host.room.view):
+		_poses.append(pose)
+		if _bubble and person.sprite == _speaker.sprite:
+			# Sparks painted far over the head must not carry the bubble away: at most its own height higher.
+			var top := maxf(pose.painted_top(_standing_body.position.y), _standing_body.position.y - _standing_body.size.y)
+			_speaker_body.position.y = top
+			_speaker_body.size.y = _standing_body.end.y - top
+	else:
+		pose.free()
+
+func _restore_bodies() -> void:
+	for pose in _poses:
+		pose.restore()
+		pose.free()
+	_poses.clear()
+
 func _show_line() -> void:
+	_restore_bodies()
+	_posed_at = Engine.get_process_frames()
+	_speaker_body = _standing_body
 	line = _talk.lines[_index]
 	_label.lines_skipped = 0
 	_label.text = line
@@ -256,6 +376,9 @@ func _show_line() -> void:
 		if rows[i].line == line:
 			_row = i + 1
 			_bubble = rows[i].get("bubble", false)
+			if is_instance_valid(_speaker.sprite): # It can leave the room while it talks.
+				_play_body(_hero, _speaker.sprite, rows[i].get("heroMotion", ""))
+				_play_body(_speaker, _picture, rows[i].get("speakerMotion", ""))
 			if not _actor.is_empty() and rows[i].motion != null and _actor.motions.has(rows[i].motion):
 				name_on_line = rows[i].motion
 			break

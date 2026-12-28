@@ -58,6 +58,12 @@ describe('parseGpl', () => {
 })
 
 describe('analyzeSheet', () => {
+  it('finds the highest painted row across playable cuts only', () => {
+    const image = sheet(3, 4, 4, set => set(3, 0, 0, [0, 0, 0, 1]))
+    expect(analyzeSheet(image, layout(2), PALETTE, null).paintedTop).toBe(1)
+    expect(analyzeSheet(image, layout(3), PALETTE, null).paintedTop).toBe(0)
+  })
+
   it('passes a correct sheet', () => {
     const result = analyzeSheet(sheet(8, 4, 4), layout(8), PALETTE, null)
     expect(result.checks.map((c) => [c.id, c.label, c.status])).toEqual([

@@ -10,6 +10,12 @@ class Host extends Node2D:
 	var info_label: Label = null
 	var exit_label: Label = null
 
+## Stands in for held.gd: the cut the hand was last placed on.
+class Hand extends Node:
+	var cut := -1
+	func _process(_delta: float) -> void:
+		cut = get_parent().get_meta(&"workbench_cut", 0)
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -75,10 +81,122 @@ func _check_portrait() -> void:
 		talk.get_parent().free()
 		paused = false
 
+func _check_bodies() -> void:
+	var image := Image.create_empty(60, 36, false, Image.FORMAT_RGBA8)
+	for i in 3:
+		image.fill_rect(Rect2i(i * 20, [9, 1, 10][i], 12, 22), Color.TEAL)
+	var entry := {"frameWidth": 20, "frameHeight": 36, "frameCount": 3, "durations": [100, 220, 60], "loop": true, "directionGroundY": 34}
+	image.save_png("res://offer.png")
+	for view in ["side", "top-down", "quarter"]:
+		var dirs := ["se", "sw", "nw", "ne"] if view == "quarter" else ["e", "s", "w", "n"]
+		var motions := {"offer": entry}
+		var names := ["offer"]
+		for dir: String in dirs.slice(1):
+			names.append("offer-" + dir)
+			motions["offer-" + dir] = entry.merged({"of": "offer", "dir": dir})
+			image.save_png("res://offer-" + dir + ".png")
+		for display in ["pixel", "smooth"]:
+			var file := FileAccess.open("res://asset.json", FileAccess.WRITE)
+			file.store_string(JSON.stringify({"display": display, "directions": {"set": view, "base": dirs[0]}, "motions": motions}))
+			file.close()
+			var ways := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+			var facing := [[0, 2], [1, 3], [2, 0], [3, 1]]
+			if view == "quarter":
+				ways = [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(-1, -0.5), Vector2(1, -0.5),
+					Vector2.RIGHT, Vector2(1, 0.25), Vector2(1, -0.25), Vector2(1, 0.26), Vector2(1, -0.26)]
+				facing.append_array([[0, 1], [0, 1], [0, 1], [0, 2], [3, 1]])
+			for i in ways.size():
+				var way: Vector2 = ways[i]
+				var host := Host.new()
+				host.room.view = view
+				root.add_child(host)
+				var hero := _person(0)
+				var speaker := _person(0)
+				hero.flip_h = true
+				hero.set_meta(&"workbench_motion", "walk")
+				speaker.position += way * 6
+				speaker.scale = Vector2(2, 2)
+				var feet := speaker.position
+				var original := speaker.texture
+				var hand := Hand.new()
+				hand.process_mode = Node.PROCESS_MODE_DISABLED
+				hero.add_child(hand)
+				hero.set_meta(&"workbench_held", [hand])
+				host.add_child(hero)
+				host.add_child(speaker)
+				var talk := RoomTalk.new()
+				host.add_child(talk)
+				var words := {"lines": ["Hi", "Gone", "Bye"], "lineMotions": [
+					{"line": "Hi", "bubble": true, "motion": null, "heroMotion": "offer", "speakerMotion": "offer"},
+					{"line": "Gone", "bubble": true, "motion": null, "speakerMotion": "removed"},
+					{"line": "Bye", "motion": null, "speakerMotion": "offer"}]}
+				talk.setup(host, [{"sprite": speaker, "anchor": Vector2(6, 32), "mark": {"asset": "bird", "talk": words}},
+					{"sprite": hero, "anchor": Vector2(8, 32), "room_feet": true, "mark": {"asset": "bird"}}],
+					{"bird": {"file": "res://offer.png", "size": [16, 32]}}, hero, -32.0)
+				_press(talk)
+				assert(paused and hero.get_meta(&"workbench_motion") == ("offer" if view == "side" else names[facing[i][0]]))
+				assert(speaker.get_meta(&"workbench_motion") == ("offer" if view == "side" else names[facing[i][1]]))
+				assert(speaker.offset == Vector2(-12 if view == "side" and way.x > 0 else -8, -34))
+				assert(hero.offset.y == -32 and speaker.position == feet)
+				var box := talk._box.position
+				assert(is_equal_approx(talk._speaker_body.position.y, feet.y - 66))
+				talk._process(9.0) # The time it took to read the pictures.
+				assert(hero.get_meta(&"workbench_cut") == 0 and hand.cut == 0)
+				talk._posed_at -= 2
+				talk._process(0.099)
+				assert(hero.get_meta(&"workbench_cut") == 0)
+				talk._process(0.002)
+				assert(hero.get_meta(&"workbench_cut") == 1 and speaker.get_meta(&"workbench_cut") == 1 and hand.cut == 1)
+				assert(talk._box.position == box and box.y + talk._tail.end.y < feet.y - 66)
+				talk._process(1.1)
+				assert(speaker.get_meta(&"workbench_cut") == 2 and talk._box.position == box)
+				_press(talk)
+				assert(talk.line == "Gone" and talk._speaker_body == RoomTalk._body(speaker))
+				assert(hero.flip_h and hero.get_meta(&"workbench_motion") == "walk" and not hero.has_meta(&"workbench_cut"))
+				assert(speaker.texture == original and speaker.offset == Vector2(-8, -32) and not speaker.flip_h)
+				_press(talk)
+				assert(not talk._bubble and speaker.texture != original)
+				_press(talk)
+				assert(not paused and speaker.texture == original and speaker.position == feet)
+				# The speaker leaves while it talks: the words go on, and nobody is left to talk to.
+				_press(talk)
+				speaker.free()
+				_press(talk)
+				assert(talk.line == "Gone" and talk._bubble and hero.get_meta(&"workbench_motion") == "walk" and hand.cut == 0)
+				_press(talk)
+				_press(talk)
+				_press(talk)
+				assert(not paused and talk.line == "")
+				host.free()
+	# A spark far over the head lifts the bubble by the height of the standing body, 32px, and no more.
+	var sparks := Image.create_empty(20, 120, false, Image.FORMAT_RGBA8)
+	sparks.fill_rect(Rect2i(4, 86, 12, 32), Color.TEAL)
+	sparks.set_pixel(9, 0, Color.WHITE)
+	sparks.save_png("res://offer.png")
+	var file := FileAccess.open("res://asset.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"motions": {"offer": {"frameWidth": 20, "frameHeight": 120, "frameCount": 1, "directionGroundY": 118}}}))
+	file.close()
+	var host := Host.new()
+	root.add_child(host)
+	var hero := _person(0)
+	var speaker := _person(0)
+	host.add_child(hero)
+	host.add_child(speaker)
+	var talk := RoomTalk.new()
+	host.add_child(talk)
+	talk.setup(host, [{"sprite": speaker, "anchor": Vector2(8, 32), "mark": {"asset": "bird", "talk": {"lines": ["Hi"],
+		"lineMotions": [{"line": "Hi", "bubble": true, "motion": null, "speakerMotion": "offer"}]}}}],
+		{"bird": {"file": "res://offer.png", "size": [16, 32]}}, hero, -32.0)
+	_press(talk)
+	assert(speaker.get_meta(&"workbench_motion") == "offer" and is_equal_approx(talk._speaker_body.position.y, 200 - 64))
+	host.free()
+	paused = false
+
 func _run() -> void:
 	root.size = Vector2i(480, 270)
 	await process_frame
 	_check_portrait()
+	_check_bodies()
 	var gaps := []
 	for empty: int in [0, 8, 24]:
 		var talk := _open(empty, "안녕!")

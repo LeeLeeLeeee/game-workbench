@@ -20,6 +20,7 @@ export interface SheetAnalysis extends Pick<MotionView, 'colorStats' | 'checkCol
   frameCount: number
   expectedFrames: number | null
   hasVisibleFrames: boolean
+  paintedTop?: number
   /** `8 / 8`, `5 / 6`, or `8`. */
   framesLabel: string
   checks: AutoCheck[]
@@ -116,13 +117,13 @@ export function analyzeSheet(
   const frames = new Set<number>()
   let pixels = 0
   let semiTransparent = 0
-  let hasVisibleFrames = false
+  let paintedTop: number | undefined
   const playableWidth = Math.min(expectedFrames ?? actualFrames, actualFrames) * frameWidth
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4
       const alpha = data[i + 3]
-      if (alpha > 0 && x < playableWidth) hasVisibleFrames = true
+      if (paintedTop === undefined && alpha > 0 && x < playableWidth) paintedTop = y
       if (alpha > 0 && alpha < 255) semiTransparent++
       if (alpha !== 255) continue
       const color = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]
@@ -167,7 +168,8 @@ export function analyzeSheet(
     frameHeight: height,
     frameCount: Math.max(1, actualFrames),
     expectedFrames,
-    hasVisibleFrames,
+    hasVisibleFrames: paintedTop !== undefined,
+    paintedTop,
     framesLabel: expectedFrames === null ? `${actualFrames}` : `${actualFrames} / ${expectedFrames}`,
     checks: [
       sizeCheck(width, height, layout, layoutIssue),
