@@ -229,6 +229,20 @@ func _check_idle() -> void:
 	assert(speaker.get_meta(&"workbench_cut") == 2)
 	idle._process(0.060)
 	assert(speaker.get_meta(&"workbench_cut") == 0)
+	# A wide idle keeps the talking distance of the standing picture.
+	var wide := Image.create_empty(96, 32, false, Image.FORMAT_RGBA8)
+	wide.fill(Color.CORAL)
+	speaker.region_enabled = false
+	speaker.hframes = 1
+	speaker.vframes = 1
+	speaker.texture = ImageTexture.create_from_image(wide)
+	speaker.position.x = hero.position.x - 50
+	_press(talk)
+	assert(not paused)
+	speaker.position.x = hero.position.x - 20
+	_press(talk)
+	assert(paused)
+	paused = false
 	host.free()
 
 func _run() -> void:

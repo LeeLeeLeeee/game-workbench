@@ -167,6 +167,8 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 			_hero = person
 			continue
 		if not action.is_empty():
+			# A wide idle must not let the hero talk from farther away.
+			person.rest = actor.sprite.get_rect()
 			var idle := Pose.new()
 			# Golden angle, as in the room editor. No random state or wall clock.
 			var phase := fmod(int(actor.mark.get("idleOrder", 0)) * 0.38196601125, 1.0)
@@ -317,7 +319,10 @@ func _start() -> void:
 	var reach := float(_host.room.tile_size) / 2.0
 	var hero := _rect(_picture)
 	var near := _speakers.filter(func(speaker: Dictionary) -> bool:
-		return is_instance_valid(speaker.sprite) and hero.intersects(_rect(speaker.sprite).grow_individual(reach, 0.0 if _host.room.view == "side" else reach, reach, 0.0 if _host.room.view == "side" else reach)))
+		if not is_instance_valid(speaker.sprite):
+			return false
+		var body: Rect2 = speaker.sprite.get_global_transform() * speaker.rest if speaker.has("rest") else _rect(speaker.sprite)
+		return hero.intersects(body.grow_individual(reach, 0.0 if _host.room.view == "side" else reach, reach, 0.0 if _host.room.view == "side" else reach)))
 	if near.is_empty():
 		return
 	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
