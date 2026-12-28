@@ -274,6 +274,7 @@ describe('the fight on the stage', () => {
     for (const other of [dash(), thrown(), { ...skill, cooldownMs: 750 }, stage.setCombat(skill, { recoveryMs: 75 })])
       expect(stage.fitAttackTiming(other, CUTS)).toBeNull()
     expect(stage.fitAttackTiming(skill, [200, 200, 200, 180])).toBeNull()
+    expect(stage.fitAttackTiming({ ...skill, version: 2, feedbacks: [{ id: 'stop', trigger: { kind: 'hit' }, delayMs: 0, kind: 'hitstop', target: 'both', ms: 150 }] }, CUTS)).toBeNull()
   })
   it('counts the attacker’s stop once, unless cooldown already lasts longer', () => {
     const rules = arenaRules('side', DEFAULT_SCENE)

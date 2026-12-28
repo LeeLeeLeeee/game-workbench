@@ -121,6 +121,8 @@ export function fitAttackTiming(skill: SkillFile, cuts: readonly number[]): Skil
   if (deliveryOf(skill)?.kind !== 'melee' || skill.cooldownMs !== 600 || castLead(skill) || !cuts.length) return null
   if (combat.recoveryMs && combat.recoveryMs !== DEFAULT_COMBAT.recoveryMs) return null
   if (new Set(attackBoxes(skill).map(box => box.group)).size !== 1) return null
+  // A pause of its own replaces the usual one, by contact and by who stops.
+  if (skill.feedbacks?.some(piece => piece.kind === 'hitstop')) return null
   const cooldownMs = sum(cuts) + (combat.hitstopTarget === 'target' ? 0 : skill.staging.hitstop)
   if (cooldownMs >= skill.cooldownMs) return null
   return setCombat({ ...skill, cooldownMs }, { recoveryMs: 0 })

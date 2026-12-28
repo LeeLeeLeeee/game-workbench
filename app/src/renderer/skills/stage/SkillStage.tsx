@@ -887,14 +887,14 @@ export function SkillStage(props: SkillStageProps) {
             ? <Button onClick={() => change(edit.alignHitStart)}>판정을 타격 컷에 맞추기</Button>
             : <Button onClick={() => change((from) => ({ ...from, ...edit.hitFramePatch(from, firstHit) }))}>타격을 첫 판정에 맞추기</Button>}
         </div>
-        : fitted ? <div className="ss-ask ss-tip-gap" role="status">
-          <span>다시 쓰기 {skill.cooldownMs / 1000}초 → {fitted.cooldownMs / 1000}초{skill.combat?.recoveryMs !== 0 && ' · 회복 0초'}</span>
-          <Button title="동작 길이에 한 번 맞힐 때의 멈춤을 더합니다" onClick={() => change(() => fitted)}>동작에 맞추기</Button>
-        </div>
-        : !props.removedMotion && tips?.warn && !mode && !open && <div className="ss-ask ss-tip-gap">
+        : !props.removedMotion && tips?.warn && !mode && !open ? <div className="ss-ask ss-tip-gap">
         <span>{now.hitFrame + 1}번 컷 · {side ? '무기 끝' : '바닥점'}이 상대와 {tips.warn.gap}px 떨어짐</span>
         {tips.suggest !== null && <Button onClick={() => seek(edit.cutStarts(durations)[tips.suggest!])}>{tips.suggest + 1}번 컷 보기</Button>}
-      </div>}
+      </div>
+        : fitted && <div className="ss-ask ss-tip-gap" role="status">
+          <span>다시 쓰기 {skill.cooldownMs / 1000}초 → {fitted.cooldownMs / 1000}초{skill.combat?.recoveryMs !== 0 && ' · 회복 0초'}</span>
+          <Button title="동작 길이에 한 번 맞힐 때의 멈춤을 더합니다" onClick={() => change(() => fitted)}>동작에 맞추기</Button>
+        </div>}
       {props.old && !mode && <div className="ss-ask ss-ask-top" role="status"><span>{props.old.text}</span>{props.old.move && <Button onClick={props.old.move}>새 형식으로 옮기기</Button>}</div>}
       {bodyBoxes.length > 0 && !mode && <div className="ss-ask"><span>때리는 상자가 몸 높이에 있음 · 이 게임은 발밑으로 판정</span>
         <Button onClick={() => change((from) => ({ ...from, hitboxes: attackBoxes(from).map((entry) => drawnAtBodyHeight(entry.box) ? { ...entry, box: attackBoxToFeet(entry.box) } : entry) }))}>발밑으로 옮기기</Button></div>}
