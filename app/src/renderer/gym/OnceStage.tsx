@@ -1,9 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
-import { idleMotion } from '../../shared/motionUse'
+import { idleMotion, motionDurations } from '../../shared/motionUse'
 import type { CombatBox, CombatScene } from '../../shared/play/types'
 import { findSkillMotion, withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
-import { playable, startShot, withNewBox } from '../../shared/skillStage'
+import { firstDash, leaveDodge, playable, startShot, withNewBox } from '../../shared/skillStage'
 import type { CharacterRow, CharacterView, PlayAssetList, WeaponItem } from '../../shared/types'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { MotionThumb, useCharacterArt } from '../assets/character/characterArt'
@@ -59,11 +59,17 @@ export function OnceStage({ gameId, skill, bundle, plays, sheets, assets, rows, 
   const undecided = !deliveryOf(skill), shown = playable(skill), attacker = assets[skill.character] ?? null
   const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null, prop = assets[scene.prop ?? ''] ?? null, all = Object.values(assets)
   const change = (next: SkillFile): void => onSkill(asSaved(next))
-  const setWay = (kind: Delivery['kind'], box?: CombatBox, shotAt?: { x: number; y: number }): void => {
+  const choseDash = useRef(deliveryOf(skill)?.kind === 'dash' && (skill.version === 1 || !!skill.hitboxes?.length))
+  const setWay = (choice: Delivery['kind'] | 'dodge', box?: CombatBox, shotAt?: { x: number; y: number }): void => {
+    const kind = choice === 'dodge' ? 'dash' : choice
     const fresh = skill.version === 2
-    let next = withDelivery(skill, kind, view)
+    let next = withDelivery(choice === 'dodge' ? skill : leaveDodge(skill), kind, view)
     if (shotAt && fresh) next = startShot(next, shotAt, view)
     if (box && fresh && (kind === 'melee' || kind === 'dash') && !skill.hitboxes?.length) next = withNewBox(next, box)
+    if (choice === 'dodge' || (choice === 'dash' && (!choseDash.current || !next.hitboxes?.length))) {
+      next = firstDash(next, attack ? motionDurations(attack) : [], choice, box)
+      if (choice === 'dash') choseDash.current = true
+    }
     onSkill(next)
   }
   const { staging } = shown

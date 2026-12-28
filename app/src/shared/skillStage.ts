@@ -75,6 +75,26 @@ export function newWindow(skill: SkillFile, key: WindowKey, cuts: readonly numbe
   return { fromMs: from ?? 0, toMs: (from ?? 0) + Math.max(MIN_WINDOW_MS, Math.min(300, length - (from ?? 0))) }
 }
 
+/** 「피하기」 brought its own 「안 맞음」: an attack chosen after it does not keep that. */
+export const leaveDodge = (skill: SkillFile): SkillFile =>
+  deliveryOf(skill)?.kind === 'dash' && !attackBoxes(skill).length ? setAddition(skill, 'safe', undefined) : skill
+
+/** Only on choosing the preset. Never retime a saved dash or rewrite a sequence of separate hits. */
+export function firstDash(skill: SkillFile, cuts: readonly number[], choice: 'dash' | 'dodge', box = skill.hitbox): SkillFile {
+  const start = cutStarts(cuts)[skill.activeStart] ?? 0
+  const end = start + combatOf(skill).dashMs
+  if (choice === 'dodge') {
+    const fromMs = Math.min(start, MAX_WINDOW_MS - MIN_WINDOW_MS)
+    const safe = { fromMs, toMs: clamp(end, fromMs + MIN_WINDOW_MS, MAX_WINDOW_MS) }
+    return setAddition(setHits({ ...skill, hitboxes: [] }, []), 'safe', safe)
+  }
+  const boxes = attackBoxes(skill)
+  if (boxes.length > 1) return skill
+  const entry = boxes[0] ?? { id: 'attack', group: 1, box }
+  const to = cuts.length > skill.activeStart ? cutAt(cuts, end - 1) : skill.activeEnd
+  return withBoxes(skill, [{ ...entry, from: skill.activeStart, to }])
+}
+
 // ── When it hits ──
 
 // 「맞았을 때만」을 끄면 맞는 컷에 '늘'로 놓인다. 다른 컷에 놓은 것은 옮기지 않는다.

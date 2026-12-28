@@ -97,7 +97,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.queue_free()
 		return null
 	play.skill = _facing_boxes(play.skill)
-	_hold_status(play, fighter)
+	_bind_fighter(play, fighter)
 	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void:
 		if _takes_picture(fighter, play):
 			_show(fighter, motion, frame, way))
@@ -191,7 +191,7 @@ func _lunge_open(enemy: Dictionary, play: Node2D) -> bool:
 	var at: Vector2 = enemy.node.global_position
 	var target: Vector2 = player.node.global_position
 	# Terrain colliders alone do not include the closed edges of a raised floor.
-	if not room.can_move(enemy.node.position, player.node.position, enemy.node.get_meta("foot_radius", Vector2.ZERO)):
+	if not room.blocked_by(enemy.node.position, player.node.position, enemy.node.get_meta("foot_radius", Vector2.ZERO), true).is_empty():
 		return false
 	# This close to a wall it cannot start: it walks on.
 	var steps := 0 if play.blocked(at.x, at.y, LUNGE_RADIUS) else ceili(at.distance_to(target) / 2.0)
@@ -258,7 +258,15 @@ func _wander(enemy: Dictionary, delta: float) -> void:
 	var axis := Vector2(room.tile_size / 2.0, room.tile_size / 4.0) if room.view == "quarter" else Vector2(room.tile_size, 0)
 	var goal: Vector2 = enemy.home + axis * PATROL_TILES * enemy.dir
 	var at: Vector2 = enemy.node.position
-	if at.distance_to(goal) < 0.5 or not _walk_to(enemy, goal, enemy.stats.patrol * delta):
+	var length: float = enemy.stats.patrol * delta
+	var arrived := at.distance_to(goal) < 0.5
+	if not arrived and _walk_to(enemy, goal, length):
+		enemy.shut = false
+	else:
+		# Chased or pushed past a hazard, it is stopped both ways: it walks about here from now on.
+		if not arrived and enemy.get("shut", false):
+			enemy.home = at
+		enemy.shut = not arrived and (enemy.get("shut", false) or room.hazard_at(room.cell_at(at + (goal - at).limit_length(length))))
 		enemy.dir = -enemy.dir
 	_face_toward(enemy, axis * enemy.dir)
 
@@ -318,6 +326,8 @@ func _walk_to(enemy: Dictionary, goal: Vector2, length: float) -> bool:
 	if move.is_zero_approx():
 		return true
 	var next := at + move
+	if room.hazard_at(room.cell_at(next)) and not room.hazard_at(room.cell_at(at)):
+		return false
 	var heights := bool(_host.get("heights")) if is_instance_valid(_host) else false
 	var radius: Vector2 = enemy.node.get_meta("foot_radius", Vector2.ZERO)
 	var closed: bool = not room.blocked_by(at, next, radius).is_empty() if heights else room.pass_at(room.cell_at(next)) != "walk" or room.hits_prop(at, next, radius)

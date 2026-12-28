@@ -16,6 +16,29 @@ const dash = (): SkillFile => newSkill('rush', '돌진', 'hero', '돌진', 4, 1,
 const valid = (skill: SkillFile): SkillFile => { const read = parseSkill(JSON.parse(JSON.stringify(skill))); expect(read.ok ? [] : read.problems).toEqual([]); return skill }
 
 describe('the bands of the timeline', () => {
+  it('covers the dash through the last moving cut, even on an exact edge', () => {
+    const rush = dash()
+    const cuts = [100, 40, 140, 50]
+    const next = valid(stage.firstDash(rush, cuts, 'dash'))
+    expect(next.hitboxes?.[0]).toMatchObject({ from: 1, to: 2 })
+    expect(next.activeEnd).toBe(2)
+    expect(rush.activeEnd).toBe(1)
+    expect(stage.firstDash(rush, [100, 40, 139, 50], 'dash').activeEnd).toBe(3)
+    const combo = stage.addBox(rush, rush.hitbox, 3)
+    expect(stage.firstDash(combo, cuts, 'dash')).toBe(combo)
+  })
+  it('dodges through the target without a hit, safe during the dash', () => {
+    const skill = valid(stage.firstDash(stage.setDamage(dash(), 1, 4), CUTS, 'dodge'))
+    expect(skill.combat?.safe).toEqual({ fromMs: 100, toMs: 280 })
+    expect(skill.hitboxes).toEqual([])
+    expect(skill.hits).toBeUndefined()
+    const fight = runFight({ skill, durations: CUTS, view: 'side', rules: arenaRules('side', DEFAULT_SCENE),
+      gap: 24, result: 'hit', enemy: false, pointer: null })
+    expect(fight.hitAt).toBeNull()
+    expect(stage.leaveDodge(skill).combat?.safe).toBeUndefined()
+    const guarded = stage.setWindow(dash(), 'safe', { fromMs: 100, toMs: 200 })
+    expect(stage.leaveDodge(guarded)).toBe(guarded)
+  })
   it('keeps each band in its limits, at least 20 ms long and on round tens', () => {
     const safe = stage.setWindow(dash(), 'safe', { fromMs: 83, toMs: 318 })
     expect(valid(safe).combat?.safe).toEqual({ fromMs: 80, toMs: 320 })

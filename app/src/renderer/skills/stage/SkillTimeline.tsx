@@ -187,7 +187,7 @@ export function SkillTimeline({ tips, sheets, skill, saved, locked, durations, a
   const { staging } = skill
   const hitName = fight.outcome === 'block' ? '막으면' : '맞으면'
   const ready = nextCastMs(skill, fight)
-  const againText = ready === skill.cooldownMs ? `${ready / 1000}초마다` : `${fight.outcome === 'miss' ? '빗나가면' : hitName} ${seconds(ready)}`
+  const againText = (way === 'dash' && !boxes.length) || ready === skill.cooldownMs ? `${ready / 1000}초마다` : `${fight.outcome === 'miss' ? '빗나가면' : hitName} ${seconds(ready)}`
   const stopBy = (now: SkillFile, by: number): SkillFile => setStaging(now, { hitstop: clamp(Math.round(now.staging.hitstop + by), 0, 200) })
   const still = (now: SkillFile): SkillFile => now
   const hits = boxes.length > 0 || way === 'projectile' || way === 'area'

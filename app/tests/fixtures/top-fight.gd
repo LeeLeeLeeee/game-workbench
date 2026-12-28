@@ -41,7 +41,7 @@ func _run() -> void:
 		# Z next to an enemy: its health drops, at 0 it leaves the group and the room, and the 「적을 다 잡으면」 gate opens.
 		var scene := await _open(view + "_fight")
 		var fight = scene.get("fight")
-		print("HINT %s %s" % [view, str(fight != null and fight.get("hint") == "Z 공격" and (scene.get("info_label") as Label).text.begins_with("Z 공격"))])
+		print("HINT %s %s" % [view, str(fight != null and fight.get("hint") == "Z 공격" and (scene.get("info_label") as Label).text.begins_with("↑ ↓ ← → 이동 · Z 공격"))])
 		var enemy := _enemy()
 		print("GATE_CLOSED %s %s" % [view, str(enemy != null and _gate_closed(scene))])
 		var before: int = fight.enemy_hp(enemy) if fight != null else -1

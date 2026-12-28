@@ -116,6 +116,7 @@ it('sends the player back from hazards, blocks tall doors, drops enemies and lin
     expect(play()).toEqual({
       hazard_walk: true, door: ['walk', 'block', 'block', 'block'], post: ['block', 'block', 'block', 'block'], side_back: [40, 64], enemy_feet: 64,
       shot_in_wall: true, shot_in_air: false, shot_on_floor: false, fight_ready: true, side_safe: [152, 64],
+      hazard_crossing: true, pursuit: [24, 56], pushed: [56, 72],
       top_safe_start: [72, 72], top_safe_near: [40, 56], door_mirrored: true, waiting_notice: '「종탑」에 도착할 출구를 아직 고르지 않았습니다',
       top_back: [72, 72], arrived: true, arrived_cell: [4, 4], lamp: { foot: [128, 64], picture: [100, 140, 40], light: [108, 48], drawn: ['0000ff', 'ff0000'] }
     })

@@ -257,7 +257,7 @@ func _lunge_attack(enemy: Dictionary) -> Array[Dictionary]:
 	if not play.configure_data(enemy.node, skill, {"motions": {"lunge": {"durations": [dash_ms]}}}, options):
 		play.queue_free()
 		return []
-	_hold_status(play, enemy)
+	_bind_fighter(play, enemy)
 	return [{"id": skill.id, "play": play, "thrown": false}]
 
 func _try_lunge(enemy: Dictionary, cells: float, distance: float) -> bool:
@@ -278,12 +278,14 @@ func _lunge_open(enemy: Dictionary, _play: Node2D) -> bool:
 	var at: Vector2 = enemy.node.position
 	var way: float = player.node.position.x - at.x
 	var length: float = absf(way) - room.tile_size / 2.0
+	if enemy.body._touches_hazard(at + Vector2(way, 0)):
+		return false
 	var inside: bool = enemy.body._hits_block(at)
 	var gone := 0.0
 	while gone < length:
 		gone = minf(gone + 4.0, length)
 		var next := Vector2(at.x + signf(way) * gone, at.y)
-		if room.ledge_at(next).size.x <= 0.0 or not inside and enemy.body._hits_block(next):
+		if enemy.body._touches_hazard(next) or room.ledge_at(next).size.x <= 0.0 or not inside and enemy.body._hits_block(next):
 			return false
 	return true
 
@@ -519,9 +521,24 @@ func _standing() -> bool:
 			return true
 	return false
 
-func _hold_status(play: Node2D, fighter: Dictionary) -> void:
+func _bind_fighter(play: Node2D, fighter: Dictionary) -> void:
 	if play.has_method("hold_status"): # A game's older combat add-on puts no status on anyone.
 		play.hold_status(fighter.status)
+	# A flying one and a hand go over hazards as over floors.
+	var walks: bool = not fighter.get("fly", false) and not fighter.has("part")
+	if walks and not is_same(fighter, player) and "body_test" in play and _kind(play.skill) == "dash":
+		play.body_test = _enemy_dash_blocked.bind(fighter.node, fighter.get("body"), play.body_test)
+
+## The target can move during the warning. Guard the actual dash as well, but let hits push their victims.
+func _enemy_dash_blocked(actor: Node2D, from: Vector2, to: Vector2, attacker: Node2D, body: Node, props: Callable) -> bool:
+	if props.is_valid() and props.call(actor, from, to):
+		return true
+	if actor != attacker:
+		return false
+	var at: Vector2 = room.to_local(to)
+	if body != null:
+		return body._touches_hazard(at)
+	return room.hazard_at(room.cell_at(at)) and not room.hazard_at(room.cell_at(room.to_local(from)))
 
 ## A character has one status, however many skills can hit it, and its hands share it.
 func _step_statuses(delta: float) -> void:
@@ -614,7 +631,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 			_play_options(fighter, "side")):
 		play.queue_free()
 		return null
-	_hold_status(play, fighter)
+	_bind_fighter(play, fighter)
 	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void:
 		if _takes_picture(fighter, play):
 			_show(fighter, motion, frame))
@@ -1363,7 +1380,7 @@ func _walk(enemy: Dictionary, dx: float) -> bool:
 		return _fly(enemy, Vector2(dx, 0))
 	var at: Vector2 = enemy.node.position
 	var front := Vector2(at.x + dx + signf(dx) * 4.0, at.y)
-	if room.ledge_at(front).size.x <= 0.0:
+	if enemy.body._touches_hazard(at + Vector2(dx, 0)) or room.ledge_at(front).size.x <= 0.0:
 		return false
 	var tile: float = room.tile_size
 	for i in maxi(1, ceili(enemy.height / tile)):
@@ -1398,7 +1415,7 @@ func _hurt(enemy: Dictionary, one: Dictionary, left: int, play: Node2D = null, f
 	if hud != null and enemy.hp < before:
 		hud.engaged(enemy)
 		var feet: Vector2 = one.sprite.global_position if is_instance_valid(one.sprite) else one.node.global_position
-		hud.damaged(feet - Vector2(0, _bar_height(one)), before - maxi(0, enemy.hp))
+		hud.damaged(feet - Vector2(0, _bar_height(one)), before - maxi(0, enemy.hp), false)
 	for each: Dictionary in [enemy] + enemy.parts:
 		each.hp = enemy.hp
 		for other in player_plays:

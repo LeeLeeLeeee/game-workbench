@@ -15,7 +15,7 @@ import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, usePathGameView, usePathLis
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDefinition, skillDeliveryConflict, skillIssues, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type MotionTiming, type SkillFile } from '../../shared/playAssets'
 import type { CombatBox } from '../../shared/play/types'
-import { startShot, withNewBox } from '../../shared/skillStage'
+import { firstDash, leaveDodge, startShot, withNewBox } from '../../shared/skillStage'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
 import { SKILL_FIELD_HELP } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
@@ -324,11 +324,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : view === 'map' && !fight ? mapReplay?.skill.character : shown?.skill.character) ?? null)
   const itemSkills = item?.combat?.skills ?? []
   const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
-  // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
+  // A shot, a ground attack or a dodge has no attack boxes, and the file then drops them. This screen keeps the last ones
   // until it closes, so turning the skill back into a melee or dash brings them back even after the draft was saved and
   // read again. The notice says so when they leave the file.
   // Above the early return: a file fixed while the sheet is open must not change the hook count.
   const keptBoxes = useRef<AttackBox[] | null>(null)
+  const choseDash = useRef(!!entry.skill && wayOf(entry.skill) === 'dash' && (entry.skill.version === 1 || !!entry.skill.hitboxes?.length))
 
   if (!draft || !current || !shown) {
     return <main className="sk-sheet" aria-label="스킬 화면">
@@ -408,11 +409,16 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const set = (patch: Partial<SkillFile>): void => put({ ...draft, ...patch })
   /** Values are changed on the picture; 할 일 only compares. */
   const onStage = !decision
-  const changeWay = (kind: Delivery['kind'], box?: CombatBox, shotAt?: { x: number; y: number }): void => {
+  const changeWay = (choice: Delivery['kind'] | 'dodge', box?: CombatBox, shotAt?: { x: number; y: number }): void => {
+    const kind = choice === 'dodge' ? 'dash' : choice
     const boxes = draft.version === 2 ? draft.hitboxes ?? [] : []
     const objectWay = kind === 'projectile' || kind === 'area'
-    if (objectWay && boxes.length) keptBoxes.current = boxes
-    let next = withDelivery(draft, kind, combatView)
+    if ((objectWay || choice === 'dodge') && boxes.length) keptBoxes.current = boxes
+    let next = withDelivery(choice === 'dodge' ? draft : leaveDodge(draft), kind, combatView)
+    if (choice === 'dodge') {
+      put(firstDash(next, durationsOf(aMotion) ?? [], choice))
+      return
+    }
     // An old skill keeps the box and the place it has.
     const fresh = draft.version === 2
     if (shotAt && fresh) next = startShot(next, shotAt, combatView)
@@ -422,7 +428,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     const lost = kept.filter((b) => !back.includes(b))
     if (back.length) next = { ...next, hitboxes: back, hitbox: back[0].box }
     else if (box && fresh && !boxes.length) next = withNewBox(next, box)
-    set(next)
+    if (kind === 'dash' && (!choseDash.current || !next.hitboxes?.length)) {
+      next = firstDash(next, durationsOf(aMotion) ?? [], kind, box)
+      choseDash.current = true
+    }
+    put(next)
     if (objectWay && boxes.length) { setNotice(`공격 범위 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 안 씀 · 저장하면 빠짐 · 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살림`); return }
     if (objectWay && draft.version === 1) { setNotice(`옛 형식 공격 범위는 ${DELIVERY_WORDS[kind].name}에 안 씀 · 저장하면 빠지고 되살릴 수 없음`); return }
     if (!kept.length) return
