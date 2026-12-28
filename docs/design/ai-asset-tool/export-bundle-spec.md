@@ -227,6 +227,7 @@ Workbench는 동작 시트와 그 시트의 `directionGroundY`를 함께 설치�
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`로 각 값은 1~32 사이의 정수입니다. 출구 틀은 `[1, 1]`만 씁니다. `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
 - 소품의 `prop.json`에 `"bakedShadow": true`를 적으면 게임이 발밑 그림자를 덧그리지 않습니다. `true`와 `false`만 받으며 생략할 수 있습니다.
 - 매끄러운 소품은 `prop.json` 최상위에 `"display": "smooth"`를 적습니다. `"pixel"`이거나 생략하면 도트로 표시합니다. 그 밖의 값은 받지 않습니다. 원래 크기에서 그림 1px은 게임 1px입니다. `resolution`은 넣지 않습니다. 기존 판 2의 파일 구성을 유지하고 `export.json.files`에 변경된 `prop.json`의 해시를 적습니다.
+- 발판으로 만든 소품은 `prop.json`에 `"platform": true`를 적습니다. 그 외에는 생략하며 `exitFrame`과 함께 쓸 수 없습니다.
 - **문틀 소품 (W93).** `exitFrame: true`인 소품은 선택 필드 `exitSide`, `exitState`, `exitSet`을 함께 넣을 수 있습니다. 셋은 모두 넣거나 모두 뺍니다. 세 필드가 없는 옛 문틀은 지금처럼 사람이 출입구마다 고릅니다.
   - `exitSide`: 문틀이 서는 벽의 방향. `"up"`, `"down"`, `"side"`, `"side-right"`(W95) 중 하나입니다. 위에서 봄은 위쪽 벽(방이 남쪽)이 `up`, 아래쪽 벽이 `down`, 왼쪽 벽(방이 동쪽)이 `side`, 오른쪽 벽이 `side-right`입니다. 벌에 `side-right`의 닫힌 문틀이 없으면 오른쪽 벽은 W93처럼 `side` 그림을 출입구 `frameFlip`으로 뒤집어 씁니다. 빛이 한쪽에서 오는 상자 벽의 문틀은 뒤집으면 빛도 뒤집히므로 네 방향을 따로 그립니다. 쿼터뷰 상자 벽은 [네 방향과 높이](#쿼터뷰-상자-벽-세트-w96)를 따릅니다. 옛 쿼터뷰 판 1은 화면 오른쪽 위 변(N)이 `up`, 왼쪽 아래 변(S)이 `down`이고, 왼쪽 위 변(W)과 오른쪽 아래 변(E)은 각각 `up`, `down`을 뒤집어 씁니다.
   - `exitState`: `"closed"`, `"open"`, `"locked"` 중 하나입니다. Workbench는 출입구의 `frame`, `openFrame`, `lockedFrame`에 각각 넣습니다.
