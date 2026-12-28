@@ -931,7 +931,7 @@ function ImportPortrait({ gameId, plan, view }: {
   return <PortraitPreview gameId={gameId} key={plan.planHash} info={plan.bundleSummary.portrait} motions={motions} actor={actor} />
 }
 
-function MotionConnection({ gameId, asset }: { gameId: string; asset: string }) {
+function MotionConnection({ gameId, asset, onNewSkill }: { gameId: string; asset: string; onNewSkill?: (asset: string) => void }) {
   const save = useCharacterGame(gameId, asset)
   const side = useCombatView(gameId) === 'side'
   const { data: actor, error } = useWorkbenchQuery(wb => wb.getCharacter(gameId, asset), [gameId, asset], { gameId, scopes: ['assets', 'settings'] })
@@ -954,7 +954,10 @@ function MotionConnection({ gameId, asset }: { gameId: string; asset: string }) 
     return label + from + (choice.flip ? ' 뒤집기' : '')
   }
   return <section className="ai-card">
-    <header><b>게임 연결</b></header>
+    <header><b>게임 연결</b>
+      {!attack && choices.length > 0 && onNewSkill &&
+        <button type="button" className="ai-small" onClick={() => onNewSkill(asset)}>공격 동작으로 새 스킬</button>}
+    </header>
     {(!move.motion || move.own) && (choices.length ? <label>이동할 때 어떤 동작을 쓸까요? <select value={move.own ? save.settings.motions?.move : ''}
       onChange={event => {
         const name = event.target.value
@@ -1114,6 +1117,7 @@ export interface AixelImportProps {
   /** 1-5: where an imported asset is used next, the 방 list or the skill library. */
   onRooms?: () => void
   onSkills?: () => void
+  onNewSkill?: (asset: string) => void
 }
 
 type ValueField = keyof AixelGameValues
@@ -1127,7 +1131,7 @@ export function AixelImport(props: AixelImportProps) {
   return <LibraryImport key={picked ?? ''} {...props} library={picked ?? props.library} focus={picked ? null : props.focus} switchTo={setPicked} />
 }
 
-function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills, onGameScreen, onBackground, library, switchTo }:
+function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms, onSkills, onNewSkill, onGameScreen, onBackground, library, switchTo }:
   AixelImportProps & { switchTo: (path: string) => void }) {
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
   const openedLibrary = useRef<string | undefined>(undefined)
@@ -1828,7 +1832,7 @@ function LibraryImport({ gameId, from, focus, requestedVersion, onBusy, onRooms,
               scaleWhy={beforeInstall && values.gameScale === scaleFor(plan, values.role).gameScale ? scaleFor(plan, values.role).why : undefined} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 저장' : '변경 즉시 저장'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valuesDisabled} scaleNote={values.role !== 'portrait' && ratio !== null && ratio > 1.5 && values.role !== 'enemy' && values.role !== 'boss' ? '기준 키의 1.5배 초과' : null}
               onNameDone={beforeInstall ? undefined : nameDone} onChange={changeValues} />
-            {connected && <MotionConnection key={connected} gameId={gameId} asset={connected} />}
+            {connected && <MotionConnection key={connected} gameId={gameId} asset={connected} onNewSkill={valuesDisabled ? undefined : onNewSkill} />}
             {plan.hasHurtboxes && values.role !== 'portrait' && <p className="ai-warn">대화 초상화로 바꾸면 손으로 고친 맞는 범위도 지웁니다.</p>}
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">
               <b>이미 놓은 캐릭터의 배율도 바꿀까요?</b>
