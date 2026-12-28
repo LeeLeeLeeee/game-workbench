@@ -1,5 +1,5 @@
 import { placedFootprint } from '../../../shared/maker/propFootprint'
-import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, type MapPass, type RoomEffect } from '../../../shared/maker/map'
+import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, type MapPass, type MapProp, type RoomEffect } from '../../../shared/maker/map'
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -359,11 +359,17 @@ export function threatenedItems(room: RoomPlacement, footprints: Readonly<Record
     const [x, y] = cell
     if (room.walls[y]?.[x] || room.exits.some(exit => exit.cell[0] === x && exit.cell[1] === y) ||
         room.passEdits.some(edit => edit.x === x && edit.y === y)) return []
-    for (const prop of room.props) {
+    const here = room.props.filter(prop => {
+      const [w, h] = placedFootprint(prop, footprints[prop.name])
+      return x >= prop.x && y >= prop.y && x < prop.x + w && y < prop.y + h
+    })
+    const passOf = (prop: MapProp) => prop.pass ?? (room.view === 'side' ? undefined : 'block')
+    for (const [i, prop] of here.entries()) {
       const change = prop.change ?? prop.timedChange
       if (change?.pass !== 'hazard' && change?.pass !== 'block') continue
-      const [w, h] = placedFootprint(prop, footprints[prop.name])
-      if (x < prop.x || y < prop.y || x >= prop.x + w || y >= prop.y + h) continue
+      // Nothing gets worse when the cell is like that already, or when a prop placed later decides its passage.
+      if (change.pass === passOf(prop) || room.pass[y][x] === (change.pass === 'hazard' ? '!' : '#') ||
+          here.slice(i + 1).some(later => { const pass = passOf(later); return pass && !(pass === 'block' && later.blockBy === 'collision') })) continue
       return [{ index, cell, key: item.role === 'key', pass: change.pass, seconds: change.seconds }]
     }
     return []

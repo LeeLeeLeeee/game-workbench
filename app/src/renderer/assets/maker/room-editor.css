@@ -503,7 +503,7 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-floor-base, button.room-floor-line {
   position: absolute; z-index: 10; left: 0; width: 100%; padding: 0; border: 0; text-align: left; font-size: 12px;
 }
-.room-floor-base { pointer-events: none; border-top: 2px dashed #301a0e; box-shadow: 0 -1px white; }
+.room-floor-base { margin-top: -1px; pointer-events: none; border-top: 2px dashed #301a0e; box-shadow: 0 -1px white; }
 .room-floor-base b, .room-floor-line b { position: sticky; left: 8px; display: inline-block; padding: 3px 8px; border-radius: 5px; }
 .room-floor-base b { margin-left: 8px; color: white; background: #301a0e; }
 button.room-floor-line {

@@ -14,8 +14,10 @@ export function RoomFloorLine({ board, room, picture, name, floor, initialY, zoo
   onApply: (next: RoomPlacement) => void; onClose: () => void
 }) {
   const height = room.tileSize * room.size[1]
-  const clamp = (y: number) => Math.max(0, Math.min(height, y))
-  const [line, setLine] = useState(() => clamp(initialY ?? floor))
+  // A suggested line can lie outside the room. Its real distance is what has to be moved.
+  const [first] = useState(initialY ?? floor)
+  const [line, setLine] = useState(first)
+  const clamp = (y: number) => Math.max(Math.min(0, first), Math.min(Math.max(height, first), y))
   const [terrain, setTerrain] = useState(false)
   const start = useRef(0)
   const diff = floor - line
@@ -25,6 +27,9 @@ export function RoomFloorLine({ board, room, picture, name, floor, initialY, zoo
   const moved = useMemo(() => terrain && rows ? alignTerrain(room, rows, walls, footprints) : undefined,
     [room, rows, walls, footprints, terrain])
   const gap = !terrain && diff > 0 && !coveredTop(room, picture, sources, screen, picture.at[1] + diff)
+  const image = sources[picture.id]?.image
+  const bare = !terrain && diff < 0 && !!image && room.terrains.some(({ id, draw }) => draw === false && room.terrain[room.size[1] - 1].includes(id)) &&
+    picture.at[1] + diff + (picture.crop?.[3] ?? image.height) / (picture.resolution ?? 1) < height
   const problem = terrain && rows && !moved ? '가장자리가 잘려요. 배경 그림을 옮겨 주세요.' : ''
   return <div className="room-depth-actions room-floor-actions">
     <strong title="카메라가 움직여도 이 겹은 바닥 지형과 함께 움직여 캐릭터가 딛는 자리에 그대로 맞습니다.">{name} · 방과 같은 속도</strong>
@@ -40,6 +45,7 @@ export function RoomFloorLine({ board, room, picture, name, floor, initialY, zoo
     <Button onClick={onClose}>취소</Button>
     <span>{problem || (terrain ? '놓은 것과 통행도 이동' + (left ? ' · ' + left + 'px 남음' : '') : '그림에서 서는 선을 끌어 보세요 · ↑↓ 1px')}</span>
     {gap && <span role="status">그림을 내리면 위쪽이 빌 수 있어요. 게임 화면으로 확인하세요.</span>}
+    {bare && <span role="status">그림을 올리면 아래쪽이 빌 수 있어요. 게임 화면으로 확인하세요.</span>}
     {createPortal(<>
       <div className="room-floor-base" style={{ top: floor * zoom }}><b>실제 바닥</b></div>
       <button className="room-floor-line" type="button" style={{ top: line * zoom }}

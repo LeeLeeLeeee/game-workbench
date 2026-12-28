@@ -1636,7 +1636,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       return
     }
     if (tool === 'picture') {
-      startPanning(event, () => setActivePicture(null))
+      startPanning(event, aligning ? undefined : () => setActivePicture(null))
       return
     }
     const at = mapPoint(event)
@@ -2110,7 +2110,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setExitMode('select')
         setExitDraft({ id: '', ...NO_DOOR })
       }
-      if (tool === 'picture') setActivePicture(null)
+      if (aligning) setMeasuring(undefined)
+      else if (tool === 'picture') setActivePicture(null)
       if (tool === 'place' && asset) {
         // The last one placed stays picked, to be adjusted.
         setAsset(null)
@@ -3554,7 +3555,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }}>배경 밝기 조절</Button>}
             </>}
           </div>}
-          {aligning && boardRef.current && <RoomFloorLine board={boardRef.current} room={map} floor={floorY} picture={floorPicture}
+          {aligning && boardRef.current && <RoomFloorLine key={floorPicture.id} board={boardRef.current} room={map} floor={floorY} picture={floorPicture}
             name={floorGroup ? layerName(floorGroup) : pictureName(floorPicture.id)} sources={pictureSources} screen={initial.viewport}
             initialY={standingLine(floorPicture, pictureSources[floorPicture.id]?.image.height ?? 0, suggestedY)}
             zoom={zoom} walls={initial.wallSets} footprints={footprints} onApply={updatePlacement} onClose={() => setMeasuring(undefined)} />}

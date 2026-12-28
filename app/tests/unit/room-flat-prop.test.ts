@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { added, flatRectangle, threatenedItems, timedLabels } from '../../src/renderer/assets/maker/roomEdits'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
+import { writeMapOutput } from '../../src/shared/maker/map'
 import { roomCellFoot, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 
@@ -69,11 +70,26 @@ it('소품이 바뀌면 위험하거나 막히는 칸의 열쇠와 아이템만 
   const check = () => threatenedItems(map, { ice: [2, 1] })
   expect(check()).toEqual([])
   map.props = [{ name: 'ice', x: 2, y: 4, timedChange: { to: 'broken', seconds: 8, pass: 'hazard' } },
-    { name: 'gate', x: 5, y: 4, change: { to: 'broken', pass: 'block' } }]
+    { name: 'gate', x: 5, y: 4, pass: 'walk', change: { to: 'broken', pass: 'block' } }]
   expect(check()).toEqual([{ index: 0, cell: [3, 4], key: true, seconds: 8, pass: 'hazard' },
     { index: 1, cell: [5, 4], key: false, pass: 'block' }])
   map.passEdits = [{ x: 3, y: 4, pass: 'walk' }]
   map.walls[4][5] = 'stone'
   expect(check()).toEqual([])
   expect(map.items).toEqual(before)
+})
+
+it('이미 위험하거나 막힌 칸, 나중에 놓은 소품이 통행을 정하는 칸은 알리지 않는다', () => {
+  const map = blankRoom({ view: 'quarter', tileSize: 32, size: [12, 12] }, {}, null)
+  map.items = [{ at: roomCellFoot(map, [3, 4]), asset: 'star', order: 0 }]
+  const count = (...props: RoomPlacement['props']) => threatenedItems(writeMapOutput({ ...map, props }, {}) as RoomPlacement, {}).length
+  const at = { x: 3, y: 4 }
+  const melts = { name: 'ice', ...at, pass: 'walk' as const, timedChange: { to: 'broken' as const, seconds: 8, pass: 'hazard' as const } }
+  const bridge = { name: 'bridge', ...at, pass: 'walk' as const }
+  expect(count(bridge, melts)).toBe(1)
+  expect(count(melts, bridge)).toBe(0)
+  expect(count({ ...melts, pass: 'hazard' })).toBe(0)
+  expect(count({ name: 'gate', ...at, pass: 'block', blockBy: 'collision', change: { to: 'open', pass: 'block' } })).toBe(0)
+  expect(count({ ...melts, x: 6 })).toBe(0)
+  expect(count({ ...melts, timedChange: undefined })).toBe(0)
 })

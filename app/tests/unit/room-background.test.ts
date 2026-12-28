@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -6,7 +7,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { roomBackgroundLayers } from '../../src/main/maker/roomBackground'
 import { alignPicture, alignTerrain, coveredTop, floorHeight, standingLine } from '../../src/renderer/assets/maker/floorLine'
 import { mergeRoomDraft } from '../../src/main/maker/roomDraftMerge'
-import { cleanRoomLayers, createBlankRoom, importRoomPicture, openRoom } from '../../src/main/maker/roomEditor'
+import { cleanRoomLayers, createBlankRoom, importRoomPicture, keepRoomDraft, openRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { pictureAt } from '../../src/shared/display'
 import { mapPictureFile, type MapPicture } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
@@ -166,4 +167,56 @@ it('그림을 내린 자리에 반복되는 하늘이 있는지, 투명한 줄�
   expect(covered()).toBe(true)
   sky.image.image.data.fill(0)
   expect(covered()).toBe(false)
+})
+
+it('칠한 기록이 있는 방의 지형도 올리고 내리며 그림은 그대로 둔다', () => {
+  const [picture] = copy('painted', 0, 'land').map(row => row.picture)
+  const terrainEdits = room.terrain.flatMap((row, y) => row.map((terrain, x) => ({ x, y, terrain })))
+  const map: RoomPlacement = { ...room, terrainEdits, pictures: [picture] }
+  for (const rows of [-1, 1]) {
+    const next = alignTerrain(map, rows, {}, {})!
+    expect(floorHeight(next)).toBe(floorHeight(room)! + rows * 15)
+    expect(next.pictures).toEqual(map.pictures)
+    expect(next.terrainEdits!.every(({ x, y, terrain }) => next.terrain[y][x] === terrain)).toBe(true)
+  }
+})
+
+it('세로로 긴 방에서 느린 뒤 겹의 투명한 윗부분이 드러나면 덮는다고 보지 않는다', () => {
+  const [far, land] = copy('tall', 0.5, 'far', 'land')
+  const height = 540
+  const image = { width: 480, height, data: new Uint8Array(480 * height * 4) }
+  image.data.fill(255, 200 * 480 * 4)
+  const ground: MapPicture = { ...land.picture, at: [0, 200], parallax: undefined }
+  const covered = (parallax: number) => coveredTop({ ...room, pictures: [{ ...far.picture, at: [0, 0], repeat: 'x', parallax }, ground] },
+    ground, { [far.picture.id]: { hash: '', image } }, [480, 270], 228)
+  expect(covered(1)).toBe(true)
+  expect(covered(0.5)).toBe(false)
+})
+
+it('두 창에서 그림과 다른 것을 고치면 합치고, 지형을 맞춘 방은 어느 쪽을 쓸지 묻고 맞춘 그대로 복구한다', () => {
+  const made = createBlankRoom(game, { view: 'side', tileSize: 15, size: [64, 36] }, 'left')
+  if (!made.ok) throw new Error(made.message)
+  const added = importRoomPicture(game, made.room, { bytes: PNG.sync.write(new PNG({ width: 10, height: 270 })), pixel: true })
+  if (!added.ok) throw new Error(added.message)
+  const store = (next: RoomPlacement) => {
+    const saved = saveRoom(game, made.room, randomUUID(), openRoom(game, made.room).revision, next, false)
+    if (!saved.ok) throw new Error(saved.message)
+  }
+  store({ ...openRoom(game, made.room).placement, pictures: [added.picture] })
+  const base = openRoom(game, made.room).placement
+  const picture = base.pictures![0]
+  const draft = keepRoomDraft(game, made.room, randomUUID(), alignPicture(base, picture, 28), base)
+  store({ ...base, brightness: 80 })
+  const merged = openRoom(game, made.room, draft).placement
+  expect([merged.brightness, merged.pictures![0].at]).toEqual([80, [picture.at[0], picture.at[1] + 28]])
+
+  const lifted = alignTerrain(merged, -2, {}, {})!
+  const alone = openRoom(game, made.room, keepRoomDraft(game, made.room, randomUUID(), lifted, merged))
+  expect([alone.recovery, floorHeight(alone.placement)]).toEqual([undefined, floorHeight(merged)! - 30])
+  expect(alone.placement.pictures).toEqual(merged.pictures)
+
+  const now = alone.placement
+  const other = keepRoomDraft(game, made.room, randomUUID(), alignPicture(now, now.pictures![0], 5), now)
+  store(alignTerrain(now, 1, {}, {})!)
+  expect(openRoom(game, made.room, other).recovery?.conflicts.map(({ kind }) => kind)).toEqual(['room'])
 })

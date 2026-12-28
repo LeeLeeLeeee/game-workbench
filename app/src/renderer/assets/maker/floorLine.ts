@@ -52,7 +52,9 @@ export function alignTerrain(room: RoomPlacement, rows: number, walls: RoomWallS
     const y = rows < 0 ? i : edge - i
     if (room.pass[y] !== room.pass[edge] || room.terrain[y].some((id, x) => id !== room.terrain[edge][x])) return
   }
-  const cut = resizeRoom(room, [width, height - count], { mode: 'side', side: rows < 0 ? 'top' : 'bottom' }, walls, footprints)
+  // The trimmed rows match the row that stays, so what was painted on them is not lost.
+  const plain = room.terrainEdits ? { ...room, terrainEdits: room.terrainEdits.filter(({ y }) => !trimmed(y)) } : room
+  const cut = resizeRoom(plain, [width, height - count], { mode: 'side', side: rows < 0 ? 'top' : 'bottom' }, walls, footprints)
   if (cut.removed.size || cut.propsToMove.length || cut.placement.goal?.area[3] !== room.goal?.area[3]) return
   const grown = resizeRoom(cut.placement, room.size, { mode: 'side', side: rows < 0 ? 'bottom' : 'top' }, walls, footprints)
   return { ...grown.placement, pictures: room.pictures }
@@ -63,16 +65,20 @@ export function alignTerrain(room: RoomPlacement, rows: number, walls: RoomWallS
 export function coveredTop(room: RoomPlacement, picture: MapPicture, sources: Record<string, RoomPictureImage>, screen: Point, end: number) {
   const top = Math.max(0, picture.at[1])
   if (end <= top) return true
+  const down = Math.min(top, Math.max(0, room.size[1] * room.tileSize - screen[1]))
   return room.pictures?.some(row => {
     const image = sources[row.id]?.image
-    if (row.id === picture.id || row.layer !== 'back' || !image || row.at[1] > top) return false
+    if (row.id === picture.id || row.layer !== 'back' || !image) return false
+    // A slower layer shows its higher rows behind the strip once the camera has gone down.
+    const from = top - down * (1 - (row.parallax ?? 1))
+    if (row.at[1] > from) return false
     const [x, y, w, h] = row.crop ?? [0, 0, image.width, image.height]
     const scale = row.resolution ?? 1
     const width = screen[0] + Math.max(0, room.size[0] * room.tileSize - screen[0]) * (row.parallax ?? 1)
     if (!row.repeat && (row.at[0] > 0 || row.at[0] + w / scale < width)) return false
     const limit = Math.ceil((end - row.at[1]) * scale)
     if (limit > h) return false
-    for (let i = Math.floor((top - row.at[1]) * scale); i < limit; i++) {
+    for (let i = Math.floor((from - row.at[1]) * scale); i < limit; i++) {
       const offset = ((y + i) * image.width + x) * 4
       for (let j = 0; j < w; j++) if (!image.data[offset + j * 4 + 3]) return false
     }
