@@ -958,7 +958,7 @@ export function CharacterScreen({ newSkill, gameId, character, characters, backL
     pressNew(newButton.current, newSkill.unused ? spare : undefined)
   })
   const skillHint = (id: string): string => {
-    if (!hero) return '거리 띠에 끌어 놓으세요'
+    if (!hero) return attacks.some(attack => attack.skill === id) ? '거리 띠에 놓였습니다' : '거리 띠에 끌어 놓으세요'
     const key = SKILL_KEYS.find(k => (k === 'Z' && armed ? armed : keys[k]) === id)
     if (!key) return '쓸 키를 누르세요'
     return MOUSE_KEYS[key] ? `마우스 ${MOUSE_KEYS[key]} 단추` : `${key} 키`
