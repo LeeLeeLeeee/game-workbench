@@ -124,6 +124,25 @@ test('공격이 없는 적은 자세히를 열기 전에 알리고, 덮치기를
   await expect(note).toHaveCount(0)
 })
 
+test('W326: 적과 보스마다 날아가지 않음을 따로 켜고 끈다', async () => {
+  setRoom(now => ({ ...now, actors: [knight(200, 0, 'enemy'), { ...knight(400, 1, 'boss'), noLaunch: true }] }))
+  const before = saved().actors
+  await open()
+  const hold = picked().getByRole('checkbox', { name: '날아가지 않음' })
+  const details = picked().getByRole('button', { name: '자세히' })
+  await page.mouse.click(...await at(12, ground - 2))
+  await expect(hold).toHaveCount(0)
+  await details.click()
+  await hold.check()
+  await expect.poll(() => saved().actors).toEqual([{ ...before[0], noLaunch: true }, before[1]])
+  await details.click()
+  await page.mouse.click(...await at(24, ground - 2))
+  await details.click()
+  await expect(hold).toBeChecked()
+  await hold.uncheck()
+  await expect.poll(() => saved().actors).toEqual([{ ...before[0], noLaunch: true }, knight(400, 1, 'boss')])
+})
+
 test('W163 E4: 적 하나만 알아채는 거리를 바꾸면 그 적만 달라지고, 「알아채는 거리 되돌리기」 한 번으로 돌아온다', async () => {
   // Only a character with an attack has a sight handle.
   writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { knight: { attacks: [{ skill: 'slash', to: 2 }] } } }))

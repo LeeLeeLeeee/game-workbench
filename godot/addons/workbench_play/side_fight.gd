@@ -19,7 +19,7 @@ var _near: NearMiss
 var _smooth_heads := {}
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
-const LAUNCH_API := 1
+const LAUNCH_API := 2
 const Combat = preload("combat.gd")
 const NEAR_MISS_API := 1 # Reports near misses to the hero in all three views.
 const TOUCH_API := 1 # An enemy set to `touch` hurts the hero it touches in a side room.
@@ -982,6 +982,8 @@ func _follow_skills(enemy: Dictionary) -> void:
 
 ## One flight per enemy across all of the hero's skills, including the hit that took its last heart.
 func _launch(enemy: Dictionary, f: Dictionary) -> void:
+	if enemy.mark.get("noLaunch", false):
+		return
 	enemy.flight = f
 	if enemy.has("body") and not enemy.fly:
 		enemy.body.velocity = Vector2(0, f.velocity.y)
@@ -1074,7 +1076,8 @@ func _hit_bodies(enemy: Dictionary, f: Dictionary) -> void:
 	var hit: Dictionary = f.launch.hit
 	if f.chain.count >= hit.most:
 		return
-	for other in enemies if hit["pass"] > 0 else enemies.duplicate():
+	# A body that stays put can die on contact and leave the list even when the blow passes on.
+	for other in enemies.duplicate() if hit.damage > 0 else enemies:
 		if f.chain.count >= hit.most:
 			return
 		if other.hp <= 0 or f.chain.seen.has(other.id):

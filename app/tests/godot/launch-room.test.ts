@@ -24,6 +24,8 @@ it('keeps launched enemies out of walls, in the water and counted once', async (
       pool: top(pool, [hero([40, 72]), foe('biter', [184, 72])], water),
       archer: top(open, [hero([72, 72]), foe('archer', [184, 72])]),
       biters: top(open, [hero([24, 24]), foe('biter', [120, 72]), foe('biter', [136, 72]), foe('biter', [160, 72]), foe('biter', [190, 72])]),
+      hold: top(open, [hero([24, 24]), foe('biter', [120, 72]), foe('biter', [160, 72], { noLaunch: true, override: { hp: 4 } }),
+        foe('king', [200, 72], { tag: 'boss', noLaunch: true, override: { hp: 6 } })]),
       waterDeath: top(pool, [hero([24, 24]), foe('biter', [120, 72])], water),
       leave: top(open, [hero([24, 24]), foe('biter', [184, 72]), foe('king', [250, 72], { tag: 'boss', end: true })])
     }

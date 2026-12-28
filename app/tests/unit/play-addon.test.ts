@@ -76,6 +76,13 @@ it('M38: reads layer effect support from workbench_play.gd', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ bossHands: false })
 })
 
+it('distinguishes launching from the room option to stay put', () => {
+  const file = join(addon, 'side_fight.gd')
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/^const LAUNCH_API := .*$/m, 'const LAUNCH_API := 1'))
+  expect(readPlayAddon(game, source)).toMatchObject({ launch: true, noLaunch: false })
+  expect(update()).toMatchObject({ ok: true, state: { launch: true, noLaunch: true } })
+})
+
 it('reports an old attack runtime even with new room scripts, and updates it in place', () => {
   const combat = join(addon, 'combat.gd')
   writeFileSync(combat, firstVersion('combat.gd'))

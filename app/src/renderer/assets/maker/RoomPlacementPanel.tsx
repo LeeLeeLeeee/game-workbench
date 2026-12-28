@@ -449,6 +449,10 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
   const attack = <Button className="room-lunge" aria-label="예고하고 덮치기" aria-pressed={!!lunge} disabled={disabled}
     title={asset && asset.standin ? '캐릭터로 바꿔도 덮치기를 유지합니다' : '끄면 캐릭터의 원래 공격을 씁니다'}
     onClick={() => setActor({ lunge: lunge ? undefined : { warnMs: 500, cells: 4, stopPx } })}>예고하고 덮치기</Button>
+  const noLaunch = actor && isFighter(actor.tag) && <label title="날리기 공격이나 날아온 적에 맞아도 피해만 받습니다">
+    <input type="checkbox" checked={!!actor.noLaunch} disabled={disabled}
+      onChange={event => setActor({ noLaunch: event.currentTarget.checked ? true : undefined })} />날아가지 않음
+  </label>
   const attackValues = lunge && <>
     <StageValue label="예고 시간" value={lunge.warnMs} text={`예고 ${lunge.warnMs}ms`} disabled={disabled}
       onChange={value => setActor({ lunge: { ...lunge, warnMs: Math.max(100, Math.min(3000, Math.round(value))) } })} />
@@ -488,7 +492,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
         <Button disabled={disabled} onClick={remove}>빼기</Button>
       </div>
       {talkRequested && <span role="status">임시 인물은 캐릭터로 바꾼 뒤에 말할 수 있습니다.</span>}
-      {!hero && <div className="room-popup-row">{attack}{attackValues}</div>}
+      {!hero && <div className="room-popup-row">{attack}{attackValues}{noLaunch}</div>}
     </>
   }
   const titleText = roomAssetName(room, { kind: item.kind, name })
@@ -562,6 +566,7 @@ export function RoomItemFields({ changePreview, onTalk, pickupEffect, map, room,
             const { end, ...rest } = actor
             change({ ...map, actors: map.actors.map((value, index) => index === item.index ? end ? rest : { ...rest, end: true as const } : value) })
           }}>쓰러뜨리면 게임 끝</Button>}
+          {noLaunch}
           {lunge && <span className="room-reason">항상 쫓아옴</span>}
           {flies && <span className="room-reason">나는 적 · 놓은 높이에 머묾</span>}
           {fights && talkButton}

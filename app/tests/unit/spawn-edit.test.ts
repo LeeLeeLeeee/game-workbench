@@ -20,6 +20,11 @@ it('the end repeats the last enemy and the gap keeps to half seconds', () => {
   expect(spawnCount(spawn, 99).list).toHaveLength(30)
   expect([1240, 0, 99999].map((ms) => spawnGap(spawn, ms).gapMs)).toEqual([1000, 500, 8000])
 })
+it('keeps noLaunch between enemy and boss only', () => {
+  const enemy = { ...actor('bat', 'enemy'), noLaunch: true as const }
+  expect(withActorTag(enemy, 'boss')).toEqual({ ...enemy, tag: 'boss' })
+  for (const tag of ['player', 'npc', 'spawn', '']) expect(withActorTag(enemy, tag)).not.toHaveProperty('noLaunch')
+})
 it('only a placed enemy or boss keeps ending the game', () => {
   const boss = { ...actor('golem', 'boss'), end: true as const }
   expect(withActorTag(boss, 'enemy')).toEqual({ ...boss, tag: 'enemy' })

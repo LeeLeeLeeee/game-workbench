@@ -6,6 +6,9 @@ var scene: Node2D
 var room: Node2D
 var fight: Node
 
+class Blow extends Node2D:
+	var combat := {"hitstopTarget": "attacker", "launch": {"speed": 300, "ms": 600, "hit": {"damage": 1, "most": 5, "pass": 80}}}
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -80,6 +83,28 @@ func _run() -> void:
 	await _frames(150)
 	_check(pair.all(func(one: Dictionary) -> bool: return not one.has("flight")), "a crowd comes to rest")
 	_check(range(pair.size()).all(func(i: int) -> bool: return hps[i] - pair[i].hp <= 1), "and each is hit once: %s" % [pair.map(func(one: Dictionary) -> int: return one.hp)])
+	scene.free()
+
+	await _open("hold")
+	var sender: Dictionary = fight.enemies[0]
+	var guard: Dictionary = fight.enemies[1]
+	var boss: Dictionary = fight.enemies[2]
+	var blow := Blow.new()
+	var event := {"kind": "hit", "launchWay": Vector2.RIGHT, "hpAfter": 1}
+	fight._on_enemy_hit(guard.node, event, blow)
+	_check(guard.hp == 1 and not guard.has("flight"), "a checked enemy takes the blow without flying")
+	fight._on_enemy_hit(sender.node, event, blow)
+	_check(sender.has("flight"), "its unchecked twin still flies")
+	var hp: int = boss.hp
+	var at: Vector2 = boss.node.position
+	sender.node.position = at
+	guard.node.position = at
+	if sender.has("flight"):
+		fight._hit_bodies(sender, sender.flight)
+		fight._hit_bodies(sender, sender.flight)
+	_check(not fight.enemies.has(guard), "a checked enemy dies at once on contact")
+	_check(boss.hp == hp - 1 and not boss.has("flight") and boss.node.position == at, "the next boss takes one collision without flying")
+	blow.free()
 	scene.free()
 
 	await _open("waterDeath")

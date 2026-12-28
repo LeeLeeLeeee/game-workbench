@@ -116,6 +116,15 @@ it('makes a smaller room of one that has everything, which opens and has nothing
   }
 })
 
+it('exports noLaunch only on a checked enemy or boss', () => {
+  const actor = change(flat, 'actors').actors[0]
+  const room = { ...flat, actors: [{ ...actor, tag: 'enemy' }, { ...actor, tag: 'boss', order: 1, noLaunch: true as const }] }
+  const saved = JSON.parse(JSON.stringify(gameRoom(room)))
+  expect(readMapOutput(saved, settings)).toMatchObject({ actors: room.actors })
+  expect(readMapOutput({ ...saved, actors: [{ ...actor, noLaunch: true }] }, settings)).toBeNull()
+  expect(readMapOutput({ ...saved, actors: [{ ...actor, tag: 'enemy', noLaunch: 'true' }] }, settings)).toBeNull()
+})
+
 it('keeps an old room unchanged, rejects bad zones and reports an effect conflict', () => {
   const before = change(flat, 'effects')
   expect(gameRoom(flat)).not.toHaveProperty('effects')
