@@ -13,16 +13,17 @@ interface Props {
 }
 
 export function RoomPropFlip({ map, room, disabled, change }: Props) {
-  const [dismissed, setDismissed] = useState<RoomPlacement['props']>()
+  const [dismissed, setDismissed] = useState('')
   const [open, setOpen] = useState(false)
   const indexes = useMemo(() => pendingFlips(map, room.props), [map.props, map.view, room.props])
-  if (!indexes.length || dismissed === map.props) return null
+  const pending = indexes.join()
+  if (!pending || dismissed === pending) return null
   return <>
     <div className="room-flip-note" role="status">
       <strong>뒤집은 소품 {indexes.length}개의 막는 칸이 그림과 다릅니다.</strong>
       <span>저장한 길은 그대로입니다.</span>
       <Button disabled={disabled} onClick={() => setOpen(true)}>자리 비교</Button>
-      <Button onClick={() => setDismissed(map.props)}>닫기</Button>
+      <Button onClick={() => setDismissed(pending)}>닫기</Button>
     </div>
     {open && <Compare map={map} room={room} indexes={indexes} disabled={disabled} change={change} close={() => setOpen(false)} />}
   </>

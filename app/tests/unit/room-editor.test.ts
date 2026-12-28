@@ -3011,6 +3011,30 @@ it('asks for a new add-on only when a character moves while it stands', () => {
   expect((put({}) as { message?: string }).message ?? '').not.toContain('가만히 있을 때')
 })
 
+it('asks for a new add-on before publishing a prop whose cells follow its flip', () => {
+  const wide = roomWithWideProp()
+  const name = 'flip_loader_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const current = readFileSync(loader, 'utf8')
+  const put = (swapFootprint: boolean) => {
+    const { revision, placement: { passCheck: _, ...placement } } = openRoom(game, name)
+    const props = [{ name: 'test_prop', x: 3, y: 3, facing: 'left' as const, swapFootprint, order: 0 }]
+    const saved = saveRoom(game, name, randomUUID(), revision, writeMapOutput({ ...placement, props }, roomFootprints(wide.props)), true)
+    if (!saved.ok) throw new Error(saved.message)
+    return publishRoom(game, name, saved.revision)
+  }
+  try {
+    writeFileSync(loader, current.replace(/^const FLIP_BLOCK_API := 1$/m, ''))
+    expect(put(true)).toMatchObject({ ok: false, addonOutdated: true, message: expect.stringContaining('뒤집은 소품') })
+    expect((put(false) as { message?: string }).message ?? '').not.toContain('뒤집은 소품')
+    writeFileSync(loader, current)
+    expect((put(true) as { message?: string }).message ?? '').not.toContain('뒤집은 소품')
+  } finally {
+    writeFileSync(loader, current)
+  }
+})
+
 it('requires a shadow-free loader for an unlit quarter room with drawable ground', () => {
   registerNewRoom()
   const room = openRoom(game, 'new_room')

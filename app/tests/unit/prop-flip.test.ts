@@ -5,7 +5,7 @@ import { shiftGroup } from '../../src/renderer/assets/maker/roomEdits'
 import { blankRoom } from '../../src/shared/maker/blankRoom'
 import { writeMapOutput, type MapProp } from '../../src/shared/maker/map'
 import { quarterViewCell } from '../../src/shared/maker/quarterBoxWalls'
-import { roomSprites, type RoomPropImage } from '../../src/shared/maker/room'
+import { roomSprites, samePreviewProps, type RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { turnedRoom } from '../../src/shared/maker/roomTurn'
 
@@ -77,4 +77,29 @@ it('refuses an overhang and leaves other views, squares and mirrored collision a
     expect(faceProps(layout({ ...old, facing: 'right' }), next, room.props)).toBe(next)
     expect(pendingFlips(next, room.props)).toEqual([])
   }
+})
+
+it('does not reuse the picture of the original cells when the flip keeps the origin', () => {
+  const two = { ...bench, footprint: [2, 1] as [number, number] }
+  const before = layout({ ...old, facing: 'right' })
+  const next = faceProps(before, layout(old), { bench: two })!
+  expect(next.props[0]).toEqual({ ...old, swapFootprint: true })
+  expect(samePreviewProps([old], next.props)).toBe(false)
+  expect(samePreviewProps([old], [{ ...old, swapFootprint: false }])).toBe(true)
+})
+
+it('warns about a covered pickup but not about props that can be walked on', () => {
+  const rug: MapProp = { name: 'box', x: 16, y: 17, pass: 'walk' }
+  const map = layout(rug, old)
+  expect(compareFlips(map, [1], room).warning).toBe('')
+  map.items = [{ asset: 'key', at: [896, 560], order: 0 }]
+  const covered = compareFlips(map, [1], room)
+  expect(covered.next.props[1]).toMatchObject({ x: 16, y: 16 })
+  expect(covered.warning).toBe('아이템과 겹칩니다.')
+  expect([...covered.overlaps.values()]).toEqual([[16, 18]])
+  map.items[0].pickup = false
+  expect(compareFlips(map, [1], room).warning).toBe('')
+  const flat = layout({ ...old, pass: 'walk' })
+  flat.actors = [{ asset: '@hero', tag: 'player', at: [896, 560], scale: 1, order: 0 }]
+  expect(compareFlips(flat, [0], room).warning).toBe('')
 })

@@ -15,6 +15,7 @@ const OUTSIDE_FLOOR := 0.42
 const OUTSIDE_API := 1
 const OUTSIDE_FADE: Array[float] = [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744, 0.1477, 0.1285, 0.1147, 0.1049, 0.0978]
 const PROP_BLOCK_API := 1
+const FLIP_BLOCK_API := 1
 const BRIGHT_OUTSIDE_API := 1
 # Draws the outside floor under the translucent edge of a smooth ground (ground.smoothOutside).
 const SMOOTH_OUTSIDE_API := 1

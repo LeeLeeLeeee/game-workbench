@@ -128,6 +128,14 @@ it('keeps an old room unchanged, rejects bad zones and reports an effect conflic
   expect(roomChangeSummary(a, b)).toContain('이펙트 1')
 })
 
+it('names the cells when two drafts differ only in how a flipped prop blocks', () => {
+  const two = { name: 'two', x: 5, y: 5, facing: 'left' as const }
+  const base: RoomPlacement = { ...flat, props: [two] }
+  const { conflicts } = mergeRoomDraft(base, { ...base, props: [{ ...two, swapFootprint: true }] },
+    { ...base, props: [{ ...two, swapFootprint: false }] }, [], () => undefined)
+  expect(conflicts).toMatchObject([{ saved: expect.stringContaining('그림에 맞춤'), mine: expect.stringContaining('원래대로') }])
+})
+
 it.each([false, true])('merges an effect into an unnumbered switch room (moved box: %s)', moved => {
   const box = { name: 'box', x: 1, y: 2 }
   const lever = { name: 'lever', x: 2, y: 3 }

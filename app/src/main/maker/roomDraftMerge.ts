@@ -170,7 +170,8 @@ export function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, plac
     !equal(prop.offset, other?.offset) && `칸 안 위치 ${(prop.offset ?? [0, 0]).join(', ')}`,
     prop.scale !== other?.scale && `배율 ${prop.scale ?? 1}`,
     prop.pass !== other?.pass && `통행 ${prop.pass ? passLabels[prop.pass] : '기본값'}`,
-    prop.front !== other?.front && (prop.front ? '캐릭터 앞' : '캐릭터 뒤')
+    prop.front !== other?.front && (prop.front ? '캐릭터 앞' : '캐릭터 뒤'),
+    !prop.swapFootprint !== !other?.swapFootprint && (prop.swapFootprint ? '막는 칸 그림에 맞춤' : '막는 칸 원래대로')
   ].filter(Boolean).join(' · ')
   const draftMatches = matchRoomProps(base.props, placement.props)
   const usedDraft = new Set(draftMatches.values())

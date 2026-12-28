@@ -2403,6 +2403,9 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   if (map.props.some(p => p.blockBy === 'collision') && addonApi(loader, 'PROP_BLOCK_API') < 1) {
     throw new RoomWallAddonError('소품 그림의 영역으로 막으려면 새 실행 애드온이 필요합니다.')
   }
+  if (map.props.some(p => p.swapFootprint) && addonApi(loader, 'FLIP_BLOCK_API') < 1) {
+    throw new RoomWallAddonError('뒤집은 소품의 막는 칸을 그림에 맞추려면 새 실행 애드온이 필요합니다.')
+  }
   const lit = map.view === 'quarter' &&
     ((map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light))
   if (lit && roomLoaderApi(loader) < ROOM_LIGHT_API) throw new Error(roomLoaderOldMessage)

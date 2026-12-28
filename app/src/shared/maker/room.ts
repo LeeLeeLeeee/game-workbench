@@ -508,10 +508,10 @@ function mirroredProp(prop: RoomPropImage): RoomPropImage {
     ...(prop.collision ? { collision: { ...prop.collision, x: width - prop.collision.x - prop.collision.width } } : {}) }
 }
 
-/** Props drawn the same: names, places, size, order, front and facing (pass and roles left out). */
+/** Props drawn the same: names, places, cells, size, order, front and facing (pass and roles left out). */
 export function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
-  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right' }, index) =>
-    [name, x, y, offset, scale, order ?? index, front, facing])
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right', swapFootprint }, index) =>
+    [name, x, y, offset, scale, order ?? index, front, facing, swapFootprint === true])
   return JSON.stringify(drawn(a)) === JSON.stringify(drawn(b))
 }
 

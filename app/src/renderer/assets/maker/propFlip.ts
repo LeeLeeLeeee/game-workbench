@@ -4,7 +4,7 @@ import { placedFootprint } from '../../../shared/maker/propFootprint'
 import type { Point } from '../../../shared/maker/projection'
 import { roomFootprints, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { roomHeightProblem } from '../../../shared/maker/roomHeight'
-import { withPropBlocks } from './RoomPropBlocks'
+import { blocking, withPropBlocks } from './RoomPropBlocks'
 
 export function pendingFlips(map: RoomPlacement, art: RoomSnapshot['props']): number[] {
   if (map.view !== 'quarter') return []
@@ -63,6 +63,7 @@ export function compareFlips(map: RoomPlacement, indexes: number[], room: Pick<R
   }
   const name = (p: MapProp) => room.props[p.name]?.displayName || p.name
   for (const [i, prop] of props.entries()) {
+    if (!blocking(map, prop)) continue
     const [w, h] = placedFootprint(prop, sizes[prop.name])
     for (let x = prop.x; x < prop.x + w; x++) for (let y = prop.y; y < prop.y + h; y++) {
       const key = [x, y].join()
@@ -85,6 +86,10 @@ export function compareFlips(map: RoomPlacement, indexes: number[], room: Pick<R
   const before = withPropBlocks(map, room.props)
   const after = withPropBlocks(writeMapOutput(next, sizes), room.props)
   const blocked = after.pass.reduce((count, row, y) => count + [...row].filter((mark, x) => mark === '#' && before.pass[y][x] !== '#').length, 0)
+  for (const { at, pickup } of map.items ?? []) {
+    const cell = pickup === false ? null : mapCellAt(map, ...at)
+    if (cell && before.pass[cell[1]][cell[0]] !== '#' && after.pass[cell[1]][cell[0]] === '#') mark(cell, '아이템과 겹칩니다.')
+  }
   // Only a tile that was reachable and remains walkable can be cut off.
   const edge = map.version === 3 ? heightGrid(map).edge : undefined
   const starts = map.actors.filter(a => a.tag === 'player').map(a => ({ cell: mapCellAt(map, ...a.at), label: '주인공 시작점' }))
