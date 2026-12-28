@@ -54,6 +54,15 @@ it('keeps the pre-change pixel bake byte for byte and explains mixed and raised 
   expect(result.image).toEqual(renderRoomGround(settings, mixed, [pixel, stone]).image)
 })
 
+it('goes back to pixels when a cell beside a hidden terrain stays a color block', () => {
+  const beside = { terrain: terrain.map(() => ['path', ...Array<string>(6).fill('grass'), 'void']), terrains: [...terrains, { id: 'void', name: 'void', color: '#000000', draw: false }] }
+  const plain = renderRoomGround(settings, beside, [smooth])
+  expect(plain.smoothStop).toBe('mixed')
+  expect(plain.image).toEqual(renderRoomGround(settings, beside, [pixel]).image)
+  const layered = { ...beside, terrainOrder: ['void', 'grass', 'path', 'stone'] }
+  expect(renderRoomGround(settings, layered, [smooth]).image.display).toBe('smooth')
+})
+
 it('samples the same light across a crop and after extending both dimensions', () => {
   const full = renderRoomGround(settings, { terrain, terrains }, [smooth]).image
   expect(full.display).toBe('smooth')

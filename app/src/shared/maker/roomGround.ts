@@ -938,6 +938,8 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     for (const set of blobPairs.values()) {
       if (visible.includes(set.upper) && visible.includes(set.lower) && !direct.has(set.upper) && !direct.has(set.lower)) sources.add(set)
     }
+    // A cell with no matching pair stays a color block.
+    if (map.terrain.some((row, y) => row.some((id, x) => !hidden.has(id) && blocked.has(y * cols + x)))) sources.add(undefined)
     const smooth = [...sources].find(set => set?.display === 'smooth')
     if (smooth?.light && edge) smoothStop = 'height'
     else if (smooth?.light && sources.size > 1) smoothStop = 'mixed'
