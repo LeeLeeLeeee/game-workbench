@@ -9,7 +9,7 @@ export type ScreenPiece = typeof SCREEN_PIECES[number]
 export type ScreenAnchor = Partial<Record<'left' | 'right' | 'center' | 'top' | 'bottom', number>>
 type Placed = { at: ScreenAnchor }
 export type StartScreen = { title: string; play?: string; background?: string; logo?: string; disabled?: true }
-export const startPicturePath = (hash: string) => `assets/screen/${hash}.png`
+export const startPicturePath = (hash: string) => `generated/workbench_screen/${hash}.png`
 export type GameScreen = {
   version: 1
   /** Keep placed pieces intact while hidden. Omit when empty so older apps can read the layout. */

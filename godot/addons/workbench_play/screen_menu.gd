@@ -8,8 +8,9 @@ const LiveGame = preload("live_game.gd")
 signal started
 
 const PlayerLife = preload("player_life.gd")
+const SoundBox = preload("sound_box.gd")
 const OPENED := &"workbench_start_opened"
-const RETURNING := &"workbench_start_returning"
+const RETURNING := &"workbench_start_returning" # The room it goes back to.
 const PAUSE := ["계속하기", "이 방 다시", "설정", "시작 화면으로"]
 const SETTINGS := ["소리 크기", "화면 흔들림과\n번쩍임 줄이기", "돌아가기"]
 const ENGINE_ESCAPE := ["ui_cancel", "ui_close_dialog", "ui_text_clear_carets_and_selection"]
@@ -29,6 +30,8 @@ var _restarts := false
 var _buttons: Array[Rect2] = []
 var _scale := 1.0
 var _panel := Rect2()
+var _area := Rect2()
+var _title := Rect2()
 var _volume := 10
 var _feel: Script = ScreenFeel
 
@@ -43,8 +46,8 @@ var _play := ""
 ## The app previews individual rooms with --workbench-live. Doors and retries also skip the title.
 static func opens_start(host: Node, layout: Dictionary) -> bool:
 	var tree := host.get_tree()
-	var returning := tree.has_meta(RETURNING)
-	if returning:
+	var returning: bool = tree.has_meta(RETURNING) and tree.get_meta(RETURNING) == host.scene_file_path
+	if tree.has_meta(RETURNING):
 		tree.remove_meta(RETURNING)
 	if not layout.has("start") or layout.start.has("disabled"):
 		return false
@@ -182,7 +185,11 @@ func _go_on() -> void:
 		_logo = null
 		started.emit()
 	elif _returning:
-		get_tree().set_meta(RETURNING, true)
+		var first: String = _host.links.run_start()
+		get_tree().set_meta(RETURNING, _host.scene_file_path if first.is_empty() else first)
+		var viewport := _host.get_viewport()
+		if viewport.has_meta(SoundBox.META): # Or what is still heard goes on once the game starts again.
+			SoundBox.of(viewport).silence()
 		_host.life.start_over()
 	elif _restarts:
 		_host.life.restart()
@@ -290,6 +297,7 @@ func _layout() -> void:
 		return
 	var pixel: PixelScreen = _host.pixel_screen
 	var area := Rect2(pixel.text.position, pixel.text.size) if pixel != null else _canvas.get_viewport_rect()
+	_area = area
 	_scale = maxi(1, floori(minf(area.size.x / 480.0, area.size.y / 270.0)))
 	var heights := [28, 28, 28]
 	var offset := Vector2(-80, -51)
@@ -303,7 +311,7 @@ func _layout() -> void:
 		var long := _play.contains("\n")
 		heights[0] = 44 if long else 28
 		gap = 7 if long else 10
-		offset = Vector2(26, -41 if long else -38)
+		offset = Vector2(clampf(area.size.x / _scale / 2 - 132, 0, 98) - 72, -41 if long else -38)
 		width = 144
 	elif not _start.is_empty():
 		heights.append(28)
@@ -313,6 +321,12 @@ func _layout() -> void:
 	for height: int in heights:
 		_buttons.append(Rect2(start, Vector2(width, height) * _scale))
 		start.y += (height + gap) * _scale
+	if _starting:
+		# The title stands over the buttons, and closer to them on a small screen.
+		var top := (_buttons[0].position.y - area.position.y) / _scale
+		var middle := maxf(top - (46 if _play.contains("\n") else 49), floorf(top / 2))
+		var size := Vector2(minf(264, area.size.x / _scale), minf(68, 2 * minf(middle, top - middle))) * _scale
+		_title = Rect2(Vector2(_buttons[0].get_center().x, area.position.y + middle * _scale) - size / 2, size)
 	# On a small screen the edges give way, so the words stay on it.
 	_panel = _buttons[0].merge(_buttons.back()).grow_individual(31 * _scale, 43 * _scale, 31 * _scale, 42 * _scale).intersection(area)
 	_canvas.queue_redraw()
@@ -330,7 +344,7 @@ func _label(center: Vector2, words: String, ink: Color, title := false, edge := 
 		var longest := 1.0
 		for line: String in lines:
 			longest = maxf(longest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
-		size *= maxi(1, floori(_scale * minf(264 / longest, (30.0 if lines.size() > 1 else 48.0) / size)))
+		size *= maxi(1, floori(_scale * minf(_title.size.x / _scale / longest, minf(30.0 if lines.size() > 1 else 48.0, (_title.size.y / _scale + 4) / lines.size() - 4) / size)))
 	var step := size + 4 * _scale if title else 18 * _scale
 	center.y -= (lines.size() - 1) * step / 2
 	for line: String in lines:
@@ -387,14 +401,20 @@ func _fit(texture: Texture2D, area: Rect2) -> void:
 	var size := (texture.get_size() * minf(ratio.x, ratio.y)).round()
 	_canvas.draw_texture_rect(texture, Rect2((area.get_center() - size / 2).floor(), size), false)
 
+func _fill(texture: Texture2D, area: Rect2) -> void:
+	var ratio := area.size / texture.get_size()
+	var part := area.size / maxf(ratio.x, ratio.y)
+	_canvas.draw_texture_rect_region(texture, area, Rect2((texture.get_size() - part) / 2, part), Color(0.45, 0.45, 0.45))
+
 func _draw_start() -> void:
-	var center := _buttons[0].get_center()
-	center.y = _buttons[0].position.y - (46 if _play.contains("\n") else 49) * _scale
 	if _logo != null:
-		_fit(_logo, Rect2(center - Vector2(132, 34) * _scale, Vector2(264, 68) * _scale))
+		_fit(_logo, _title)
 	else:
-		_label(center, _wrap(_start.title, 11), Color("#fff1b3"), true)
-	_label(center + Vector2(0, 180) * _scale, "↑↓ 고르기 · Enter 결정", UiLook.LIGHT_INK, false, true)
+		_label(_title.get_center(), _wrap(_start.title, 11), Color("#fff1b3"), true)
+	var bottom := _buttons.back().end.y as float
+	var below := (_area.end.y - bottom) / _scale
+	if below >= 16:
+		_label(Vector2(_title.get_center().x, bottom + minf(20 if _play.contains("\n") else 27, below / 2) * _scale), "↑↓ 고르기 · Enter 결정", UiLook.LIGHT_INK, false, true)
 
 func _draw_panel() -> Color:
 	var panel := _panel
@@ -422,7 +442,10 @@ func _draw_menu() -> void:
 	var view := _canvas.get_viewport_rect()
 	if _background != null:
 		_canvas.draw_rect(view, Color("#13112b"))
-		_fit(_background, view)
+		# As large as the room and the words. The same picture, larger and darker, fills what is left of both.
+		_fill(_background, view)
+		_fill(_background, _area)
+		_fit(_background, _area)
 	if _background == null or _settings:
 		_canvas.draw_rect(view, Color(0.02, 0.03, 0.11, 0.64))
 	var ink := UiLook.LIGHT_INK

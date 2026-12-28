@@ -30,15 +30,17 @@
 .gs-menu-tabs button[aria-pressed=true] { border-color: #edc196; background: #40332f; color: #ffda99; }
 .gs-menu-thumb { position: absolute; left: 8px; top: 8px; width: calc(100% - 16px); height: 65px; z-index: 1; background: #141526 center / cover; overflow: hidden; pointer-events: none; }
 .gs-menu-thumb > div { position: absolute; left: 50%; margin-left: -58px; transform-origin: left top; }
-.gs-start-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; background: #13112b; }
-.gs-start-bg:not(:has(+ .gs-start)) { filter: brightness(.36); }
-.gs-start .gs-menu-rows { inset: auto auto auto 266px; width: 144px; }
+.gs-start-back { position: absolute; inset: 0; background: #13112b; }
+.gs-start-back:not(:has(+ .gs-start)) { filter: brightness(.36); }
+.gs-start-back img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.gs-start-back .gs-start-fill { object-fit: cover; filter: brightness(.45); }
+.gs-start .gs-menu-rows { inset: auto; width: 144px; }
 .gs-start-title, .gs-start .gs-menu-keys {
-  position: absolute; left: 206px; width: 264px; top: 219px; bottom: auto;
+  position: absolute; bottom: auto;
   text-shadow: -1px -1px #160f27, 1px -1px #160f27, -1px 1px #160f27, 1px 1px #160f27;
 }
 .gs-start-title {
-  top: 14px; height: 68px; border: 0; padding: 0; background: none; color: #fff1b3; cursor: text;
+  border: 0; padding: 0; background: none; color: #fff1b3; cursor: text;
   font: inherit; white-space: pre; text-shadow: 0 2px #ae563e, -1px -1px #160f27, 1px -1px #160f27, -1px 1px #160f27, 1px 1px #160f27;
 }
 .gs-start-title img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }

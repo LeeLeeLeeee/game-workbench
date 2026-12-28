@@ -2,6 +2,7 @@ extends SceneTree
 
 const ROOM := "res://generated/rooms/a/published.tscn"
 const Music = preload("res://generated/workbench_room_runtime/room_music.gd")
+const SoundBox = preload("res://generated/workbench_room_runtime/sound_box.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -58,7 +59,7 @@ func _run() -> void:
 	_tap(KEY_ESCAPE)
 	_tap(KEY_DOWN)
 	_tap(KEY_ENTER)
-	report.settings = menu._settings and paused
+	report.settings = menu._settings and paused and not room._hud_rows.visible
 	_tap(KEY_ESCAPE)
 	_tap(KEY_UP)
 	_key(KEY_SPACE, true)
@@ -67,7 +68,7 @@ func _run() -> void:
 	room.ending.goal = {}
 	_key(KEY_SPACE, false)
 	for i in 5: await physics_frame
-	report.playing = not paused and not menu.visible and room.life._safe_left < 0.5 and room.player.position.is_equal_approx(start) \
+	report.playing = not paused and room._hud_rows.visible and not menu.visible and room.life._safe_left < 0.5 and room.player.position.is_equal_approx(start) \
 		and root.get_meta(Music.META).player.playing and root.get_meta(Music.AMBIENCE).player.playing and room.talk._talk.is_empty()
 	room.life._safe_left = 0
 	room.life.hit(5)
@@ -78,12 +79,14 @@ func _run() -> void:
 	room.player.position = room.room.exit_spot("east") - Vector2(0, 0.01 if room.side_body != null else 0.0)
 	room = await _next(room)
 	report.door = not paused and room.links._room_id == "b"
+	var heard := AudioStreamPlayer2D.new()
+	SoundBox.of(root).add_child(heard)
 	_tap(KEY_ESCAPE)
 	_tap(KEY_UP)
 	_tap(KEY_ENTER)
 	room = await _next(room)
 	await process_frame
-	report.returned = paused and room.get_node("ScreenMenu").visible and _silent()
+	report.returned = paused and room.get_node("ScreenMenu").visible and _silent() and not is_instance_valid(heard)
 	_tap(KEY_DOWN)
 	_key(KEY_UP, true)
 	_tap(KEY_ENTER)

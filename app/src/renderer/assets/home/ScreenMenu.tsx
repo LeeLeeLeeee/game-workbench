@@ -11,10 +11,14 @@ export function menuPlace([width, height]: Point, settings: boolean, canReturn =
   const units = Math.max(1, Math.floor(Math.min(width / 480, height / 270)))
   if (!settings && start) {
     const long = Array.from(start.play ?? '').length > 8
-    const left = Math.floor(width / 2 + 26 * units)
+    const left = Math.floor(width / 2 + (Math.max(0, Math.min(98, width / units / 2 - 132)) - 72) * units)
     const top = Math.floor(height / 2 - (long ? 41 : 38) * units)
     const again = { left, top, width: 144 * units, height: (long ? 114 : 104) * units }
-    return { units, again, end: { left: left - 266 * units, top: top - (long ? 94 : 97) * units, width: 480 * units, height: 270 * units } }
+    // The title stands over the buttons, and closer to them on a small screen.
+    const above = top / units, middle = Math.max(above - (long ? 46 : 49), Math.floor(above / 2))
+    const wide = Math.min(264, width / units), high = Math.min(68, 2 * Math.min(middle, above - middle))
+    const title = { left: left / units + 72 - wide / 2, top: middle - high / 2, width: wide, height: high }
+    return { units, again, end: { left: 0, top: 0, width, height }, title }
   }
   const w = settings ? 192 : 160
   const left = Math.floor((width - w * units) / 2)
@@ -78,7 +82,7 @@ export function ScreenMenu({ look, screen, settings, onPage, start, images, onSt
   const [volume, setVolume] = useState(7)
   const [less, setLess] = useState(true)
   const canReturn = !!look.layout.start && !look.layout.start.disabled
-  const { units, end, again } = menuPlace(screen, settings, canReturn, start)
+  const { units, end, again, title: titleBox } = menuPlace(screen, settings, canReturn, start)
   const opening = !!start && !settings
   const background = start?.background && images?.[start.background]
   const logo = start?.logo && images?.[start.logo]
@@ -91,7 +95,8 @@ export function ScreenMenu({ look, screen, settings, onPage, start, images, onSt
   const below = end.height / units - above - again.height / units
   const px = look.font ? look.pxWithin('text', '가', 1, 16) : 14
   const longest = Math.max(1, ...title.map(line => look.width(line, px)))
-  const size = px * Math.max(1, Math.floor(Math.min(264 / longest, (title.length > 1 ? 30 : 48) / px)))
+  const size = px * Math.max(1, Math.floor(Math.min((titleBox?.width ?? 264) / longest,
+    Math.min(title.length > 1 ? 30 : 48, ((titleBox?.height ?? 68) + 4) / title.length - 4) / px)))
   const panel = opening ? undefined : look.used('end'), button = look.used('again')
   const pointer = look.used('pointer' as UiSlot)
   const art = (used: NonNullable<typeof panel>, box: Box, state?: UiState) =>
@@ -105,16 +110,18 @@ export function ScreenMenu({ look, screen, settings, onPage, start, images, onSt
     setVolume(Math.max(0, Math.min(10, step)))
   }
   return <div className="gs-menu" onPointerUp={() => press(false)} onPointerLeave={() => press(false)}>
-    {background && <img className="gs-start-bg" alt="" src={background} />}
+    {background && <div className="gs-start-back">
+      <img className="gs-start-fill" alt="" src={background} /><img className="gs-start-bg" alt="" src={background} />
+    </div>}
     <div className={opening ? 'drawn gs-start' : panel ? 'drawn' : ''} style={{ left: end.left, top: end.top, width: end.width / units, height: end.height / units,
       transform: `scale(${units})`, color: ink, fontSize: px, ...look.text(px, ink, 0), lineHeight: '18px' }}>
       {panel && art(panel, end)}
-      {opening ? <div className="gs-start-title" style={{ fontSize: size, lineHeight: `${size + 4}px` }}>
-        {logo ? <img src={logo} alt="" /> : editing === 'title' ? <StartWords initial={start.title} title
+      {opening ? <div className="gs-start-title" style={{ ...titleBox, fontSize: size, lineHeight: `${size + 4}px` }}>
+        {logo ? <img src={logo} alt="" /> : editing === 'title' ? <StartWords key={start.title} initial={start.title} title
           onSave={text => onStart?.({ ...start, title: text })} onDone={() => edit(undefined)} />
           : <button type="button" aria-label="게임 제목 고치기" onClick={() => edit('title')}>{look.shown(title.join('\n'))}</button>}
       </div> : above >= 16 && <div className="gs-menu-title" style={{ top: above * 24 / 43 - 9, color: ink === LIGHT_INK ? '#ffe19d' : ink }}><i />{settings ? '설정' : '일시정지'}<i /></div>}
-      <div className="gs-menu-rows" style={opening ? { top: (again.top - end.top) / units, gap: long ? 7 : 10 } : { inset: `${above}px ${side}px ${below}px` }}>
+      <div className="gs-menu-rows" style={opening ? { left: again.left / units, top: again.top / units, gap: long ? 7 : 10 } : { inset: `${above}px ${side}px ${below}px` }}>
         {rows.map((words, index) => {
           const chosen = index === selected
           const state = chosen ? pressed ? 'pressed' : 'hover' : 'normal'
@@ -122,7 +129,7 @@ export function ScreenMenu({ look, screen, settings, onPage, start, images, onSt
           const color = look.ink('again', state) ?? (chosen ? DARK_INK : LIGHT_INK)
           if (opening && index === 0 && editing === 'play') return <div key={index} className="gs-start-edit" style={{ height, color }}>
             {button && art(button, { ...again, height: height * units }, state)}
-            <StartWords initial={start.play ?? '시작'} title={false} onDone={() => edit(undefined)} onSave={text => {
+            <StartWords key={start.play} initial={start.play ?? '시작'} title={false} onDone={() => edit(undefined)} onSave={text => {
               const next = { ...start }
               if (text === '시작') delete next.play
               else next.play = text
@@ -158,7 +165,8 @@ export function ScreenMenu({ look, screen, settings, onPage, start, images, onSt
           </button>
         })}
       </div>
-      {below >= 16 && <span className="gs-menu-keys" style={{ bottom: opening ? undefined : below * 22 / 42 - 9 }}>{look.shown(settings ? '←→ 조절 · Esc 뒤로' : '↑↓ 고르기 · Enter 결정')}</span>}
+      {below >= 16 && <span className="gs-menu-keys" style={opening ? { left: titleBox?.left, width: titleBox?.width, top: (again.top + again.height) / units + Math.min(long ? 20 : 27, below / 2) - 9 }
+        : { bottom: below * 22 / 42 - 9 }}>{look.shown(settings ? '←→ 조절 · Esc 뒤로' : '↑↓ 고르기 · Enter 결정')}</span>}
     </div>
   </div>
 }

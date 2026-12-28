@@ -647,6 +647,9 @@ func _ready() -> void:
 		if starting:
 			hud.hide()
 			menu.started.connect(hud.show, CONNECT_ONE_SHOT)
+			if _hud_rows != null:
+				_hud_rows.hide()
+				menu.started.connect(_hud_rows.show, CONNECT_ONE_SHOT)
 			menu.started.connect(_enter_music.bind(data), CONNECT_ONE_SHOT)
 			menu.started.connect(_begin.bind(game_canvas), CONNECT_ONE_SHOT)
 			return
