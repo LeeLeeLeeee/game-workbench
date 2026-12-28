@@ -273,6 +273,7 @@ export interface AixelFrameValue {
 
 /** A game value that refers to a motion by name (skills, reactions). Used to warn before deleting or renaming. */
 export interface AixelMotionUse {
+  lostKeys?: string[]
   file: string
   label: string
 }

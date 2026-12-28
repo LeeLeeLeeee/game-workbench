@@ -104,6 +104,7 @@ export interface SkillStageProps {
   tag?: string; onWrap?: () => void
   onOpenEffect: (id: string) => void; onOpenSound?: (id: string) => void
   waiting: string | null
+  removedMotion?: (onPick: (at: Element) => void) => ReactNode
   /** The game's named statuses, which skills hold each, and why they could not be read. */
   statuses: { named: NamedStatuses; uses: Readonly<Record<string, readonly { id: string; name: string }[]>>; problem: string | null; loaded: boolean }
   onStatus: (change: StatusChange) => void
@@ -262,7 +263,24 @@ export function SkillStage(props: SkillStageProps) {
   const paint = useRef<(dt: number) => void>(() => undefined)
   paint.current = (dt) => {
     const ctx = canvas.current?.getContext('2d'), node = root.current
-    if ((comparing && !locked) || !ctx || !node || !cast || size.width === 0) return
+    if ((comparing && !locked) || !ctx || !node || size.width === 0) return
+    const dpr = window.devicePixelRatio || 1
+    if (ctx.canvas.width !== round(size.width * dpr) || ctx.canvas.height !== round(size.height * dpr)) {
+      ctx.canvas.width = round(size.width * dpr)
+      ctx.canvas.height = round(size.height * dpr)
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (!cast) {
+      if (!props.removedMotion || !idle || !art) return
+      drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
+      const { frameWidth: w, frameHeight: h } = idle.motion.sheet, scale = zoom * art.scale
+      ctx.save()
+      ctx.globalAlpha = 0.45
+      ctx.imageSmoothingEnabled = scale < 1
+      ctx.drawImage(idle.bitmap, 0, 0, w, h, round(home - w * scale / 2), round(floor - idle.feet * scale), w * scale, h * scale)
+      ctx.restore()
+      return
+    }
     let time = playhead.t
     if (held.current !== null) time = timeOfClock(fight, held.current)
     else if (playing && node.querySelector('.ss-still:hover, .ss-still:focus-visible, .cs-pop') === null) {
@@ -273,12 +291,7 @@ export function SkillStage(props: SkillStageProps) {
       if (time >= to || time < from) { time = from; sound.attached.stop(); props.onWrap?.() }
     }
     playhead.t = Math.min(time, end)
-    const state = stateAt(fight.states, playhead.t), dpr = window.devicePixelRatio || 1
-    if (ctx.canvas.width !== round(size.width * dpr) || ctx.canvas.height !== round(size.height * dpr)) {
-      ctx.canvas.width = round(size.width * dpr)
-      ctx.canvas.height = round(size.height * dpr)
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const state = stateAt(fight.states, playhead.t)
     if (gif) paintGif(ctx, gif.camera, (to) => drawGif(to, cast, playhead.t, gif.camera, gif.room, props.facesLeft, room?.flatShadows))
     else {
       drawGround(ctx, camera, cell, 0, scene ? null : room, home / zoom)
@@ -824,7 +837,7 @@ export function SkillStage(props: SkillStageProps) {
         if (!lane && !enemy && now.combat?.aim === 'mouse' && event.button === 0) { aimAt(event); drag(event, { move: (_dx, _dy, at) => aimAt(at) }) }
       }}>
       <canvas ref={canvas} className="cs-canvas" role="img" aria-label={`${now.name} 미리 보기`} />
-      {props.waiting && <p className="ss-pill" role="status">{props.waiting}{props.onRequestMotion && attacker && !attack && <button type="button" onClick={props.onRequestMotion}>만드는 곳 보기</button>}</p>}
+      {props.removedMotion ? props.removedMotion(at => press({ kind: 'motion' }, '동작 고르기', at, false)) : props.waiting && <p className="ss-pill" role="status">{props.waiting}{props.onRequestMotion && attacker && !attack && <button type="button" onClick={props.onRequestMotion}>만드는 곳 보기</button>}</p>}
       <div className="ss-layer" inert={locked !== null || !cast}>
         {mode?.kind === 'guide' ? props.guide && props.guideTool && <GuideHandles tool={props.guideTool} zoom={zoom} at={{ x: X(guideShift(props.guide)), y: floor }} /> : mode?.kind === 'hurt' ? hurtLayer : mode?.kind === 'ground' ? ground && knob('ground', X(ground.x), Y(ground.y), `${mode.frame + 1}번 컷 바닥점`,
           (from, dx, dy) => moveGround(mode.frame)(from, round(dx / zoom), round(dy / zoom)), moveGround(mode.frame), { className: 'ss-cross', look: () => edit.cutStarts(durations)[mode.frame] + 1 })

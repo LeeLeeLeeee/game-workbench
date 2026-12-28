@@ -1,5 +1,6 @@
 import { firstStrikeBox } from '../../shared/strikePicture'
-import { characterSettingsOf } from '../characterSettings'
+import { removedMotions, restoreRemovedMotion } from './removedMotion'
+import { characterSettingsOf, saveCharacterSettings } from '../characterSettings'
 import { skillKeys } from '../../shared/characterStage'
 import { weaponArms } from '../weapons'
 import { saveTiming } from './timing'
@@ -10,7 +11,7 @@ import { join, relative, sep } from 'node:path'
 import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type MotionTiming, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import { DEFAULT_SCENE, type CombatView } from '../../shared/play/types'
 import { arenaRules, hurtMiddle } from '../../shared/arenaCombat'
-import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
+import type { ActionResult, EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { boxForBody, paintedBounds, paintedReach, startShot, withNewBox } from '../../shared/skillStage'
@@ -203,29 +204,63 @@ export function listEffects(game: string) {
   })
 }
 
-/** One broken file is listed with its problem; it never empties the list or gets rewritten. */
-export function listPlayAssets(game: string): PlayAssetList {
-  const effects = listEffects(game)
+export function skillEntries(game: string): SkillEntry[] {
   const names = new Map<string, string[]>()
   for (const [name, entry] of Object.entries(readSkillNames(game).table.skills)) {
     const list = names.get(entry.skill)
     if (list) list.push(name)
     else names.set(entry.skill, [name])
   }
+  return ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
+}
+
+export function repairSkillMotion(game: string, id: string, character: string, motion: string, action: 'restore' | 'unbind'): ActionResult {
+  try {
+    const entries = skillEntries(game)
+    const skill = entries.find(row => row.id === id)?.skill
+    if (!skill || !motion || character !== skill.character || motion !== skill.motion)
+      return { ok: false, message: '스킬이 바뀌었습니다. 다시 열어 주세요.' }
+    if (action === 'restore') {
+      restoreRemovedMotion(game, character, motion)
+      return { ok: true }
+    }
+    const removed = removedMotions(game, character, [motion]).get(motion)
+    const settings = characterSettingsOf(game)[character] ?? {}
+    if (action !== 'unbind' || !removed || (!removed.player && !settings.keys))
+      return { ok: false, message: '동작을 다시 확인하세요.' }
+    const bound = skillKeys(entries, character, settings.keys).get(id)
+    if (!bound?.length) return { ok: false, message: '이미 키에서 빠졌습니다.' }
+    const keys = { ...settings.keys }
+    for (const key of bound) delete keys[key]
+    return saveCharacterSettings(game, character, { ...settings, keys })
+  } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+}
+
+/** One broken file is listed with its problem; it never empties the list or gets rewritten. */
+export function listPlayAssets(game: string): PlayAssetList {
+  const effects = listEffects(game)
   const named = readStatuses(game).statuses
-  const skills: SkillEntry[] = ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
+  const skills = skillEntries(game)
   const sounds = listSounds(game)
   const knownSounds = new Set(sounds.filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
   const known = new Set(effects.map((entry) => entry.id))
   const settings = new Map(Object.entries(characterSettingsOf(game)))
   const armed = new Set(Object.values(weaponArms(game).weapons).map((arms) => arms.skill))
   const bindings = new Map<string, ReturnType<typeof skillKeys>>()
+  const removed = new Map<string, ReturnType<typeof removedMotions>>()
   for (const skill of skills) {
     if (!skill.skill) continue
-    const { character } = skill.skill
-    if (!bindings.has(character)) bindings.set(character, skillKeys(skills, character, settings.get(character)?.keys))
+    const { character, motion } = skill.skill
+    if (!bindings.has(character)) {
+      bindings.set(character, skillKeys(skills, character, settings.get(character)?.keys))
+      const names = skills.flatMap(row => row.skill?.character === character && row.skill.motion ? [row.skill.motion] : [])
+      try { removed.set(character, removedMotions(game, character, names)) }
+      catch { /* A broken or inaccessible import history must not hide the other skills. */ }
+    }
+    const deleted = removed.get(character)?.get(motion)
+    if (deleted) skill.removedMotion = true
     const keys = bindings.get(character)?.get(skill.id)
-    if (keys) skill.playerKeys = keys
+    if (keys && (!deleted || deleted.player || settings.get(character)?.keys)) skill.playerKeys = keys
     const use = [...(settings.get(character)?.auto === skill.id ? ['auto' as const] : []), ...(armed.has(skill.id) ? ['weapon' as const] : [])]
     if (use.length) skill.playerUse = use
     skill.missingSounds = skillSoundIds(skill.skill).filter((id) => !knownSounds.has(id))

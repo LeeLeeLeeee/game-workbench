@@ -11,6 +11,7 @@ export type CharacterState = typeof CHARACTER_STATES[number]
 /** Arrows and Space move, R starts again. An app from before W158 skips the two mouse buttons. */
 export const SKILL_KEYS = ['Q', 'W', 'E', 'A', 'S', 'D', 'Shift', 'Z', 'X', 'C', 'MouseLeft', 'MouseRight'] as const
 export type SkillKey = typeof SKILL_KEYS[number]
+export const skillKeyLabel = (key: SkillKey) => key === 'MouseLeft' ? '마우스 왼쪽' : key === 'MouseRight' ? '마우스 오른쪽' : key
 
 /** `to`: the farthest distance in cells at which this skill is used. */
 export interface CharacterAttack { skill: string; to: number }

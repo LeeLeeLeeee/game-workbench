@@ -27,7 +27,7 @@ import { getEffectMaterial } from './effectMaterial'
 import { existsSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
-import { createRoomPlayerAttack, createSkill, deleteSkill, listPlayAssets, listStatuses, readMotionNameRules, roomPlayerAttack, saveSkill } from './playAssets'
+import { createRoomPlayerAttack, createSkill, deleteSkill, listPlayAssets, repairSkillMotion, listStatuses, readMotionNameRules, roomPlayerAttack, saveSkill } from './playAssets'
 import { IPC } from '../../shared/ipc'
 import motionNamesFile from '../../shared/motionNames.json?asset'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
@@ -116,6 +116,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('addSoundFiles', async (gameId, id, files, replace) => addSoundFiles(getGame(gameId).path, id, files ?? await chooseSounds(), replace))
   handle('saveMotionSounds', (gameId, character, motion, sounds) => saveMotionSounds(getGame(gameId).path, character, motion, sounds))
   handle('listPlayAssets', (gameId) => listPlayAssets(getGame(gameId).path))
+  handle('repairSkillMotion', (gameId, id, character, motion, action) => repairSkillMotion(getGame(gameId).path, id, character, motion, action))
   handle('effectBakeStatus', (gameId, input) => effectBakeStatus(getGame(gameId).path, input))
   handle('labList', (gameId) => labList(getGame(gameId).path))
   handle('labSave', (gameId, draft) => labSave(getGame(gameId).path, draft))
