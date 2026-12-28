@@ -4,15 +4,16 @@ import { isRecord } from './validators'
 // ui_look.gd in the add-on reads the same values and draws them by the same rules.
 
 export type UiSlice = [left: number, top: number, right: number, bottom: number]
-export type UiPicture = { file: string; slice: UiSlice }
+type UiCut = { slice: UiSlice; stretch?: boolean }
+export type UiPicture = UiCut & { file: string }
 export type UiParts = {
   window?: UiPicture
   dialog?: UiPicture
-  bubble?: UiPicture & { tail: { file: string } }
+  bubble?: UiPicture & { tail: { file: string; overlap?: number } }
   heart?: { full: { file: string }; empty: { file: string } }
   pointer?: { file: string }
   bar?: { frame: UiPicture; fill: UiPicture; inset: UiSlice }
-  button?: { normal: { file: string }; hover: { file: string }; pressed: { file: string }; slice: UiSlice }
+  button?: UiCut & { normal: { file: string }; hover: { file: string }; pressed: { file: string } }
 }
 export const UI_PARTS = ['bar', 'window', 'dialog', 'button', 'bubble', 'pointer', 'heart'] as const
 export type UiPart = typeof UI_PARTS[number]
@@ -56,6 +57,7 @@ export function isScreenFont(value: unknown): value is ScreenFont {
 export const fontTimes = (font: ScreenFont, px: number, role: TextRole): number =>
   font.sizes?.[role] ?? Math.max(1, Math.round(TEXT_ROLES[role] / px))
 
+const cutOf = ({ slice, stretch }: UiCut): UiCut => stretch === undefined ? { slice } : { slice, stretch }
 const isFile = (value: unknown): value is string => typeof value === 'string' && /^[^\\/:\x00-\x1f]+\.png$/i.test(value) && !value.startsWith('.')
 /** The parts of a UI set's asset.json; null when one of them is not as the bundle spec says. */
 export function readUiParts(raw: unknown): UiParts | null {
@@ -64,7 +66,9 @@ export function readUiParts(raw: unknown): UiParts | null {
   const limit = raw.display === 'smooth' ? 16384 : 4096
   const isSlice = (value: unknown): value is UiSlice =>
     Array.isArray(value) && value.length === 4 && value.every((side) => Number.isInteger(side) && side >= 0 && side <= limit)
-  const isPicture = (value: unknown): value is UiPicture => isRecord(value) && isFile(value.file) && isSlice(value.slice)
+  const isCut = (value: unknown): value is UiCut & Record<string, unknown> =>
+    isRecord(value) && isSlice(value.slice) && (value.stretch === undefined || typeof value.stretch === 'boolean')
+  const isPicture = (value: unknown): value is UiPicture & Record<string, unknown> => isCut(value) && isFile(value.file)
   const { window, dialog, bar, button, bubble, pointer, heart, ...rest } = raw.parts
   if (Object.keys(rest).length || Object.keys(raw.parts).length === 0) return null
   const parts: UiParts = {}
@@ -77,8 +81,10 @@ export function readUiParts(raw: unknown): UiParts | null {
     parts.dialog = dialog
   }
   if (bubble !== undefined) {
-    if (!isRecord(bubble) || !isFile(bubble.file) || !isSlice(bubble.slice) || !isRecord(bubble.tail) || !isFile(bubble.tail.file)) return null
-    parts.bubble = { file: bubble.file, slice: bubble.slice, tail: { file: bubble.tail.file } }
+    if (!isPicture(bubble) || !isRecord(bubble.tail) || !isFile(bubble.tail.file)) return null
+    const { file, overlap } = bubble.tail
+    if (overlap !== undefined && (typeof overlap !== 'number' || !Number.isInteger(overlap) || overlap < 0 || overlap > (raw.display === 'smooth' ? 64 : 16))) return null
+    parts.bubble = { file: bubble.file, ...cutOf(bubble), tail: overlap === undefined ? { file } : { file, overlap } }
   }
   if (pointer !== undefined) {
     if (!isRecord(pointer) || !isFile(pointer.file)) return null
@@ -93,10 +99,10 @@ export function readUiParts(raw: unknown): UiParts | null {
     parts.bar = { frame: bar.frame, fill: bar.fill, inset: bar.inset }
   }
   if (button !== undefined) {
-    if (!isRecord(button) || !isSlice(button.slice)) return null
+    if (!isCut(button)) return null
     const { normal, hover, pressed } = button
     if (!isRecord(normal) || !isFile(normal.file) || !isRecord(hover) || !isFile(hover.file) || !isRecord(pressed) || !isFile(pressed.file)) return null
-    parts.button = { normal: { file: normal.file }, hover: { file: hover.file }, pressed: { file: pressed.file }, slice: button.slice }
+    parts.button = { normal: { file: normal.file }, hover: { file: hover.file }, pressed: { file: pressed.file }, ...cutOf(button) }
   }
   return parts
 }
@@ -105,7 +111,7 @@ export type UiState = 'normal' | 'hover' | 'pressed'
 /** The picture that stands for a part: a bar's frame, a button's state. */
 export function partPicture(parts: UiParts, part: UiPart, state: UiState = 'normal'): UiPicture | undefined {
   if (part === 'bar') return parts.bar?.frame
-  if (part === 'button') return parts.button && { file: parts.button[state].file, slice: parts.button.slice }
+  if (part === 'button') return parts.button && { file: parts.button[state].file, ...cutOf(parts.button) }
   if (part === 'heart') return parts.heart && { file: parts.heart.full.file, slice: [0, 0, 0, 0] }
   if (part === 'pointer') return parts.pointer && { file: parts.pointer.file, slice: [0, 0, 0, 0] }
   return parts[part]
@@ -117,23 +123,33 @@ export const uiFiles = (parts: UiParts): string[] => [...new Set([
   parts.bubble?.file, parts.bubble?.tail.file, parts.pointer?.file, parts.heart?.full.file, parts.heart?.empty.file
 ].filter((file): file is string => file !== undefined))]
 
-type Cut = [from: number, to: number, length: number]
-function cuts(whole: number, start: number, end: number, wanted: number): Cut[] {
-  if (wanted < start + end) {
+type Cut = [from: number, to: number, length: number, sourceLength?: number]
+function cuts(whole: number, start: number, end: number, wanted: number, stretch: boolean): Cut[] {
+  if (wanted <= start + end) {
     const first = Math.min(start, wanted), last = wanted - first
     return [[0, 0, first], [whole - last, first, last]]
   }
   const middle = whole - start - end
+  if (stretch) return [[0, 0, start], [start, start, wanted - start - end, middle], [whole - end, wanted - end, end]]
   const result: Cut[] = [[0, 0, start]]
   for (let at = start; at < wanted - end; at += middle) result.push([start, at, Math.min(middle, wanted - end - at)])
   return [...result, [whole - end, wanted - end, end]]
 }
 
-/** Copies that build a box of `size`: corners as they are, edges and middle repeated from the top left and cut at the end, never stretched. */
-export function nineSlice(source: readonly [number, number], slice: UiSlice, size: readonly [number, number]): { from: [number, number]; to: [number, number]; size: [number, number] }[] {
-  const rows = cuts(source[1], slice[1], slice[3], size[1])
-  return cuts(source[0], slice[0], slice[2], size[0]).flatMap(([fromX, toX, width]) =>
-    rows.flatMap(([fromY, toY, height]) => width > 0 && height > 0 ? [{ from: [fromX, fromY] as [number, number], to: [toX, toY] as [number, number], size: [width, height] as [number, number] }] : []))
+/** Copy corners unchanged. Only the middle of each axis can change scale. */
+type UiPieceRect = { from: [number, number]; to: [number, number]; size: [number, number]; sourceSize?: [number, number] }
+export function nineSlice(source: readonly [number, number], slice: UiSlice, size: readonly [number, number], stretch = false): UiPieceRect[] {
+  const rows = cuts(source[1], slice[1], slice[3], size[1], stretch)
+  const result: UiPieceRect[] = []
+  for (const [x, dx, w, sw = w] of cuts(source[0], slice[0], slice[2], size[0], stretch)) {
+    for (const [y, dy, h, sh = h] of rows) {
+      if (w <= 0 || h <= 0) continue
+      const piece: UiPieceRect = { from: [x, y], to: [dx, dy], size: [w, h] }
+      if (sw !== w || sh !== h) piece.sourceSize = [sw, sh]
+      result.push(piece)
+    }
+  }
+  return result
 }
 
 /** Pixels of the full bar that show; at least one while anything is left. */

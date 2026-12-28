@@ -46,7 +46,7 @@ export function readUiSet(layout: Buffer, read: (file: string) => Buffer) {
   if (parts.pointer && sizes.get(parts.pointer.file)!.some(side => side > 12 * scale)) throw new Error(`고른 단추 표시는 ${12 * scale}×${12 * scale} 이내여야 합니다.`)
   if (parts.bubble) {
     const [width, height] = sizes.get(parts.bubble.tail.file)!
-    if (width > 32 * scale || height > 32 * scale || height <= parts.bubble.slice[3] || Math.max(...parts.bubble.slice) > 16 * scale) throw new Error(`말풍선 테두리는 ${16 * scale}픽셀 이내, 꼬리는 ${32 * scale}×${32 * scale} 이내로 아래 테두리보다 길게 그리세요.`)
+    if (width > 32 * scale || height > 32 * scale || height <= (parts.bubble.tail.overlap ?? parts.bubble.slice[3]) || Math.max(...parts.bubble.slice) > 16 * scale) throw new Error(`말풍선 테두리는 ${16 * scale}픽셀 이내, 꼬리는 ${32 * scale}×${32 * scale} 이내로 아래 테두리보다 길게 그리세요.`)
   }
   return { parts, pictures, ...(scale === 4 && { display: 'smooth' as const }) }
 }

@@ -7,6 +7,13 @@ const UiLook = preload("res://addon/ui_look.gd")
 func _init() -> void:
 	var cases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://cases.json"))
 	var result := {"read": [], "boxes": [], "wrapped": [], "sizes": {}}
+	var gradient := Image.create_empty(5, 5, false, Image.FORMAT_RGBA8)
+	for x in 5:
+		gradient.set_pixel(x, 0, Color8(x, 0, 0))
+	var wide := UiLook.compose(gradient, [1, 1, 1, 1], Vector2i(8, 5), true)
+	result.gradient = []
+	for x in 8:
+		result.gradient.append(wide.get_pixel(x, 0).r8)
 	for layout: Dictionary in cases.layouts:
 		result.read.append(not Layout.parse(layout).is_empty())
 	UiLook.setup({"version": 1})
@@ -35,9 +42,9 @@ func _init() -> void:
 	result.enemy.append(not UiLook.enemy_bar.is_empty())
 	# A box still on screen outlives the ones made after it.
 	var bar: Dictionary = UiLook._slots.health
-	var kept: WeakRef = weakref(UiLook._texture(bar, bar.part.frame.file, bar.part.frame.slice, Vector2i(40, 40), Vector2(10, 10)))
+	var kept: WeakRef = weakref(UiLook._texture(bar, bar.part.frame.file, bar.part.frame, Vector2i(40, 40), Vector2(10, 10)))
 	for i in UiLook.KEPT:
-		UiLook._texture(bar, bar.part.frame.file, bar.part.frame.slice, Vector2i(41 + i, 40), Vector2(10, 10))
+		UiLook._texture(bar, bar.part.frame.file, bar.part.frame, Vector2i(41 + i, 40), Vector2(10, 10))
 	result.kept = kept.get_ref() != null
 	# Black clear pixels around a white dot do not darken it when it is made smaller.
 	var dot := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)

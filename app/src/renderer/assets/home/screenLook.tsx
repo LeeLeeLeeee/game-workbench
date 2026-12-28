@@ -5,7 +5,7 @@ import galmuri9 from '../../../../resources/fonts/galmuri9/Galmuri9.ttf?url'
 import neodgm from '../../../../resources/fonts/neodgm/neodgm.ttf?url'
 import { gameFont, type GameFont } from '../../../shared/gameFonts'
 import type { GameScreen } from '../../../shared/gameScreen'
-import { barCut, fontTimes, inkOver, nineSlice, partPicture, uiScale, type TextRole, type UiPart, type UiSet, type UiSlot, type UiState } from '../../../shared/screenUi'
+import { barCut, fontTimes, inkOver, nineSlice, partPicture, uiScale, type TextRole, type UiPart, type UiPicture, type UiSet, type UiSlot, type UiState } from '../../../shared/screenUi'
 
 // How the game screen's editor shows the parts of a UI set and a pixel font: the rules of ui_look.gd.
 
@@ -199,9 +199,17 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
     if (!context) return
     context.clearRect(0, 0, width, height)
     context.imageSmoothingEnabled = false
-    const draw = (file: string, slice: Parameters<typeof nineSlice>[1], at: readonly [number, number], box: readonly [number, number]): void => {
+    const draw = ({ file, slice, stretch }: UiPicture, at: readonly [number, number], box: readonly [number, number]): void => {
       const picture = art.get(artKey(set, file))
       if (!picture || box.some((side) => side < 1)) return
+      if (stretch) {
+        context.imageSmoothingEnabled = scale === 4
+        for (const { from, to, size, sourceSize = size } of nineSlice(picture.size, slice, box, true)) {
+          context.drawImage(picture.image, ...from, ...sourceSize, at[0] + to[0], at[1] + to[1], ...size)
+        }
+        context.imageSmoothingEnabled = false
+        return
+      }
       // One side at a time, as compose() in ui_look.gd: a middle of one pixel would otherwise be drawn once for every pixel of the box.
       const wide = document.createElement('canvas')
       wide.width = box[0]
@@ -217,7 +225,7 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
       if (image) context.drawImage(image, Math.floor((width - image.width) / 2), Math.floor((height - image.height) / 2))
       return
     }
-    if (picture) draw(picture.file, picture.slice, [0, 0], [width, height])
+    if (picture) draw(picture, [0, 0], [width, height])
     const { bar } = set.parts
     if (part !== 'bar' || !bar) return
     const [left, top, right, bottom] = bar.inset
@@ -228,7 +236,7 @@ export function UiPiece({ used: { set, part }, art, size, state = 'normal', shar
     context.rect(left, top, cut, inside[1])
     context.clip()
     const offset = scale === 4 && cut <= Math.max(scale, bar.fill.slice[0]) ? Math.floor((inside[0] - cut) / 2) : 0
-    draw(bar.fill.file, bar.fill.slice, [left - offset, top], inside)
+    draw(bar.fill, [left - offset, top], inside)
     context.restore()
   }, [art, set, part, state, width, height, share, scale])
   return <canvas ref={canvas} className="gs-ui" width={width} height={height} style={{ width: width / scale * zoom, height: height / scale * zoom, imageRendering: scale > 1 ? 'auto' : undefined }} aria-hidden="true" />

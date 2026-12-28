@@ -42,7 +42,7 @@ export function bubblePlace(look: ScreenLook, screen: Point, pixel: boolean, wor
   const sides = 2 * (padding + 8 * units)
   const [tw, th] = look.picture('bubble')?.size ?? [18, 12]
   const set = look.used('bubble')?.set
-  const overlap = set?.parts.bubble ? set.parts.bubble.slice[3] / uiScale(set) : 4
+  const overlap = set?.parts.bubble ? (set.parts.bubble.tail.overlap ?? set.parts.bubble.slice[3]) / uiScale(set) : 4
   const gap = (th - overlap + 3) * units
   const anchor = speaker ?? { x: screen[0] / 2, top: screen[1] * .74, bottom: screen[1] * .8 }
   const above = anchor.top - margin - gap

@@ -183,3 +183,17 @@ it('installs the four-times originals, validates the pair and keeps one whole ga
   send({ asset: { ...asset, display: '4x' }, files })
   expect(read).toThrow('display')
 })
+
+it('keeps stretch and tail overlap independent from the protected corners', () => {
+  const bubble = { file: 'bubble.png', slice: [4, 4, 4, 4], stretch: true, tail: { file: 'tail.png', overlap: 2 } }
+  const ui = { version: 1, kind: 'ui', parts: { bubble } }
+  expect(readUiParts(ui)).toEqual(ui.parts)
+  expect(readUiParts({ ...ui, parts: { bubble: { ...bubble, stretch: 1 } } })).toBeNull()
+  for (const overlap of [-1, 1.2, 17]) {
+    expect(readUiParts({ ...ui, parts: { bubble: { ...bubble, tail: { ...bubble.tail, overlap } } } })).toBeNull()
+  }
+  expect(nineSlice([5, 5], [1, 1, 1, 1], [8, 5], false)).toEqual(nineSlice([5, 5], [1, 1, 1, 1], [8, 5]))
+  const scaled = nineSlice([5, 5], [1, 1, 1, 1], [8, 5], true)
+  expect(scaled).toHaveLength(9)
+  expect(scaled).toContainEqual({ from: [1, 1], to: [1, 1], size: [6, 3], sourceSize: [3, 3] })
+})

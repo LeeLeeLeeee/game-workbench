@@ -131,7 +131,7 @@ static func draw_enemy(canvas: CanvasItem, at: Vector2, units: int, share: float
 static func _mini(use: Dictionary, part: Dictionary, size: Vector2i, units: int) -> Texture2D:
 	var source := _image(use.set, part.file)
 	var wide := maxi(source.get_width(), roundi(source.get_height() * size.x / float(size.y)))
-	var image := compose(source, part.slice, Vector2i(wide, source.get_height()))
+	var image := compose(source, part.slice, Vector2i(wide, source.get_height()), part.get("stretch", false), use.scale == 4)
 	image.resize(size.x * units, size.y * units, Image.INTERPOLATE_LANCZOS if use.scale == 4 else Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(image)
 
@@ -160,7 +160,8 @@ static func draw_picture(canvas: CanvasItem, slot: String, rect: Rect2, full := 
 	canvas.draw_texture_rect(_pictures[key], rect, false)
 
 static func tail_overlap() -> float:
-	return _slots.bubble.part.slice[3] / float(_slots.bubble.scale)
+	var bubble: Dictionary = _slots.bubble.part
+	return bubble.tail.get("overlap", bubble.slice[3]) / float(_slots.bubble.scale)
 
 ## The widest edge of the slot's box.
 static func edge(slot: String) -> float:
@@ -189,7 +190,7 @@ static func draw_box(canvas: CanvasItem, slot: String, rect: Rect2, units: float
 	var use: Dictionary = _slots[slot]
 	var file: String = use.part.file if use.part.has("file") else use.part[state].file
 	var size := Vector2i((rect.size / units * use.scale).round())
-	canvas.draw_texture_rect(_texture(use, file, use.part.slice, size, rect.size), rect, false, Color(1, 1, 1, alpha))
+	canvas.draw_texture_rect(_texture(use, file, use.part, size, rect.size), rect, false, Color(1, 1, 1, alpha))
 
 static func bar_height(slot: String) -> float:
 	var use: Dictionary = _slots[slot]
@@ -201,13 +202,13 @@ static func draw_bar(canvas: CanvasItem, slot: String, rect: Rect2, units: float
 	var part: Dictionary = use.part
 	var scale: int = use.scale
 	var whole := Vector2i((rect.size / units * scale).round())
-	canvas.draw_texture_rect(_texture(use, part.frame.file, part.frame.slice, whole, rect.size), rect, false)
+	canvas.draw_texture_rect(_texture(use, part.frame.file, part.frame, whole, rect.size), rect, false)
 	var inside := bar_inside(slot, Vector2(whole) / scale)
 	if share <= 0 or not inside.has_area():
 		return
 	var size := Vector2i((inside.size * scale).round())
 	var cut := mini(size.x, maxi(scale, roundi(size.x * share)))
-	var fill := _texture(use, part.fill.file, part.fill.slice, size, inside.size * units)
+	var fill := _texture(use, part.fill.file, part.fill, size, inside.size * units)
 	var portion := Vector2(float(cut) / size.x, 1)
 	# A tiny fill must not disappear into the transparent left cap.
 	var start := Vector2(floorf((1 - portion.x) * fill.get_width() / 2), 0) if scale == 4 and cut <= maxi(scale, part.fill.slice[0]) else Vector2.ZERO
@@ -221,14 +222,15 @@ static func bar_inside(slot: String, whole: Vector2) -> Rect2:
 	return Rect2(at, whole - at - Vector2(inset[2], inset[3]) / use.scale)
 
 ## Assemble in source pixels before sampling at the destination size. Other parts may still need nearest filtering.
-static func _texture(use: Dictionary, file: String, slice: Array, size: Vector2i, target: Vector2) -> Texture2D:
+static func _texture(use: Dictionary, file: String, part: Dictionary, size: Vector2i, target: Vector2) -> Texture2D:
 	var raster := Vector2i(target.round()).max(Vector2i.ONE) if use.scale == 4 else size
-	var key := [use.set, file, slice, size, raster]
+	var stretch: bool = part.get("stretch", false) == true
+	var key := [use.set, file, part.slice, size, raster, stretch]
 	if not _boxes.has(key):
 		if _boxes.size() >= KEPT:
 			_older_boxes = _boxes # Some of them are still on screen.
 			_boxes = {}
-		_boxes[key] = _older_boxes[key] if _older_boxes.has(key) else ImageTexture.create_from_image(_sampled(compose(_image(use.set, file), slice, size.max(Vector2i.ONE)), raster))
+		_boxes[key] = _older_boxes[key] if _older_boxes.has(key) else ImageTexture.create_from_image(_sampled(compose(_image(use.set, file), part.slice, size.max(Vector2i.ONE), stretch, use.scale == 4), raster))
 	return _boxes[key]
 
 static func _sampled(source: Image, size: Vector2i) -> Image:
@@ -239,27 +241,39 @@ static func _sampled(source: Image, size: Vector2i) -> Image:
 	image.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 	return image
 
-## Corners as they are; edges and middle repeated from the top left and cut at the end, never stretched.
-static func compose(source: Image, slice: Array, size: Vector2i) -> Image:
-	# One side at a time: a middle of one pixel would otherwise be copied once for every pixel of the box.
+## Keep corners at source scale. Repeat by default, or scale just the middle of each axis.
+static func compose(source: Image, slice: Array, size: Vector2i, stretch := false, smooth := false) -> Image:
 	var wide := Image.create_empty(size.x, source.get_height(), false, Image.FORMAT_RGBA8)
-	for across: Array in _cuts(source.get_width(), int(slice[0]), int(slice[2]), size.x):
-		wide.blit_rect(source, Rect2i(across[0], 0, across[2], source.get_height()), Vector2i(across[1], 0))
+	for across: Array in _cuts(source.get_width(), int(slice[0]), int(slice[2]), size.x, stretch):
+		_strip(wide, source, Rect2i(across[0], 0, across[2], source.get_height()), Vector2i(across[1], 0), Vector2i(across[3], source.get_height()), smooth)
 	var made := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for down: Array in _cuts(source.get_height(), int(slice[1]), int(slice[3]), size.y):
-		made.blit_rect(wide, Rect2i(0, down[0], size.x, down[2]), Vector2i(0, down[1]))
+	for down: Array in _cuts(source.get_height(), int(slice[1]), int(slice[3]), size.y, stretch):
+		_strip(made, wide, Rect2i(0, down[0], size.x, down[2]), Vector2i(0, down[1]), Vector2i(size.x, down[3]), smooth)
 	return made
 
-## [from, to, length] along one side.
-static func _cuts(whole: int, start: int, end: int, wanted: int) -> Array:
-	if wanted < start + end:
+static func _strip(target: Image, source: Image, rect: Rect2i, at: Vector2i, size: Vector2i, smooth: bool) -> void:
+	if rect.size == size:
+		target.blit_rect(source, rect, at)
+		return
+	var strip := source.get_region(rect)
+	strip.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR if smooth else Image.INTERPOLATE_NEAREST)
+	target.blit_rect(strip, Rect2i(Vector2i.ZERO, size), at)
+
+## [from, to, source length, target length] along one side.
+static func _cuts(whole: int, start: int, end: int, wanted: int, stretch: bool) -> Array:
+	if wanted <= start + end:
 		var first := mini(start, wanted)
-		return [[0, 0, first], [whole - (wanted - first), first, wanted - first]]
+		var last := wanted - first
+		return [[0, 0, first, first], [whole - last, first, last, last]]
 	var middle := maxi(1, whole - start - end)
-	var cuts := [[0, 0, start]]
-	for at in range(start, wanted - end, middle):
-		cuts.append([start, at, mini(middle, wanted - end - at)])
-	cuts.append([whole - end, wanted - end, end])
+	var cuts := [[0, 0, start, start]]
+	if stretch:
+		cuts.append([start, start, middle, wanted - start - end])
+	else:
+		for at in range(start, wanted - end, middle):
+			var length := mini(middle, wanted - end - at)
+			cuts.append([start, at, length, length])
+	cuts.append([whole - end, wanted - end, end, end])
 	return cuts
 
 ## The height the font was drawn at, a whole number of times.
