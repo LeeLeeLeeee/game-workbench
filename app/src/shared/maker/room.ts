@@ -61,7 +61,7 @@ export interface RoomActorImage extends RoomItemImage {
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export interface RoomPictureImage { image: RoomImage; hash: string; copiedAt?: number; chooseBackground?: boolean }
 /** A picture sent from aixel for rooms; `path` is its PNG. */
-export interface RoomBackground { hash?: string; libraryId?: string; assetId: string; exportVersion?: number; name: string; path: string; layers?: { id: string; name: string; standingY?: number }[] }
+export interface RoomBackground { app?: string; hash?: string; libraryId?: string; assetId: string; exportVersion?: number; name: string; path: string; layers?: { id: string; name: string; standingY?: number }[] }
 /** Where a new room picture comes from: a chosen file, the design cut to the room, the whole design, an aixel background,
  * or a prop of the game with flowing layers. */
 export type RoomPictureFrom = 'design' | 'concept' | { background: string; screenHeight?: number; roomHeight?: number; skySpeed?: number } | { prop: string } |

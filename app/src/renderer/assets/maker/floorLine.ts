@@ -4,6 +4,20 @@ import type { RoomPictureImage, RoomPlacement } from '../../../shared/maker/room
 import { resizeRoom } from '../../../shared/maker/roomResize'
 import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 
+// Both labels share the largest visible gap, above and below the two lines.
+export function floorLabelX(left: number, right: number, actors: { x: number; width: number }[], zoom: number) {
+  let start = left, widest = 0, center = (left + right) / 2
+  for (const actor of [...actors].sort((a, b) => a.x - b.x)) {
+    const gap = Math.min(right, actor.x * zoom) - start
+    if (gap > widest) {
+      center = start + gap / 2
+      widest = gap
+    }
+    start = Math.max(start, (actor.x + actor.width) * zoom)
+  }
+  return right - start > widest ? (right + start) / 2 : center
+}
+
 // Count the surface of the solid ground, not the ledges above it.
 // Where there is no solid floor, use the lowest footing in each column.
 export function floorHeight(room: RoomPlacement) {

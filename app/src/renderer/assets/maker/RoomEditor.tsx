@@ -54,7 +54,7 @@ import { RoomSizeGrid } from './RoomSizeGrid'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomBitmap, RoomPictureBitmap, roomPictureRect } from './RoomPictures'
 import { RoomFloorLine } from './RoomFloorLine'
-import { floorHeight, standingLine } from './floorLine'
+import { floorHeight, floorLabelX, standingLine } from './floorLine'
 import { PictureBrightness, RoomPictureControls, RoomPictureDock, useRoomPictureCards, type RoomPictureCard } from './RoomPictureControls'
 import { backgroundBrightness, backgroundWarnings, bottomCamera, changeRoomPicture, dropPicture, overviewPicture, placeBackground, replaceSingleBackground, resizePicture, roomFitsScreen } from './pictureEdit'
 import { NO_DOOR, RoomDoorDock } from './RoomDoorDock'
@@ -3017,8 +3017,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : `그림 ${(map.pictures ?? []).filter((entry) => !isDesignBackground(entry.id)).findIndex((entry) => entry.id === id) + 1}`
   }
   const floorGroup = floorPicture?.background
-  const suggestedY = floorGroup && pictureCards.find(card => card.key === floorGroup.assetId && card.exportVersion === floorGroup.exportVersion)
-    ?.layers?.find(layer => layer.id === floorGroup.layer)?.standingY
+  const floorCard = floorGroup && pictureCards.find(card => card.key === floorGroup.assetId && card.exportVersion === floorGroup.exportVersion)
+  const suggestedY = floorCard?.layers?.find(layer => layer.id === floorGroup?.layer)?.standingY
   const floorButton = map.view === 'side' && <Button disabled={locked || cameraPreview || floorY === undefined || floorPicture?.layer !== 'back' ||
     (floorPicture.parallax ?? 1) !== 1} title={cameraPreview ? '게임 화면으로 보기를 먼저 끄세요' : floorY === undefined ? '먼저 바닥 지형을 놓으세요' : '방과 같은 속도(100%)로 움직이는 뒤 그림에서 맞춥니다'}
     onClick={() => {
@@ -3560,6 +3560,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>}
           {aligning && boardRef.current && <RoomFloorLine key={floorPicture.id} board={boardRef.current} room={map} floor={floorY} picture={floorPicture}
             name={floorGroup ? layerName(floorGroup) : pictureName(floorPicture.id)} sources={pictureSources} screen={initial.viewport}
+            labelX={floorLabelX(Math.max(0, -stageView.x), Math.min(map.size[0] * map.tileSize * zoom, stageView.width - stageView.x),
+              displayed.filter(sprite => sprite.kind === 'actor'), zoom)}
+            sender={floorCard?.app === 'aixel-paint' ? 'Paint' : 'aixel'}
             initialY={standingLine(floorPicture, pictureSources[floorPicture.id]?.image.height ?? 0, suggestedY)}
             zoom={zoom} walls={initial.wallSets} footprints={footprints} onApply={updatePlacement} onClose={() => setMeasuring(undefined)} />}
           {!aligning && showDepth && grouped?.background && <div className="room-depth-actions">

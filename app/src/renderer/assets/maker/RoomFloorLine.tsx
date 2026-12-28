@@ -7,16 +7,18 @@ import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 import { Button } from '../../ui'
 import { alignPicture, alignTerrain, coveredTop } from './floorLine'
 
-export function RoomFloorLine({ board, room, picture, name, floor, initialY, zoom, walls, footprints, sources, screen, onApply, onClose }: {
-  board: HTMLDivElement; room: RoomPlacement; picture: MapPicture; name: string; floor: number; initialY?: number
+export function RoomFloorLine({ board, room, picture, name, floor, labelX, sender, initialY, zoom, walls, footprints, sources, screen, onApply, onClose }: {
+  board: HTMLDivElement; room: RoomPlacement; picture: MapPicture; name: string; floor: number; labelX: number; sender: string; initialY?: number
   zoom: number; walls: RoomWallSets; footprints: Readonly<Record<string, Point>>
   sources: Record<string, RoomPictureImage>; screen: Point
   onApply: (next: RoomPlacement) => void; onClose: () => void
 }) {
   const height = room.tileSize * room.size[1]
   // A suggested line can lie outside the room. Its real distance is what has to be moved.
-  const [first] = useState(initialY ?? floor)
-  const [line, setLine] = useState(first)
+  // The library and PNG may finish loading after the tool opens. Never overwrite a dragged line.
+  const [manual, setLine] = useState<number>()
+  const first = initialY ?? floor
+  const line = manual ?? first
   const clamp = (y: number) => Math.max(Math.min(0, first), Math.min(Math.max(height, first), y))
   const [terrain, setTerrain] = useState(false)
   const start = useRef(0)
@@ -43,11 +45,12 @@ export function RoomFloorLine({ board, room, picture, name, floor, initialY, zoo
       onClose()
     }}>맞추기</Button>
     <Button onClick={onClose}>취소</Button>
+    {initialY !== undefined && line !== first && <Button onClick={() => setLine(undefined)}>{sender} 선으로</Button>}
     <span>{problem || (terrain ? '놓은 것과 통행도 이동' + (left ? ' · ' + left + 'px 남음' : '') : '그림에서 서는 선을 끌어 보세요 · ↑↓ 1px')}</span>
     {gap && <span role="status">그림을 내리면 위쪽이 빌 수 있어요. 게임 화면으로 확인하세요.</span>}
     {bare && <span role="status">그림을 올리면 아래쪽이 빌 수 있어요. 게임 화면으로 확인하세요.</span>}
     {createPortal(<>
-      <div className="room-floor-base" style={{ top: floor * zoom }}><b>실제 바닥</b></div>
+      <div className="room-floor-base" style={{ top: floor * zoom }}><b style={{ left: labelX, ...(diff < 0 && { top: 'auto', bottom: 2 }) }}>실제 바닥</b></div>
       <button className="room-floor-line" type="button" style={{ top: line * zoom }}
         onPointerDown={event => {
           event.stopPropagation()
@@ -63,7 +66,7 @@ export function RoomFloorLine({ board, room, picture, name, floor, initialY, zoo
           event.preventDefault()
           event.stopPropagation()
           setLine(clamp(line + (event.key === 'ArrowDown' ? 1 : -1)))
-        }}><b>↕ 서는 선</b></button>
+        }}><b style={{ left: labelX, ...(diff < 0 && { top: '50%', bottom: 'auto' }) }}>↕ {initialY !== undefined && line === first ? sender + '에서 정한 선' : '서는 선'}</b></button>
     </>, board)}
   </div>
 }
