@@ -244,7 +244,7 @@ func _lunge_attack(enemy: Dictionary) -> Array[Dictionary]:
 	var half := minf(room.tile_size * 0.4, enemy.anchor_width * enemy.mark.get("scale", 1.0) * 0.5)
 	var height: float = enemy.height if side else half * 2
 	var box := {"x": -half, "y": -height if side else -half, "width": half * 2, "height": height}
-	var dash_ms := 160
+	var dash_ms := Pursuit.DASH_MS
 	var skill := {"id": "@lunge", "version": 2, "motion": "lunge", "damage": 1, "cooldownMs": 0, "activeStart": 0, "activeEnd": 0,
 		"hitboxes": [{"id": "body", "from": 0, "to": 0, "group": 1, "box": box}],
 		"staging": {"hitstop": 0, "knockback": 0, "flash": 0, "shake": 0, "shakeMs": 0, "screenFlash": 0},

@@ -2,6 +2,7 @@ extends RefCounted
 ## One distance-sampled path per fight. Followers own places, not copies of the path.
 ## The lunge queue is independent: even a direct chaser can wait for its turn.
 const STILL := 0.55
+const DASH_MS := 160
 var _path: Array[Vector2] = []
 var _last_move := -INF
 var _order: Array[String] = []
@@ -22,14 +23,14 @@ func step(fight: Node) -> void:
 	var waiting: Array[Dictionary] = []
 	var total := 0.0
 	for enemy: Dictionary in fight.enemies:
-		if enemy.has("flight") or enemy.get("fly", enemy.settings.get("fly", false)) or enemy.has("wet_at"):
+		if enemy.has("flight") or enemy.has("wet_at"):
 			continue
 		var lunge: Dictionary = enemy.mark.get("lunge", {})
 		var at: Vector2 = enemy.node.position
 		if lunge.has("turnMs") and fight._clock >= _next_turn and fight._clock >= enemy.rest_until and not enemy.plays.is_empty():
 			if fight._in_lunge_range(enemy, hero - at) and not fight._busy(enemy):
 				waiting.append(enemy)
-		if not enemy.mark.has("trailCells"):
+		if not enemy.mark.has("trailCells") or enemy.settings.get("fly", false):
 			continue
 		if lunge.is_empty() and not enemy.has("standin") and (enemy.plays.is_empty() or (
 				fight.cells_between(at, hero) > enemy.stats.sight and fight._clock >= enemy.roused_until)):
@@ -76,7 +77,7 @@ func step(fight: Node) -> void:
 			cursor += 1
 			length += segment
 		if stopped or cursor + 1 >= _path.size():
-			targets[id] = _place(fight.room, hero if stopped else _path.back(), enemy, places, gap)
+			targets[id] = _place(fight.room, hero if stopped else _path.back(), enemy, places, fight.room.tile_size)
 			continue
 		var point := _path[cursor].move_toward(_path[cursor + 1], behind - length)
 		# A bank can disappear behind the hero. Walk only toward a still safe, newer footprint.
@@ -89,7 +90,7 @@ func step(fight: Node) -> void:
 func started(enemy: Dictionary, now: float) -> void:
 	turn = ""
 	var lunge: Dictionary = enemy.mark.lunge
-	_next_turn = now + maxf(lunge.turnMs, lunge.warnMs + 160) / 1000.0
+	_next_turn = now + maxf(lunge.turnMs, lunge.warnMs + DASH_MS) / 1000.0
 
 func _record(at: Vector2, tile: float, limit: float, now: float, side: bool) -> void:
 	if not _path.is_empty() and (_path[0].distance_to(at) > tile * 2 or side and absf(at.y - _path[0].y) > tile * 0.5):
