@@ -68,6 +68,7 @@ const HELP: ScreenHelp = { topic: 'motion', items: [
   '← → 로 걷고 Space로 뜁니다. 키에 놓은 스킬은 그 키를 누르면 나갑니다.',
   '위쪽 동작을 상태 칸, 키, 거리 띠에 끌어 놓습니다. 끌지 않고 누르면 할 수 있는 일이 옆에 뜹니다.',
   '「달려 보기」를 누르면 저절로 오갑니다. 달리는 동안에도 속도 화살표를 끌 수 있습니다. 바닥의 초록 띠는 발이 제자리에 붙은 곳이고, 빨간 띠는 밀린 거리입니다.',
+  '걸음 거리가 있는 동작은 「걸음에 맞는 속도」를 눌러 컷 시간에 맞출 수 있습니다. 주인공이 빨라지면 점프할 때 더 멀리 가고, 적이 빨라지면 추격과 순찰이 빨라집니다.',
   '「뛰어 보기」를 누르면 방의 발판을 밟으며 점프를 맞춥니다. 곡선의 꼭대기를 위아래로 끌면 높이가, 옆으로 끌면 오르는 시간이 바뀝니다.',
   '손잡이는 화살표 키로도 움직이고, Shift를 함께 누르면 크게 움직입니다. 숫자는 눌러서 칩니다.',
   '왼쪽 무기를 몸에 끌어 놓으면 손에 듭니다. 손의 초록 점을 끌면 쥐는 자리를 컷마다 맞춥니다.',
@@ -110,7 +111,11 @@ function picturesOf(art: CharacterArt, settings: CharacterSettings, names: Param
 }
 
 /** The speed its walk was drawn for, in px a second; null when the walk does not say how far it goes. */
-const fitOf = (art: CharacterArt, move: Art | null): number | null => move?.motion.strides ? Math.round(fittingSpeed(move.motion.strides, move.ms) * art.scale) : null
+const fitOf = (art: CharacterArt, move: Art | null): number | null => {
+  if (!move?.motion.strides) return null
+  const speed = fittingSpeed(move.motion.strides, move.ms) * art.scale
+  return speed < 1 ? speed : Math.round(speed)
+}
 /** The legs still look right this many times as fast as drawn. */
 const LEGS = { slow: 0.75, fast: 1.2 }
 
@@ -261,6 +266,7 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
   const compact = size.width <= 1180
   const pictures = useMemo(() => art && picturesOf(art, settings, names, tag, side), [art, settings, names, tag, side])
   const fit = art && pictures && fitOf(art, pictures.move)
+  const fitLimit = fit !== null && (fit < 1 || fit > 600)
   // The mark of the speed that fits takes a row of its own.
   const pathExtra = pathOpen && settings.footpath?.enabled && settings.footpath.blocks ? 42 : 0
   const floor = size.height - pathExtra - (cutting ? cutsHeight + 52 : hero ? compact ? 226 : 252 : compact ? 206 : 216) - (fit === null ? 0 : FIT_ROW)
@@ -1163,7 +1169,14 @@ export function CharacterScreen({ gameId, character, characters, backLabel, onBa
             }}
             onClick={(event) => { if (event.detail === 0) addPhase(Math.max(1, Math.round((splitAt.at(-1) ?? stats.hp) / 2))) }}>✂</button>}
         </div>
-        {fit !== null && <><i className="cs-fit" aria-hidden="true" /><span className="cs-fit-text">그림에 맞는 자리 {fit}</span></>}
+        {fit !== null && <>
+          <i className="cs-fit" aria-hidden="true" />
+          <button type="button" className="cs-fit-text" disabled={fitLimit || fit === stats.speed}
+            title={fitLimit ? '빠르기는 1~600px/초로 정할 수 있습니다.' : '걷기 한 바퀴의 거리와 컷 시간에 맞춰 빠르기를 바꿉니다.'}
+            onClick={() => save.commit((current) => withSpeed(current, fit))}>
+            걸음에 맞는 속도 {fit < 1 ? '1px/초 미만' : `${fit}px/초`} · {fitLimit ? '범위 밖' : fit === stats.speed ? '적용 중' : '적용'}
+          </button>
+        </>}
         {speedControls}
         {!hero && <>
           {attacks.map((attack, index) => <div key={index} className="cs-band" data-drop={`band:${index}`} data-plain={plainBands || undefined}

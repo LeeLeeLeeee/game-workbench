@@ -648,7 +648,7 @@ test('W202: 폭이 좁은 주인공도 달려 보기에서 양쪽 끝을 돌아�
   await expect.poll(goes, { timeout: 8000 }).toBe(first)
 })
 
-test('W201: 달려 보면서 속도 화살표를 끌고, 그림에 맞는 자리와 다리 빠르기를 본다', async () => {
+test('W201: 달려 보면서 속도 화살표를 끌고, 걸음에 맞는 속도를 적용하고 다리 빠르기를 본다', async () => {
   character('runner', '달리는 이', 'player', 60, { 기준그림: 1, 대기: 2, 뛰기: 4 }, [90, 160, 200])
   const asset = join(game, 'assets/characters/runner/asset.json'), entry = JSON.parse(readFileSync(asset, 'utf8'))
   // 60px in 0.4s: the picture fits 150px a second.
@@ -656,7 +656,15 @@ test('W201: 달려 보면서 속도 화살표를 끌고, 그림에 맞는 자리
   writeFileSync(asset, JSON.stringify(entry))
   await launch([1280, 800])
   await open('달리는 이')
-  await expect(stage().getByText('그림에 맞는 자리 150')).toBeVisible()
+  const fit = button(/걸음에 맞는 속도 150px\/초/)
+  await expect(fit).toBeEnabled()
+  expect(saved('runner')).toBeUndefined()
+  await fit.click()
+  await expect.poll(() => saved('runner')?.speed).toBe(150)
+  await expect(fit).toBeDisabled()
+  await expect(stage().getByText('다리 1.00배')).toBeVisible()
+  await button('되돌리기').click()
+  await expect.poll(() => saved('runner')).toBeUndefined()
   await expect(stage().getByText('다리 0.53배')).toBeVisible()
   const at = (): Promise<number> => stage().locator('.cs-stage').evaluate((node) => parseFloat(node.style.getPropertyValue('--x')))
   const before = await at()
@@ -685,7 +693,37 @@ test('W201: 달려 보면서 속도 화살표를 끌고, 그림에 맞는 자리
   // A picture that does not say how far it goes shows no place for it.
   await button('사냥꾼').click()
   await expect(stage().getByRole('heading', { name: '사냥꾼' })).toBeVisible()
-  await expect(stage().getByText(/그림에 맞는 자리/)).toHaveCount(0)
+  await expect(button(/걸음에 맞는 속도/)).toHaveCount(0)
+})
+
+test('걸음에 맞는 속도는 게임 배율과 각 컷 시간을 반영하고 누르기 전까지 저장값을 지킨다', async () => {
+  character('runner', '작은 이', 'player', 16, { 기준그림: 1, 걷기: 4 }, [90, 160, 200])
+  const asset = join(game, 'assets/characters/runner/asset.json'), entry = JSON.parse(readFileSync(asset, 'utf8'))
+  entry.gameScale = 2
+  Object.assign(entry.motions.걷기, { strides: [5, 7, 5, 7], durations: [100, 200, 100, 200], loop: true })
+  writeFileSync(asset, JSON.stringify(entry))
+  writeFileSync(file(), JSON.stringify({ version: 1, characters: { runner: { speed: 93 } } }))
+  await launch()
+  await open('작은 이')
+  const fit = button(/걸음에 맞는 속도 80px\/초/)
+  await expect(fit).toBeEnabled()
+  expect(saved('runner')?.speed).toBe(93)
+  await fit.click()
+  await expect(button('빠르기, 1초에 80px')).toBeVisible()
+  await expect.poll(() => saved('runner')?.speed).toBeUndefined()
+  await button('되돌리기').click()
+  await expect.poll(() => saved('runner')?.speed).toBe(93)
+})
+
+test('걸음에 맞는 속도가 저장 범위를 벗어나면 다른 값으로 대신 적용하지 않는다', async () => {
+  character('runner', '빠른 이', 'enemy', 64, { 기준그림: 1, 걷기: 2 }, [90, 160, 200])
+  const asset = join(game, 'assets/characters/runner/asset.json'), entry = JSON.parse(readFileSync(asset, 'utf8'))
+  Object.assign(entry.motions.걷기, { strides: [70, 70], loop: true })
+  writeFileSync(asset, JSON.stringify(entry))
+  await launch()
+  await open('빠른 이')
+  await expect(button(/걸음에 맞는 속도 700px\/초/)).toBeDisabled()
+  expect(saved('runner')).toBeUndefined()
 })
 
 test('W216: 적의 몸을 눌러 닿으면 다치게 하고, 옛 애드온이면 알린다', async () => {
