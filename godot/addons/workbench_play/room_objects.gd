@@ -46,6 +46,7 @@ var problem := ""
 
 var _host: Node2D
 var _room: MapLoader
+var _touch_pickup := false
 var footpath: Footpath
 ## {node, id, asset, key: whether it is one, wait: seconds until it can be taken} and where it came from: key_id of a placed
 ## key, drop of a chest, reward, left by an enemy, shots of a weapon the hero put down.
@@ -129,6 +130,7 @@ class ItemAnimation extends Node:
 func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links: RoomLinks) -> void:
 	_host = host
 	_room = room
+	_touch_pickup = room.view == "side" and data.get("touchPickup", false) == true
 	_links = links
 	_weapons = host.get("weapons")
 	process_physics_priority = -1 # Before the fight reads the same press.
@@ -941,7 +943,7 @@ func _pickup_distance_squared(pickup: Dictionary, at: Vector2) -> float:
 	if not pickup.has("sprite") or not is_instance_valid(hero_picture):
 		return INF
 	var large := hero_picture.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS and -hero_top >= 2 * _room.tile_size
-	if not large and _room.view != "quarter":
+	if not _touch_pickup and not large and _room.view != "quarter":
 		return INF
 	var sprite: Sprite2D = pickup.sprite
 	var shared := _rect(hero_picture).intersection(_rect(sprite))
@@ -960,7 +962,7 @@ func _can_touch(at: Vector2, there: Vector2, large: bool) -> bool:
 	if _room.view == "side":
 		# Feet stand on the top edge of a solid cell.
 		var above := Vector2.UP * 0.01
-		return within and _room.can_move(at + above, there + above)
+		return (_touch_pickup or within) and _room.can_move(at + above, there + above)
 	if _room.view == "quarter" and not within:
 		# Preserve the neighbouring-diamond rule for pixel art.
 		var cells := (_room.cell_at(at) - _room.cell_at(there)).abs()

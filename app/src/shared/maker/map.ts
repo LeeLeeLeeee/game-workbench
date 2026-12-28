@@ -229,6 +229,8 @@ export interface MapV2 extends MapLayout {
   brightOutside?: boolean
   /** Omitted in older rooms, where only a character setting can enable a shadow. */
   footShadows?: boolean
+  /** Side view only. Without it, keep the original pickup range. */
+  touchPickup?: boolean
   /** Older rooms keep a fixed shadow. */
   shadowLift?: boolean
   /** Cap smooth top-down shadows independently of motion and height. */
@@ -579,6 +581,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
   if (v.hazard !== undefined && (!isRecord(v.hazard) || !validArrival(v.hazard) || !integer(v.hazard.hero) || v.hazard.hero < 0 || v.hazard.enemy !== 'fall')) return false
   if (v.footShadows !== undefined && typeof v.footShadows !== 'boolean') return false
+  if (v.touchPickup !== undefined && typeof v.touchPickup !== 'boolean') return false
   if (v.shadowLift !== undefined && typeof v.shadowLift !== 'boolean') return false
   if (v.flatShadows !== undefined && typeof v.flatShadows !== 'boolean') return false
   if (v.brightOutside !== undefined && (s.view !== 'quarter' || typeof v.brightOutside !== 'boolean')) return false

@@ -45,6 +45,8 @@ export interface RoomPropImage { display?: 'smooth'; skipShadow?: boolean; image
 export interface RoomItemImage { display?: 'smooth'; image: RoomImage; anchor: Point; displayName?: string; file?: string; layers?: RoomPropLayer[]; standin?: import('./standin').StandinRect[] }
 export interface RoomActorImage extends RoomItemImage {
   shadowShapes?: Record<string, { x: number; y: number; rx: number; ry: number }>
+  jump?: import('../jump').CharacterJump
+  speed?: number
   idleChoices?: string[]
   stitch?: PathStyle
   shadow?: boolean; skipShadow?: boolean
@@ -301,6 +303,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
   if (map.pickupSound) layout.push({ pickupSound: map.pickupSound })
   if (map.hazard) layout.push({ hazard: map.hazard })
   if (map.footShadows !== undefined) layout.push({ footShadows: map.footShadows })
+  if (map.touchPickup !== undefined) layout.push({ touchPickup: map.touchPickup })
   if (map.shadowLift !== undefined) layout.push({ shadowLift: map.shadowLift })
   if (map.flatShadows !== undefined) layout.push({ flatShadows: map.flatShadows })
   if (map.brightOutside) layout.push({ brightOutside: true })
@@ -342,7 +345,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
   const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, effects, goal, task, waveWaitMs, pictures, rest, terrainDetailEdits, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
-    ...withoutMapHeight(map), footShadows: true, shadowLift: true, ...(source.view === 'top-down' && { flatShadows: true }),
+    ...withoutMapHeight(map), footShadows: true, shadowLift: true, ...(source.view === 'side' && { touchPickup: true }), ...(source.view === 'top-down' && { flatShadows: true }),
     ...(source.view === 'quarter' && { lowFrontWalls: true, brightOutside: true }), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
     preview: { size: mapCanvas({ ...source, size }), origin: [0, 0] }

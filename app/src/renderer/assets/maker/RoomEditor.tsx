@@ -67,7 +67,7 @@ import { useRoomPublish } from './useRoomPublish'
 import { RoomPublishDialog } from './RoomPublishDialog'
 import { RoomRegistrationPanel } from './RoomRegistrationPanel'
 import { ledgePasses, withTerrainPass, withTerrainSlip } from './terrainPaint'
-import { blockedCampfire, blockedExits, blockedGoal, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
+import { blockedCampfire, blockedExits, blockedGoal, highPickups, passLabels, roomReach, sideFooting, unsafeEntries } from './roomReach'
 import { added, flatProp, flatRectangle, threatenedItems, timedAreas, timedLabel, cellLabel, dragged, endingPictures, heightCellRise, itemCell, moved, paintHeight, playerStartChoices, roomGroundPixel, shiftGroup, unmarkedExits, wallOccupancy, withCellPass, type ShortPictures } from './roomEdits'
 import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
@@ -913,6 +913,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(map.actors.some(actor => actor.noLaunch && isFighter(actor.tag)) ? ['noLaunch' as const] : []),
     ...(map.view !== 'side' && map.terrains.some((item) => (item.pass ?? 'walk') === 'walk' && item.slip) ? ['slip' as const] : []),
     ...(flattensShadows(map, initial.actors) ? ['flatShadows' as const] : []),
+    ...(map.view === 'side' && map.touchPickup ? ['touchPickup' as const] : []),
     ...(map.footShadows && map.shadowLift ? ['shadowLift' as const] : []),
     ...(map.actors.some(actor => actor.idleMotion) ? ['idleBodies' as const] : []),
     ...(roomUsesTalkAfter(map) ? ['talkAfter' as const] : []),
@@ -3080,6 +3081,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
+  const tooHigh = useMemo(() => highPickups(checked, initial.actors), [checked, initial.actors])
   const threatened = useMemo(() => threatenedItems(map, footprints), [map, footprints])
   const unmarked = useMemo(() => unmarkedExits(map, initial), [map, initial])
   const fireWarning = fire && <div className="room-blocked-entry">
@@ -3460,6 +3462,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               updatePlacement(plainBackdrop ? { ...rest, backdrop: plainBackdrop } : rest)
             }}>기본값</Button>
           </div>
+          {map.view === 'side' && toggle('그림이 닿으면 줍기', !!map.touchPickup, (next) => updatePlacement({ ...latest.current, touchPickup: next }), locked)}
           {toggle('발밑 그림자', !!map.footShadows, (next) => updatePlacement({ ...latest.current, footShadows: next }), locked)}
           {map.footShadows && toggle('높이에 따라 줄이기', !!map.shadowLift, (next) => updatePlacement({ ...latest.current, shadowLift: next }), locked)}
           {map.view === 'top-down' && map.footShadows && toggle('매끈한 그림자 납작하게', !!map.flatShadows, (next) => updatePlacement({ ...latest.current, flatShadows: next }), locked)}
@@ -3821,6 +3824,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               disabled={locked} change={radius => updatePlacement({ ...map, effects: map.effects?.map((e, i) => i === item.index ? { ...selectedEffect, radius } : e) })} />}
             {canInspectPlacement && item && itemBox && visibleBox(itemBox) && <StageMark box={itemBox} selected />}
             {groupBoxes.map((box, index) => visibleBox(box) && <StageMark key={`group:${index}`} box={box} selected />)}
+            {!!tooHigh.size && marksShown && !goalShow.showing && layerOpacity('item') > 0 && sprites.map(sprite => {
+              if (sprite.kind !== 'item' || !tooHigh.has(sprite.index)) return null
+              const box = placementStageBox(sprite)
+              return visibleBox(box) && <StageTag key={sprite.index} box={box} bounds={stageView}>
+                <span className="room-chip" data-warn>뛰어도 닿기 어려워요</span>
+              </StageTag>
+            })}
             {tool === 'goal' && !taskMode && marksShown && !goalShow.showing && sprites.map((sprite) => {
               const counted = sprite.kind === 'item' && !!goal?.item && map.items?.[sprite.index]?.asset === goal.item && canGather(map.items[sprite.index])
               const moves = sprite.kind === 'prop' && sprite.index === goalProp

@@ -86,6 +86,14 @@ func _run() -> void:
 		smooth.global_position = room.to_global(Vector2(144, 128))
 		var touches := func(): return objects._pickup_distance_squared(pickup, hero.position) < INF
 		result.reaches = [touches.call()]
+		objects._touch_pickup = true
+		smooth.global_position = room.to_global(Vector2(144, 96))
+		result.reaches.append(touches.call())
+		room._pass[3] = "...#...."
+		result.reaches.append(touches.call())
+		room._pass[3] = "........"
+		smooth.global_position = room.to_global(Vector2(144, 128))
+		objects._touch_pickup = false
 		objects.hero_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		result.reaches.append(touches.call())
 		room._pass[3] = "...#...."
