@@ -162,6 +162,17 @@ it('launch leaves one who is never pushed in its place, and still hurts it', asy
   expect(only(events, 'hit').map((e) => [e.targetId, e.hpAfter])).toEqual([['A', 58], ['B', 59]])
   expect(only(events, 'wall').map((e) => e.targetId)).toEqual(['A'])
 })
+it.each(['all', 'last'] as const)('launch return %s distinguishes a collision from a direct hit in both previews', async (returning) => {
+  const at = scene([target('A', 150, 146), { ...target('B', 150, 173), hp: 1 }])
+  at.inputs[0].dy = 1
+  const events = await run({ ...base, combat: { ...base.combat!, launch: {
+    ...launch, wall: 'return', to: 'keys', ms: 360, again: { returning }
+  } } }, 'top', at)
+  const [kill] = only(events, 'kill')
+  expect(kill.targetId).toBe('B')
+  if (returning === 'last') expect(kill.x).toBeCloseTo(150)
+  else expect(kill.x).toBeLessThan(140)
+})
 it('launch up lands on the original side floor', async () => {
   const events = await run({ ...base, combat: { ...base.combat!, launch: { ...launch, to: 'up', speed: 300, ms: 1200 } } },
     'side', scene([{ ...target('A', 150, 146), hp: 1 }]))

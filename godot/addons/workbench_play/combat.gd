@@ -1,7 +1,7 @@
 extends RefCounted
 # The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
 const HIT_MS_API := 1
-const LAUNCH_API := 1
+const LAUNCH_API := 2
 const NEAR_MISS_API := 1 # Tests near misses against the player hurt shape.
 ## A cast's first shot has the cast's own number; the others are this much apart, so no two share one.
 const SHOT_IDS := 1000000
@@ -50,11 +50,22 @@ static func transfer(f: Dictionary, id: String) -> Dictionary:
 	f.chain.seen[id] = true
 	return flight(f.launch, f.velocity * (hit["pass"] / 100.0), id, f.chain)
 
+## The last direct hit takes over even if the previous one is already on its way back.
+## A transferred flight shares the chain, never the right to return.
+static func select_return(f: Dictionary, targets: Array) -> void:
+	if f.launch.get("wall") != "return" or f.launch.get("again", {}).get("returning") != "last" or f.chain.count > 0:
+		return
+	for target in targets:
+		var old: Dictionary = target.get("flight", {})
+		if old.erase("primary"):
+			old.erase("miss")
+	f.primary = true
+
 static func rebound(f: Dictionary, to_hero: Vector2, wall_x: bool, wall_y: bool) -> void:
 	if f.launch.wall == "stop":
 		f.left = 0
 		return
-	if f.launch.wall == "return" and to_hero != Vector2.ZERO:
+	if f.launch.wall == "return" and to_hero != Vector2.ZERO and (f.has("primary") or f.launch.get("again", {}).get("returning") != "last"):
 		f.miss = f.launch.get("again", {}).get("missHurts", 0)
 		f.velocity = to_hero.normalized() * f.velocity.length()
 		return
@@ -415,6 +426,7 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array, s
 						if not t.has("roomLaunch"):
 							var floor_y: float = t.get("flight", {}).get("floor", t.y)
 							t.flight = flight(c.launch, way * c.launch.speed, t.id)
+							select_return(t.flight, s.targets)
 							t.flight.merge({"cast":cast,"cause":contact_seq,"floor":floor_y})
 					else:
 						t.knock = {"age":0,"wall":false,"delta":away*force,"cast":cast}

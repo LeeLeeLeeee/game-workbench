@@ -78,6 +78,23 @@ func _run() -> void:
 
 	await _open("biters")
 	var pair: Array = fight.enemies.duplicate()
+	var last := {"wall": "return", "again": {"returning": "last", "missHurts": 1}}
+	_throw(pair[0], Vector2(300, 0), last)
+	fight._launch(pair[1], Combat.transfer(pair[0].flight, pair[1].id))
+	for target in [pair[0], pair[1]]:
+		Combat.rebound(target.flight, Vector2(-1, 1), true, false)
+	_check(pair[0].flight.has("miss") and pair[0].flight.velocity.y > 0, "a direct hit returns")
+	_check(not pair[1].flight.has("miss") and pair[1].flight.velocity.y == 0, "its neighbour bounces")
+	_throw(pair[1], Vector2(300, 0), last)
+	_check(not pair[0].flight.has("miss") and not pair[0].flight.has("primary"), "a newer hit cancels the previous return penalty")
+	_throw(pair[0], Vector2(300, 0), {"wall": "return", "again": {"returning": "all", "missHurts": 0}})
+	fight._launch(pair[1], Combat.transfer(pair[0].flight, pair[1].id))
+	Combat.rebound(pair[1].flight, Vector2(-1, 1), true, false)
+	_check(pair[1].flight.has("miss") and pair[1].flight.velocity.y > 0, "all also returns the neighbour without a penalty")
+	scene.free()
+
+	await _open("biters")
+	pair = fight.enemies.duplicate()
 	_throw(pair[0], Vector2(300, 0), {"ms": 1200, "wall": "bounce", "hit": {"damage": 1, "most": 100, "pass": 100}})
 	var hps := pair.map(func(one: Dictionary) -> int: return one.hp)
 	await _frames(150)

@@ -41,7 +41,7 @@ export interface ArenaVictim extends ArenaTarget, StatusBody {
   clock?: number; reaction?: keyof NonNullable<ArenaRules['reactions']>; age?: number
   flight?: {
     velocity: ArenaPoint; left: number; cast: ArenaCast; cause: number; floor: number
-    seen: string[]
+    seen: string[]; primary?: boolean; returning?: boolean
   }
   knock?: { delta: ArenaPoint; age: number; wall: boolean; cast: ArenaCast }
 }

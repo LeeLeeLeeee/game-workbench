@@ -18,7 +18,7 @@ export interface CombatSettings {
     ms: number
     hit: { damage: number; most: number; pass: number }
     wall: 'stop' | 'bounce' | 'return'
-    again?: { missHurts?: number }
+    again?: { missHurts?: number; returning?: 'all' | 'last' }
   }
   knockMs: number
   knockEase: 'linear' | 'out'
