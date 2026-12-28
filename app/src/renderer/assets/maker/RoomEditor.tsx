@@ -2307,7 +2307,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (asset) return '칸을 누를 때마다 하나씩 놓임 · Esc 그만'
         return '놓은 것이나 칸 고르기 · 끌어 옮기기 · Shift 여럿 고르기 · Esc 풀기'
       case 'wall':
-        return wallBrush === 'erase' ? '벽 지우기 · Shift 직선' : '벽 칠하기 · Shift 직선'
+        return `${wallBrush === 'erase' ? '벽 지우기' : '벽 칠하기'} · 칸을 누르거나 끌기 · Shift 직선`
       case 'exit':
         if (exitMode === 'move') return '출입구 옮기기 · 빈 칸 고르기 · Esc 취소'
         if (exitMode === 'new') return '벽이나 길의 칸을 누르면 문이 놓임'
@@ -3574,30 +3574,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </> : null}
       </aside>}
       <div className="room-stage-column">
-        {tool === 'terrain' && !inspectingDoodle && (() => {
-          const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
-          return chosen && <RoomTerrainBar entry={chosen} tileSize={map.tileSize}
-            onSlip={(value, all) => {
-              const next = withTerrainSlip(latest.current, terrain, value, all)
-              if (next !== latest.current) edit(next, false, remember)
-            }} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
-            onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
-            onDraw={(draw) => {
-              remember()
-              const current = latest.current
-              edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
-            }} label={<TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
-            placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
-            onSave={(label) => {
-              remember()
-              const current = latest.current
-              edit({ ...current, terrains: current.terrains.map((item) => {
-                if (item.id !== terrain) return item
-                const { label: _old, ...rest } = item
-                return label ? { ...rest, label } : rest
-              }) })
-            }} />} />
-        })()}
         {activeWave && <div className="room-wave-title"><b>무리 {activeWave}</b>
           등장 위치 {waveSpots(map).length}곳 중 {waveSpots(map).filter(a => a.spawn.waveNos?.includes(activeWave)).length}곳</div>}
         <div className="room-stage-shell">
@@ -4203,7 +4179,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <details open className="room-card room-plan-card" onKeyDown={shortcuts}>
               <summary>기획에서 온 것</summary>
               <RoomPlanPanel gameId={gameId} room={name} map={map} snapshot={initial} disabled={locked} onMap={updatePlacement} onSketch={setPlanSketch}
-                onGoal={(draft) => { chooseTool('goal'); changeGoal(draft) }} />
+                onGoal={(draft) => { chooseTool('goal'); setGoalMode('arrival'); changeGoal(draft) }} />
             </details>
             <div className="room-corner-buttons">
               {/* On the left, so the buttons already there stay in place when it appears. */}
@@ -4247,6 +4223,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (result.status) setFeedback(result.status)
           }} />
         </div>}
+        {tool === 'terrain' && !inspectingDoodle && (() => {
+          const index = map.terrains.findIndex((entry) => entry.id === terrain), chosen = map.terrains[index]
+          return chosen && <RoomTerrainBar entry={chosen} tileSize={map.tileSize}
+            onSlip={(value, all) => {
+              const next = withTerrainSlip(latest.current, terrain, value, all)
+              if (next !== latest.current) edit(next, false, remember)
+            }} view={map.view} passes={map.view === 'side' ? passOptions : [...passOptions, 'hazard']} disabled={locked}
+            onFill={fillFloor} detail={terrainDetail} onDetail={setTerrainDetail} footing={footing?.id === chosen.id ? footingPassSelect : undefined} onPass={(value) => changeTerrainPass(chosen.id, value)}
+            onDraw={(draw) => {
+              remember()
+              const current = latest.current
+              edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
+            }} label={<TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+            placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
+            onSave={(label) => {
+              remember()
+              const current = latest.current
+              edit({ ...current, terrains: current.terrains.map((item) => {
+                if (item.id !== terrain) return item
+                const { label: _old, ...rest } = item
+                return label ? { ...rest, label } : rest
+              }) })
+            }} />} />
+        })()}
         {brushTools && <section className="room-dock room-dock-tools" aria-label="붓" onKeyDown={shortcuts}>{brushTools}</section>}
         {tool === 'exit' && <div className="room-dock" onKeyDown={shortcuts}>
           <RoomDoorDock map={map} choices={frameChoices} props={initial.props} effects={initial.effects} placing={exitMode === 'new'} door={exitDraft} picked={exitIndex} disabled={locked}

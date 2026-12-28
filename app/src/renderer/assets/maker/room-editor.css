@@ -328,13 +328,16 @@ input.room-value { width: 72px; outline: 1px solid var(--white); }
 .room-palette-card:has(.room-palette-why) { width: 168px; }
 .room-screen .room-palette-text .room-palette-why { white-space: normal; }
 
-/* 고른 지형의 이름과 통행 */
-.room-terrain-bar { flex: none; align-self: flex-start; margin: 4px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--iron); border-radius: 10px; background: var(--charcoal); font-size: 12px; }
+/* 지형과 통행을 바꿔도 칠하던 칸이 움직이지 않도록 카드 옆에 둡니다. */
+.room-under:has(> .room-terrain-bar) { grid-template-columns: minmax(0, 1fr) min(456px, 54%) clamp(220px, 100% - 896px, 380px); }
+.room-under:has(> .room-terrain-bar) > .room-hints { grid-column: 3; }
+.room-terrain-bar { display: flex; flex-wrap: wrap; align-items: center; align-content: safe center; gap: 5px; height: 116px; box-sizing: border-box; padding: 8px; overflow: auto; border-top: 1px solid var(--graphite); background: var(--charcoal); font-size: 12px; }
+.room-terrain-bar button { padding-inline: 6px; }
 .room-terrain-slip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex-basis: 100%; }
 .room-terrain-slip input { width: 62px; height: 28px; }
 .room-terrain-bar .room-terrain-label { display: flex; align-items: center; margin: 0; }
 .room-terrain-bar .room-terrain-label label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.room-terrain-bar .room-terrain-label input { width: 130px; height: 28px; }
+.room-terrain-bar .room-terrain-label input { width: 110px; height: 28px; }
 
 /* 등장 위치에서 차례로 나오는 적 */
 .room-spawn { display: flex; align-items: center; gap: 6px; }

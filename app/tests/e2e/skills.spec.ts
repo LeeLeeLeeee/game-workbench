@@ -806,11 +806,11 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
     const one = sweep.getByRole('button', { name: new RegExp(`^거리 ${distance}px · HP 30 · `) })
     const missed = (await one.getAttribute('aria-label'))!.includes('빗나감')
     await one.click()
-    await expect(sheet().locator('.ss-said')).toHaveText(missed ? `${distance / 16}칸 거리 · 안 닿음` : new RegExp(`^${distance / 16}칸 거리 · \\d+번 컷에 (맞음|죽임)$`))
+    await expect(sheet().locator('.ss-said')).toHaveText(missed ? `${distance / 16}칸 거리 · 안 닿음` : new RegExp(`^${distance / 16}칸 거리 · 표적이 이만큼 떨어져도 맞음 · \\d+번 컷에 (맞음|죽임)$`))
   }
   // 맞음 · 빗나감 go back to the automatic placement.
   await sheet().getByRole('group', { name: '장면' }).getByRole('button', { name: '맞음' }).click()
-  await expect(sheet().locator('.ss-said')).toHaveText(/^[1-9][\d.]*칸 거리 · \d+번 컷에 맞음$/)
+  await expect(sheet().locator('.ss-said')).toHaveText(/^[1-9][\d.]*칸 거리 · 표적이 이만큼 떨어져도 맞음 · \d+번 컷에 맞음$/)
 
   // A v1 area with repeated hits names its way and says why it cannot move to the new format.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
@@ -854,7 +854,7 @@ test('S2 review: with a distance picked, a wider ground area hits there, and the
   await expect(meter).toContainText('맞지 않음')
 
   await typeNumber(sheet(), '바닥 범위 반지름 칸 수', '6')
-  await expect(said).toHaveText(/^6칸 거리 · \d+번 컷에 맞음$/)
+  await expect(said).toHaveText(/^6칸 거리 · 표적이 이만큼 떨어져도 맞음 · \d+번 컷에 맞음$/)
   await expect(scene.getByRole('button', { name: '맞음' })).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => read<SkillFile>(join(game, 'assets/skills/radius-review/skill.json')).combat?.delivery).toMatchObject({ radius: 96 })
   await expect(meter).toContainText(/경직 \d+/)
