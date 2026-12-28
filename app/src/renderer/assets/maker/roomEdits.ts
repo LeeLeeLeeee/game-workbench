@@ -3,11 +3,11 @@ import { endsGame, exitLinks, mapCellAt, mapCanvas, mapCellKey, mapTileHeight, t
 import { projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { pinPropOrders, roomCellFoot, roomNextOrder, roomPropFoot, snapSideRoomFoot, type RoomItem, type RoomPictureImage, type RoomPlacement, type RoomPropImage, type RoomSnapshot } from '../../../shared/maker/room'
 import { heightFaceStep, heightLevel, mapHeight, withMapHeight } from '../../../shared/maker/roomHeight'
 import type { QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { turnRoomPixel, unturnPropFoot, unturnRoomPixel } from '../../../shared/maker/roomTurn'
-import { newPropChange } from '../../../shared/maker/prop'
+import { newPropChange, propCanvas } from '../../../shared/maker/prop'
 import type { StageBox } from '../../ui/StageOverlay'
 import { roomPictureRect } from './RoomPictures'
 import type { RoomAsset } from './RoomThumb'
@@ -159,11 +159,38 @@ export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cel
     ...(offset.some((n) => n !== 0) || entry.offset ? { offset } : {}) } : entry) }
 }
 
+/**
+ * Installed props carry a footprint and image, but no height. From above, a pot or a chest is drawn as large as its cell,
+ * so size says nothing there. In a quarter view the floor is a diamond: a flat prop fills it and keeps inside it.
+ */
+export function flatProp({ view, tileSize }: RoomPlacement, prop: RoomPropImage) {
+  if (prop.exitFrame || view === 'top-down') return false
+  const { footprint: [cols, rows], image } = prop
+  const [width, height] = propCanvas({ view, tileSize, footprint: [cols, rows], heightAllowance: 0, shadow: false })
+  if (image.width !== width || image.height !== height) return false
+  if (view === 'side') return true
+  let floor = 0, filled = 0, outside = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const across = (x + 0.5) * 2 / tileSize - rows, down = (y + 0.5) * 4 / tileSize
+      const col = (down + across) / 2, row = (down - across) / 2
+      const drawn = image.data[(y * width + x) * 4 + 3] > 96
+      if (col < 0 || col > cols || row < 0 || row > rows) outside += Number(drawn)
+      else {
+        floor++
+        filled += Number(drawn)
+      }
+    }
+  }
+  return filled >= floor * 0.7 && outside <= floor * 0.1
+}
+
 /** A card's asset put on a cell, and what is picked then. */
 export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point, snap: boolean, assets: RoomAssets, footprints: Footprints): { selected: RoomItem; next: RoomPlacement } {
   const order = roomNextOrder(current)
   // Only a prop placed from now on opens or breaks by itself; those already in rooms stay as they were.
-  const change = asset.kind === 'prop' ? newPropChange(assets.props[asset.name]?.states) : undefined
+  const prop = asset.kind === 'prop' ? assets.props[asset.name] : undefined
+  const change = newPropChange(prop?.states)
   if (asset.kind === 'effect') {
     const effects = current.effects ?? []
     const selected = { kind: asset.kind, index: effects.length }
@@ -186,6 +213,7 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
   const next: RoomPlacement = asset.kind === 'actor'
     ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: character?.gameScale ?? 1, tag, order }] }
     : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
+      ...(prop && current.view !== 'side' && flatProp(current, prop) && { pass: 'walk' as const }),
       ...(change && { change }) }] }
   if (asset.kind === 'prop' && current.version === 3 && !snap) {
     const footprint: Point = footprints[asset.name] ?? [1, 1]

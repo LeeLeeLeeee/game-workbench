@@ -285,13 +285,16 @@ it('marks a registered prop as animated in the room palette when it gains layers
   publish('prop', 1, { 'prop.json': data(staticProp), 'prop.png': image(32, 16) })
   const asset = basename(importAixelBundle(bundle, game).dir)
   const renderPalette = () => {
-    const map = { terrains: [], tilesets: [], props: [], actors: [] }
+    const map = blankRoom({ view: 'side', size: [4, 4], tileSize: 16 }, {}, null)
     const room = roomResources(game, { view: 'side', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' }, map, [])
     expect(room.props[asset].image).toMatchObject({ width: 32, height: 16 })
     return renderToStaticMarkup(createElement(RoomPalette, { room, map, selected: { kind: 'prop', name: asset },
       disabled: false, onSelect: () => {}, onDragEnd: () => {} }))
   }
-  expect(renderPalette()).not.toContain('움직임 있음')
+  const before = renderPalette()
+  expect(before).not.toContain('움직임 있음')
+  expect(before).toContain('5개 이은 모습 · 다닐 수 있음')
+  expect(before.match(/class="room-bitmap"/g)).toHaveLength(5)
   publish('prop', 2, layeredOutputs())
   expect(apply()).toMatchObject({ status: 'updated', from: 1, to: 2 })
   expect(renderPalette()).toContain('바닥 2×1칸 · 그림 32×16px · 움직임 있음')

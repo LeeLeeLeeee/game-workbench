@@ -204,7 +204,56 @@ describe('the record of a pull', () => {
 it('keeps the buttons of what is picked clear of the open list', () => {
   const stage = { width: 1000, height: 600 }, size = { width: 340, height: 40 }, list = { x: 688, y: 300, width: 300, height: 240 }
   const picked = { x: 900, y: 450, width: 16, height: 16 }
-  expect(popupPlace(picked, size, stage)).toEqual([656, 400])
-  expect(popupPlace(picked, size, stage, list)).toEqual([344, 400])
-  expect(popupPlace({ ...picked, y: 200 }, size, stage, list)).toEqual([656, 150])
+  expect(popupPlace(picked, size, stage)).toMatchObject({ left: 656, top: 400 })
+  expect(popupPlace(picked, size, stage, list)).toMatchObject({ left: 344, top: 400 })
+  expect(popupPlace({ ...picked, y: 200 }, size, stage, list)).toMatchObject({ left: 656, top: 150 })
+})
+
+it('ignores a hidden list and fits expanded details beside the crab and its controls', () => {
+  const picked = { x: 404, y: 217, width: 220, height: 140 }
+  const stage = { width: 1432, height: 607 }, size = { width: 889, height: 256 }
+  const hidden = { x: 0, y: -157, width: 0, height: 0 }
+  const { left, top, maxWidth } = popupPlace(picked, size, stage, hidden)
+  expect(left).toBeGreaterThan(picked.x + picked.width)
+  expect(top).toBeGreaterThanOrEqual(4)
+  expect(left + maxWidth).toBeLessThanOrEqual(stage.width - 4)
+  expect(popupPlace(picked, size, stage)).toMatchObject({ left, top })
+})
+
+it('keeps details below a pick on a narrow stage, with room to scroll', () => {
+  const box = { x: 220, y: 130, width: 180, height: 100 }
+  const stage = { width: 620, height: 400 }
+  const { top, maxHeight } = popupPlace(box, { width: 560, height: 300 }, stage)
+  expect(top).toBeGreaterThan(box.y + box.height)
+  expect(top + maxHeight).toBeLessThanOrEqual(stage.height - 4)
+})
+
+it('settles in one place with every button in reach, wherever the pick is and with the list open or not', () => {
+  const meet = (a: Box, b: Box) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+  type Box = { x: number; y: number; width: number; height: number }
+  for (const stage of [{ width: 1432, height: 607 }, { width: 900, height: 500 }]) {
+    for (const list of [null, { x: stage.width - 312, y: stage.height - 252, width: 300, height: 240 }]) {
+      for (const size of [{ width: 340, height: 40 }, { width: 560, height: 120 }, { width: 889, height: 256 }]) {
+        const heightAt = (width: number) => width >= size.width ? size.height : Math.ceil(size.height * size.width / width * 1.15)
+        for (const [width, height] of [[16, 16], [32, 48], [220, 140]]) {
+          for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) {
+            const box = { x: i / 12 * stage.width - width / 2, y: j / 12 * stage.height - height / 2, width, height }
+            const { left, top, maxWidth, maxHeight } = popupPlace(box, size, stage, list, heightAt)
+            const shown = { x: left, y: top, width: Math.min(size.width, maxWidth), height: Math.min(maxHeight, heightAt(Math.min(size.width, maxWidth))) }
+            const where = JSON.stringify({ stage, list, size, box, shown })
+            expect(left >= 4 && top >= 4 && left + shown.width <= stage.width - 4 && top + shown.height <= stage.height - 4, where).toBe(true)
+            expect(shown.width >= Math.min(size.width, 340) && shown.height >= 40, where).toBe(true)
+            if (list) expect(meet(shown, list), where).toBe(false)
+            if (stage.width > 1000) expect(meet(shown, box), where).toBe(false)
+          }
+        }
+      }
+    }
+  }
+})
+
+it('keeps the bar whole over a picture that fills the stage', () => {
+  const place = popupPlace({ x: -760, y: -300, width: 2000, height: 1200 }, { width: 560, height: 40 }, { width: 1432, height: 607 })
+  expect(place).toMatchObject({ top: 4 })
+  expect(place.maxWidth).toBeGreaterThanOrEqual(560)
 })

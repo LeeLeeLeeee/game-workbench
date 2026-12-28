@@ -4,23 +4,60 @@ import type { Point } from '../../../shared/maker/projection'
 
 const GAP = 10
 
-/** `list`: the open list in the bottom right corner, which would hide the popup's buttons. */
-export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null): Point {
-  const [left, top] = besidePlace(box, size, bounds)
-  if (!list || left + size.width <= list.x || top + size.height <= list.y) return [left, top]
-  return [Math.max(4, list.x - 4 - size.width), top]
-}
+/** Narrower than this, a bar beside the pick is mostly wrapping. */
+const SIDE = 350
 
-/** Beside the picked thing: over it, else under it, else to its side; inside its top for one that fills the stage. */
-function besidePlace(box: StageBox, { width, height }: StageBounds, bounds: StageBounds): Point {
-  const inside = (value: number, size: number, limit: number) => Math.max(4, Math.min(value, limit - size - 4))
-  const left = inside(box.x + box.width / 2 - width / 2, width, bounds.width)
-  if (box.y - GAP - height >= 4) return [left, Math.min(box.y - GAP, bounds.height - 4) - height]
-  if (box.y + box.height + GAP + height <= bounds.height - 4) return [left, Math.max(4, box.y + box.height + GAP)]
-  const top = inside(box.y, height, bounds.height)
-  if (box.x + box.width + GAP + width <= bounds.width - 4) return [Math.max(4, box.x + box.width + GAP), top]
-  if (box.x - GAP - width >= 4) return [box.x - GAP - width, top]
-  return [left, inside(box.y + GAP, height, bounds.height)]
+/**
+ * Over the pick, else under it, else beside it with its buttons wrapped, else over or under it with its details scrolling;
+ * inside its top for one that fills the stage. `size` is the bar's own, before any limit, and `heightAt` its height once
+ * wrapped to a width, so where it goes never depends on where it was. `list`: the open list in the bottom right corner.
+ */
+export function popupPlace(box: StageBox, size: StageBounds, bounds: StageBounds, list?: StageBox | null, heightAt: (width: number) => number = () => size.height) {
+  const inside = (value: number, length: number, limit: number) => Math.max(4, Math.min(value, limit - length - 4))
+  const open = list?.width && list.height ? list : null
+  const full = bounds.height - 8
+  const above = Math.min(box.y - GAP, bounds.height - 4), below = Math.max(4, box.y + box.height + GAP)
+  const before = box.x - GAP, after = Math.max(4, box.x + box.width + GAP)
+  // Beside the list only when the whole width would cover it.
+  const ends = open && open.x >= SIDE ? [bounds.width, open.x] : [bounds.width]
+  const clear = (left: number, top: number, width: number, height: number) => !open || left + width <= open.x || top + height <= open.y
+  const middle = (width: number, end: number) => inside(box.x + box.width / 2 - width / 2, width, end)
+  function upright(end: number, scroll: boolean) {
+    const maxWidth = end - 8, width = Math.min(size.width, maxWidth), wrapped = heightAt(width), left = middle(width, end)
+    const gaps = [{ room: above - 4, over: true }, { room: bounds.height - 4 - below, over: false }]
+    if (scroll) gaps.sort((a, b) => b.room - a.room)
+    for (const { room, over } of gaps) {
+      if (scroll ? room < 80 : room < wrapped) continue
+      const height = Math.min(wrapped, room), top = over ? above - height : below
+      if (clear(left, top, width, height)) return { left, top, maxWidth, maxHeight: Math.min(full, room) }
+    }
+    return null
+  }
+  function beside(end: number) {
+    const last = Math.min(before, end - 4)
+    const sides = [{ room: Math.floor(end - 4 - after), right: true }, { room: Math.floor(last - 4), right: false }].sort((a, b) => b.room - a.room)
+    for (const { room, right } of sides) {
+      if (room < Math.min(size.width, SIDE)) continue
+      const width = Math.min(size.width, room), height = Math.min(heightAt(width), full)
+      const left = right ? after : last - width, top = inside(box.y, height, bounds.height)
+      if (clear(left, top, width, height)) return { left, top, maxWidth: room, maxHeight: full }
+    }
+    return null
+  }
+  for (const end of ends) {
+    const place = upright(end, false)
+    if (place) return place
+  }
+  for (const end of ends) {
+    const place = beside(end)
+    if (place) return place
+  }
+  for (const end of ends) {
+    const place = upright(end, true)
+    if (place) return place
+  }
+  const end = ends[ends.length - 1], width = Math.min(size.width, end - 8), height = Math.min(heightAt(width), full)
+  return { left: middle(width, end), top: inside(box.y + GAP, height, bounds.height), maxWidth: end - 8, maxHeight: full }
 }
 
 /** The small bar beside what is picked on the stage. */
@@ -28,21 +65,38 @@ export function RoomPopup({ box, bounds, label, onKeyDown, children }: {
   box: StageBox; bounds: StageBounds; label: string; onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
-  const [size, setSize] = useState<StageBounds | null>(null)
-  const [list, setList] = useState<StageBox | null>(null)
-  useLayoutEffect(() => {
+  const [place, setPlace] = useState<ReturnType<typeof popupPlace> | null>(null)
+  const measure = () => {
     const popup = ref.current
     if (!popup) return
-    const next = { width: popup.offsetWidth, height: popup.offsetHeight }
-    setSize((now) => now?.width === next.width && now.height === next.height ? now : next)
     const card = popup.closest('.room-stage-shell')?.querySelector('.room-corner .room-card')?.getBoundingClientRect()
     const stage = popup.offsetParent?.getBoundingClientRect()
-    const open = card && stage ? { x: card.x - stage.x, y: card.y - stage.y, width: card.width, height: card.height } : null
-    setList((now) => now?.x === open?.x && now?.y === open?.y ? now : open)
+    const list = card && stage ? { x: card.x - stage.x, y: card.y - stage.y, width: card.width, height: card.height } : null
+    const { maxWidth, maxHeight } = popup.style, scrolled = popup.scrollTop
+    popup.style.maxHeight = popup.style.maxWidth = 'none'
+    const size = { width: Math.ceil(popup.getBoundingClientRect().width), height: popup.offsetHeight }
+    const next = popupPlace(box, size, bounds, list, (width) => {
+      popup.style.maxWidth = `${width}px`
+      return popup.offsetHeight
+    })
+    popup.style.maxWidth = maxWidth
+    popup.style.maxHeight = maxHeight
+    popup.scrollTop = scrolled
+    setPlace((now) => now && now.left === next.left && now.top === next.top && now.maxWidth === next.maxWidth && now.maxHeight === next.maxHeight ? now : next)
+  }
+  const latest = useRef(measure)
+  useLayoutEffect(() => {
+    latest.current = measure
+    measure()
   })
-  const [left, top] = popupPlace(box, size ?? { width: 0, height: 0 }, bounds, list)
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const observer = new ResizeObserver(() => latest.current())
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [])
   return <section ref={ref} className="room-popup" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}
-    style={{ left, top, maxHeight: bounds.height - 8, maxWidth: bounds.width - 8, visibility: size ? undefined : 'hidden' }}>{children}</section>
+    style={{ ...place, visibility: place ? undefined : 'hidden' }}>{children}</section>
 }
 
 /** 「보기」: its list lies over the stage, so it closes as soon as the pointer or the focus goes elsewhere. */

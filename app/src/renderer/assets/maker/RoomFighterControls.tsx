@@ -27,8 +27,8 @@ export function useFighterPlain(gameId: string, asset: string | undefined, tag: 
 }
 
 const HP_WIDTH = 140
-/** Space the handles take over and under the character, so the bar beside it stays clear of them. */
-export const FIGHTER_SPACE = { above: 30, below: 40 } as const
+/** Reserve the speed label and the HP bar with its number on the right. */
+export const FIGHTER_SPACE = { above: 30, below: 50, left: 90, right: HP_WIDTH / 2 + 60 } as const
 
 /** The character screen's handles on one enemy in the room. What is its own is orange. */
 export function RoomFighterControls({ override, plain, lunge, box, foot, left, bounds, zoom, axes, side, disabled, onChange }: {
