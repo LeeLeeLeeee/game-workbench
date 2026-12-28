@@ -1,3 +1,4 @@
+import { pickFrom } from './room-picks'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -228,6 +229,31 @@ test('같은 그림의 두 인물 중 한 명만 가만히 있을 때 움직이�
   await page.getByRole('button', { name: '되돌리기', exact: true }).click()
   await expect.poll(saved).toEqual(before)
   await expect(page.locator('.room-layered-prop')).toHaveCount(0)
+})
+
+const bird = () => asset('bird', { '기준그림.png': png(16, 24, [65, 54, 33, 255]), 'idle.png': png(96, 32, [65, 54, 33, 255]),
+  'asset.json': { version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 16, frameHeight: 24, frameCount: 1 }, idle: { frameWidth: 32, frameHeight: 32, frameCount: 3 } } } })
+
+test('가만히 있을 때의 동작은 손에는 붙지 않는다', async () => {
+  bird()
+  writeFileSync(join(game, 'workbench-characters.json'), JSON.stringify({ version: 1, characters: { bird: { parts: [{ character: 'knight', at: [20, -10] }] } } }))
+  setRoom(now => ({ ...now, actors: [{ ...knight(400, 0, 'npc'), asset: 'bird', idleMotion: 'idle' }] }))
+  await open()
+  await expect(page.locator('.room-layered-prop')).not.toHaveCount(0)
+  await expect(page.locator('.room-layered-prop')).toHaveCount(1)
+})
+
+test('가만히 있을 때 움직이던 인물을 주인공 시작으로 정해도 저장된다', async () => {
+  bird()
+  const made = createBlankRoom(game, { view: 'top-down', tileSize: 16, size: [COLS, ROWS] }, 'right')
+  if (!made.ok) throw new Error(made.message)
+  name = made.room
+  setRoom(now => ({ ...now, actors: [{ ...knight(200, 0, 'npc'), at: [200, 88], asset: 'bird', idleMotion: 'idle' }] }))
+  await open()
+  await room().getByRole('button', { name: '이 방의 주인공 시작 정하기' }).click()
+  await pickFrom(room().getByLabel('주인공 시작 캐릭터'), '0')
+  await expect.poll(() => saved().actors[0].tag, { timeout: 5000 }).toBe('player')
+  expect(saved().actors[0]).not.toHaveProperty('idleMotion')
 })
 
 test('몸 동작은 대사와 함께 옮겨지고, 초상과 말풍선을 바꿔도 두 사람의 선택이 남는다', async () => {

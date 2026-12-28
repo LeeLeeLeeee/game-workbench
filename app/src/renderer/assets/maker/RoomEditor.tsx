@@ -66,7 +66,7 @@ import { RoomPicks } from './RoomPicks'
 import { RoomPlanPanel } from './RoomPlanPanel'
 import { ArrivalFields, ArrivalHero, effectPicks, RoomAreaMark, RoomGoalDock, useRoomGoalShow } from './RoomGoal'
 import { RoomSun } from './RoomSun'
-import { joinSpawn } from './spawnEdit'
+import { joinSpawn, withActorTag } from './spawnEdit'
 import { putInto } from './propChangeEdit'
 import { FIGHTER_SPACE, isFighter, RoomFighterControls, useFighterPlain } from './RoomFighterControls'
 import { RoomTileDetailPopup, useRoomTileDetail } from './RoomTileDetail'
@@ -2532,7 +2532,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
         const marker = kind === 'exit' && prop.layers?.[0]?.effect
-        const idle = kind === 'actor' ? idles[index] : undefined
+        // The hands of a body share its index and come after it.
+        const idle = kind === 'actor' && !frame.sprites.slice(0, i).some(s => s.kind === kind && s.index === index) ? idles[index] : undefined
         const layers = kind === 'prop' || kind === 'item' || kind === 'effect' || marker ? prop.layers : idle?.layers
         const key = `${marker ? 'marker' : kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
         const shadow = roomFootShadow(visual, initial, frame.sprites[i], floor.ground)
@@ -2911,7 +2912,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           const index = Number(value)
           const current = latest.current
           if (!current.actors[index] || current.actors.some(({ tag }) => tag === 'player')) return
-          if (updatePlacement({ ...current, actors: current.actors.map((actor, i) => i === index ? { ...actor, tag: 'player' } : actor) })) {
+          if (updatePlacement({ ...current, actors: current.actors.map((actor, i) => i === index ? withActorTag(actor, 'player') : actor) })) {
             setChoosePlayer(false)
             selectItem({ kind: 'actor', index })
           }

@@ -203,7 +203,7 @@ func _check_idle() -> void:
 	for action in ["offer", "offer", "gone", ""]:
 		var sprite := _person(0)
 		host.add_child(sprite)
-		placed.append({"sprite": sprite, "anchor": Vector2(8, 32), "mark": {"asset": "bird", "idleMotion": action}})
+		placed.append({"sprite": sprite, "anchor": Vector2(8, 32), "mark": {"asset": "bird", "idleMotion": action, "idleOrder": placed.size() - 1}})
 	var speaker: Sprite2D = placed[1].sprite
 	speaker.position.x += 6
 	speaker.flip_h = true

@@ -2995,6 +2995,22 @@ it('asks for a new add-on before a smooth ground whose edge an old map.gd leaves
   expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: false, addonOutdated: true, message: expect.stringContaining('가장자리') })
 })
 
+it('asks for a new add-on only when a character moves while it stands', () => {
+  registerNewRoom()
+  const talk = join(game, 'addons/workbench_play/room_talk.gd')
+  writeFileSync(talk, readFileSync(talk, 'utf8').replace(/^const IDLE_API := .*$/m, ''))
+  const room = openRoom(game, 'new_room')
+  const actor = { asset: Object.keys(room.actors)[0] ?? 'film_actor', at: [40, 40] as [number, number], scale: 1, tag: 'npc', order: 900 }
+  const put = (idle: object) => {
+    const { revision, placement } = openRoom(game, 'new_room')
+    const saved = saveRoom(game, 'new_room', randomUUID(), revision, { ...placement, actors: [{ ...actor, ...idle }] }, true)
+    if (!saved.ok) throw new Error(saved.message)
+    return publishRoom(game, 'new_room', saved.revision)
+  }
+  expect(put({ idleMotion: 'idle' })).toMatchObject({ ok: false, addonOutdated: true, message: expect.stringContaining('가만히 있을 때') })
+  expect((put({}) as { message?: string }).message ?? '').not.toContain('가만히 있을 때')
+})
+
 it('requires a shadow-free loader for an unlit quarter room with drawable ground', () => {
   registerNewRoom()
   const room = openRoom(game, 'new_room')

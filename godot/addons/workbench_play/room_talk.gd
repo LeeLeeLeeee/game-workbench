@@ -156,7 +156,6 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 	_host = host
 	_picture = picture
 	_hero_top = top
-	var ordinal := 0
 	for actor: Dictionary in placed:
 		var action: String = actor.mark.get("idleMotion", "")
 		if actor.sprite != picture and action.is_empty() and not actor.mark.get("talk") is Dictionary:
@@ -170,8 +169,7 @@ func setup(host: Node2D, placed: Array, assets: Dictionary, picture: Sprite2D, t
 		if not action.is_empty():
 			var idle := Pose.new()
 			# Golden angle, as in the room editor. No random state or wall clock.
-			var phase := fmod(ordinal * 0.38196601125, 1.0)
-			ordinal += 1
+			var phase := fmod(int(actor.mark.get("idleOrder", 0)) * 0.38196601125, 1.0)
 			if idle.begin(person, null, action, host.room.view, phase):
 				idle.process_mode = Node.PROCESS_MODE_PAUSABLE
 				actor.sprite.add_child(idle)

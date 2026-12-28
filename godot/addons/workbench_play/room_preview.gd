@@ -476,7 +476,11 @@ func _ready() -> void:
 	var placed: Array[Dictionary] = []
 	heights = int(data.get("version", 0)) >= 3
 	var seen := {}
+	var idles := 0
 	for mark: Dictionary in data.get("actors", []):
+		if mark.has("idleMotion"): # Counted before anything is left out, so a taken treasure moves nobody's start.
+			mark.idleOrder = idles
+			idles += 1
 		var id := RoomLinks.placement_id(mark, seen)
 		if mark.tag != "player" and room_links.gone(id):
 			continue
