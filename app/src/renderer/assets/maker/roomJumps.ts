@@ -2,17 +2,18 @@ import { FIGHTER_DEFAULTS, type CharacterSettings } from '../../../shared/charac
 import { fallStep, jumpRule, leapOf, letGo } from '../../../shared/jump'
 import { isLost, moveAcross, moveDown, sideHalfWidth, standsOn } from '../../../shared/sideGround'
 import type { Point } from '../../../shared/maker/projection'
-import { snapSideRoomFoot, type RoomPlacement } from '../../../shared/maker/room'
+import { snapSideRoomFoot, standLines, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { pathStart } from './roomPaths'
 
 interface Ledge { left: number; right: number; y: number; reached: boolean }
 
 /** A continuous top can be walked end to end. Try the next jump from every top we land on. */
-export function roomJumps(map: RoomPlacement, settings: CharacterSettings) {
+export function roomJumps(map: RoomPlacement, settings: CharacterSettings, art: RoomSnapshot['props'] = {}) {
   const { pass, tileSize: tile } = map
   const speed = settings.speed ?? FIGHTER_DEFAULTS.speed.player
   const rule = jumpRule(settings.jump)
-  const ground = { pass, left: 0, top: 0 }
+  const lines = standLines(map, art)
+  const ground = { pass, left: 0, top: 0, lines }
   const ledges: Ledge[] = []
   for (const [row, marks] of pass.entries()) {
     for (let x = 0; x < marks.length; x++) {
@@ -22,9 +23,10 @@ export function roomJumps(map: RoomPlacement, settings: CharacterSettings) {
       else ledges.push({ left: x * tile, right: (x + 1) * tile, y: row * tile, reached: false })
     }
   }
+  for (const [left, right, y] of lines) ledges.push({ left, right, y, reached: false })
   const at = pathStart(map)
-  const foot = at && snapSideRoomFoot(map, at)
-  const start = foot && ledges.find(l => l.y === foot[1] && foot[0] >= l.left && foot[0] < l.right)
+  const foot = at && snapSideRoomFoot(map, at, undefined, art)
+  const start = foot && ledges.find(l => Math.floor(l.y) === foot[1] && foot[0] >= l.left && foot[0] < l.right)
   if (!start) return null
   const half = sideHalfWidth(tile)
   const arcs: Point[][] = []

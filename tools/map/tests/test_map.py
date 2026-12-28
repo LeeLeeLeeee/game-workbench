@@ -494,7 +494,7 @@ def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
     layout = map_dir / "05-map/placement.json"
     output = map_dir / "map.json"
     path = {"work": layout, "maker": output, "game": installed}[source]
-    newer = {**read(layout if source == "work" else output), "version": 4, "heights": [[1]], "exits": [{"id": "east", "cell": [7, 0]}]}
+    newer = {**read(layout if source == "work" else output), "version": 5, "heights": [[1]], "exits": [{"id": "east", "cell": [7, 0]}]}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(newer, indent=4) + "\n", encoding="utf-8")
     decide(map_dir, "redo")
@@ -505,12 +505,12 @@ def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
     assert map_tool.run(map_dir, no_props=True) == 1
     guidance = "이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요."
     message = capsys.readouterr().out
-    assert "지원하지 않는 맵 형식(4판)" in message
+    assert "지원하지 않는 맵 형식(5판)" in message
     assert guidance in message
     assert [path.read_bytes() for path in paths] == before
 
     stop = status.prepare(map_dir)["stop"]
-    assert "지원하지 않는 맵 형식(4판)" in stop
+    assert "지원하지 않는 맵 형식(5판)" in stop
     assert guidance in stop
     assert [path.read_bytes() for path in paths] == before
 

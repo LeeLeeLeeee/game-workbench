@@ -1,4 +1,4 @@
-import { roomActorFoot, type RoomPlacement, type RoomSnapshot, type roomSprites } from './room'
+import { roomActorFoot, standLines, type RoomPlacement, type RoomSnapshot, type roomSprites } from './room'
 import { roomImage, type RoomImage } from './roomGround'
 
 // Match character_shadow.gd and map.gd. Measure each source picture once, even while dragging a group.
@@ -156,6 +156,7 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
   const tile = map.tileSize
   const [x, y] = screenAt
   let floor = y
+  let stand: ReturnType<typeof standLines>[number] | undefined
   if (prop) {
     const flat = map.view === 'quarter' ? (prop.footprint[0] + prop.footprint[1]) * tile / 4 : tile / 2
     if (map.view === 'top-down' && body.height <= prop.footprint[1] * tile && body.width >= prop.footprint[0] * tile - 2) return null
@@ -168,7 +169,13 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     const col = Math.floor(x / tile)
     while (row < map.size[1] && !['#', '='].includes(map.pass[row][col])) row++
     floor = row * tile
-    if (row === map.size[1] || (prop && floor !== y)) return null
+    // Only people rest on a line; a prop keeps to the cells, as in map.gd's _on_floor. Saved feet are the line's whole pixel.
+    if (actor) for (const line of standLines(map, room.props)) {
+      if (x < line[0] || x >= line[1] || Math.floor(line[2]) < y || line[2] >= floor) continue
+      stand = line
+      floor = Math.round(line[2])
+    }
+    if ((row === map.size[1] && !stand) || (prop && floor !== y)) return null
   }
   const smooth = person?.display === 'smooth'
   const shape = map.view !== 'side' && map.shadowLift && person?.shadowShapes && !Object.hasOwn(map.feet, map.actors[index].asset) ? person.shadowShapes.base : undefined
@@ -183,8 +190,10 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     const mask = ellipse(w, h, smooth)
     for (let j = 0; j < h; j++) for (let i = 0; i < 2 * w; i++) {
       const px = left + i, py = floor + j
-      if (!['#', '='].includes(map.pass[Math.floor(py / tile)]?.[Math.floor(px / tile)])) continue
-      if (ground.data[(py * ground.width + px) * 4 + 3] !== 255) continue
+      if (stand) {
+        if (px < stand[0] || px >= stand[1]) continue
+      } else if (!['#', '='].includes(map.pass[Math.floor(py / tile)]?.[Math.floor(px / tile)])) continue
+      else if (ground.data[(py * ground.width + px) * 4 + 3] !== 255) continue
       image.data[(j * 2 * w + i) * 4 + 3] = mask.data[((h + j) * 2 * w + i) * 4 + 3]
     }
     return { image, x: left, y: floor, width: 2 * w, height: h }

@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { MapProp } from '../../../shared/maker/map'
-import { roomActorFoot, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { roomActorFoot, standSurface, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { RoomBitmap } from './RoomPictures'
-import { standSurface, suggestedLine, topGap, type StandLine } from './standLine'
+import { lineOff, suggestedLine, topGap, type StandLine } from './standLine'
 import './stand-line.css'
 
 interface Props {
@@ -22,7 +22,9 @@ export function StandLineControl({ map, room, prop, disabled, set }: Props) {
   const flip = prop.facing === 'left'
   const suggested = useMemo(() => suggestedLine(image), [image])
   const difference = Math.round(standSurface(map, prop, art, suggested)[2] - prop.y * map.tileSize)
-  const warn = !prop.standLine && Math.abs(difference) >= Math.max(3, Math.ceil(map.tileSize / 4))
+  const slack = Math.max(3, Math.ceil(map.tileSize / 4))
+  const off = useMemo(() => !!prop.standLine && lineOff(image, prop.standLine, Math.ceil(slack / scale)), [image, prop.standLine, slack, scale])
+  const warn = off || (!prop.standLine && Math.abs(difference) >= slack)
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, edit] = useState<StandLine | null>(null)
   const [left, right, y] = draft ?? prop.standLine ?? suggested
@@ -56,7 +58,7 @@ export function StandLineControl({ map, room, prop, disabled, set }: Props) {
     return Math.abs(d) + (d > 0 ? 'px 뜸' : 'px 잠김')
   }
   const open = () => {
-    edit(prop.standLine ?? suggested)
+    edit(off ? suggested : prop.standLine ?? suggested)
     dialog.current?.showModal()
   }
   const save = (line?: StandLine) => {
@@ -65,7 +67,7 @@ export function StandLineControl({ map, room, prop, disabled, set }: Props) {
   }
   return <>
     <div className="room-popup-row">
-      {warn && <span>칸과 그림 {Math.abs(difference)}px 차이</span>}
+      {warn && <span>{off ? '밟는 선이 그림에서 벗어남' : `칸과 그림 ${Math.abs(difference)}px 차이`}</span>}
       <Button disabled={disabled} onClick={open}>{warn ? '그림에 맞추기' : '밟는 선'}</Button>
     </div>
     <dialog className="stand-editor" ref={dialog} onClose={() => edit(null)}>

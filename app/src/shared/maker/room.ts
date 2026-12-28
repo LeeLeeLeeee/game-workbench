@@ -370,17 +370,34 @@ export function roomCellFoot(map: Pick<MapV2, 'view' | 'size' | 'tileSize'>, [x,
   return [Math.round((x + 0.5) * w), Math.round((y + (map.view === 'side' ? 1 : 0.5)) * w)]
 }
 
-export function snapSideRoomFoot(map: RoomPlacement, at: Point, fallback = at): Point {
+/** Where feet stand on a side platform: [left, right exclusive, top] in room pixels, as map.gd's _add_stand_line works it out. */
+export function standSurface(map: RoomPlacement, prop: MapProp, art: Pick<RoomPropImage, 'footprint' | 'anchor'>, line = prop.standLine): NonNullable<MapProp['standLine']> {
+  const footprint = placedFootprint(prop, art.footprint)
+  if (!line) return [prop.x * map.tileSize, (prop.x + footprint[0]) * map.tileSize, prop.y * map.tileSize]
+  const [x, y] = roomPropFoot(map, [prop.x, prop.y], footprint)
+  const { scale = 1, offset = [0, 0] } = prop
+  const project = (u: number) => x + offset[0] + (u - art.anchor[0]) * scale * (prop.facing === 'left' ? -1 : 1)
+  const a = project(line[0]), b = project(line[1])
+  return [Math.min(a, b), Math.max(a, b), y + offset[1] + (line[2] - art.anchor[1]) * scale]
+}
+
+export const standLines = (map: RoomPlacement, art: RoomSnapshot['props']) => map.view !== 'side' ? []
+  : map.props.flatMap(prop => prop.standLine && Object.hasOwn(art, prop.name) ? [standSurface(map, prop, art[prop.name])] : [])
+
+export function snapSideRoomFoot(map: RoomPlacement, at: Point, fallback = at, art: RoomSnapshot['props'] = {}): Point {
   if (map.view !== 'side') return at
   const tile = map.tileSize
   const x = Math.floor(at[0] / tile)
   if (x < 0 || x >= map.size[0]) return at
-  for (let y = Math.max(0, Math.ceil(at[1] / tile)); y < map.size[1]; y++) {
+  // Saved feet are whole pixels, and must not start below the line.
+  const line = Math.min(...standLines(map, art).filter(([left, right, top]) => at[0] >= left && at[0] < right && Math.floor(top) >= at[1]).map(([, , top]) => Math.floor(top)))
+  for (let y = Math.max(0, Math.ceil(at[1] / tile)); y < map.size[1] && y * tile < line; y++) {
     const surface = map.pass[y][x]
     if ((surface === '#' || surface === '=') && (y === 0 || map.pass[y - 1][x] === '.')) {
       return [at[0], y * tile]
     }
   }
+  if (line < Infinity) return [at[0], line]
   return fallback
 }
 

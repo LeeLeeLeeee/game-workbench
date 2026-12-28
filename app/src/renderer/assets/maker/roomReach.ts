@@ -1,4 +1,4 @@
-import { standSurface } from './standLine'
+import { standLines } from '../../../shared/maker/room'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { gapHint } from './RoomPropBlocks'
 import { goalPropIndex } from '../../../shared/maker/roomGoal'
@@ -200,7 +200,7 @@ export function highPickups(map: RoomPlacement, actors: RoomSnapshot['actors'], 
   }
   const holds = (row: number, col: number) => [map.pass[row][col], later[row][col]].some(pass => pass === '#' || pass === '=')
   const open = (row: number, col: number) => map.pass[row][col] !== '#' || later[row][col] !== '#'
-  const lines = map.props.flatMap(p => p.standLine && art[p.name] ? [standSurface(map, p, art[p.name])] : [])
+  const lines = standLines(map, art)
   map.items.forEach(({ at: [x, y], pickup }, index) => {
     if (pickup === false) return
     for (const [left, right, top] of lines) {

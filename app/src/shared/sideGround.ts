@@ -2,7 +2,9 @@
 // and "!" puts it back where it started.
 
 /** The rows of map.json, and where their first cell's corner is on the stage, in px. */
-export interface SideGround { pass: readonly string[]; left: number; top: number }
+export interface SideGround { pass: readonly string[]; left: number; top: number
+  /** Lines drawn on props: [left, right exclusive, top] in the room's px. They hold the middle of the feet, from above. */
+  lines?: readonly (readonly [number, number, number])[] }
 
 /** The body that collides, in cells. */
 const BOX = { width: 0.5, height: 0.9 }
@@ -32,11 +34,16 @@ function crossesLedge(ground: SideGround, tile: number, at: Feet, toY: number): 
   return toY > row * tile && cellsAt(ground, tile, at.x, row, row, '=')
 }
 
+/** The top line feet meet going down from `at.y` to `toY`; Infinity without one. As map.gd's stand_top. */
+const lineTop = ({ lines = [] }: SideGround, { x, y }: Feet, toY: number): number =>
+  Math.min(...lines.filter(([left, right, top]) => x >= left && x < right && y <= top && toY >= top).map(([, , top]) => top))
+
 const inRoom = ({ left, top }: SideGround, { x, y }: Feet): Feet => ({ x: x - left, y: y - top })
 
 export function standsOn(ground: SideGround, tile: number, body: Feet): boolean {
   const at = inRoom(ground, body)
   return bodyOn(ground, tile, { x: at.x, y: at.y + 0.01 }, '#') || crossesLedge(ground, tile, at, at.y + 0.01)
+    || lineTop(ground, at, at.y + 0.01) < Infinity
 }
 
 /** Below the room or on a hazard. */
@@ -62,8 +69,10 @@ export function moveDown(ground: SideGround, tile: number, body: Feet, distance:
     const part = Math.max(-1, Math.min(1, left)), at = inRoom(ground, body)
     const next = { x: at.x, y: at.y + part }, blocked = bodyOn(ground, tile, next, '#')
     if (part < 0 && blocked) return 'ceiling'
-    if (part > 0 && (blocked || crossesLedge(ground, tile, at, next.y))) {
-      body.y = Math.floor(next.y / tile) * tile + ground.top
+    const cells = part > 0 && (blocked || crossesLedge(ground, tile, at, next.y)) ? Math.floor(next.y / tile) * tile : Infinity
+    const floor = part > 0 ? Math.min(cells, lineTop(ground, at, next.y)) : Infinity
+    if (floor < Infinity) {
+      body.y = floor + ground.top
       return 'floor'
     }
     body.y += part

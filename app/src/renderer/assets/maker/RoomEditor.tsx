@@ -1847,7 +1847,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     active.point = point
     active.screen = at
   }
-  const dragView = { r, raised: stageMap.version === 3, snap, footprints, stageHit }
+  const dragView = { r, raised: stageMap.version === 3, snap, footprints, art: initial.props, stageHit }
 
   function end(event: PointerEvent<HTMLCanvasElement>) {
     if (turning.current?.pointer === event.pointerId) {
@@ -2898,7 +2898,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const [x, y] = turnedStep(dx, dy)
     const cell: Point = [from[0] + x, from[1] + y]
     if (cell[0] < 0 || cell[1] < 0 || cell[0] >= current.size[0] || cell[1] >= current.size[1]) return
-    updatePlacement(moved(current, item, roomCellFoot(current, cell), cell, true, footprints))
+    updatePlacement(moved(current, item, roomCellFoot(current, cell), cell, true, footprints, initial.props))
   }
   const pickedItemCell = item ? itemCell(map, item) : null
   const pickedOffCentre = useMemo((): Point | null => {
@@ -3738,7 +3738,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 {stroke.current && <BrushGuide map={stageMap} zoom={zoom}
                   from={viewCell(stroke.current.from)} to={viewCell(stroke.current.to)} />}
                 {paths && !showOriginal && <RoomPaths gameId={gameId} map={routeMap} stage={visual} viewCell={viewCell}
-                  actors={initial.actors} registered={registeredPlayer} zoom={zoom} above={above}
+                  actors={initial.actors} props={initial.props} registered={registeredPlayer} zoom={zoom} above={above}
                   enemy={[hoverItem, tool === 'place' ? item : null].find(entry =>
                     entry?.kind === 'actor' && isFighter(transient.actors[entry.index]?.tag))?.index} />}
                 {(layers.viewport.visible || showComposition) && <span className="room-viewport" aria-hidden="true" style={{
@@ -3931,7 +3931,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 id, start: performance.now(), index: item.index, at: pickupCenter(selectedSprite, showMotion ? motionClock.time() : undefined)
               } : null)} />}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
-            move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints))} nudge={nudge}
+            move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false, footprints, initial.props))} nudge={nudge}
             change={updateActors} front={changeFront} disabled={locked} detail={itemDetail} onDetail={setItemDetail} duplicate={duplicate} remove={remove}
             placedNote={item.kind === 'actor' && lostEnd === item.index ? '「쓰러뜨리면 게임 끝」 지워짐 · 놓은 적이나 보스에만 정할 수 있음' : justPlaced?.kind === item.kind && justPlaced.index === item.index
               ? '방에 놓음' : undefined} flies={fighterPlain?.fly} noAttack={fighterPlain?.noAttack} onPlayer={(from, to, everyRoom) => void replaceRoomPlayer([from], to, everyRoom)} />

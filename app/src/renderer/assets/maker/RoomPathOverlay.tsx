@@ -40,9 +40,9 @@ function useRested(map: RoomPlacement, rests: boolean) {
   return rests ? rested : map
 }
 
-export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, enemy, zoom, above }: {
+export function RoomPaths({ gameId, map, stage, viewCell, actors, props, registered, enemy, zoom, above }: {
   gameId: string; map: RoomPlacement; stage: RoomPlacement; viewCell: (cell: Point) => Point
-  actors: RoomSnapshot['actors']; registered?: string; enemy?: number; zoom: number; above: number
+  actors: RoomSnapshot['actors']; props: RoomSnapshot['props']; registered?: string; enemy?: number; zoom: number; above: number
 }) {
   const [width, height] = mapCanvas(stage)
   const areas = map.props.some(p => p.blockBy)
@@ -54,7 +54,7 @@ export function RoomPaths({ gameId, map, stage, viewCell, actors, registered, en
   const settings = useJump(gameId, side ? asset : undefined)
   const walk = useMemo(() => side ? null : roomPaths(map, shadow), [side, map, shadow])
   const rested = useRested(map, side)
-  const jumps = useMemo(() => side ? roomJumps(rested, settings) : null, [side, rested, settings])
+  const jumps = useMemo(() => side ? roomJumps(rested, settings, props) : null, [side, rested, settings, props])
   const actor = enemy === undefined ? null : stage.actors[enemy]
   const ruler = enemy !== undefined && actor && escapeWidth(map, map.actors[enemy].at)
   const unit = 1 / zoom

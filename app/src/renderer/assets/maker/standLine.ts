@@ -1,19 +1,8 @@
 import type { MapProp } from '../../../shared/maker/map'
-import { placedFootprint } from '../../../shared/maker/propFootprint'
-import { roomPropFoot, type RoomPlacement, type RoomPropImage } from '../../../shared/maker/room'
+import { standSurface, type RoomPlacement, type RoomPropImage } from '../../../shared/maker/room'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 
 export type StandLine = NonNullable<MapProp['standLine']>
-
-export function standSurface(map: RoomPlacement, prop: MapProp, art: RoomPropImage, line = prop.standLine): StandLine {
-  const footprint = placedFootprint(prop, art.footprint)
-  if (!line) return [prop.x * map.tileSize, (prop.x + footprint[0]) * map.tileSize, prop.y * map.tileSize]
-  const [x, y] = roomPropFoot(map, [prop.x, prop.y], footprint)
-  const { scale = 1, offset = [0, 0] } = prop
-  const project = (u: number) => x + offset[0] + (u - art.anchor[0]) * scale * (prop.facing === 'left' ? -1 : 1)
-  const a = project(line[0]), b = project(line[1])
-  return [Math.min(a, b), Math.max(a, b), y + offset[1] + (line[2] - art.anchor[1]) * scale]
-}
 
 // Ignore narrow tips. Offer the first row supporting a third of the picture, or its widest row.
 export function suggestedLine({ width, height, data }: RoomImage): StandLine {
@@ -38,4 +27,31 @@ export function topGap({ width, height, data }: RoomImage, x: number, top: numbe
     if (data[(y * width + x) * 4 + 3] >= 128) return Math.round((y - top) * scale)
   }
   return null
+}
+
+/** A redrawn picture can leave the line hanging in the air or past the edge. `slack`: in picture pixels. */
+export function lineOff({ width, height, data }: RoomImage, [left, right, top]: StandLine, slack: number) {
+  if (right > width || top >= height) return true
+  let held = 0
+  for (let x = left; x < right; x++) {
+    for (let y = Math.max(0, top - slack); y <= Math.min(height - 1, top + slack); y++) {
+      if (data[(y * width + x) * 4 + 3] < 128) continue
+      held++
+      break
+    }
+  }
+  return held * 2 < right - left
+}
+
+/** Sets or clears the line, and takes along those who stood on the old surface. */
+export function withStandLine(map: RoomPlacement, index: number, art: RoomPropImage, line?: StandLine): RoomPlacement {
+  const prop = map.props[index]
+  const [left, right, top] = standSurface(map, prop, art)
+  const next = { ...prop, standLine: line }
+  const [from, to, y] = standSurface(map, next, art)
+  return { ...map, props: map.props.map((p, i) => i === index ? next : p),
+    actors: map.actors.map(actor => {
+      const [x, foot] = actor.at
+      return x >= left && x < right && Math.abs(foot - top) <= 1 && x >= from && x < to ? { ...actor, at: [x, Math.floor(y)] } : actor
+    }) }
 }

@@ -1,4 +1,4 @@
-import { standSurface } from './standLine'
+import { standSurface } from '../../../shared/maker/room'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { heightCellRise } from './roomEdits'
 import { mapCellKey, mapCellPosition, mapTileHeight, type MapProp } from '../../../shared/maker/map'

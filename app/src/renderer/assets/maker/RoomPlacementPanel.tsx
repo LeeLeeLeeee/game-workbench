@@ -1,4 +1,5 @@
 import { StandLineControl } from './StandLineControl'
+import { withStandLine } from './standLine'
 import { placedFootprint } from '../../../shared/maker/propFootprint'
 import { blocking } from './RoomPropBlocks'
 import { StandinHero } from './StandinHero'
@@ -617,7 +618,7 @@ export function RoomItemFields({ onWaves, changePreview, onTalk, pickupEffect, m
         {actions}
       </div>
       {prop?.pass === 'platform' && map.view === 'side' && room.props[prop.name] &&
-        <StandLineControl map={map} prop={prop} room={room} disabled={disabled} set={standLine => setProp({ standLine })} />}
+        <StandLineControl map={map} prop={prop} room={room} disabled={disabled} set={standLine => change(withStandLine(map, item.index, room.props[prop.name], standLine))} />}
       {actor?.tag === 'spawn' && (actor.spawn
         ? map.waveWaitMs ? <Button disabled={disabled} onClick={onWaves}>무리 {actor.spawn.waveNos?.join(' · ')} 편집</Button>
         : <RoomSpawnLine spawn={actor.spawn} room={room} disabled={disabled} change={(spawn) => setActor(withSpawn(actor, spawn))} />

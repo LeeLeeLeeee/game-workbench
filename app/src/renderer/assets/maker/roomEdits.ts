@@ -128,13 +128,13 @@ export function paintHeight(current: RoomPlacement, cells: Point[], heightBrush:
 }
 
 /** One placed thing at another point: on the cell's middle with `snap`, else on the pixel. */
-export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean, footprints: Footprints): RoomPlacement {
+export function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean, footprints: Footprints, art?: RoomAssets['props']): RoomPlacement {
   const pixel: Point = [Math.round(at[0]), Math.round(at[1])]
   if (selected.kind === 'actor') {
     const actor = current.actors[selected.index]
     if (!actor || (snap && !cell)) return current
     const nextAt = current.view === 'side'
-      ? snapSideRoomFoot(current, snap && cell ? [roomCellFoot(current, cell)[0], pixel[1]] : pixel)
+      ? snapSideRoomFoot(current, snap && cell ? [roomCellFoot(current, cell)[0], pixel[1]] : pixel, undefined, art)
       : snap && cell ? roomCellFoot(current, cell) : pixel
     if (actor.at[0] === nextAt[0] && actor.at[1] === nextAt[1]) return current
     return { ...current, actors: current.actors.map((entry, i) => i === selected.index ? { ...entry, at: nextAt } : entry) }
@@ -236,7 +236,7 @@ export function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell:
   }
   if (asset.kind === 'actor' && current.view === 'side') {
     const [x, y] = roomCellFoot(current, cell)
-    const foot = snapSideRoomFoot(current, [snap ? x : Math.round(at[0]), y - current.tileSize], snap ? [x, y] : [Math.round(at[0]), Math.round(at[1])])
+    const foot = snapSideRoomFoot(current, [snap ? x : Math.round(at[0]), y - current.tileSize], snap ? [x, y] : [Math.round(at[0]), Math.round(at[1])], assets.props)
     next.actors[selected.index] = { ...next.actors[selected.index], at: foot }
     return { selected, next }
   }
@@ -293,7 +293,7 @@ export function shiftGroup(map: RoomPlacement, group: RoomItem[], [dx, dy]: Poin
 }
 
 type DragView = {
-  r: QuarterTurn; raised: boolean; snap: boolean; footprints: Footprints; stageHit: (at: Point) => { cell: Point; ground: Point } | null
+  r: QuarterTurn; raised: boolean; snap: boolean; footprints: Footprints; art?: RoomAssets['props']; stageHit: (at: Point) => { cell: Point; ground: Point } | null
 }
 
 // Resolve snapping, height and rotation once, then translate the rest by the same distance.
@@ -316,7 +316,7 @@ export function dragged(current: RoomPlacement, at: Point, drag: { item: RoomIte
  * The room with a dragged thing at the pointer. `r`: the board's turn. `raised`: the board shows heights.
  * `stageHit`: the cell and its ground under a point of the board.
  */
-function draggedOne(current: RoomPlacement, at: Point, drag: { item: RoomItem; offset: Point }, { r, raised, snap, footprints, stageHit }: DragView): RoomPlacement {
+function draggedOne(current: RoomPlacement, at: Point, drag: { item: RoomItem; offset: Point }, { r, raised, snap, footprints, art, stageHit }: DragView): RoomPlacement {
   const [dx, dy] = drag.offset
   const foot: Point = [at[0] + dx, at[1] + dy]
   let shift: Point = [0, 0]
@@ -335,13 +335,13 @@ function draggedOne(current: RoomPlacement, at: Point, drag: { item: RoomItem; o
   }
   if (r) {
     const saved = unturnRoomPixel(current, foot, r)
-    return moved(current, drag.item, saved, mapCellAt(current, ...saved), snap, footprints)
+    return moved(current, drag.item, saved, mapCellAt(current, ...saved), snap, footprints, art)
   }
   const anchor: Point = [foot[0] - shift[0], foot[1] - shift[1] - (current.view === 'side' ? 0.5 : 0)]
   const hit = stageHit(anchor)
-  if (!raised) return moved(current, drag.item, foot, hit?.cell ?? null, snap, footprints)
+  if (!raised) return moved(current, drag.item, foot, hit?.cell ?? null, snap, footprints, art)
   if (!hit) return current
-  return moved(current, drag.item, [hit.ground[0] + shift[0], hit.ground[1] + shift[1]], hit.cell, snap, footprints)
+  return moved(current, drag.item, [hit.ground[0] + shift[0], hit.ground[1] + shift[1]], hit.cell, snap, footprints, art)
 }
 
 /** The cell a placed thing stands on; null outside the room. */

@@ -679,3 +679,24 @@ test('W278: 양끝과 가운데에 한 줄로 그린 바닥을 모두 발판으�
   for (const x of [0, 16, 33]) await paint([x + 6, ground - 5], [x, ground - 5])
   await expect.poll(() => saved().pass[ground - 5]).toBe('=======.........=======..........=======')
 })
+
+test('밟는 선을 정하면 위에 선 적도 함께 옮기고 한 번에 되돌리며, 적을 그 선에 끌어다 놓는다', async () => {
+  const top = (ground - 4) * 16
+  setRoom(now => ({ ...now, version: 4, actors: [knight(176, 0, 'enemy'), knight(400, 1, 'enemy')].map((actor, i) => i ? actor : { ...actor, at: [176, top] }),
+    props: [{ name: 'chest', x: 10, y: ground - 4, order: 2, pass: 'platform' }, { name: 'chest', x: 30, y: ground - 4, order: 3, pass: 'platform', standLine: [0, 40, 0] }] }))
+  await open()
+  await page.mouse.click(...await at(30, ground - 4))
+  await expect(picked().getByText('밟는 선이 그림에서 벗어남')).toBeVisible()
+  await page.mouse.click(...await at(10, ground - 4))
+  await expect(picked().getByText('칸과 그림 8px 차이')).toBeVisible()
+  await picked().getByRole('button', { name: '그림에 맞추기' }).click()
+  await page.getByRole('button', { name: '적용', exact: true }).click()
+  await expect.poll(() => [saved().props[0].standLine, saved().actors[0].at]).toEqual([[0, 32, 0], [176, top - 8]])
+  await undo()
+  await expect.poll(() => [saved().props[0].standLine, saved().actors[0].at]).toEqual([undefined, [176, top]])
+  await room().getByRole('button', { name: '다시 하기', exact: true }).click()
+  await expect.poll(() => saved().actors[0].at).toEqual([176, top - 8])
+  // Its feet are a cell to the right of where it is held.
+  await pull(await at(24, ground - 2), await at(10, ground - 7))
+  await expect.poll(() => saved().actors[1].at).toEqual([184, top - 8])
+})
