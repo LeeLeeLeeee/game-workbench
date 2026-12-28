@@ -41,6 +41,13 @@ export function standingShadow(image: RoomImage, cx: number, cy: number, hop: bo
     right = Math.max(right, x)
   }
   if (right < left) return
+  if (!hop) {
+    // The pivot is the middle of the paws, so what reaches further on one side is a tail or a scarf.
+    const half = Math.min(cx - left, right + 1 - cx)
+    if (half <= 0) return
+    left = cx - half
+    right = cx + half - 1
+  }
   const depth = Math.max(0, end - cy)
   const y = hop ? depth / 2 : 0
   const rx = actorRadius((right - left + 1) * (hop ? 1 : 1.2))
@@ -154,7 +161,7 @@ export function roomFootShadow(map: RoomPlacement, room: Pick<RoomSnapshot, 'act
     if (row === map.size[1] || (prop && floor !== y)) return null
   }
   const smooth = person?.display === 'smooth'
-  const shape = map.shadowLift && person?.shadowShapes && !Object.hasOwn(map.feet, map.actors[index].asset) ? person.shadowShapes.base : undefined
+  const shape = map.view !== 'side' && map.shadowLift && person?.shadowShapes && !Object.hasOwn(map.feet, map.actors[index].asset) ? person.shadowShapes.base : undefined
   const radius = shape ?? (smooth ? smoothShadowRadius(person.image, ...roomActorFoot(map, map.actors[index].asset, person.anchor)) : null)
   const rx = actor ? radius?.rx ?? actorRadius(body.feet) : Math.max(2, Math.round(body.feet * 0.6))
   const ry = radius?.ry ?? Math.max(actor ? 2 : 1, Math.round(rx * (actor ? 0.28 : 0.25)))

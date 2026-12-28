@@ -77,7 +77,7 @@ var _units := 1.0
 # An independent picture clock. Never tick the player's movement, attacks or sounds during a pause.
 class Pose extends "character_motion.gd":
 	const PROPERTIES := ["texture", "hframes", "vframes", "frame", "region_enabled", "region_rect", "offset", "flip_h"]
-	const MARKS := [&"workbench_original", &"workbench_motion", &"workbench_cut"]
+	const MARKS := [&"workbench_original", &"workbench_motion", &"workbench_cut", &"workbench_lift"]
 	var saved := {}
 	var repeat_idle := true
 
@@ -104,7 +104,7 @@ class Pose extends "character_motion.gd":
 		_carry()
 		return true
 
-	# What it holds (held.gd) stands still with the game, so its place on the hand is worked out here.
+	# What it holds (held.gd) and its shadow stand still with the game, so they follow the pose from here.
 	func _carry() -> void:
 		carry(_sprite)
 
@@ -112,6 +112,9 @@ class Pose extends "character_motion.gd":
 		for held: Variant in sprite.get_meta(&"workbench_held", []):
 			if is_instance_valid(held):
 				held._process(0.0)
+		var shadow := sprite.get_node_or_null("Shadow") as CharacterShadow
+		if shadow != null and shadow.is_processing():
+			shadow.match_pose()
 
 	# Only idles join the tree. The dialogue poses advance separately while it is paused.
 	func _process(delta: float) -> void:
