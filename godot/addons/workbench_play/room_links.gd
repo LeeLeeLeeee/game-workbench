@@ -79,9 +79,9 @@ func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> voi
 	var room_id := str(data.get("roomId", generated_id if not generated_id.is_empty() else path))
 	_room_id = room_id
 	task = data.get("task", {})
-	task_left = float(task.get("seconds", 0))
-	if not task.is_empty():
-		# A challenge starts afresh on every entry, even in a game with a campfire.
+	task_done = not task.is_empty() and _run.get("clearedTasks", {}).has(_room_id)
+	if task_active():
+		task_left = float(task.get("seconds", 0))
 		_memory("felled").clear()
 		_memory("dropped").clear()
 	_rest = data.get("rest")
@@ -162,8 +162,11 @@ func hud_key_count() -> int:
 func picked_count() -> int:
 	return _memory("picked").size() if has_rest() else 0
 
+func task_active() -> bool:
+	return not task.is_empty() and not task_done
+
 func remember_felled(id: String) -> void:
-	if not task.is_empty() and not task_done:
+	if task_active():
 		task_felled[id] = true
 	if has_rest():
 		_memory("felled")[id] = true
@@ -255,13 +258,14 @@ func reward_taken(exit_id: String) -> bool:
 func rest_arrival(entry := {}) -> Dictionary:
 	if not has_rest():
 		return {}
-	if not task.is_empty():
+	if task_active():
 		_run.erase("hp")
 		_refill_weapon()
 		return entry.merged({"path": _host.scene_file_path, RUN: _run, KEY_RUN: _key_run}, true)
 	var rest: Dictionary = _run.get("rest", {})
 	_run.erase("hp")
 	_run.erase("felled")
+	_run.erase("clearedTasks")
 	_run.erase("dropped") # The enemies are back and drop it again.
 	_refill_weapon()
 	var arrival := {"path": rest.get("path", _run.get("start", "")), "mark": _mark, "asset": _asset, KEY_RUN: _key_run, RUN: _run}
@@ -343,11 +347,11 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	# Read enemies after the room's setup and put the exit notice on its own HUD line.
 	process_priority = 1
 	process_physics_priority = 1 # Count defeats in the final physics step before checking the deadline.
-	set_physics_process(not task.is_empty())
+	set_physics_process(task_active())
 	for exit: Dictionary in exits:
 		_exits[exit.id] = exit
 		var opens: String = str(exit.get("opens", ""))
-		if opens == "enemy-clear" or opens == "task" or opens == "switch" or (opens == "key" and not _opened_key_doors.has(exit.id)):
+		if opens == "enemy-clear" or (opens == "task" and not task_done) or opens == "switch" or (opens == "key" and not _opened_key_doors.has(exit.id)):
 			_closed[exit.id] = opens
 			room.set_exit_blocked(exit.id, true)
 		else:
@@ -568,7 +572,7 @@ func _pass_campfire(at: Vector2) -> void:
 	_run.rest = {"room": _room_id, "at": [feet.x, feet.y], "path": _host.scene_file_path}
 	_rest_mark.lit = true
 	_rest_mark.queue_redraw()
-	if task.is_empty(): # A challenge starts again at the door, not here.
+	if not task_active(): # A challenge starts again at the door, not here.
 		_rest_notice_left = OPEN_NOTICE_SECONDS
 
 func _show_exit_text(text: String) -> void:
@@ -591,25 +595,29 @@ func open_cleared() -> int:
 	return enemies
 
 func _physics_process(delta: float) -> void:
-	if task.is_empty() or task_done or _changing or (_host.life != null and _host.life.down) or _won() or _host.ending == null or _host.ending.showing:
+	if not task_active() or _changing or _won() or _host.ending == null or _host.ending.showing:
+		return
+	var down: bool = _host.life != null and _host.life.down
+	var hold: bool = task.has("seconds") and task.end == "win"
+	# Like a boss, the last enemy can trade blows with the hero. Holding out requires staying alive.
+	if down and (_host.life.fell_step != Engine.get_physics_frames() or hold):
 		return
 	task_left = maxf(0.0, task_left - delta)
 	if task_left < 0.000001:
 		task_left = 0.0
-		if task.has("seconds"):
-			_host.fight.land_killed(true) # The last blow came in time, even if the enemy is still in the air.
-			if _won():
-				return
-	var enough := task_felled.size() >= int(task.get("fell", 0))
-	if task.has("seconds"):
-		if task_left > 0.0 and (task.end == "win" or not enough):
+	if down or (task.has("seconds") and task_left == 0.0):
+		_host.fight.land_killed(true) # Count the last blow even if the enemy is still in the air.
+		if _won():
 			return
-	elif not enough:
-		return
-	task_done = true
-	if not enough:
+	var enough := task_felled.size() >= int(task.get("fell", 0))
+	if not enough and task.has("seconds") and task_left == 0.0 and not down:
 		_host.life.time_up()
 		return
+	if not enough or (hold and task_left > 0.0):
+		return
+	task_done = true
+	if has_rest():
+		_run.get_or_add("clearedTasks", {})[_room_id] = true
 	var opened := false
 	for id: String in _closed.keys():
 		if _closed[id] == "task" and open_exit(id):

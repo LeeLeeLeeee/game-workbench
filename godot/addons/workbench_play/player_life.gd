@@ -132,7 +132,7 @@ func _fall_down() -> void:
 	var info: Variant = _host.get("info_label")
 	if info is Label:
 		var links: RoomLinks = _host.get("links")
-		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() or not links.task.is_empty() else "모닥불" if links.rest_passed() else "처음 자리")
+		info.text = FELL_TEXT % ("방 처음" if links == null or not links.has_rest() or links.task_active() else "모닥불" if links.rest_passed() else "처음 자리")
 	fell.emit()
 
 ## The game was won in the step the hero fell: room_end.gd goes on from here.

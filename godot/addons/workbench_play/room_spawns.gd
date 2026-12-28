@@ -12,6 +12,8 @@ var _spots: Array[Dictionary] = []
 
 ## A character that is no longer in the game is left out, so it cannot keep a door shut.
 func add(mark: Dictionary, id: String, data: Dictionary, links: Node) -> void:
+	if links.task_done:
+		return
 	var queue: Array[Dictionary] = []
 	for i in mark.spawn.list.size():
 		var asset: String = mark.spawn.list[i]
